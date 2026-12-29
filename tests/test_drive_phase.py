@@ -124,6 +124,8 @@ def _load(modname, real_gate_choice=False):
     module.run_verb = _in_process_verbs(module)
     if not real_gate_choice and hasattr(module, "gate_in_background"):
         module.gate_in_background = lambda ctx, names, joins=None: (False, None)
+        # Nor does a declared setup's unrecorded duration send a base away.
+        module.base_setup_due = lambda ctx, names: (False, None)
     _record_computed(module)
     return module, None
 
@@ -47762,6 +47764,7 @@ def _base_tree_setup_cases(check):
           name == "gate-red-writer" and extra.get("session") == "sess-0123456789"
           and "environment" not in why)
     _bts_bound_cases(check, M)
+    _bts_choice_cases(check)
 
 
 def _bts_bound_cases(check, M):
@@ -47844,6 +47847,160 @@ def _bts_hand_off_case(check, M, cut):
           ran == ["manage-worktrees.py"] and got.get("cut") == cut
           and got.get("reading") is None and kept.get("cut") == cut
           and kept.get("done") is False)
+
+
+class _BtsInline(Exception):
+    """Raised by the stubbed inline measurement: the base was not launched."""
+
+
+def _bts_choose(M, ctx, task, step_ms, setup_seconds=None):
+    """What `measured_reading` does with a red of one step `unit` whose
+    recorded mean is `step_ms`: `("inline", None)` when it would measure the
+    base itself, `("launched", why)` when it launches the background run.
+    `setup_seconds` is the duration an earlier base mark recorded for the
+    declared setup, None when none did."""
+    row = {"runId": "r-red", "status": "failed", "taskId": task["id"],
+           "steps": [{"name": "unit", "exit": 1, "durationMs": step_ms}],
+           _evio.BASE_RED_KEY: {"verdict": "no-base", "run": None,
+                                "head": "abcdef0123"}}
+    command = _bts_setup_of(ctx)
+    if setup_seconds is not None:
+        M.put_base(ctx, task, {"setup": {
+            "status": "ran", "command": command, "seconds": setup_seconds,
+            "error": "", "cut": None}, "ranAt": "2026-12-29T10:00:00Z"})
+    M.recorded_runs = lambda c: {"rows": [row]}
+    M.base_measure_due = lambda *a, **k: True
+    M.base_held = lambda c, t: None
+    M.running_at = lambda c, t, r: None
+    M.tried_before = lambda c, t: {}
+    M.round_now = lambda c, t: {}
+
+    def inline(*a, **k):
+        raise _BtsInline()
+    M.take_base = inline
+    M.launch_base = lambda c, t, r, tree, why, cut=None: ("launched", why)
+    try:
+        return M.measured_reading(ctx, {"id": "P1"}, task, row, None,
+                                  {"r-red"})[0]
+    except _BtsInline:
+        return "inline", None
+
+
+def _bts_setup_of(ctx):
+    return (ctx["config"].get("executor") or {}).get("worktreeSetup")
+
+
+def _bts_world(M, prefix, setup=None, resources=None):
+    """`_bk_world` (a repository of its own, so the resource locks have a
+    directory) declaring `executor.worktreeSetup` as `setup` and
+    `executor.gateResources` as `resources` where given."""
+    ctx, task, phase = _bk_world(M, prefix)
+    executor = {}
+    if setup:
+        executor["worktreeSetup"] = setup
+    if resources:
+        executor["gateResources"] = resources
+    ctx["config"] = {"executor": executor} if executor else {}
+    return ctx, task
+
+
+def _bts_choice_cases(check):
+    """(bts18-bts22) A base measurement is sent to the background when the
+    wait in front of it cannot be known: a declared setup with no recorded
+    duration, a setup that with the steps' mean passes the foreground bound,
+    or a resource another run holds; and the setup's outcome, seconds
+    included, reaches the mark the next reader folds."""
+    M, why = _load("drive_phase_bts_choice", real_gate_choice=True)
+    if M is None:
+        check("bts18 the driver loads: %s" % (why,), False)
+        return
+    ctx, task = _bts_world(M, "bts-nodur-", setup="pnpm install")
+    unknown = _bts_choose(M, ctx, task, 10000)
+    check("bts18 a declared setup with no recorded duration sends the base of "
+          "a red whose steps' mean is 10 s to the background, never inline, "
+          "and says why: %r" % (unknown,),
+          unknown[0] == "launched" and "no recorded duration" in unknown[1])
+    ctx, task = _bts_world(M, "bts-none-")
+    bare = _bts_choose(M, ctx, task, 10000)
+    ctx, task = _bts_world(M, "bts-fits-", setup="pnpm install")
+    fits = _bts_choose(M, ctx, task, 10000, setup_seconds=30)
+    check("bts19 THE QUIET TWINS: with no setup declared the same red is "
+          "measured inline, and with a recorded setup of 30 s beside a 10 s "
+          "mean it is too: %r / %r" % (bare, fits),
+          bare == ("inline", None) and fits == ("inline", None))
+    ctx, task = _bts_world(M, "bts-past-", setup="pnpm install")
+    past = _bts_choose(M, ctx, task, 60000, setup_seconds=100)
+    check("bts20 a recorded setup of 100 s beside a 60 s mean - each under the "
+          "120 s foreground bound, together past it - sends the base to the "
+          "background, and the reason names both figures: %r" % (past,),
+          past[0] == "launched" and "100 s" in past[1] and "60 s" in past[1])
+    _bts_resource_cases(check, M)
+    fold_M, why = _load("drive_phase_bts_fold")
+    if fold_M is None:
+        check("bts22 the driver loads: %s" % (why,), False)
+        return
+    _bts_setup_survives_case(check, fold_M)
+
+
+def _bts_resource_cases(check, M):
+    """(bts21) A resource a red step declares that another run holds sends the
+    base to the background; the same red with the resource free, or held by a
+    holder whose process is gone, is measured inline."""
+    holder = "pid %d, step unit in another-worktree" % (os.getpid(),)
+    ctx, task = _bts_world(M, "bts-held-", resources={"db": ["unit"]})
+    with M._locks.resource_lock(ctx["project"], "db", holder):
+        held = _bts_choose(M, ctx, task, 10000)
+    free = _bts_choose(M, ctx, task, 10000)
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    _ld = M._locks.lock_dir(ctx["project"])
+    with open(M._locks.resource_paths(_ld, "db")[1], "w",
+              encoding="utf-8") as fh:
+        fh.write("pid %d, step unit in a-worktree" % (gone.pid,))
+    stale = _bts_choose(M, ctx, task, 10000)
+    check("bts21 a gate resource another run holds when the base is chosen "
+          "sends it to the background, the reason naming the resource and "
+          "the holder; the twin with it free, and the one whose recorded "
+          "holder's process is gone, are measured inline: %r / %r / %r"
+          % (held, free, stale),
+          held[0] == "launched" and "db" in held[1] and holder in held[1]
+          and free == ("inline", None) and stale == ("inline", None))
+
+
+def _bts_setup_survives_case(check, M):
+    """(bts22) A background base run's setup outcome - status, command and
+    seconds - is on the mark `base_held` answers once `next` has folded the
+    run's record (`base_mark`) and decided it (`decided_mark`)."""
+    ctx, task, phase = _bi_world(M, "bts-fold-")
+    ctx["config"] = {"executor": {"worktreeSetup": "pnpm install"}}
+    launch = _bi_launch(M, ctx, task)
+    setup = {"status": "ran", "error": "", "command": "pnpm install",
+             "cut": None, "seconds": 42.5}
+    row = _bi_row()
+    M.red_run_row = lambda rows, of, task_id: row
+    M.recorded_runs = lambda c: {"rows": [row]}
+    M.measure_base = lambda c, ph, r, tree=None, placed=None, started=None, \
+        bound=None: {"reading": dict(_BI_READING), "said": "measured",
+                     "cut": None, "kept": None, "measurable": True,
+                     "setup": setup}
+    M.queue_row = lambda *a, **k: None
+    M.ledger_row = lambda c, run: {}
+    M.keep_base_stage = lambda *a: None
+    M._timing_of = lambda c, t: {}
+    code, _text = M.measure_launch(ctx, phase, task, launch)
+    before = (M.base_held(ctx, task) or {}).get("setup")
+    folded = M.fold_progress(ctx, task["id"], M.base_held(ctx, task))[0]
+    mark = M.base_mark(ctx, task)
+    kept = (M.base_held(ctx, task) or {}).get("setup")
+    M.decided_mark(ctx, task, mark)
+    decided = (M.base_held(ctx, task) or {}).get("setup")
+    check("bts22 the setup a background base run took reads back as the "
+          "mark's setup - seconds included - through the fold of the run's "
+          "record, the written mark, and the decided mark; the launch's own "
+          "mark held none until folded: %r" % ((code, before, folded.get(
+              "setup"), kept, decided),),
+          code == M.E_OK and before is None and folded.get("setup") == setup
+          and kept == setup and decided == setup)
 
 
 if __name__ == "__main__":

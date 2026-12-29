@@ -22234,6 +22234,9 @@
     ],
     "changelog.d/P229.22-kll.fixed.md": [
       "P229.22-kll"
+    ],
+    "changelog.d/P237.1.fixed.md": [
+      "P237.1"
     ]
   },
   "bugs": [
@@ -26021,6 +26024,22 @@
       "actual": null,
       "files": [],
       "taskId": "P237.9",
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-184-lrc",
+      "title": "af28 red at HEAD: phases P236, P237 and P238 carry no unscoped sweep in their phase gate",
+      "status": "open",
+      "severity": "med",
+      "reportedAt": "2026-12-29T01:59:17Z",
+      "reportedBy": null,
+      "description": "tests/test__affected_tests.py case af28 fails on a clean export of HEAD: every phase still to sign off must run the unscoped 'python3 tools/sweep-selftests.py', and phases P236, P238 and P237 do not. Found while running the suite for an unrelated documentation task; the plan, not the code under test, is what is short.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
       "fixedIn": null,
       "notes": null
     }

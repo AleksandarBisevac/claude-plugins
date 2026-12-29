@@ -7010,7 +7010,9 @@ def base_tree_setup(ctx, path, bound=None, started=None):
     `status` is the setup's own (`ran`, `kept`, `failed`, `timeout`), or
     `refused` when the verb answered no setup record at all, or `cut` when the
     verb was held to `bound` seconds (None holds it to none) and stopped there:
-    `cut` is then why, else None. `started(pid)` is called once the verb's
+    `cut` is then why, else None. `seconds` is how long a setup that `ran`
+    took, None for any other outcome: only a completed run is a duration to
+    plan the next one by. `started(pid)` is called once the verb's
     process exists, as `run_verb_bounded` calls it."""
     command = _doctor_setup.worktree_setup_command(ctx.get("config"))
     if not command:
@@ -7020,7 +7022,7 @@ def base_tree_setup(ctx, path, bound=None, started=None):
         "--tree", path, "--json"], bound, started)
     if cut is not None:
         return {"status": "cut", "error": cut, "command": command,
-                "cut": cut}
+                "cut": cut, "seconds": None}
     try:
         made = json.loads(out)
     except ValueError:
@@ -7032,8 +7034,11 @@ def base_tree_setup(ctx, path, bound=None, started=None):
         else "refused")
     error = "" if status in BASE_SETUP_DONE else _clip(
         (made.get("error") or err or out or "exit %d" % (code,)).strip(), 400)
+    seconds = ran.get("seconds") if status == "ran" else None
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
+        seconds = None
     return {"status": status or "refused", "error": error,
-            "command": command, "cut": None}
+            "command": command, "cut": None, "seconds": seconds}
 
 
 def base_unrunnable(answer):
@@ -7534,6 +7539,104 @@ def base_reading_for(ctx, phase, task, text, tree=None):
     return step, use, unknown
 
 
+def recorded_setup_seconds(ctx, command):
+    """How long the newest recorded run of the setup `command` took, in
+    seconds - read off the base marks of the phase's tasks, of any start
+    (`BASE_SETUP_KEY`, newest by the moment the measurement ran) - or None
+    when none completed with a duration."""
+    newest = None
+    for _task_id, _start, mark in phase_base_marks(ctx):
+        setup = mark.get(BASE_SETUP_KEY) if isinstance(mark, dict) else None
+        if not (isinstance(setup, dict) and setup.get("status") == "ran"
+                and setup.get("command") == command):
+            continue
+        seconds = setup.get("seconds")
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
+            continue
+        stamp = str(mark.get(RAN_AT) or mark.get("at") or "")
+        if newest is None or stamp >= newest[0]:
+            newest = (stamp, seconds)
+    return None if newest is None else newest[1]
+
+
+def base_setup_due(ctx, names):
+    """`(due, why)` - whether a base measurement of the red steps `names` goes
+    to the background for the setup it builds its tree with
+    (`executor.worktreeSetup`), asked once the steps alone are known to fit
+    the foreground bound. The setup's recorded seconds join the steps' mean; a
+    declared setup with no recorded duration is a duration nobody can know
+    before it runs, so it goes to the background. `(False, None)` when no
+    setup is declared."""
+    command = _doctor_setup.worktree_setup_command(ctx.get("config"))
+    if not command or not names:
+        return False, None
+    seconds = recorded_setup_seconds(ctx, command)
+    if seconds is None:
+        return True, ("its setup, `%s`, has no recorded duration, so how long "
+                      "the base tree takes to build is unknown" % (
+                          _clip(command, 80),))
+    try:
+        rows = recorded_runs(ctx)["rows"]
+    except Exception as exc:                                   # noqa: BLE001
+        return True, ("the recorded runs could not be read (%s), so the steps' "
+                      "duration beside its setup is unknown"
+                      % (type(exc).__name__,))
+    reading = _evio.gate_mean_ms(rows, names)
+    if reading is None:
+        return True, "no recorded run has measured every step of it"
+    if not _evio.outlives_foreground(reading[0] + seconds * 1000.0):
+        return False, None
+    return True, ("its setup's recorded %.0f s and its steps' recorded mean, "
+                  "%.0f s over %d run(s), together are past the %.0f s the "
+                  "Bash tool keeps a command in the foreground"
+                  % (seconds, reading[0] / 1000.0, reading[1],
+                     _evio.FOREGROUND_BOUND_MS / 1000.0))
+
+
+HOLDER_PID = re.compile(r"\bpid (\d+)\b")
+
+
+def held_gate_resource(ctx, names):
+    """`(resource, holder)` of the first machine resource a step of `names`
+    declares under `executor.gateResources` that another run holds now, read
+    from the holder file the resource lock keeps (`_locks.resource_paths`); None
+    when each is free. A holder that names a pid no longer alive is a file a
+    crash left, not a holder; one naming no pid cannot be judged and is held."""
+    declared = _config_rules.gate_resources_setting(ctx.get("config"))[0]
+    wanted = sorted({r for n in names or () for r in declared.get(n, ())})
+    ld = _locks.lock_dir(ctx["project"]) if wanted else None
+    if ld is None:
+        return None
+    for resource in wanted:
+        try:
+            with open(_locks.resource_paths(ld, resource)[1],
+                      encoding="utf-8") as fh:
+                holder = fh.read().strip()
+        except OSError:
+            continue
+        pid = HOLDER_PID.search(holder)
+        if holder and not (pid and _locks.pid_alive(int(pid.group(1))) is False):
+            return resource, holder
+    return None
+
+
+def base_wait_due(ctx, names):
+    """`(due, why)` - whether an inline base measurement of the red steps
+    `names` has a wait in front of it nobody can bound: its setup
+    (`base_setup_due`) or a resource a step holds that another run holds now
+    (`held_gate_resource`). Either sends it to the background before it runs,
+    since a wait inside the inline bound is cut and measured again."""
+    due, why = base_setup_due(ctx, names)
+    if due:
+        return due, why
+    held = held_gate_resource(ctx, names)
+    if held is None:
+        return False, None
+    return True, ("the gate resource %s is held by %s, and a wait behind it "
+                  "inside the foreground bound would be cut"
+                  % (held[0], held[1]))
+
+
 def measured_reading(ctx, phase, task, row, reading, runs, tree=None,
                      elsewhere=None):
     """`base_reading_for`'s answer once no measurement already recorded for
@@ -7555,7 +7658,10 @@ def measured_reading(ctx, phase, task, row, reading, runs, tree=None,
         if running is not None:
             join_base(ctx, task, row, running)
         else:
-            due, why = gate_in_background(ctx, _evio.red_step_names(row))
+            names = _evio.red_step_names(row)
+            due, why = gate_in_background(ctx, names)
+            if not due:
+                due, why = base_wait_due(ctx, names)
             if due:
                 return launch_base(ctx, task, row, tree, why), None, None
             held = dict({"of": row.get("runId"), "verdict": None, "run": None,
