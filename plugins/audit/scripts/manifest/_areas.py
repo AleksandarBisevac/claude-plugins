@@ -249,6 +249,12 @@ def _skill_names(skills):
     return [s.strip() for s in skills if isinstance(s, str) and s.strip()]
 
 
+def bare_skill(name):
+    """A skill name without its plugin qualifier: `audit:x` and `x` are one
+    skill to the Skill tool's caller, who may spell either."""
+    return name.rsplit(":", 1)[-1]
+
+
 def plan_default_skills(manifest):
     """`meta.defaultSkills` as resolution reads it: the plan-wide skill names
     every task loads first, or [] when the plan names none.

@@ -149,6 +149,12 @@ def _cases(check):
           and M.skills_opted_out({}) is False
           and M.skills_opted_out(None) is False
           and M.skills_opted_out({"skills": "x"}) is False)
+    check("e2b bare_skill drops the plugin qualifier and only that: audit:x and x "
+          "are one skill, a name with no qualifier is returned whole, and only "
+          "the last qualifier is dropped",
+          M.bare_skill("audit:writing-python") == "writing-python"
+          and M.bare_skill("writing-python") == "writing-python"
+          and M.bare_skill("a:b:c") == "c" and M.bare_skill("") == "")
     check("e3 [] and absent still take the area default - the two unconsidered "
           "shapes did not change meaning",
           M.resolve_skills(MAN, MAN["phases"][0], {"skills": []}) == ["python-conv"]

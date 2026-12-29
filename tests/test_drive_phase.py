@@ -19875,6 +19875,39 @@ def _observation_clause_case(check, M):
           and M.changes_of(wrote) == ["started P1.1"]
           and not M.observation_clause("started P1.1")
           and M.observation_clause("CI abc1234 still running"))
+    waited = ("waited out the plan index lock (held by another run) "
+              "2 times before writing the writer's session record")
+    stored = {"did": [waited], M.RECORDS_WRITTEN_KEY: [
+        "the writer's session record"]}
+    check("ro2h a step whose only did-clause is a lock it waited out, after a "
+          "session record it really wrote, ends on that write and not on "
+          "changed nothing, the clause kept whole by the signal: %r"
+          % ((M.changed_line(stored), M.did_clauses(stored)),),
+          M.changed_line(stored)
+          == "changed: record written: the writer's session record"
+          and M.did_clauses(stored)
+          == [waited, "record written: the writer's session record"]
+          and M.kept_whole_clause(
+              "record written: the writer's session record"))
+    check("ro2i THE TWIN: the same wait with no record written is changed "
+          "nothing in both forms - a wait is an observation, never a write: "
+          "%r" % ((M.changed_line({"did": [waited]}),
+                   M.did_clauses({"did": [waited]})),),
+          M.changed_line({"did": [waited]}) == "changed nothing"
+          and M.did_clauses({"did": [waited]}) == [waited, "changed nothing"])
+    unread = {"did": ["CI abc1234 not listed yet", "ci.cadence unread: x"]}
+    near = ["CI dispatched on b at abc1234", "CI abc1234 passed",
+            "CI not dispatched: HEAD unreadable"]
+    check("ro2j the two observation shapes ro2f leaves out say changed nothing "
+          "too, and a CI clause that is not one of the shapes stays a change: "
+          "%r" % ((M.changed_line(unread), [M.changed_line({"did": [c]})
+                                            for c in near]),),
+          M.changed_line(unread) == "changed nothing"
+          and M.observation_clause("CI abc1234 not listed yet")
+          and M.observation_clause("ci.cadence unread: x")
+          and [M.changed_line({"did": [c]}) for c in near]
+          == ["changed: %s" % (c,) for c in near]
+          and not any(M.observation_clause(c) for c in near))
 
 
 def _stop_clause_case(check, M):
@@ -36886,6 +36919,35 @@ def _drive_record_window_case(M, check):
           "is written: %r" % ((got, landed, notes, body.get("drive")),),
           landed == [True] and notes == ["landed in the window"]
           and (body.get("drive") or {}).get("answer") == record)
+    held_lock = M.write_waiting_index_lock
+    # Both writes below are answered as if the index lock had been waited out
+    # twice, so the wait is the only did-clause either step has of its own.
+    M.write_waiting_index_lock = lambda *a: (held_lock(*a)[0], 2)
+    try:
+        after = {}
+        for name, answer in (("changed", dict(record, word="block")),
+                             ("same", dict(record, word="block"))):
+            ctx = _drive_ctx(root, mpath)
+            with _Env(root):
+                after[name] = (_caught(M.write_drive_record, ctx,
+                                       lambda held: dict(held, answer=answer),
+                                       "the answer"), ctx)
+    finally:
+        M.write_waiting_index_lock = held_lock
+    changed, same = after["changed"][1], after["same"][1]
+    check("dsr6b a record written after a lock it waited out ends the step on "
+          "that write, not on changed nothing: %r"
+          % ((M.changed_line(changed), changed["did"]),),
+          isinstance(after["changed"][0], dict)
+          and M.changed_line(changed) == "changed: record written: the answer"
+          and len(changed["did"]) == 1
+          and M.did_clauses(changed)[-1] == "record written: the answer")
+    check("dsr6c THE TWIN: the same wait over the record it already holds "
+          "writes nothing new, so the step still says changed nothing: %r"
+          % ((M.changed_line(same), same.get(M.RECORDS_WRITTEN_KEY)),),
+          isinstance(after["same"][0], dict) and len(same["did"]) == 1
+          and M.RECORDS_WRITTEN_KEY not in same
+          and M.changed_line(same) == "changed nothing")
 
 
 def _drive_member_auto_answer_cases(check):
@@ -39481,10 +39543,43 @@ def _diff_header_cases(check):
         _harness.remove_tree(root)
 
 
+def _resumed_skill_reading_case(check):
+    """A resumed writer session one of whose earlier rounds has no recorded
+    reading gives the reviewer a `why` naming that session."""
+    M = _loader.load_script("drive-phase.py", "drive_phase_resumed_reading")
+    root = tempfile.mkdtemp(prefix="dp-rsr-")
+    try:
+        ctx = {"stateDir": root}
+        task = {"id": "P1.1", "startedAt": "2026-01-01T00:00:00Z"}
+        task["sessions"] = [{"start": M.start_key(task), "role": "writer",
+                             "seq": seq, "sessionId": "s-earlier"}
+                            for seq in (0, 1)]
+        for seq, extra in ((0, {}), (1, {"skills": [{"name": "writing-python"}],
+                                         "skillsInvoked": []})):
+            record = M.session_record(ctx, task, seq)
+            if not os.path.isdir(os.path.dirname(record)):
+                os.makedirs(os.path.dirname(record))
+            with open(record, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps(dict({
+                    "line": "session=s-earlier subtype=success is_error=false "
+                            "total_cost_usd=0.1 exit=0 stream=/tmp/x",
+                    "exit": 0}, **extra)) + "\n")
+        reading = M.writer_skill_reading(ctx, task)
+        why = (reading or {}).get("why") or ""
+        check("rsr1 a resumed writer session whose earlier round has no "
+              "recorded reading says why, naming that session: %r" % (why,),
+              reading is not None and reading["invoked"] is None
+              and "it resumed session s-earlier, and no reading" in why
+              and "session None" not in why)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def _skill_claim_cases(check):
     """A writer return claiming a skill the runner's record shows never
     invoked reaches the reviewer's brief as a discrepancy, and decides
     nothing: the runner's reading, not the claim, is what the drive judges."""
+    _resumed_skill_reading_case(check)
     M = _loader.load_script("drive-phase.py", "drive_phase_skill_claim")
     root = tempfile.mkdtemp(prefix="dp-skc-")
     try:
@@ -40338,6 +40433,21 @@ def _csb_cold_sendback_cases(check):
           and said.count("- Note of ") == 2
           and said.index(late_line) < said.index(head) < said.index(lines[0])
           and "the description" in said)
+    check("csb10 a cold send-back's correction section opens under the brief's "
+          "own notes heading, with a lead that speaks of no earlier session: "
+          "%r" % (said[:200],),
+          said.split("\n")[:2] == [M.BRIEF_NOTE_HEADINGS[0],
+                                   M.FRESH_CORRECTIONS_LEAD]
+          and "since your session started" not in said
+          and "earlier in this session" not in said)
+    resumed = "\n".join(M.resumed_corrections(
+        _step_ctx(), _step_task(notes=notes), WRITER_SESSION))
+    check("csb11 THE TWIN: a resumed session's corrections - even one whose "
+          "last prompt is not on record, so every note is quoted - keep the "
+          "correction title and lead: %r" % (resumed[:200],),
+          resumed.split("\n")[:2] == [
+              "Operator corrections since your session started:",
+              M.CORRECTIONS_LEAD] and late_line in resumed)
     check("csb2 THE TWIN: a cold send-back of a task with no note replays "
           "the brief with its stale note section taken out, and adds no "
           "correction heading: %r" % (texts["quiet"],),
@@ -40364,7 +40474,8 @@ def _csb_cold_sendback_cases(check):
           "brief's body: %r" % (wide_said,),
           wide_said.count(para_a) == 1 and wide_said.count(para_b) == 1
           and wide_said.count("- Note of ") == 2
-          and "Operator notes on this attempt:" not in wide_said
+          and wide_said.count("Operator notes on this attempt:") == 1
+          and wide_said.startswith("Operator notes on this attempt:")
           and wide_said.count("the description") == 1
           and wide_said.index(para_b) < wide_said.index("the description")
           < wide_said.index(head))
@@ -40374,7 +40485,8 @@ def _csb_cold_sendback_cases(check):
           "paragraph is quoted once: %r" % (kept_wide,),
           kept_wide.count(reason_line) == 1 and kept_wide.count(para_a) == 1
           and kept_wide.count(para_b) == 1
-          and kept_wide.count("Operator notes on this attempt:") == 1
+          and kept_wide.count("Operator notes on this attempt:") == 2
+          and kept_wide.index(reason_line) > kept_wide.index("Task title")
           and kept_wide.index(reason_line) < kept_wide.index("\nthe description\n"))
     two_lines = "- Note of 2000-01-01T00:00:00Z: line one\nline two"
     bare = "Task title\n\n%s%s\n\nthe description\n" % (section, two_lines)

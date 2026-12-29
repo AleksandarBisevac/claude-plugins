@@ -1060,6 +1060,12 @@ STOP_RECORDED = "stop recorded"
 # written (`open_dispatch`), a stop recorded or changed on the phase (`park`).
 HANDED_OUT_KEY = "handedOut"
 STOP_RECORDED_KEY = "stopRecorded"
+# The ctx key `write_drive_record` lists, by what each was, the records it
+# changed, and the did-clause that names one: a record written leaves a change
+# even when its only did-clause is a lock it waited out. A stop `park` recorded
+# is named by `STOP_RECORDED_KEY` instead.
+RECORDS_WRITTEN_KEY = "recordsWritten"
+RECORD_WRITTEN = "record written: "
 # The first line `--explain` prints.
 EXPLAIN_READ_ONLY = ("read-only: --explain changed nothing and started nothing; "
                      "it prints what the last signal stood for")
@@ -3076,7 +3082,11 @@ def write_drive_record(ctx, change, what, task_id=None, phase_key=None):
     machine paths and revalidated; raise ValueError naming `what` when it was
     not written. A new stop or answer in the phase's record is appended to the
     journal as well (`_drive_rows`): the record keeps only the newest of each,
-    and every caller writes through here. Returns the record as written."""
+    and every caller writes through here. A record that came out different
+    from the one the lock found is listed under `RECORDS_WRITTEN_KEY` as
+    `what`, except a list under `phase_key` (the stage timings), which is a
+    measurement and no change to what the phase holds. Returns the record as
+    written."""
     try:
         path, sharded = _evio._phase_file(ctx["manifest"], ctx["phase"])
     except (OSError, ValueError) as exc:
@@ -3092,16 +3102,17 @@ def write_drive_record(ctx, change, what, task_id=None, phase_key=None):
     # The record as the lock found it, and whether `change` put an answer
     # there. The latter is read by identity, not equality: the same word and
     # reason given within one stamp compare equal to the answer before them.
-    seen = {"before": {}, "answered": False}
+    seen = {"before": {}, "answered": False, "changed": False}
 
     def scrubbed(held):
-        if drive:
-            seen["before"] = json.loads(json.dumps(held))
-            earlier = held.get("answer")
+        seen["before"] = json.loads(json.dumps(held))
+        earlier = held.get("answer") if drive else None
         made = change(held)
         if drive:
             seen["answered"] = made.get("answer") is not earlier
-        return _mio.scrubbed_plan(path, {key: made})[key]
+        made = _mio.scrubbed_plan(path, {key: made})[key]
+        seen["changed"] = made != seen["before"]
+        return made
 
     def checked(body):
         new, problem, record = _put_drive(body, sharded, ctx["phase"], scrubbed,
@@ -3140,6 +3151,8 @@ def write_drive_record(ctx, change, what, task_id=None, phase_key=None):
         ctx["did"].append("waited out the plan index lock (held by another "
                           "run) %d time%s before writing %s" % (
                               waited, "" if waited == 1 else "s", what))
+    if seen["changed"] and phase_key is None:
+        ctx.setdefault(RECORDS_WRITTEN_KEY, []).append(what)
     if got["releaseRefused"]:
         warn(ctx, "%s written on phase %s: %s" % (what, ctx["phase"],
                                                    got["releaseRefused"]))
@@ -3411,7 +3424,8 @@ def kept_whole_clause(clause):
     """Whether `signal_line` carries a did-clause whole, never cut to `+N`: an
     answer not applied, the hand-out a dispatch wrote, and `changed nothing`."""
     return unmet_answer_clause(clause) or _flat(clause) in (
-        DISPATCH_WRITTEN, STOP_RECORDED, CHANGED_NOTHING)
+        DISPATCH_WRITTEN, STOP_RECORDED, CHANGED_NOTHING) \
+        or _flat(clause).startswith(RECORD_WRITTEN)
 
 
 def park(ctx, pending):
@@ -3436,10 +3450,15 @@ def park(ctx, pending):
 
     def change(held):
         made = dict(held, stop=kept_stop(held.get("stop"), stop))
-        # The same decision computed again keeps its stop as it was: no write.
+        # The same decision computed again leaves its stop as it was, so the
+        # step does not report a stop recorded; the record is still rewritten.
         ctx[STOP_RECORDED_KEY] = made["stop"] != held.get("stop")
         return made
-    write_drive_record(ctx, change, "the %s stop" % (pending["decision"],))
+    what = "the %s stop" % (pending["decision"],)
+    write_drive_record(ctx, change, what)
+    # `STOP_RECORDED_KEY` already names this write.
+    ctx[RECORDS_WRITTEN_KEY] = [w for w in ctx.get(RECORDS_WRITTEN_KEY) or []
+                                if w != what]
     ctx[PRINTED_DECISION] = decision_identity(pending)
     return rendered
 
@@ -3850,7 +3869,8 @@ def writer_skill_reading(ctx, task):
         invoked = []
         for names in readings:
             invoked += [n for n in names if n not in invoked]
-    _missing, why = uninvoked_skills(dict(run, carried=invoked))
+    _missing, why = uninvoked_skills(dict(run, carried=invoked,
+                                          resumed=run.get("session")))
     return {"declared": run.get("declared") or [], "invoked": invoked,
             "why": why}
 
@@ -4383,12 +4403,6 @@ def read_sessions(path):
     return runs
 
 
-def _bare_skill(name):
-    """A skill name without its plugin qualifier: `audit:x` and `x` are one
-    skill to the Skill tool's caller, who may spell either."""
-    return name.rsplit(":", 1)[-1]
-
-
 def resumed_session(argv):
     """The session id a dispatch's command resumes (the word after `--resume`),
     or None for a dispatch that starts a fresh session."""
@@ -4472,8 +4486,8 @@ def uninvoked_skills(run):
                       "recorded: its record carries no skillsInvoked"
                       % (", ".join(declared),))
     invoked = run.get("carried", own)
-    called = set(_bare_skill(n) for n in (invoked if invoked is not None else own))
-    missing = [n for n in declared if _bare_skill(n) not in called]
+    called = set(_areas.bare_skill(n) for n in (invoked if invoked is not None else own))
+    missing = [n for n in declared if _areas.bare_skill(n) not in called]
     if invoked is None and missing:
         return None, ("whether its declared skills (%s) were invoked is not "
                       "recorded: it resumed session %s, and no reading of every "
@@ -5396,6 +5410,11 @@ CORRECTIONS_TITLE = "Operator corrections since your session started"
 CORRECTIONS_LEAD = ("These come from the operator and take precedence over the "
                     "task's description and over anything said earlier in this "
                     "session; where they disagree, the correction wins.")
+# The lead of the same section in a prompt to a fresh session, which has no
+# earlier session to speak of; it opens under the brief's own notes heading.
+FRESH_CORRECTIONS_LEAD = ("These come from the operator and take precedence "
+                          "over the task's description; where they disagree, "
+                          "the correction wins.")
 
 
 def session_prompted_at(ctx, task, session):
@@ -5415,7 +5434,7 @@ def session_prompted_at(ctx, task, session):
     return max(stamps) if stamps else None
 
 
-def correction_lines(reason=None, task=None, since=None):
+def correction_lines(reason=None, task=None, since=None, fresh=False):
     """The section a writer's prompt carries ABOVE the failing lines or
     findings: the operator's `--reason` given with the answer, then the
     operator notes on `task` the session has not been shown, each verbatim,
@@ -5424,7 +5443,11 @@ def correction_lines(reason=None, task=None, since=None):
     (`_filed_returns.unattributed_note_lines`) - or [] when there is none, so
     an uncorrected resume keeps its prompt's bytes. `since` is the session's
     newest prompt (`session_prompted_at`) for a resumed session; None for a
-    fresh one, which is given every note (`_filed_returns.prompt_notes`)."""
+    fresh one, which is given every note (`_filed_returns.prompt_notes`). A
+    `fresh` section (a prompt to a session that has no earlier one) opens
+    under the brief's own notes heading with `FRESH_CORRECTIONS_LEAD`, not
+    `CORRECTIONS_TITLE`: `since` None also reads a resumed session whose last
+    prompt is not on record, which keeps the correction title."""
     items = ["- Reason given with this answer: %s" % (reason,)] \
         if isinstance(reason, str) and reason.strip() else []
     operator, unattributed = _fr.prompt_notes(task or {}, since)
@@ -5432,7 +5455,9 @@ def correction_lines(reason=None, task=None, since=None):
     below = _fr.unattributed_note_lines(unattributed)
     if not items:
         return below
-    return ["%s:" % (CORRECTIONS_TITLE,), CORRECTIONS_LEAD] + items + [""] + below
+    head = ([BRIEF_NOTE_HEADINGS[0], FRESH_CORRECTIONS_LEAD] if fresh
+            else ["%s:" % (CORRECTIONS_TITLE,), CORRECTIONS_LEAD])
+    return head + items + [""] + below
 
 
 def resumed_corrections(ctx, task, session, reason=None):
@@ -22218,7 +22243,7 @@ def cold_prompt(brief_text, task, head, lines):
     on disk was written before any note added since, so replaying its notes
     would hand the session a stale set; its start's retry reason is not a
     note and stays where the brief put it."""
-    corrections = correction_lines(None, task)
+    corrections = correction_lines(None, task, fresh=True)
     brief = strip_note_lines(brief_text, task).rstrip("\n")
     if not corrections:
         return "%s\n\n%s\n\n%s\n" % (brief, head, "\n".join(lines))
@@ -25240,7 +25265,7 @@ def skipped_review_skill(manifest, phase, body):
         return None
     named = body.get(INVOKED_FIELD) if isinstance(body, dict) else None
     listed = [str(n) for n in named] if isinstance(named, list) else []
-    if _bare_skill(skill) in [_bare_skill(n) for n in listed]:
+    if _areas.bare_skill(skill) in [_areas.bare_skill(n) for n in listed]:
         return None
     if unavailable_reason(body):
         return None
@@ -26165,9 +26190,11 @@ def next_exit(ctx, code, said, outcome_exit=False):
 
 def written_clauses(ctx):
     """The changes this step made that no did-clause of its own says: the
-    hand-out a dispatch wrote and the stop a decision recorded or changed."""
+    hand-out a dispatch wrote, the stop a decision recorded or changed, and
+    each record `write_drive_record` changed."""
     return ([DISPATCH_WRITTEN] if ctx.get(HANDED_OUT_KEY) else []) + (
-        [STOP_RECORDED] if ctx.get(STOP_RECORDED_KEY) else [])
+        [STOP_RECORDED] if ctx.get(STOP_RECORDED_KEY) else []) + [
+        RECORD_WRITTEN + what for what in ctx.get(RECORDS_WRITTEN_KEY) or []]
 
 
 def changes_of(ctx):
