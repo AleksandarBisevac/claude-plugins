@@ -928,7 +928,7 @@ STEPS = {
         "rule": ("Ask the human (AskUserQuestion); confirm only on their yes, "
                  "else block with their reason.",)},
     "decide-no-change": {
-        "line": "decide no-change %(task)s: the commit found nothing to commit",
+        "line": "decide no-change %(task)s: %(why)s",
         "rule": ()},
     "decide-review-answer": {
         "line": "decide review-answer %(task)s: %(why)s - a human action item",
@@ -14108,6 +14108,26 @@ def _commit_turn(facts):
     return "close", sha
 
 
+def _noop_turn(facts):
+    """An empty declared diff is decided before any commit is asked: a reading
+    (`declared`) of `changed`, `cannot-tell` or `no-declared-work` goes on to
+    the commit; `unchanged` is a bug's fix task's decision with no-change
+    refused (`bugs`), the no-change decision naming what the review lacks
+    (`gaps`), the no-change decision a human answers over a high-risk task, or
+    else a close no-change on the clean review."""
+    if (_fact(facts, "declared") or {}).get("state") != "unchanged":
+        return "go-on", None
+    bugs = _fact(facts, "bugs")
+    if bugs:
+        return "bug-fix", bugs
+    gaps = _fact(facts, "gaps")
+    if gaps:
+        return "no-change", gaps
+    if _fact(facts, "risk") == "high":
+        return "ask-no-change", None
+    return "close-no-change", None
+
+
 def _answer_turn(facts):
     """A reviewer answer only a human settles (`items`, one clause) is the
     review-answer decision after the close - only once the start's one
@@ -14125,13 +14145,13 @@ def _answer_turn(facts):
 
 
 CLOSE_POINTS = {"findings": _findings_turn, "lock": _lock_turn,
-                "route": _commit_route, "commit": _commit_turn,
+                "noop": _noop_turn, "route": _commit_route, "commit": _commit_turn,
                 "answer": _answer_turn}
 
 
 def _close_plan(point, facts):
     """`(arm, detail)` at one point of `close_task`, in the order it asks them:
-    `findings`, `lock`, `route`, `commit`, `answer`."""
+    `findings`, `lock`, `noop`, `route`, `commit`, `answer`."""
     return _at_point(CLOSE_POINTS, "_close_plan", point, facts)
 
 
@@ -14154,6 +14174,118 @@ def _reviewer_facts(ctx, task, due, reviewer, stepped):
 
 
 # --- a task's close and advance: the facts read, the arm performed ------------
+def declared_reading(ctx, task):
+    """`_scoped_commit.declared_change` of `task`, read in the tree the drive
+    closes in - a wave member's bytes are integrated there and show as
+    uncommitted. A journal or a reading that raises is `cannot-tell`, never
+    `unchanged`."""
+    try:
+        rows = _journal_io.read_all(ctx["project"], ctx.get("config"))
+        manifest, phase = load_phase(ctx)
+        return _scoped_commit.declared_change(
+            ctx["project"], ctx["gitRoot"], manifest, phase, plan_task(ctx, task),
+            start_head=_scoped_commit.start_head_of(rows, task))
+    except Exception as exc:                                   # noqa: BLE001
+        return {"state": "cannot-tell", "why": "the reading failed: %s" % (exc,)}
+
+
+def fixed_bugs(ctx, task):
+    """The ids of the bugs `task` is the fix task of - its `bugId`, and each
+    bug whose `taskId` names it: the reading `done --no-change` refuses on."""
+    manifest = load_phase(ctx)[0]
+    node = plan_task(ctx, task)
+    own = [str(node["bugId"])] if node.get("bugId") else []
+    return sorted(set(own) | set(
+        str(b.get("id")) for b in manifest.get("bugs") or []
+        if isinstance(b, dict) and b.get("taskId") == task["id"] and b.get("id")))
+
+
+def no_change_gaps(ctx, task, reviewer):
+    """What keeps `task`'s filed review from carrying a no-change close, each
+    said; empty for a clean one: no finding above low (`sendback_owed`), an
+    intent answering `matches` with red-first not `not-proved`
+    (`review_items`), and no finding held (`review_holding`)."""
+    if reviewer is None:
+        return ["no per-task review is filed for this start"]
+    above, _intent = sendback_owed(reviewer)
+    gaps = (["the review holds %d finding(s) above low" % (len(above),)]
+            if above else [])
+    items = review_items(reviewer)
+    if items:
+        gaps.append("the review answers %s" % (items,))
+    elif ((reviewer.get("intent") or {}).get("answer")) != "matches":
+        gaps.append("the review's intent does not answer matches")
+    held = review_holding(ctx, task, reviewer)
+    if held:
+        gaps.append("%d finding(s) of the review are held" % (len(held),))
+    return gaps
+
+
+def no_change_reason(reviewer, session, reading):
+    """The reason a no-change close over an empty declared diff carries: the
+    reviewer's own intent note, its `session` (None when the start records
+    none), and the reading's basis - each declared path's state at the start
+    and each commit another task landed."""
+    intent = (reviewer or {}).get("intent") or {}
+    note = str(intent.get("note") or "").strip()
+    basis = _scoped_commit.unchanged_basis(reading)
+    return "%s; %s; basis: %s" % (
+        "the per-task review answers intent matches, noting: %s" % (note,)
+        if note else "the per-task review answers intent matches with no note",
+        "reviewer session %s" % (session,) if session
+        else "no reviewer session is recorded for this start",
+        "; ".join(basis) if basis
+        else "the reading of the declared work states no basis")
+
+
+def noop_close(ctx, task, reviewer):
+    """The `noop` point of `close_task`: None when the commit path goes on,
+    False when it closed the task no-change on a clean review, else the
+    decision or stop to print."""
+    read = []
+
+    def declared():
+        read.append(declared_reading(ctx, task))
+        return read[0]
+    arm, detail = _close_plan("noop", {
+        "declared": declared, "bugs": lambda: fixed_bugs(ctx, task),
+        "gaps": lambda: no_change_gaps(ctx, task, reviewer),
+        "risk": lambda: plan_task(ctx, task).get("risk")})
+    if arm == "go-on":
+        return None
+    if arm == "bug-fix":
+        return decision(ctx, "no-change", task, (
+            "the declared work carries no change since the start, but %s is the "
+            "fix task of %s and `done --no-change` refuses a fix task, so the "
+            "no-change answer is refused: cancel the task (/audit:task cancel "
+            "%s --reason ...), then record the verdict on the bug (/audit:bug "
+            "close %s not_a_bug|wontfix)" % (task["id"], ", ".join(detail),
+                                             task["id"], detail[0])),
+            extra={"bugs": detail})
+    if arm == "no-change":
+        return decision(ctx, "no-change", task, (
+            "the declared work carries no change since the start, and the drive "
+            "does not close it no-change because %s" % ("; ".join(detail),)))
+    sessions = [e.get("sessionId") for e in task_sessions(
+        plan_task(ctx, task), "reviewer") if e.get("sessionId")]
+    reason = no_change_reason(reviewer, sessions[-1] if sessions else None,
+                              read[0])
+    if arm == "ask-no-change":
+        return decision(ctx, "no-change", task, (
+            "the declared work carries no change since the start and the review "
+            "is clean, but the task is high-risk, so a human answers the close; "
+            "reason to give: %s" % (reason,)), extra={"reason": reason})
+    stop = close_carrying(
+        ctx, task, ["--no-change"],
+        lambda argv: _verb_with_text(ctx, "audit-task.py", argv, "--reason",
+                                     reason))
+    if stop is not None:
+        return stop
+    ctx["did"].append("%s %s (no change): the drive closed it no-change on the "
+                      "review - %s" % (CLOSED, task["id"], reason))
+    return False
+
+
 def close_carrying(ctx, task, args, send=None):
     """Close `task` through `audit-task.py done <args>`, carrying every stage
     queued for it (`stage_args`) - the one way the drive closes a task, so no
@@ -14622,6 +14754,14 @@ def close_task(ctx, phase, task, intent_basis=None):
     if moved == "tests-moved":
         return decision(ctx, "tests-moved", task, ", ".join(changed),
                         extra={"changed": changed})
+    # AN EMPTY DECLARED DIFF IS DECIDED BEFORE THE COMMIT: the commit verb
+    # refuses a tree with nothing declared to commit, so asking it first turns
+    # "nothing needed to change" into a refusal.
+    noop = noop_close(ctx, task, reviewer)
+    if noop is False:
+        return None
+    if noop is not None:
+        return noop
     route, _none = _close_plan("route", {
         "session": lambda: recorded_session(task)})
     # THE RECORD COMMIT IS TIMED HERE, as the commit verb's own runs added up
@@ -14680,7 +14820,9 @@ def close_task(ctx, phase, task, intent_basis=None):
     closing, sha = _close_plan("commit", {"sha": sha,
                                           "own": lambda: own_commit(ctx, task)})
     if closing == "no-change":
-        return decision(ctx, "no-change", task, "")
+        return decision(ctx, "no-change", task,
+                        "the commit step named no commit, and this attempt "
+                        "landed none of the task's work")
     extra = ["--commit", sha, "--from-return"]
     if intent_basis is None:
         stop = close_carrying(ctx, task, extra)

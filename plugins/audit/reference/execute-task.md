@@ -942,6 +942,17 @@ verb writes and refuses, and what the run commands leave behind, is
         instead, and when the reading is `cannot-tell` it says why. `done --commit` asks the
         same two of the commit it names.
 
+        **The drive (`/audit:phase`) asks that reading before it asks the commit.** When the
+        declared work is `unchanged` and the per-task review is clean — no finding above low,
+        none held, intent `matches`, red-first not `not-proved` — it closes the task
+        `--no-change` itself, the reason carrying the reviewer's intent note, the review's
+        session (or that none is recorded) and the reading's basis, and never runs the commit.
+        Anything else over an unchanged reading is the `no-change` decision, never
+        `commit-refused`: its reason names what the review lacks; over a high-risk task it
+        carries the reason to give, so a human closes it with one answer; over a bug's fix
+        task it withholds the `no-change` answer, which `done --no-change` refuses there, and
+        names the route left open — cancel the task, then `/audit:bug close`.
+
         **The commit is bound to the gate you recorded above, and the script enforces it.** It
         reads the task's newest recorded run — the runs carrying its task id, so a task measured
         by its phase's gate under `--task` counts and a sign-off run does not — and refuses unless

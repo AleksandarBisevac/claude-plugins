@@ -10982,8 +10982,14 @@ def _lock_stop_cases(check):
           "phase-%s: %r" % (PHASE, (code, text, held_now)),
           code == 2 and "needs --reason" in text and not held_now
           and "lock" not in _drive_state(root))
-    root, mpath = _repo("lockpending", task_ids=TASKS[:1], per_task="phase")
-    drive(M, root, mpath, findings=FINDINGS, answer=None)
+    # A high-risk task's confirmation is a decision asked before any close, so
+    # the drive stops on it whatever the close would decide.
+    root, mpath = _repo("lockpending", task_ids=TASKS[:1])
+
+    def high(plan):
+        plan["phases"][0]["tasks"][0]["risk"] = "high"
+    _commit_plan(root, mpath, high, "fixture: P1.1 is high risk")
+    drive(M, root, mpath, answer=None)
     pending_before = _waiting(root)
     code, text = _next(M, root, mpath, "--answer", "no-such-option", "--reason", "x")
     held_now = "phase-%s" % (PHASE,) in _verb(
@@ -18541,14 +18547,17 @@ def _close_evidence_cases(check):
         "src/f1.txt": _read(os.path.join(root, "src", "f1.txt")).decode("utf-8")})
     code, text = _next(M, root, mpath)
     task = tasks_of(mpath).get("P1.1", {})
-    check("ce1 a return filed `not-attempted` over an empty change is refused at "
-          "the close, as the decision commit-refused - the task stays in progress, nothing is printed closed, "
-          "and the refusal names the evidence and offers restart or cancel: %r"
+    # The empty change is decided before any commit: under the review this
+    # fixture files clean, the drive closes it no-change on that review's
+    # basis, and the commit verb's close-evidence refusal is never reached.
+    check("ce1 a return filed `not-attempted` over an empty change is never "
+          "refused at the commit: under a clean review it closes no-change on "
+          "the review's basis, with no commit: %r"
           % ((code, task.get("status"), text[:600]),),
-          code == 0 and "decide commit-refused P1.1" in text
-          and task.get("status") == "in_progress"
-          and not task.get("commit") and M.CLOSED not in text
-          and "not-attempted" in text and "cancel" in text)
+          code == 0 and "commit-refused" not in text
+          and task.get("status") == "done" and not task.get("commit")
+          and "is unchanged since" in str(
+              ((task.get("outcome") or {}).get("noChange") or {}).get("reason")))
 
     root, mpath = _repo("ce-absent", task_ids=TASKS[:1], per_task="phase")
     _commit_plan(root, mpath, _with_tests_add, "fixture: tests.add")
@@ -36410,44 +36419,40 @@ def _timing_close_cases(check):
           and (excess <= 0 or ("resolution" in summary["windowBasis"]
                                and summary["windowMs"] == summary["attributedMs"])))
 
-    # (b) THE NO-CHANGE ANSWER: the commit finds nothing to commit, the drive
-    # asks, and the answer closes the task through `done --no-change`. On the
-    # Agent route nothing writes the task between the hand-outs and the close,
-    # so every stage queued rides the close or is lost.
-    # HEAD already holds the bytes the executor writes, so its edit changes
-    # nothing and the gate's verdict is of a tree the close finds clean; the
-    # commit step answers as the writer path's verb does over such a tree.
+    # (b) THE NO-CHANGE CLOSE: HEAD already holds the bytes the executor
+    # writes, so the declared work carries no change since the start, and the
+    # clean review closes it `--no-change` before any commit is asked - the
+    # real commit verb, never run. On the Agent route nothing writes the task
+    # between the hand-outs and the close, so every stage queued rides the
+    # close or is lost.
     root_n, mpath_n = _repo("tm-nochange", task_ids=TASKS[:1])
     _edit(root_n, "P1.1", "changed by P1.1\n")
     _harness.git(root_n, "commit", "-qam", "the work, already there")
     _to_close(M, root_n, mpath_n, duration=1200)
     real = M.run_verb
+    verbs_n = []
 
-    def no_commit(ctx, name, args, *rest, **kw):
-        if name == "commit-task-work.py":
-            return 0, "nothing to commit\n", ""
+    def watched(ctx, name, args, *rest, **kw):
+        verbs_n.append(name)
         return real(ctx, name, args, *rest, **kw)
-    # The verb answers the same way on the call that answers: the decision is
-    # computed again there, from the verb's answer.
-    M.run_verb = no_commit
+    M.run_verb = watched
     try:
         code_a, text_a = _next_text(M, root_n, mpath_n)
-        code_b, text_b = _next(M, root_n, mpath_n, "--answer", "no-change",
-                               "--reason", "the work was already there")
     finally:
         M.run_verb = real
+    code_b, text_b = None, ""
     task_n = _tm_task(mpath_n)
     # The gate recorder's own stages are in the shard beside the queued ones,
     # written by the run itself; the drive's are every other.
     drive_n = [s for s in _tm_stages(mpath_n)
                if "(run-test-gate --record)" not in str(s.get("basis"))]
-    check("tm11 a task closed by the no-change answer carries every stage queued "
+    check("tm11 a task the drive closes no-change carries every stage queued "
           "for it - the writer's and the reviewer's among them - once each, and "
           "the drive's state keeps no queue for it: %r"
           % ((code_a, text_a[-400:], code_b, text_b[-300:],
               task_n.get("status"), task_n.get("timing"), _drive_state(root_n)),),
-          instruction(text_a) == ("decide", "no-change", None)
-          and code_b == 0 and task_n.get("status") == "done"
+          "commit-task-work.py" not in verbs_n
+          and code_a == 0 and task_n.get("status") == "done"
           and not task_n.get("commit")
           and set(s.get("kind") for s in drive_n) >= {"writer", "reviewer"}
           and len(drive_n) == len(set(
@@ -38094,8 +38099,8 @@ def _lm_drive(M, label, lose, last="triage-again", refusals=None,
     refusals the task's notes record once the last call ran: a commit asked
     again records another, with the same print as a refusal read back. With
     `undo` the writer's edit to the task's declared file is undone before the
-    confirm, so the commit after it carries no change the task declares and
-    is refused."""
+    confirm, so the declared work carries no change and the close is the
+    no-change decision, asked before any commit."""
     root, mpath = _repo("lm-" + label, task_ids=TASKS[:1], per_task="always")
     with open(os.path.join(root, "notes.txt"), "w", encoding="utf-8") as fh:
         fh.write("v0\n")
@@ -38189,26 +38194,26 @@ def _lost_marks_cases(check):
           "fact asks for - so an equal pair is not two drives losing the same "
           "facts alike: %r" % (kept,),
           kept == expected)
-    # A REFUSED COMMIT READ BACK WITH THE STATE FILE LOST: a writer session's
-    # undeclared change is set aside at the commit, so the refusal here is the
-    # one a session's commit does meet - the writer's edit undone, the task's
-    # declared files carrying no change. It must be read off the plan and
-    # git, never off the state file, or the next call after it is lost asks
-    # something else.
+    # AN EMPTY DECLARED DIFF READ BACK WITH THE STATE FILE LOST: the writer's
+    # edit undone, the task's declared files carry no change, so the close of
+    # this high-risk task is the no-change decision, asked before any commit
+    # and never a commit refusal. It must be read off the plan and git, never
+    # off the state file, or the next call after it is lost asks something
+    # else.
     refused = []
     kept_r, keyed_r = _lm_drive(M, "kept-r", False, "refused-again",
                                 refused, undo=True)
     lost_r, _n = _lm_drive(M, "lost-r", True, "refused-again", refused,
                            undo=True)
     check("lm1r with the drive's state file deleted before every call, "
-          "a refused commit prints the same sequence as with it kept, "
-          "the file kept holds no entry for the task, and each run "
-          "records the refusal once - read back after it, never asked "
-          "again: %r" % ((keyed_r, refused, kept_r, lost_r),),
-          lost_r == kept_r and keyed_r == [] and refused == [1, 1])
-    check("lm2r THE TWIN: the kept sequence ends on the commit refused, "
-          "asked again after the answer - so an equal pair is not two "
-          "drives that never reached the refusal: %r" % (kept_r,),
+          "an empty declared diff prints the same sequence as with it kept, "
+          "the file kept holds no entry for the task, and neither run "
+          "records a commit refusal - the commit is never asked: %r"
+          % ((keyed_r, refused, kept_r, lost_r),),
+          lost_r == kept_r and keyed_r == [] and refused == [0, 0])
+    check("lm2r THE TWIN: the kept sequence ends on the no-change decision, "
+          "asked again on the next call - so an equal pair is not two "
+          "drives that never reached the close: %r" % (kept_r,),
           kept_r == [("start", 0, ("dispatch", "executor", "P1.1")),
                      ("red", 0, ("decide", "gate-red-writer", None)),
                      ("rerun", 0, ("dispatch", "reviewer", "P1.1")),
@@ -38216,9 +38221,9 @@ def _lost_marks_cases(check):
                      ("scope", 0, ("decide", "scope-changed", None)),
                      ("accept", 0, ("decide", "high-risk", None)),
                      ("risk-again", 0, ("decide", "high-risk", None)),
-                     ("confirm", 0, ("decide", "commit-refused", None)),
+                     ("confirm", 0, ("decide", "no-change", None)),
                      ("refused-again", 0,
-                      ("decide", "commit-refused", None))])
+                      ("decide", "no-change", None))])
 
 
 # --- a lost drive state, between every two calls of a wave driven to sign-off -------
@@ -46934,6 +46939,204 @@ def _next_text(M, root, mpath):
     return code, "\n".join(said)
 
 
+def _noop_close_cases(M, check):
+    """An empty declared diff is decided before the commit: a clean review
+    closes it no-change on its basis, anything else is the no-change decision,
+    never commit-refused."""
+    def unchanged_repo(name, answer="matches", shape=None):
+        root, mpath = _repo(name, task_ids=TASKS[:1])
+        if shape is not None:
+            _commit_plan(root, mpath, shape, "fixture: the task's shape")
+        _edit(root, "P1.1", "changed by P1.1\n")
+        _harness.git(root, "commit", "-qam", "the work, already there")
+        _next_text(M, root, mpath)
+        _file_executor(root, mpath, "P1.1")
+        _next_text(M, root, mpath)
+        if answer is not None:
+            _file_reviewer(root, mpath, "P1.1", answer)
+        return root, mpath
+
+    root, mpath = unchanged_repo("nc-clean")
+    real, verbs = M.run_verb, []
+
+    def watched(ctx, name, args, *rest, **kw):
+        verbs.append(name)
+        return real(ctx, name, args, *rest, **kw)
+    M.run_verb = watched
+    try:
+        code, text = _next_text(M, root, mpath)
+    finally:
+        M.run_verb = real
+    task = tasks_of(mpath).get("P1.1") or {}
+    held = str(((task.get("outcome") or {}).get("noChange") or {}).get("reason"))
+    check("nc1 an empty declared diff under a clean review is closed no-change "
+          "by the drive, its reason quoting the reviewer's note and the basis, "
+          "and commit-task-work never runs: %r"
+          % ((code, text[-400:], task.get("status"), held, verbs),),
+          code == 0 and task.get("status") == "done" and not task.get("commit")
+          and "commit-task-work.py" not in verbs
+          and held.count("as asked: ") == 1
+          and "is unchanged since" in held
+          and held.count("reviewer session %s" % (WRITER_SESSION,)) == 1
+          and "commit-refused" not in text)
+
+    # A bug's fix task: never closed no-change, whatever its review; the
+    # decision withholds the no-change answer and names the route.
+    def bug_fix(plan):
+        plan["phases"][0]["tasks"][0]["bugId"] = "BUG-1"
+        plan["bugs"] = [{"id": "BUG-1", "title": "f1 is wrong", "status": "open",
+                         "taskId": "P1.1", "description": "f1 is wrong"}]
+    root, mpath = unchanged_repo("nc-bug", shape=bug_fix)
+    code, text = _next_text(M, root, mpath)
+    code_a, text_a = _next(M, root, mpath, "--answer", "no-change", "--reason",
+                           "nothing needed to change")
+    task = tasks_of(mpath).get("P1.1") or {}
+    check("nc7 a bug's fix task with an empty declared diff and a clean review "
+          "is never closed no-change: the decision names the cancel-then-bug-"
+          "close route and refuses the no-change answer: %r"
+          % ((code, text[-500:], code_a, text_a[-300:], task.get("status")),),
+          code == 0 and instruction(text) == ("decide", "no-change", None)
+          and "/audit:bug close" in text and "/audit:task cancel" in text
+          and code_a == 2 and task.get("status") == "in_progress"
+          and not task.get("noChange") and M.CLOSED not in text)
+
+    # A high-risk task under the same clean review: the no-change decision with
+    # its reason given, which one answer closes; nc1 is the twin without risk.
+    def high(plan):
+        plan["phases"][0]["tasks"][0]["risk"] = "high"
+    root, mpath = unchanged_repo("nc-high", shape=high)
+    code_r, text_r = _next_text(M, root, mpath)
+    code, text = _next(M, root, mpath, "--answer", "confirm")
+    before = (tasks_of(mpath).get("P1.1") or {}).get("status")
+    code_a, text_a = _next(M, root, mpath, "--answer", "no-change", "--reason",
+                           "the review's reason, given")
+    task = tasks_of(mpath).get("P1.1") or {}
+    check("nc8 a high-risk task with an empty declared diff and a clean review "
+          "is the no-change decision with its reason given, never a close by "
+          "the drive, and the answer closes it: %r"
+          % ((instruction(text_r), code, text[-500:], before, code_a,
+              task.get("status")),),
+          instruction(text_r) == ("decide", "high-risk", None)
+          and instruction(text) == ("decide", "no-change", None)
+          and "reason to give: the per-task review answers intent matches" in text
+          and before == "in_progress" and code_a == 0
+          and task.get("status") == "done" and not task.get("commit"))
+
+    # A declared file another task's recorded commit landed during the
+    # attempt: the reading is unchanged, and the close names that task and
+    # commit. Its twin is nc1, where no other task landed anything.
+    root, mpath = _repo("nc-landed", task_ids=TASKS[:2])
+    _next_text(M, root, mpath)
+    _file_executor(root, mpath, "P1.1")
+    _next_text(M, root, mpath)
+    _file_reviewer(root, mpath, "P1.1")
+    # Landed after both sessions filed, so neither reads it as its own move.
+    _harness.git(root, "commit", "-qm", "the work, landed by another task",
+                 "--", "src/f1.txt")
+    landed = _git_out(root, "rev-parse", "HEAD").strip()
+
+    def records_it(plan):
+        plan["phases"][0]["tasks"][1]["commit"] = landed
+    _commit_plan(root, mpath, records_it, "fixture: P1.2 records the commit")
+    code, text = _next_text(M, root, mpath)
+    task = tasks_of(mpath).get("P1.1") or {}
+    said = str(((task.get("outcome") or {}).get("noChange") or {}).get("reason"))
+    check("nc9 an empty declared diff whose file another task's recorded commit "
+          "landed closes no-change with a reason naming that task and commit: %r"
+          % ((code, text[-400:], task.get("status"), said),),
+          task.get("status") == "done" and not task.get("commit")
+          and said.count("src/f1.txt was already landed by P1.2 in %s"
+                         % (landed[:12],)) == 1)
+
+    # A review answering `diverges` over the empty diff, asked again after its
+    # one send-back: the no-change decision naming it, never commit-refused and
+    # never a close. nc1 is the twin whose review matches.
+    root, mpath = unchanged_repo("nc-diverges", answer="diverges")
+    steps = [_next_text(M, root, mpath)]
+    _file_executor(root, mpath, "P1.1")
+    steps.append(_next_text(M, root, mpath))
+    _file_reviewer(root, mpath, "P1.1", "diverges")
+    code, text = _next_text(M, root, mpath)
+    task = tasks_of(mpath).get("P1.1") or {}
+    check("nc10 an empty declared diff under a review answering diverges is the "
+          "no-change decision naming the intent, not commit-refused and not a "
+          "close: %r" % ((code, [t[-200:] for _c, t in steps], text[-500:],
+                          task.get("status")),),
+          instruction(text) == ("decide", "no-change", None)
+          and "the review answers intent diverges" in text
+          and "commit-refused" not in text
+          and task.get("status") == "in_progress" and M.CLOSED not in text)
+
+    # No per-task review filed: the close point asked over the real tree of a
+    # started task whose reviewer has not filed, as the close a not-asked
+    # answer makes reaches it. nc1, with its review filed, is the twin.
+    root, mpath = unchanged_repo("nc-unreviewed", answer=None)
+    ctx = _drive_ctx(root, mpath)
+    with open(os.path.join(root, ".claude", "audit.config.json"),
+              encoding="utf-8") as fh:
+        ctx["config"] = json.load(fh)
+    _manifest, phase = M.load_phase(ctx)
+    task = [t for t in phase["tasks"] if t["id"] == "P1.1"][0]
+    with _Env(root):
+        said = M.noop_close(ctx, task, None)
+    pending = _waiting(root) or {}
+    check("nc11 an empty declared diff with no per-task review filed is the "
+          "no-change decision whose reason says no review is filed: %r"
+          % ((said, pending),),
+          said not in (None, False) and pending.get("decision") == "no-change"
+          and " ".join((said or {}).get("lines") or []).count(
+              "no per-task review is filed for this start") == 1
+          and "commit-refused" not in str(said)
+          and (tasks_of(mpath).get("P1.1") or {}).get("status") == "in_progress")
+
+    # The planner's arms, each beside the near input where it stays quiet.
+    def plan(state, bugs=(), gaps=(), risk=None):
+        return M._close_plan("noop", {
+            "declared": {"state": state}, "bugs": list(bugs),
+            "gaps": list(gaps), "risk": risk})
+    check("nc2 only an unchanged reading is decided here; changed, cannot-tell "
+          "and no-declared-work go on to the commit",
+          [plan(s)[0] for s in ("changed", "cannot-tell", "no-declared-work",
+                                "unchanged")]
+          == ["go-on", "go-on", "go-on", "close-no-change"])
+    check("nc3 a bug's fix task is never closed no-change, clean review or not",
+          plan("unchanged", bugs=["BUG-1"]) == ("bug-fix", ["BUG-1"])
+          and plan("unchanged")[0] == "close-no-change")
+    check("nc4 a high-risk task under a clean review is the no-change decision a "
+          "human answers, never a close; its twin without the risk closes",
+          plan("unchanged", risk="high")[0] == "ask-no-change"
+          and plan("unchanged", risk="medium")[0] == "close-no-change")
+    clean = {"findings": [], "intent": {"answer": "matches", "note": "n"}}
+    keep = M.review_holding
+    M.review_holding = lambda ctx, task, reviewer: []
+    try:
+        gaps = dict((k, M.no_change_gaps(None, None, r)) for k, r in (
+            ("clean", clean), ("none", None),
+            ("diverges", dict(clean, intent={"answer": "diverges"})),
+            ("med", dict(clean, findings=[{"severity": "med"}])),
+            ("low", dict(clean, findings=[{"severity": "low"}]))))
+    finally:
+        M.review_holding = keep
+    check("nc5 the review gaps: none for a clean review or a low finding, and a "
+          "said gap for no review filed, an intent that diverges, and a finding "
+          "above low: %r" % (gaps,),
+          gaps["clean"] == [] and gaps["low"] == []
+          and gaps["none"] == ["no per-task review is filed for this start"]
+          and gaps["diverges"] == ["the review answers intent diverges"]
+          and gaps["med"] == ["the review holds 1 finding(s) above low"]
+          and plan("unchanged", gaps=gaps["diverges"])[0] == "no-change")
+    reading = {"before": {"a.py": {"commit": "f" * 40}},
+               "landedByOthers": [("b.py", "e" * 40, "P9.9")]}
+    reason = M.no_change_reason(clean, "s-1", reading)
+    unsaid = M.no_change_reason(clean, None, reading)
+    check("nc6 the reason names the reviewer's note, its session, and a file "
+          "another task landed by that task and commit: %r" % (reason,),
+          "noting: n" in reason and "reviewer session s-1" in reason
+          and "no reviewer session is recorded" in unsaid
+          and "b.py was already landed by P9.9 in %s" % ("e" * 12,) in reason
+          and "a.py is unchanged since %s" % ("f" * 12,) in reason)
+
+
 def _to_close(M, root, mpath, duration=None):
     """Play the main loop up to the step that commits and closes P1.1: its
     executor and its reviewer have filed, nothing else has happened. With
@@ -47024,63 +47227,71 @@ def _committed_close_cases(check):
           and carriers[0].startswith(str(task3.get("commit")))
           and head.startswith(str(task3.get("commit"))))
 
-    # The twin that keeps the fix from firing on everything, with a REAL carrier:
-    # the commit step makes the commit and reports nothing to commit, and a
-    # withdrawal row then takes its row back (as the writer appends when the
-    # commit it announced was not made). The commit stands in history carrying
-    # its trailer, and the task still has no commit of its own - no-change is
-    # the question it is asked. A step that listed every carrier would close it.
-    root_n, mpath_n = _repo("tcc-none", task_ids=TASKS[:1])
-    _to_close(M, root_n, mpath_n)
-
-    def commit_then_withdraw(code, out, err):
-        for row in M._journal_io.read_all(root_n):
+    # A carrier whose row was withdrawn is in the attempt's span, so the
+    # declared work changed since the start: the step goes to the commit path
+    # and is never offered no-change, and the real verb, finding nothing left
+    # to commit, refuses naming the commit to close on. The twin keeps the row,
+    # and the step closes on that commit (`own_commit`).
+    def landed_by_hand(name, withdraw):
+        root, mpath = _repo(name, task_ids=TASKS[:1])
+        _to_close(M, root, mpath)
+        title = str((tasks_of(mpath).get("P1.1") or {}).get("title") or "P1.1")
+        with _Env(root):
+            made = _verb(root, "commit-task-work.py", [
+                mpath, "P1.1", "--project", root, "--subject", title])
+        for row in M._journal_io.read_all(root) if withdraw else ():
             details = row.get("details") if isinstance(row, dict) else None
             nonce = (details or {}).get(M._invariants.NONCE_KEY)
             if nonce and details.get("taskId") == "P1.1":
-                M._journal_io.append(root_n, {
+                M._journal_io.append(root, {
                     "action": M._invariants.ACTION_COMMIT_WITHDRAWN,
                     "actor": {"via": "fixture"}, "target": "P1.1",
                     "summary": "the commit was refused",
                     "details": {"taskId": "P1.1", M._invariants.NONCE_KEY: nonce,
                                 "reason": "a hook refused it"}})
-        return 0, "nothing to commit\n", ""
+        real, verbs = M.run_verb, []
 
-    real = _after_verb(M, "commit-task-work.py", commit_then_withdraw)
-    try:
-        code_n, text_n = _next_text(M, root_n, mpath_n)
-    finally:
-        M.run_verb = real
-    task_n = tasks_of(mpath_n).get("P1.1") or {}
-    carriers_n = _git_out(root_n, "log", "--format=%H", "--grep=Audit-Row: ").split()
-    check("tcc4 a task whose only carrier in the range is a commit its row "
-          "withdrew is still asked no-change - the carrier is really in history: %r"
-          % ((code_n, text_n[-300:], task_n.get("status"), carriers_n),),
-          len(carriers_n) == 1
-          and instruction(text_n) == ("decide", "no-change", None)
-          and "no-change" in text_n and task_n.get("status") == "in_progress"
-          and not task_n.get("commit"))
+        def watched(ctx, verb, args, *rest, **kw):
+            verbs.append(verb)
+            return real(ctx, verb, args, *rest, **kw)
+        M.run_verb = watched
+        try:
+            code, text = _next_text(M, root, mpath)
+        finally:
+            M.run_verb = real
+        carriers = _git_out(root, "log", "--format=%H",
+                            "--grep=Audit-Row: ").split()
+        return (made, code, text, tasks_of(mpath).get("P1.1") or {}, carriers,
+                verbs)
+    made_n, code_n, text_n, task_n, carriers_n, verbs_n = landed_by_hand(
+        "tcc-none", True)
+    check("tcc4 a task whose only carrier in the span is a commit its row "
+          "withdrew is never offered no-change: the step asks the real commit "
+          "verb, whose refusal names done --commit with that commit: %r"
+          % ((made_n, code_n, text_n[-500:], task_n.get("status"), carriers_n,
+              verbs_n),),
+          made_n[0] == 0 and len(carriers_n) == 1
+          and instruction(text_n)[:2] == ("decide", "commit-refused")
+          and "decide no-change" not in text_n
+          and "--commit %s" % (carriers_n[0][:12],) in text_n
+          and verbs_n.count("commit-task-work.py") == 1
+          and task_n.get("status") == "in_progress" and not task_n.get("commit"))
+    made_k, code_k, text_k, task_k, carriers_k, verbs_k = landed_by_hand(
+        "tcc-kept", False)
+    check("tcc4b THE TWIN: the carrier's row kept, the step closes on the "
+          "commit the attempt landed, never no-change: %r"
+          % ((made_k, code_k, text_k[-400:], task_k.get("status"),
+              task_k.get("commit"), carriers_k),),
+          made_k[0] == 0 and len(carriers_k) == 1
+          and task_k.get("status") == "done"
+          and carriers_k[0].startswith(str(task_k.get("commit") or "-"))
+          and not task_k.get("noChange") and "decide no-change" not in text_k)
 
-    # ...and the plain twin: a commit step that made no commit and left the work
-    # in the tree is a task with no commit of its own.
-    root_p, mpath_p = _repo("tcc-plain", task_ids=TASKS[:1])
-    _to_close(M, root_p, mpath_p)
-    real = M.run_verb
-
-    def no_commit(ctx, name, args, *rest, **kw):
-        if name == "commit-task-work.py":
-            return 0, "nothing to commit\n", ""
-        return real(ctx, name, args, *rest, **kw)
-    M.run_verb = no_commit
-    try:
-        code_p, text_p = _next_text(M, root_p, mpath_p)
-    finally:
-        M.run_verb = real
-    task_p = tasks_of(mpath_p).get("P1.1") or {}
-    check("tcc5 a task that made no commit at all is still asked no-change: %r"
-          % ((code_p, text_p[-300:], task_p.get("status")),),
-          instruction(text_p) == ("decide", "no-change", None)
-          and task_p.get("status") == "in_progress")
+    # No twin stands here for a commit step that made no commit over
+    # uncommitted declared work: the real commit verb never answers that way
+    # for such a tree, and a commit an attempt did land is the own-commit
+    # cases' (`oc*`). The empty declared diff is decided before the commit:
+    _noop_close_cases(M, check)
 
 
 # --- own_commit, one filter at a time ----------------------------------------

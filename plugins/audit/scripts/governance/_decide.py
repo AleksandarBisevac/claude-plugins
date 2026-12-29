@@ -346,7 +346,10 @@ WITHHELD_WHY = {
     "redispatch": "the reviewer session it names stated findings and is "
                   "unresolved, and a fresh session would replace them unread",
     "re-review": "the reviewer session it names stated findings and is "
-                 "unresolved, and a fresh session would replace them unread"}
+                 "unresolved, and a fresh session would replace them unread",
+    "no-change": "the task is the fix task of a bug, and `done --no-change` "
+                 "refuses one: cancel the task, then record the verdict on "
+                 "the bug with /audit:bug close"}
 # The `redispatch` of a `phase-return-unread` over a validation pass is
 # withheld for a different cause than a session that stated findings: no fresh
 # session replaces a validation pass's.
@@ -382,7 +385,9 @@ def withheld(pending):
     `reviewer-return-refused`, `re-review` when the session stated findings
     (`statedFindings`) and `resume` when it did not; of a
     `phase-return-unread`, `redispatch` unless the record says its `scope` is
-    the phase `review` and `statedFindings` is false. A record that does
+    the phase `review` and `statedFindings` is false; of a `no-change`,
+    `no-change` when the record names the bugs the task fixes (`bugs`). A
+    record that does
     not say is read as the answer not open, so it fails closed; any other
     decision withholds nothing. Pure: the one reading both the printed offer
     and the refusal of an answer ask."""
@@ -405,6 +410,9 @@ def withheld(pending):
         open_over = (pending.get("scope") == "review"
                      and pending.get("statedFindings") is False)
         return () if open_over else ("redispatch",)
+    # A fix task's no-change close would store its bug fixed with no fix commit.
+    if decision == "no-change":
+        return ("no-change",) if pending.get("bugs") else ()
     return ()
 
 

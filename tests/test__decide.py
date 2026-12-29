@@ -236,7 +236,19 @@ def _cases(check):
           "verdict: %r" % (got,),
           got == [(), ("override",), ("override",), (), ()]
           and set(M.WITHHELD_WHY) == {"override", "resume", "redispatch",
-                                      "re-review"})
+                                      "re-review", "no-change"})
+
+    # A bug's fix task's no-change decision withholds the no-change answer;
+    # the second direction - a decision naming no bug keeps it - is what a
+    # guard withholding everywhere fails.
+    fix = M.withheld({"decision": "no-change", "bugs": ["BUG-1"]})
+    plain = [M.withheld({"decision": "no-change", "bugs": b}) for b in ([], None)]
+    check("dc30 no-change is withheld from a no-change decision over a bug's "
+          "fix task and kept for one naming no bug, and the refusal names the "
+          "cancel-then-bug-close route: %r" % ((fix, plain),),
+          fix == ("no-change",) and plain == [(), ()]
+          and "/audit:bug close" in M.withheld_why(
+              {"decision": "no-change", "bugs": ["BUG-1"]}, "no-change"))
 
     # A reviewer session that stated findings is unresolved: no fresh session
     # is offered over it, and a shape refusal resumes that same session. The
