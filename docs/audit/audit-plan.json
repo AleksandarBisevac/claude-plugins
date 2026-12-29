@@ -22280,6 +22280,9 @@
     ],
     "changelog.d/P237.11.fixed.md": [
       "P237.11"
+    ],
+    "changelog.d/P237.3.documentation.md": [
+      "P237.3"
     ]
   },
   "bugs": [
@@ -25961,7 +25964,7 @@
     {
       "id": "BUG-177-kll",
       "title": "run-test-gate coverage reads a declared directory entry as not named by a run that named files under it",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-28T00:54:37Z",
       "reportedBy": null,
@@ -25971,7 +25974,7 @@
       "actual": null,
       "files": [],
       "taskId": "P237.4",
-      "fixedIn": null,
+      "fixedIn": "9e3afda2ee6d",
       "notes": null
     },
     {

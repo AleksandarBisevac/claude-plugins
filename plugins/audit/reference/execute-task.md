@@ -277,8 +277,8 @@ verb writes and refuses, and what the run commands leave behind, is
         reading, or decided unknown while it can still be measured - nothing spent;
         the printed decision does not offer them, and the refusal names the answers
         open. One measured fast runs inline. No base run starts
-        for a red whose every failing suite is a file the task's `tests.add`
-        created - a regular file git places at no path of the base commit under
+        for a red whose every failing suite, flow or case sits in a file the task's
+        `tests.add` created - a regular file git places at no path of the base commit under
         the filesystem's own comparison of names and pairs with no base file by
         rename or copy, the suite list not cut - nor for one whose red steps a
         clean-tree run of that commit already measured (kept on the red task's
