@@ -25857,7 +25857,7 @@
     {
       "id": "BUG-173-5a4",
       "title": "orchestrator.md Executor skills bullet omits the file-root level resolve_skills now reads",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-27T06:29:47Z",
       "reportedBy": null,
@@ -25867,7 +25867,7 @@
       "actual": null,
       "files": [],
       "taskId": "P237.2",
-      "fixedIn": null,
+      "fixedIn": "65ccb29b0baa",
       "notes": null
     },
     {

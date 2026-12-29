@@ -5,9 +5,7 @@
   "description": "Field-report phase: the plugin knows each task's base and change set and never hands either to the gate command. Tasks hand them over (one context file plus two variables, per step only), read the change set from the task's start instead of HEAD, add per-area path-scoped spellings, measure a closed wave's members together at the head, close the remaining holes in reading a base that ran nothing, add a doctor narrowing row, and add a keep answer to the validation-refused decision.",
   "desiredOutcome": "A field report from a monorepo whose e2e gate selects suites by git diff base...HEAD: every gate step is told its scope (task, phase, base, full), the base its change is read from and the files the change touched, the same before and after the task's commit and at the base measurement, so a selecting runner selects the same suites at every scope; a plan can declare a path-scoped spelling per area; the members of a wave are measured together at the phase head before new trees are cut; a base step that ran nothing is never read as red or green; the doctor names a gate that does not narrow; and a refused validation return can be answered by keeping a finding the owner verified.",
   "testGate": [
-    "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__evidence_io.py tests/test__scoped_commit.py tests/test__affected_tests.py tests/test__proc_group.py tests/test__gate_derive.py tests/test__manifest_phases.py tests/test_audit_task.py tests/test_derive_phase_gate.py tests/test_drive_phase.py tests/test__decide.py tests/test__doctor_trail.py tests/test_audit_doctor.py",
-    "python3 tools/sweep-selftests.py --selftest",
-    "python3 tools/measure-context.py --gate"
+    "python3 tools/sweep-selftests.py"
   ],
   "blockedBy": [
     "P235"

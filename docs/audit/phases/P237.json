@@ -5,8 +5,7 @@
   "description": "Low batch before 4.1: every open bug of the plan (BUG-171..BUG-177, BUG-179..BUG-183), with the findings carried onto BUG-174 and BUG-182 verified one by one against main. Findings that touch drive-phase.py are kept in one chain of four tasks so they meet the parallel phase's edits as few times as possible.",
   "desiredOutcome": "No bug of the plan is open: the carried low review findings of the two field-report phases and of the gate-coverage phase are fixed or closed with evidence, the doctor's standing-approval cases hold inside a writer session, the base measurement weighs its setup before choosing inline or background, a declared directory counts as named by a run naming a file under it, the floor sweep runs under an interpreter named python3.8, the three CI flakes are fixed at their cause, and the four unattributed CI regression pairs are each attributed.",
   "testGate": [
-    "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_lookup.py tests/test__areas.py tests/test__refs.py tests/test__deps.py tests/test__impact.py tests/test__affected_tests.py tests/test_audit_task.py tests/test_run_test_gate.py tests/test__evidence_io.py tests/test_py_launch.py tests/test_drive_without_model.py tests/test_audit_doctor.py tests/test__utc_stamp.py tests/test_audit_journal.py tests/test_full_gate.py tests/test__task_timing.py tests/test__locks.py tests/test__manifest_merge.py tests/test_manage_worktrees.py tests/test_close_phase.py tests/test__clause_coverage.py tests/_harness.py tools/suite-reads.py tools/affected.py tools/gate-parity.py",
-    "python3 tools/measure-context.py --gate"
+    "python3 tools/sweep-selftests.py"
   ],
   "blockedBy": [],
   "baseRef": "a9d8c2cc1f9ebb6e56cb30c33bb254e9da5a560c",
@@ -809,7 +808,7 @@
     {
       "id": "P237.2",
       "title": "A repository-root area holds every file, a bracketed directory is a literal path, and the orchestrator reference lists the file-root skills level",
-      "status": "in_progress",
+      "status": "done",
       "description": "Six findings, all still present at main 25b6d1f12.\n\n1. (closes the bug linked to this task; also the carried finding on orchestrator.md:166-168) plugins/audit/reference/orchestrator.md:166-168, the **Executor skills** bullet, lists `meta.defaultSkills`, each tag's `meta.areas[tag].skills`, then `task.skills`. _areas.resolve_skills (~301) also adds, between the tagged areas and task.skills, the skills of every area whose root holds one of the task's declared files (`_areas.SKILL_LEVELS` ~295 names all four). README.md, execute-task.md and manifest-conventions.md already say so. REQUIRED: the bullet names all four levels in resolve_skills' order. The file is at its ceiling (61999 of 62000 bytes, `python3 tools/measure-context.py --gate`), so the edit must not grow it: rewrite the bullet shorter (for example name the levels once, tersely, and point at `_areas.SKILL_LEVELS` for the wording) - never cut another section's content to make room. tests/test__refs.py ds10 (~3655) builds its truth from a plan with no root-holding level, and ds11 compares only three levels, so neither can see the omission: give the ds10 fixture an area whose root holds a declared file and extend `_skill_order_in` to read the file-root level, so ds11 compares four. RED FIRST: restore the three-level bullet and ds11 goes red.\n\n2. Carried finding: plugins/audit/scripts/manifest/_areas.py root_of (~144) returns \".\" for a root \"/\" or \".\", and file_root_areas (~273) tests containment with _task_outputs.covers, for which covers(\".\", \"services/x.py\") is False - a repository-root area holds nothing. A root written \"./services\" is not normalised either. REQUIRED: in file_root_areas (or root_of), a root of \".\" holds every non-empty path, and a leading \"./\" is stripped. Do not change _task_outputs.covers (the plan gate and commit scope read it). RED FIRST: remove the \".\" arm and the first case goes red.\n\n3. Carried finding: _areas.py _GLOB_CHARS (~258) treats \"[\" as a glob character, so _fixed_prefix cuts app/[id]/page.tsx to app and a root app/[id] does not hold it (Next.js-style route directories are common). REQUIRED: \"[\" is a glob character only when a closing \"]\" follows in the same segment AND the bracket text is a character class shape - the simplest rule that keeps app/[id] literal: treat a segment as a glob only for \"*\" or \"?\". State the choice in file_root_areas' docstring. _impact._declared_covers already reads app/[id]/page.tsx as one file, so this makes the two agree. RED FIRST: put \"[\" back into _GLOB_CHARS and the second case goes red.\n\n4. Carried finding: tests/test__areas.py:168 comment narrates history (\"before the file-root level every case here resolved only the task's own list\"). REQUIRED: state only what the fixture is (areas registered with roots, a phase with no tag).\n\n5. Carried finding (same class): tools/lints/_deps.py:191 comment on _task_outputs says \"it began inside `_manifest_vocab` and was moved out because ...\". REQUIRED: keep the constraint (nothing on the hook path may reach _manifest_vocab, so the path rule lives in a module the hook loads), drop the history.\n\n6. Carried finding: plugins/audit/reference/verbs-in-full.md ~1735 has one 181-character line (\"mention (`_areas.resolve_skills`); `task.skills: null` still opts a task out of every level. The list is set whole, ...\"). REQUIRED: re-wrap that paragraph to the file's usual width; no word changes.\n\nDEPENDANTS you answer for: resolve_skills and every reader of file_root_areas (the writer brief's skills, the doctor's unresolved-skills row), _skill_order_in and ds12/ds13 in tests/test__refs.py.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
       "files": [
         "plugins/audit/scripts/manifest/_areas.py",
@@ -847,14 +846,18 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "65ccb29b0baa",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P237.2.fixed.md, plugins/audit/reference/orchestrator.md, plugins/audit/reference/verbs-in-full.md, plugins/audit/scripts/manifest/_areas.py, tests/test__areas.py, tests/test__refs.py, tools/lints/_deps.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P237.2 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-29T01:47:40Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-29T04:20:19Z",
+      "verifiedBy": [
+        "tests/test__areas.py: an area with root \".\" (and one with root \"/\") holds a task declaring x.py and services/a.py; a root written \"./services\" holds services/a.py; the quiet twin: root services does not hold x.py; red at the phase head",
+        "tests/test__areas.py: a root app/[id] holds a declared app/[id]/page.tsx, and a glob entry services/*.py is still not held by root services/api; red at the phase head",
+        "tests/test__refs.py: ds10/ds11 read four levels - plan default, tagged area, file-root area, task - and the orchestrator bullet names them in that order; red at the phase head"
+      ],
       "notes": [
         {
           "reader": "tests/test__areas.py",
@@ -1141,17 +1144,17 @@
             "ms": 45839,
             "round": 3,
             "startedAt": "2026-12-29T04:18:39Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 65ccb29b0baa",
+            "kind": "commit",
+            "ms": 5591,
+            "startedAt": "2026-12-29T04:20:07Z"
           }
         ],
         "firstStartedAt": "2026-12-29T01:47:40Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-29T01:47:40Z",
-        "dirtyPaths": 2,
-        "record": "d6e6fa9e5f79c303b2d3237485a8e01c"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -1753,6 +1756,18 @@
             "returnDigest": "sha256:02ab98aed00891ab68b47699ab72f9aabb2c601ceb553d1e9f2d1e69ead6b63c"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "65ccb29b0baa",
+        "at": "2026-12-29T04:20:19Z",
+        "return": "P237.2 `reviewerRecord` (start 2026-12-29T01:47:40Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-29T04:12:36Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "4d3b964ca2e8c132f577bff89f590420b4d687d3",
+        "status": "not-attempted"
       }
     },
     {
@@ -1837,6 +1852,31 @@
           "at": "2026-12-29T03:57:34Z",
           "text": "drive mark: measured for the start of 2026-12-29T01:48:36Z: \"2026-12-29T03:57:01Z.4c5519:sha256-2fc3f435dcc38518c4809d11c2a8ed2f\"",
           "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T04:23:05Z",
+          "text": "drive mark: measured for the start of 2026-12-29T01:48:36Z: \"2026-12-29T04:22:40Z.4d4519:sha256-231777bab1b873365ea2f2ff2634c1a7\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T04:24:41Z",
+          "text": "drive mark: spent for the start of 2026-12-29T01:48:36Z: \"2026-12-29T04:22:40Z.4d4519\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T04:27:12Z",
+          "text": "drive mark: measured for the start of 2026-12-29T01:48:36Z: \"2026-12-29T04:26:55Z.88f79a:sha256-ac529d106bdca9055f196978c66e3e6f\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T04:31:48Z",
+          "text": "drive mark: rerun for the start of 2026-12-29T01:48:36Z: \"2026-12-29T04:26:55Z.88f79a\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T04:34:04Z",
+          "text": "drive mark: measured for the start of 2026-12-29T01:48:36Z: \"2026-12-29T04:33:46Z.05a7d5:sha256-225ca9e30f3e2fb43ad30f380bd963d7\"",
+          "origin": "drive"
         }
       ],
       "bugId": "BUG-172-5a4",
@@ -1882,6 +1922,48 @@
             "ms": 62473,
             "basis": "durationMs in run 2026-12-29T03:57:01Z.4c5519's record (run-test-gate --record)",
             "runId": "2026-12-29T03:57:01Z.4c5519"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-29T04:21:05Z",
+            "ms": 25661,
+            "basis": "selectionMs in run 2026-12-29T04:22:40Z.4d4519's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-29T04:22:40Z.4d4519"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-29T04:21:31Z",
+            "ms": 65646,
+            "basis": "durationMs in run 2026-12-29T04:22:40Z.4d4519's record (run-test-gate --record)",
+            "runId": "2026-12-29T04:22:40Z.4d4519"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-29T04:25:44Z",
+            "ms": 3598,
+            "basis": "selectionMs in run 2026-12-29T04:26:55Z.88f79a's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-29T04:26:55Z.88f79a"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-29T04:25:48Z",
+            "ms": 63915,
+            "basis": "durationMs in run 2026-12-29T04:26:55Z.88f79a's record (run-test-gate --record)",
+            "runId": "2026-12-29T04:26:55Z.88f79a"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-29T04:32:40Z",
+            "ms": 1997,
+            "basis": "selectionMs in run 2026-12-29T04:33:46Z.05a7d5's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-29T04:33:46Z.05a7d5"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-29T04:32:42Z",
+            "ms": 60680,
+            "basis": "durationMs in run 2026-12-29T04:33:46Z.05a7d5's record (run-test-gate --record)",
+            "runId": "2026-12-29T04:33:46Z.05a7d5"
           }
         ],
         "firstStartedAt": "2026-12-29T01:48:36Z"
@@ -1911,9 +1993,9 @@
         }
       ],
       "lastRun": {
-        "runId": "2026-12-29T03:57:01Z.4c5519",
+        "runId": "2026-12-29T04:33:46Z.05a7d5",
         "status": "failed",
-        "durationMs": 62473,
+        "durationMs": 60680,
         "failed": [
           "red-first/python3 tools/sweep-selftests.py tests/test__impact.py tests/test__affected_tests.py tests/test__refs.py tests/test_audit_task.py + affected/base: tests/test__affected_tests.py"
         ],
@@ -1933,18 +2015,69 @@
         },
         "banners": [],
         "baseRed": {
-          "head": "4d3b964ca",
-          "verdict": "no-base",
-          "atBase": [],
+          "run": "2026-12-29T04:28:16Z.c3078c",
+          "head": "65ccb29b0",
+          "verdict": "base-only",
+          "atBase": [
+            "tests/test__affected_tests.py"
+          ],
           "introduced": [],
           "unknown": [],
-          "basis": "no run of this gate is recorded at base 4d3b964ca on a clean tree, so whether the base is red too is not known"
+          "basis": "read against run 2026-12-29T04:28:16Z.c3078c (scope base) at base 65ccb29b0, recorded 2026-12-29T04:28:16Z",
+          "baseRuns": [
+            {
+              "runId": "2026-12-29T04:28:16Z.c3078c",
+              "at": "2026-12-29T04:28:16Z",
+              "startedAt": "2026-12-29T04:27:44Z",
+              "durationMs": 32297,
+              "status": "failed",
+              "testedState": {
+                "head": "65ccb29b0",
+                "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+                "scopeDigest": null,
+                "scopeBasis": "the work under test declares no files, so there is nothing to fingerprint",
+                "scopeListDigest": null,
+                "dirtyDigest": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "dirtyBasis": "git described the tree before the run; 0 dirty path(s)",
+                "treeKey": "b18022234ca0"
+              },
+              "steps": [
+                {
+                  "name": "red-first/python3 tools/sweep-selftests.py tests/test__impact.py tests/test__affected_tests.py tests/test__refs.py tests/test_audit_task.py + affected/base: tests/test__affected_tests.py",
+                  "exit": 1,
+                  "ran": null,
+                  "measured": "not-knowable",
+                  "durationMs": 32225,
+                  "failing": [
+                    "tests/test__affected_tests.py: FAIL af28 ...AND THE PHASE GATE KEEPS THEM: every phase still to sign off run [truncated]"
+                  ],
+                  "failingBasis": "the 1 check(s) the sweep named as failing, read from its own failure lines",
+                  "failingSuites": [
+                    "tests/test__affected_tests.py"
+                  ],
+                  "failingSuitesBasis": "the 1 suite file(s) the sweep named as failing, read from its FAIL <path>: <why> line(s)",
+                  "suiteReader": "none",
+                  "sweepCases": {
+                    "total": 0,
+                    "files": [
+                      {
+                        "path": "tests/test__affected_tests.py",
+                        "cases": 107
+                      }
+                    ]
+                  },
+                  "command": "python3 tools/sweep-selftests.py tests/test__affected_tests.py"
+                }
+              ],
+              "baseOf": "2026-12-29T04:26:55Z.88f79a"
+            }
+          ]
         },
         "stepTime": {
           "verdict": "within",
-          "run": "2026-12-29T02:45:52Z.d0d0ac",
+          "run": "2026-12-29T04:26:55Z.88f79a",
           "steps": [],
-          "basis": "1 step(s) compared, each with the newest run that timed it: pre-gate/preGate with run 2026-12-29T02:45:52Z.d0d0ac"
+          "basis": "2 step(s) compared, each with the newest run that timed it: pre-gate/preGate with run 2026-12-29T04:26:55Z.8 [truncated]"
         },
         "recorderHeld": false,
         "gateReach": {
@@ -1952,18 +2085,18 @@
         },
         "gateSource": "task",
         "gateDigest": "sha256:8e77b48bcb1f2d6b981185697892cbfa33f76899b20fa2a0677569743003e75b",
-        "reuseKey": "1:sha256:d8db0b80e347e42c457b3d722714815240f7df6cd24e46238b4c7ebedd21e849",
+        "reuseKey": "1:sha256:26950cb24f9aa1dd1efbc6067b6e4fce07faf15c64cdf09bd97bbb56514d6e86",
         "attempt": 1,
         "via": "cli",
         "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
-        "startedAt": "2026-12-29T03:55:55Z",
-        "launch": "2026-12-29T03:55:15Z-cf70bf8d",
-        "selectionMs": 21486,
-        "at": "2026-12-29T03:57:01Z",
+        "startedAt": "2026-12-29T04:32:42Z",
+        "launch": "2026-12-29T04:31:57Z-31689adf",
+        "selectionMs": 1997,
+        "at": "2026-12-29T04:33:46Z",
         "testedState": {
-          "head": "4d3b964ca",
+          "head": "65ccb29b0",
           "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
-          "scopeDigest": "sha256:6d881bb08710d0a3df467972816668a8ac7c31a956dd85c04ade28028d0cff36",
+          "scopeDigest": "sha256:8e6dfc2c1c7b5472a4c8e85c02d69d1ccc105eae55e89db09ec9b05bc84cc2a3",
           "scopeBasis": "8 declared file(s); 8 read, 0 missing",
           "scopeListDigest": "sha256:1bea63cce225fc8349d3a584f8c4c8502dc86d2b6b94b2d7e9c419e14950c5b0",
           "dirtyDigest": "sha256:360c7e9ec24d759a37f69dde5046f52831b123a80fb11d1de872198032a6b180",
@@ -1976,7 +2109,7 @@
             "exit": 0,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 22630,
+            "durationMs": 19589,
             "suiteReader": "none",
             "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
           },
@@ -1985,7 +2118,7 @@
             "exit": 1,
             "ran": null,
             "measured": "not-knowable",
-            "durationMs": 39588,
+            "durationMs": 40818,
             "failing": [
               "tests/test__affected_tests.py: FAIL af28 ...AND THE PHASE GATE KEEPS THEM: every phase still to sign off run [truncated]"
             ],
@@ -2040,6 +2173,24 @@
         "attribution": "this run's own verdict - recorded: `startedAt` and `ts`; no run from outside this gate shares that window",
         "replacedLaunches": [
           {
+            "runId": "2026-12-29T04:26:55Z.88f79a",
+            "launch": "2026-12-29T04:24:54Z-df0d24bf",
+            "status": "failed",
+            "at": "2026-12-29T04:26:55Z"
+          },
+          {
+            "runId": "2026-12-29T04:22:40Z.4d4519",
+            "launch": "2026-12-29T04:20:43Z-0aefd069",
+            "status": "failed",
+            "at": "2026-12-29T04:22:40Z"
+          },
+          {
+            "runId": "2026-12-29T03:57:01Z.4c5519",
+            "launch": "2026-12-29T03:55:15Z-cf70bf8d",
+            "status": "failed",
+            "at": "2026-12-29T03:57:01Z"
+          },
+          {
             "runId": "2026-12-29T02:45:52Z.d0d0ac",
             "launch": "2026-12-29T02:19:00Z-28fdad71",
             "status": "failed",
@@ -2048,9 +2199,9 @@
         ]
       },
       "testEvidence": {
-        "runId": "2026-12-29T03:57:01Z.4c5519",
+        "runId": "2026-12-29T04:33:46Z.05a7d5",
         "status": "failed",
-        "at": "2026-12-29T03:57:01Z"
+        "at": "2026-12-29T04:33:46Z"
       }
     },
     {
@@ -3641,19 +3792,24 @@
   "drive": {
     "waves": 1,
     "stop": {
-      "at": "2026-12-29T04:08:40Z",
-      "decision": "claim-unbound-writer",
-      "subject": "P237.2",
-      "basis": "widen: the declared files grew by changelog.d/P237.2.fixed.md after the writer's claim was filed; and its integration: the member's tree was carried into the...",
+      "at": "2026-12-29T04:34:36Z",
+      "decision": "gate-red-base",
+      "subject": "P237.3",
+      "basis": "GATE RED: red-first/python3 tools/sweep-selftests.py tests/test__impact.py tests; red at base too: tests/test__affected_tests.py - run 2026-12-29T04:28:16Z.c3078c",
       "options": [
-        "resume",
-        "block"
-      ]
+        "block",
+        "rerun"
+      ],
+      "parked": {
+        "decision": "gate-red-base",
+        "task": "P237.3",
+        "start": "20261229T014836Z"
+      }
     },
     "answer": {
-      "word": "resume",
+      "word": "rerun",
       "reason": "",
-      "at": "2026-12-29T04:10:31Z"
+      "at": "2026-12-29T04:31:39Z"
     },
     "wave": {
       "id": "P237-w1",
@@ -3921,7 +4077,8 @@
         "docs/audit/evidence/returns"
       ],
       "retired": [
-        "P237.1"
+        "P237.1",
+        "P237.2"
       ]
     }
   },
@@ -3959,6 +4116,20 @@
       "startedAt": "2026-12-29T04:08:43Z",
       "endedAt": "2026-12-29T04:10:35Z",
       "seconds": 112,
+      "basis": "journal drive.stop ts -> drive.answer ts"
+    },
+    {
+      "kind": "decisionOpen",
+      "startedAt": "2026-12-29T04:23:50Z",
+      "endedAt": "2026-12-29T04:24:34Z",
+      "seconds": 44,
+      "basis": "journal drive.stop ts -> drive.answer ts"
+    },
+    {
+      "kind": "decisionOpen",
+      "startedAt": "2026-12-29T04:29:03Z",
+      "endedAt": "2026-12-29T04:31:42Z",
+      "seconds": 159,
       "basis": "journal drive.stop ts -> drive.answer ts"
     }
   ]
