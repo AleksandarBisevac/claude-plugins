@@ -5980,6 +5980,11 @@
           "at": "2026-12-29T01:44:45Z",
           "text": "declared to answer a reading: plugins/audit/scripts/manifest/_manifest_merge.py reads tests/test__manifest_merge.py - quotes its text beside its path: 'the newest one'",
           "origin": "tool"
+        },
+        {
+          "at": "2026-12-29T10:14:36Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-29T10:13:52Z over scope f04d5ad1a638",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -6520,7 +6525,7 @@
     {
       "id": "P237.12",
       "title": "The doctor's standing-approval cases hand the hook an owner's environment, so they hold when the suite runs inside a writer session",
-      "status": "pending",
+      "status": "in_progress",
       "description": "(closes the bug linked to this task) tests/test_audit_doctor.py _standing_cases (~1689-1755) arms a standing approval by running hooks/detect-plan-skip.py as the owner typing \"#approve-high-risk\", with env = dict(os.environ) plus CLAUDE_PROJECT_DIR. When the suite itself runs inside a writer session (a writer running it directly, as a task's executor did), os.environ carries the writer-session marker (hooks/_config.py WRITER_SESSION_ENV, AUDIT_WRITER_SESSION), and the hook correctly refuses to arm from a writer session, so sx1b, sx1c and sx1 fail ('not armed'). Reproduced at main 25b6d1f12: calling _standing_cases with AUDIT_WRITER_SESSION=1 gives sx1a pass, sx1b/sx1c/sx1 fail; without it all four pass. The sweep filters that variable, which is why CI is green. The product is right; the case is not self-contained.\n\nREQUIRED: the env the case hands the hook is an owner's: drop every session marker the sweep drops - the writer-session marker, the session subject (_config.SESSION_SUBJECT_ENV), the drive-origin mark (_journal_io.DRIVE_ORIGIN_ENV) and the CLAUDE_* session variables - reading the names from those constants, never retyping them. Look for any other case in the file that hands os.environ to a hook or verb whose answer depends on who is typing, and treat it the same way (say which you found). RED FIRST: run the cases with AUDIT_WRITER_SESSION=1 exported before and after (the new tests.add case does this inside the suite by setting it in os.environ for the duration and restoring it in finally).\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
       "files": [
         "tests/test_audit_doctor.py"
@@ -6541,18 +6546,29 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-29T10:14:42Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [],
-      "bugId": "BUG-171-5a4"
+      "bugId": "BUG-171-5a4",
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-29T10:14:42Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-29T10:14:42Z",
+        "dirtyPaths": 2,
+        "record": "2a4b3b7294ebed64597a801838eddc31"
+      }
     },
     {
       "id": "P237.13",
@@ -7889,7 +7905,8 @@
       "widthBasis": "executor.waveWidth 5",
       "held": [
         "P237.3",
-        "P237.4"
+        "P237.4",
+        "P237.10"
       ],
       "records": [
         "docs/audit/audit-plan.json",
