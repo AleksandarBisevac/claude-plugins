@@ -832,7 +832,11 @@ verb writes and refuses, and what the run commands leave behind, is
 4. On the subagent's return:
    - **success** (all gates green):
      a. **Risk gate first:** if `task.risk == "high"`, **stop and ask the human to confirm**
-        (AskUserQuestion) before committing — always, no exceptions.
+        (AskUserQuestion) before any commit that carries a change. When the task's declared
+        files carry no change since its start, there is no commit to confirm: the drive does not
+        ask `high-risk`, says so in its did-line with the unchanged paths as the basis, and marks
+        nothing confirmed — so a later round that does change a declared file is asked. A reading
+        that cannot tell, or a task with no declared work, is still asked.
 
         **A `review-high` comes before it and is not a confirm.** When the review of the round
         after the send-back still holds a `high` finding or a regression, the drive does not ask

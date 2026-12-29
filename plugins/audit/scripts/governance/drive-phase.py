@@ -13926,12 +13926,25 @@ def _held_turn(facts):
 
 
 def _risk_turn(facts):
-    """A high-risk commit not yet confirmed this start: answered in advance,
-    let through by the standing approval (whose use is its did-line), or the
-    decision. `standing` is read only when no answer was given in advance,
-    because reading it writes the journal row of its use."""
+    """A high-risk commit not yet confirmed this start: not asked when the
+    declared work carries no change (`skip-empty`, its reading the detail),
+    answered in advance, let through by the standing approval (whose use is
+    its did-line), or the decision.
+
+    Confirmation guards a commit, so it is asked only over one that would
+    carry a change: `declared` is read only for a high-risk task, and only its
+    `unchanged` state skips - `cannot-tell` and `no-declared-work` ask, so a
+    reading that cannot see the work never lets it through. The skip marks
+    nothing confirmed and reads neither the advance answer (left unspent) nor
+    `standing` (reading it writes the journal row of its use), so a later
+    round that does change a declared file meets this point again.
+    `standing` is read only when no answer was given in advance, for the same
+    reason."""
     if _fact(facts, "risk") != "high" or _fact(facts, "confirmed"):
         return "skip", None
+    declared = _fact(facts, "declared")
+    if isinstance(declared, dict) and declared.get("state") == "unchanged":
+        return "skip-empty", declared
     if _fact(facts, "inAdvance"):
         return "in-advance", None
     said = _fact(facts, "standing")
@@ -14174,19 +14187,32 @@ def _reviewer_facts(ctx, task, due, reviewer, stepped):
 
 
 # --- a task's close and advance: the facts read, the arm performed ------------
-def declared_reading(ctx, task):
+def declared_reading(ctx, task, tree=None):
     """`_scoped_commit.declared_change` of `task`, read in the tree the drive
     closes in - a wave member's bytes are integrated there and show as
-    uncommitted. A journal or a reading that raises is `cannot-tell`, never
-    `unchanged`."""
+    uncommitted - or in the member's own `tree` when one is given, which is
+    where its work sits before integration. A journal or a reading that
+    raises is `cannot-tell`, never `unchanged`."""
     try:
         rows = _journal_io.read_all(ctx["project"], ctx.get("config"))
         manifest, phase = load_phase(ctx)
         return _scoped_commit.declared_change(
-            ctx["project"], ctx["gitRoot"], manifest, phase, plan_task(ctx, task),
+            member_project(ctx, tree) or ctx["project"], tree or ctx["gitRoot"],
+            manifest, phase, plan_task(ctx, task),
             start_head=_scoped_commit.start_head_of(rows, task))
     except Exception as exc:                                   # noqa: BLE001
         return {"state": "cannot-tell", "why": "the reading failed: %s" % (exc,)}
+
+
+def risk_skip_line(task, reading):
+    """The did-line of a high-risk confirmation not asked: the declared work
+    carries no change, with the paths the reading found unchanged as its
+    basis."""
+    paths = sorted((reading or {}).get("before") or {})
+    return ("high-risk %s: confirmation not asked - its declared work carries "
+            "no change since its start (declared_change unchanged over %s); "
+            "nothing is marked confirmed" % (task["id"], ", ".join(paths)
+                                             or "no path the reading named"))
 
 
 def fixed_bugs(ctx, task):
@@ -15099,15 +15125,19 @@ def advance(ctx, manifest, phase, task, tree=None):
     if turn == "decision":
         return review_high_decision(ctx, task, reviewer, holding)
     # `standing` writes the journal row of the approval's use, so it is read
-    # only when no answer was given in advance.
+    # only when no answer was given in advance. The risk point is before
+    # integration, so a wave member's work is read in its own tree.
     turn, said = _advance_plan("risk", {
         "risk": task.get("risk"),
         "confirmed": lambda: task_mark(ctx, task, CONFIRMED),
+        "declared": lambda: declared_reading(ctx, task, tree),
         "inAdvance": lambda: task["id"] in confirmed_in_advance(ctx, phase["id"]),
         "standing": lambda: standing_use(ctx, phase, task, tree)})
     if turn == "decision":
         return decision(ctx, "high-risk", task, "")
-    if turn != "skip":
+    if turn == "skip-empty":
+        ctx["did"].append(risk_skip_line(task, said))
+    elif turn != "skip":
         stop = note_mark(ctx, task, CONFIRMED)
         if stop is not None:
             return stop

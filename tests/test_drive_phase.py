@@ -21880,8 +21880,9 @@ def _advance_plan_cases(check):
           got == (("gate", None), ("gate", None)))
 
     risk = {"risk": "high", "confirmed": None, "inAdvance": False,
-            "standing": None}
+            "standing": None, "declared": {"state": "changed"}}
     got = (plan("risk", {"risk": "low", "confirmed": _never("confirmed"),
+                         "declared": _never("declared"),
                          "inAdvance": _never("inAdvance"),
                          "standing": _never("standing")}),
            plan("risk", _facts(risk, inAdvance=True)))
@@ -21889,6 +21890,7 @@ def _advance_plan_cases(check):
           "nothing else; the high-risk twin confirmed in advance is: %r" % (got,),
           got == (("skip", None), ("in-advance", None)))
     got = (plan("risk", _facts(risk, confirmed=True, inAdvance=_never("inAdvance"),
+                               declared=_never("declared"),
                                standing=_never("standing"))),
            plan("risk", _facts(risk, inAdvance=True)))
     check("up17 a high-risk task already confirmed this start skips, with no "
@@ -21911,6 +21913,29 @@ def _advance_plan_cases(check):
           "standing approval is the decision; the confirmed twin skips: %r"
           % (got,),
           got == (("decision", None), ("skip", None)))
+    empty = {"state": "unchanged", "before": {"src/f1.txt": {"commit": "abc"}}}
+    got = plan("risk", _facts(risk, declared=empty, inAdvance=_never("inAdvance"),
+                              standing=_never("standing")))
+    check("uk1 a high-risk task whose declared work carries no change is not "
+          "asked: the skip-empty arm carries the reading, and neither the "
+          "advance answer nor the standing approval (whose use writes a row) "
+          "is read: %r" % (got,),
+          got == ("skip-empty", empty))
+    got = tuple(plan("risk", _facts(risk, declared=reading))
+                for reading in ({"state": "changed"},
+                                {"state": "cannot-tell", "why": "x"},
+                                {"state": "no-declared-work", "why": "y"}))
+    check("uk2 THE TWINS: a changed declared file, a reading that cannot tell "
+          "and a task with no declared work are each still the high-risk "
+          "decision - a reading that cannot see the work never skips: %r"
+          % (got,),
+          got == (("decision", None),) * 3)
+    got = (plan("risk", _facts(risk, declared=empty, inAdvance=True)),
+           plan("risk", _facts(risk, declared={"state": "changed"},
+                               inAdvance=True)))
+    check("uk3 an advance confirmation is not spent over an empty declared "
+          "diff; the changed twin spends it: %r" % (got,),
+          got == (("skip-empty", empty), ("in-advance", None)))
 
     close = {"key": "phase", "reviewed": False, "isFix": True, "owes": True,
              "fixes": ["P1-R1", "P1-R2"]}
@@ -24139,9 +24164,17 @@ def _reopened_risk_verb_cases(check, M):
     tied = [(r.get("ts"), r.get("_file"), r.get("action"))
             for r in _journal_io.read_all(root)
             if r.get("action") in (M.RISK_CONFIRMED, M.TASK_REOPEN)]
-    risk = {"risk": "high", "confirmed": False, "standing": lambda: None}
+    risk = {"risk": "high", "confirmed": False, "standing": lambda: None,
+            "declared": {"state": "changed"}}
     turn = (M._advance_plan("risk", dict(risk, inAdvance="P1.1" in before)),
             M._advance_plan("risk", dict(risk, inAdvance="P1.1" in after)))
+    empty = {"state": "unchanged", "before": {}}
+    skipped = M._advance_plan("risk", dict(risk, declared=empty,
+                                           inAdvance="P1.1" in after))
+    check("hr3b the same reopened high-risk task with nothing to change is not "
+          "asked to confirm a commit of nothing; the changed run above is: %r"
+          % ((skipped, turn),),
+          skipped == ("skip-empty", empty) and turn[1] == ("decision", None))
     # The precondition names WHICH row sorts first, not only that two files
     # differ: the reopen's file must sort before the confirmation's, or a
     # replay in file-name order would read the reopen as the older row and
@@ -24199,6 +24232,7 @@ def _standing_verb_cases(check, M):
         with _Env(root):
             turn = M._advance_plan("risk", {
                 "risk": "high", "confirmed": False, "inAdvance": False,
+                "declared": {"state": "changed"},
                 "standing": lambda: M.standing_use(ctx, phase, task)})
         rows = _journal_io.read_all(root)
         return root, armed, turn, rows
@@ -47207,27 +47241,129 @@ def _noop_close_cases(M, check):
           and code_a == 2 and task.get("status") == "in_progress"
           and not task.get("noChange") and M.CLOSED not in text)
 
-    # A high-risk task under the same clean review: the no-change decision with
-    # its reason given, which one answer closes; nc1 is the twin without risk.
+    # A high-risk task under the same clean review: confirmation is not asked
+    # over an empty declared diff, and the step goes on to the no-change
+    # decision with its reason given, which one answer closes; nc1 is the twin
+    # without risk.
+    import _journal_io
+
     def high(plan):
         plan["phases"][0]["tasks"][0]["risk"] = "high"
     root, mpath = unchanged_repo("nc-high", shape=high)
     code_r, text_r = _next_text(M, root, mpath)
-    code, text = _next(M, root, mpath, "--answer", "confirm")
-    before = (tasks_of(mpath).get("P1.1") or {}).get("status")
+    ctx = _verb_ctx(root, mpath)
+    task = _mio.tasks_by_id(_mio.load_manifest(mpath))["P1.1"]
+    marked = M.task_mark(ctx, task, M.CONFIRMED)
+    used = [r for r in _journal_io.read_all(root)
+            if r.get("action") == "risk.standing.used"]
+    check("nc8 a high-risk task with an empty declared diff is never asked "
+          "high-risk: the step goes on to the close, whose no-change decision "
+          "carries its reason, and the did-line says confirmation was not "
+          "asked over the empty declared diff: %r"
+          % ((code_r, text_r.count("confirmation not asked"),
+              text_r.count("src/f1.txt"), instruction(text_r)),),
+          code_r == 0 and instruction(text_r) == ("decide", "no-change", None)
+          and "decide high-risk" not in text_r
+          # The did-line and the `changed:` line each carry the step's clauses.
+          and text_r.count("high-risk P1.1: confirmation not asked - its "
+                           "declared work carries no change") >= 1
+          and "src/f1.txt" in text_r
+          and "reason to give: the per-task review answers intent matches"
+          in text_r)
+    check("nc8b ...the skip writes no confirmed mark and no standing-approval "
+          "row, so nothing downstream reads it as a confirmation, and the task "
+          "is not closed without the no-change answer: %r"
+          % ((marked, used, task.get("status")),),
+          not marked and used == []
+          and (tasks_of(mpath).get("P1.1") or {}).get("status") == "in_progress")
+    # A later round of the same start that changes a declared file meets the
+    # risk point again and is asked, since the skip marked nothing confirmed.
+    member = tempfile.mkdtemp(prefix="nc-member-")
+    tree = os.path.join(member, "tree")
+    try:
+        _harness.git(root, "worktree", "add", "-q", "--detach", tree, "HEAD")
+        _write_lf(os.path.join(tree, "src", "f1.txt"), "member's own work\n")
+        in_phase = M.declared_reading(ctx, task)
+        in_member = M.declared_reading(ctx, task, tree)
+        member_turn = M._advance_plan("risk", {
+            "risk": "high", "confirmed": lambda: M.task_mark(ctx, task, M.CONFIRMED),
+            "declared": lambda: M.declared_reading(ctx, task, tree),
+            "inAdvance": False, "standing": lambda: None})
+    finally:
+        subprocess.run(_GIT + ["worktree", "remove", "--force", tree], cwd=root,
+                       capture_output=True, timeout=60)
+        _harness.remove_tree(member)
+    check("nc8c a wave member's risk point reads the member's tree: work present "
+          "only there is changed and asked, while the phase tree reads "
+          "unchanged: %r" % ((in_phase.get("state"), in_member.get("state"),
+                              member_turn),),
+          in_phase.get("state") == "unchanged"
+          and in_member.get("state") == "changed"
+          and member_turn == ("decision", None))
+    _edit(root, "P1.1", "a later round's change\n")
+    later = M._advance_plan("risk", {
+        "risk": "high", "confirmed": lambda: M.task_mark(ctx, task, M.CONFIRMED),
+        "declared": lambda: M.declared_reading(ctx, task),
+        "inAdvance": False, "standing": lambda: None})
+    check("nc8d a later change to a declared file in the same start is asked "
+          "high-risk, the skip having marked nothing confirmed: %r" % (later,),
+          later == ("decision", None))
+    _harness.git(root, "checkout", "--", "src/f1.txt")
     code_a, text_a = _next(M, root, mpath, "--answer", "no-change", "--reason",
                            "the review's reason, given")
-    task = tasks_of(mpath).get("P1.1") or {}
-    check("nc8 a high-risk task with an empty declared diff and a clean review "
-          "is the no-change decision with its reason given, never a close by "
-          "the drive, and the answer closes it: %r"
-          % ((instruction(text_r), code, text[-500:], before, code_a,
-              task.get("status")),),
-          instruction(text_r) == ("decide", "high-risk", None)
-          and instruction(text) == ("decide", "no-change", None)
-          and "reason to give: the per-task review answers intent matches" in text
-          and before == "in_progress" and code_a == 0
-          and task.get("status") == "done" and not task.get("commit"))
+    closed = tasks_of(mpath).get("P1.1") or {}
+    check("nc8e ...and the no-change answer closes it, with no commit: %r"
+          % ((code_a, text_a[-300:], closed.get("status")),),
+          code_a == 0 and closed.get("status") == "done"
+          and not closed.get("commit"))
+
+    # The risk point of a wave member, driven: `advance` reads the declared
+    # work in the member's tree, where it sits before integration. P1.1's
+    # work present only there is asked high-risk; the twin, whose member
+    # writes what the phase head already holds, is not asked.
+    def wave_risk(name, already):
+        root, mpath = _wave_repo(name, 2)
+
+        def shape(plan):
+            p11 = plan["phases"][0]["tasks"][0]
+            p11["risk"] = "high"
+            if already:
+                p11["tests"]["gate"] = ['"%s" -c "import sys; sys.exit(0)"'
+                                        % (sys.executable,)]
+        _commit_plan(root, mpath, shape, "fixture: P1.1 is high risk")
+        if already:
+            _edit(root, "P1.1", "changed by P1.1\n")
+            _harness.git(root, "commit", "-qam", "P1.1's work, already there")
+        _code, first = _next_wave(M, root, mpath)
+        _file_wave_executors(root, mpath, _dispatched(first))
+        member = _tree_of(root, "P1.1")
+        seen = []
+        for _n in range(6):
+            code, text = _next_wave(M, root, mpath)
+            seen.append(text)
+            if code != 0 or instruction(text)[0] == "decide":
+                break
+        return member, seen, (tasks_of(mpath).get("P1.1") or {})
+
+    member, seen, p11 = wave_risk("nc-wave-risk", False)
+    check("hrw1 a wave member whose high-risk work is present only in its own "
+          "tree is asked high-risk at the driven risk point, before any close: "
+          "%r" % ((member, [instruction(t) for t in seen], seen[-1][-400:],
+                   p11.get("status")),),
+          bool(member) and instruction(seen[-1]) == ("decide", "high-risk", None)
+          and "decide high-risk P1.1" in seen[-1]
+          and not any("confirmation not asked" in t for t in seen)
+          and p11.get("status") == "in_progress" and not p11.get("commit"))
+    member, seen, p11 = wave_risk("nc-wave-empty", True)
+    check("hrw1b THE TWIN: a wave member whose tree carries no change to its "
+          "declared work is not asked high-risk; the drive says confirmation "
+          "was not asked and stops on the no-change decision: %r"
+          % ((member, [instruction(t) for t in seen], seen[-1][-400:],
+              p11.get("status")),),
+          bool(member) and instruction(seen[-1]) == ("decide", "no-change", None)
+          and not any("decide high-risk" in t for t in seen)
+          and any("high-risk P1.1: confirmation not asked" in t for t in seen)
+          and p11.get("status") == "in_progress")
 
     # A declared file another task's recorded commit landed during the
     # attempt: the reading is unchanged, and the close names that task and
