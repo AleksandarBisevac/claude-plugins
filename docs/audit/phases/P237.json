@@ -290,6 +290,11 @@
           "at": "2026-12-29T01:44:45Z",
           "text": "declared to answer a reading: tests/test__refs.py reads tests/test_audit_task.py - names its path and parses source in `_cases()`",
           "origin": "tool"
+        },
+        {
+          "at": "2026-12-29T01:49:34Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-29T01:48:36Z over scope 217ce7f78e99",
+          "origin": "drive"
         }
       ],
       "bugId": "BUG-172-5a4",
@@ -308,7 +313,7 @@
     {
       "id": "P237.4",
       "title": "A declared directory counts as named by a run naming a file under it, and a derived step's base that ran nothing reads as ran no check",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Three findings in plugins/audit/scripts/governance/run-test-gate.py, all still present at main 25b6d1f12.\n\n1. (closes the bug linked to this task) _names_declared (~2791) compares a declared entry (line range stripped) to the runner's named paths through _evidence_io.listed_by, which matches only by equality or a path suffix. A declared directory entry `docs` with a run naming `docs/x.md` gives overlap [] and \"declared but not named by the run: docs\", although _task_outputs.covers, the one rule for a declared path, says the entry holds that file. Reproduced at main: coverage(['docs'], ['docs/x.md']) returns ([], '... declared but not named by the run: docs'). REQUIRED: _names_declared also answers True when some named path is covered by the entry (_task_outputs.covers, or the hooks' covers the module already reaches - do not write a third copy of the rule). The same predicate feeds derived_step_gap (~2805); state in the return whether a derived listing can hold a directory and that the change is right there too. RED FIRST: remove the covers arm and the first case goes red.\n\n2. Carried finding: _unmatched_base_why (~605) produces \"<BASE_RAN_NO_CHECK> (exit N, nothing counted or named)\" for a declared step whose same-named base step answered but measured nothing; no case in tests/test_run_test_gate.py asserts it (kb8/rnc1 reach base_unmeasured and base_need instead). REQUIRED: the second tests.add case and its twin. RED FIRST: make _unmatched_base_why skip the ran_none arm and the case goes red.\n\n3. Carried finding: in _charge_words (~788), the derived/per-suite branch (~836-846) filters the answering base steps by _ev.step_measured, so when the base step that ran the suite measured nothing the word becomes \"<suite> (no step of the base run ran it)\", not the ran-no-check word. drive-phase.py base_ran_nothing (~7059) looks for _evidence_io.BASE_RAN_NO_CHECK in the unknown words, so such a base is never marked unknowable by mark_after and never counted toward UNMEASURED_BOUND; only the whole-step shape is. REQUIRED: in that branch, when no measured step answers but a step that runs the suite (_ev.step_runs_suite) answered without measuring, emit the same ran-no-check wording _unmatched_base_why uses (share it, do not spell it twice). Do not edit drive-phase.py: base_ran_nothing already reads the word. RED FIRST: revert the branch and the third case goes red.\n\nDEPENDANTS you answer for: coverage's callers (the NO OVERLAP signal and the run row's basis), derived_step_gap, base_red and its readers in drive-phase.py (base_ran_nothing, mark_after - read them and state they hold), and the existing kb*/rnc*/pr* cases. A later field-report phase reworks how a step that ran nothing is detected (_evidence_io.step_measured); keep this change to the word and the branch so that work composes with it.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
       "files": [
         "plugins/audit/scripts/governance/run-test-gate.py",
@@ -333,14 +338,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-29T01:49:41Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -359,7 +364,18 @@
           "origin": "tool"
         }
       ],
-      "bugId": "BUG-177-kll"
+      "bugId": "BUG-177-kll",
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-29T01:49:41Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-29T01:49:41Z",
+        "dirtyPaths": 2,
+        "record": "637328cc73a8da206dea7ac8de4bd624"
+      }
     },
     {
       "id": "P237.5",
@@ -1409,7 +1425,8 @@
       "widthBasis": "executor.waveWidth 5",
       "held": [
         "P237.1",
-        "P237.2"
+        "P237.2",
+        "P237.3"
       ],
       "records": [
         "docs/audit/audit-plan.json",
