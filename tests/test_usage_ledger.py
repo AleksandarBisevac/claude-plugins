@@ -1222,6 +1222,41 @@ def _cases(check):
               "%r vs written %r" % (st_repriced[0]["costUSD"], st_written_cost),
               abs(st_repriced[0]["costUSD"] - st_written_cost) < 1e-9
               and st_repriced[0]["costUSD"] < 1.0)
+        # A model the table does not price is written with no `rate` key and
+        # the unpriced marker; a row priced beside it keeps its rate. A
+        # mutation writing rate None again, or dropping the key for priced
+        # rows too, goes red on one side or the other.
+        st_un_main = os.path.join(st_proj, "sess-stamp-un.jsonl")
+        with open(st_un_main, "w", encoding="utf-8") as fh:
+            fh.write(entry("mu1", "2026-09-01T10:00:00Z", 100,
+                           "claude-future-9") + "\n"
+                     + entry("mu2", "2026-09-01T10:00:00Z", 100) + "\n")
+        st_un_rows, _ = M.scan_transcripts(
+            st_un_main, "sess-stamp-un", {}, {},
+            {"backfillOnFirstRun": True, "pricing": st_table,
+             "pricingAsOf": "2026-10-10"})
+        st_un_by = dict((r["model"], r) for r in st_un_rows)
+        check("st4 a row for a model the table does not price carries no rate "
+              "key, costUSD None and unpriced True: %r"
+              % (st_un_by.get("claude-future-9"),),
+              "rate" not in st_un_by["claude-future-9"]
+              and st_un_by["claude-future-9"]["costUSD"] is None
+              and st_un_by["claude-future-9"]["unpriced"] is True)
+        check("st4b ...while the priced row beside it keeps its rate and no "
+              "unpriced marker: %r" % (st_un_by.get("claude-opus-5"),),
+              st_un_by["claude-opus-5"].get("rate") == st_table["claude-opus-5"]
+              and "unpriced" not in st_un_by["claude-opus-5"])
+        # Once a table names the model, the same stored row prices at read.
+        st_later = dict(st_table, **{"claude-future-9": st_table["claude-opus-5"]})
+        st_un_read = M.priced_at_read(st_un_rows, st_later)["rows"]
+        st_un_read_by = dict((r["model"], r) for r in st_un_read)
+        check("st4c ...and prices at read once a table names the model, at "
+              "the rate its own date had: %r"
+              % (st_un_read_by["claude-future-9"],),
+              st_un_read_by["claude-future-9"]["costUSD"]
+              == st_un_read_by["claude-opus-5"]["costUSD"]
+              and st_un_read_by["claude-future-9"]["costUSD"] > 0
+              and st_un_read_by["claude-future-9"]["priceKind"] == "table")
     finally:
         shutil.rmtree(_st_tmp, ignore_errors=True)
 
