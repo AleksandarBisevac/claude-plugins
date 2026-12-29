@@ -3100,7 +3100,8 @@
       "P235.2",
       "P235.4",
       "P236.2",
-      "P236.7"
+      "P236.7",
+      "P237.9"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -22273,6 +22274,9 @@
     ],
     "changelog.d/P237.8.fixed.md": [
       "P237.8"
+    ],
+    "changelog.d/P237.9.fixed.md": [
+      "P237.9"
     ]
   },
   "bugs": [
@@ -25986,7 +25990,7 @@
     {
       "id": "BUG-179-kll",
       "title": "test_audit_journal mr1/mr3 merge-vs-append race goes red on the windows CI cell independent of the change",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-28T06:10:05Z",
       "reportedBy": null,
@@ -25996,7 +26000,7 @@
       "actual": null,
       "files": [],
       "taskId": "P237.8",
-      "fixedIn": null,
+      "fixedIn": "f46e33883bea",
       "notes": null
     },
     {

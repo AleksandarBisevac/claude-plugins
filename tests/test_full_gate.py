@@ -258,10 +258,12 @@ def _learn_repo(name):
 
 
 def _fake_runner(root, run_id, code, steps, misses=None, printed=None,
-                 status="failed", append=True):
+                 status="failed", append=True, after=None):
     """A `_stream_subprocess` stand-in: for `run-test-gate.py` it appends one
     full row (unless `append` is False) and prints the runner's own evidence
-    line; every other command (the `audit-task.py` verbs) runs for real."""
+    line; every other command (the `audit-task.py` verbs) runs for real. The
+    row carries the `--launch` token the command was given, as the runner's
+    does. `after(row)`, when given, returns one more row appended behind it."""
     real = M._stream_subprocess
 
     def seam(cmd, out, stdin=None):
@@ -272,8 +274,12 @@ def _fake_runner(root, run_id, code, steps, misses=None, printed=None,
                "testedState": {"head": _git_head(root)}, "steps": steps}
         if misses is not None:
             row["selectionMiss"] = misses
+        if "--launch" in cmd:
+            row["launch"] = cmd[cmd.index("--launch") + 1]
         if append:
             _ev_io.append_row(root, row)
+            if after is not None:
+                _ev_io.append_row(root, after(row))
         out(printed if printed is not None
             else "  evidence: recorded %s" % (run_id,))
         out("FULL GATE RED" if code else "FULL GATE GREEN")
@@ -495,6 +501,46 @@ def _learning_cases(check):
     finally:
         _harness.remove_tree(root_f)
 
+    # --- no evidence line, and another full row in this run's own second ---
+    root_s2, mpath_s2 = _learn_repo("learn-same-second")
+    try:
+        steps = [{"name": "ok", "exit": 1,
+                  "failingSuites": ["tests/test_cart.py"],
+                  "failingSuitesBasis": _NAMED_BASIS}]
+        misses = [{"test": "tests/test_cart.py", "phases": ["P1"],
+                   "sources": ["src/cart.py"]}]
+
+        def other_run(own):
+            # Stamped the very second this run's row is, written after it, and
+            # carrying a miss for another suite: by stamp it ties and, being
+            # read later, is the newest.
+            return {"v": 1, "runId": "RUN-FG-SAME-SECOND", "ts": own["ts"],
+                    "scope": "full", "status": "failed",
+                    "launch": "another-run-token",
+                    "testedState": {"head": _git_head(root_s2)},
+                    "steps": [dict(steps[0],
+                                   failingSuites=["tests/test_stale.py"])],
+                    "selectionMiss": [{"test": "tests/test_stale.py",
+                                       "phases": ["P1"],
+                                       "sources": ["src/s.py"]}]}
+        seam, real = _fake_runner(root_s2, "RUN-FG-OWN", 1, steps, misses,
+                                  printed="  (no evidence line)",
+                                  after=other_run)
+        code, lines = _drive(root_s2, mpath_s2, seam, real)
+        coupling, bugs, _actions = _plan_facts(root_s2, mpath_s2)
+        check("fgl10s RED-FIRST: with no evidence line, a full row stamped in "
+              "the same second as this run's own row and written after it is "
+              "not read as this run's - only this run's miss "
+              "(tests/test_cart.py) is learned; the mutation 'newest full row "
+              "stamped since the start' learns the other run's: %r"
+              % ((sorted(coupling), [b.get("title") for b in bugs]),),
+              code == 1 and "tests/test_cart.py" in coupling
+              and "tests/test_stale.py" not in coupling
+              and [b.get("title") for b in bugs]
+              == [M.bug_title("tests/test_cart.py")])
+    finally:
+        _harness.remove_tree(root_s2)
+
     # --- a verb that refuses is relayed, and changes no exit ---------------
     root_v, mpath_v = _learn_repo("learn-refused")
     try:
@@ -539,17 +585,12 @@ def _learning_cases(check):
           in remedy)
 
 
-def _parse(ts):
-    import _usage_core
-    return _usage_core.parse_ts(ts)
-
-
-def _since(rows, started):
-    """`_newest_full_since`'s runId, or the exception it raised - read so a
-    version taking a different start shape is an observed red, not a crash
-    that hides every case after it."""
+def _of_launch(rows, token):
+    """`_full_row_of_launch`'s runId, or the exception it raised - read so a
+    version taking a different shape is an observed red, not a crash that
+    hides every case after it."""
     try:
-        row = M._newest_full_since(rows, started)
+        row = M._full_row_of_launch(rows, token)
     except Exception as exc:                               # noqa: BLE001
         return "raised %s" % (type(exc).__name__,)
     return row.get("runId") if row else None
@@ -575,46 +616,41 @@ def _since_bound_cases(check):
         check("fgl12 RED-FIRST: the runner printed no evidence line and "
               "recorded no row, and the ledger holds an EARLIER red full row "
               "at the same head carrying a miss - nothing is written, and "
-              "the output says no full run was stamped since the start; the "
+              "the output says no full run carries this run's launch token; the "
               "mutation 'newest full row, unbounded' files the stale miss: %r"
               % ((code, actions, lines),),
               code == 1 and actions == [] and bugs == []
               and "tests/test_stale.py" not in coupling
-              and any("no full run stamped since" in ln for ln in lines))
+              and any("no full run carrying" in ln for ln in lines))
     finally:
         _harness.remove_tree(root)
 
-    # --- the bound is a moment, never a spelling ---------------------------
-    start = _parse("2026-09-27T18:05:46Z")
+    # --- the key is the launch token, never a moment ------------------------
+    def full(run_id, ts, launch=None, scope="full"):
+        return {"runId": run_id, "scope": scope, "ts": ts, "launch": launch}
 
-    def full(run_id, ts):
-        return {"runId": run_id, "scope": "full", "ts": ts}
-
-    got = [_since([full("FRAC", "2026-09-27T18:05:46.500Z")], start),
-           _since([full("OFFSET", "2026-09-27T18:05:46+00:00")], start),
-           _since([full("BAD", "yesterday")], start),
-           _since([full("BEFORE", "2026-09-27T18:05:45Z")], start)]
-    check("fgl13 RED-FIRST: a fractional ts and a +00:00 spelling of the start "
-          "second are both since it; an unparseable ts and an earlier moment "
-          "are not - text comparison misses the first two: %r" % (got,),
-          got == ["FRAC", "OFFSET", None, None])
-    newest = _since([full("OFFSET-LATER-TEXT", "2026-09-27T20:05:59+02:00"),
-                     full("Z-LATER-MOMENT", "2026-09-27T18:06:00Z")], start)
-    check("fgl14 RED-FIRST: the newest row is the latest MOMENT - "
-          "20:05:59+02:00 sorts after 18:06:00Z as text and is a second "
-          "earlier as time: %r" % (newest,),
-          newest == "Z-LATER-MOMENT")
-    try:
-        floored = M.start_moment(start + 0.7)
-    except Exception as exc:                               # noqa: BLE001
-        floored = "raised %s" % (type(exc).__name__,)
-    same = (_since([full("SAME-SECOND", "2026-09-27T18:05:46Z")], floored)
-            if not isinstance(floored, str) else floored)
-    check("fgl15 the start is floored to the whole second the runner stamps "
-          "at, so a row written in the same second as a start taken later "
-          "within it is still this run's (the mutation 'unfloored start' "
-          "loses it): %r" % ((floored, same),),
-          floored == start and same == "SAME-SECOND")
+    same = "2026-09-27T18:05:46Z"
+    got = [_of_launch([full("OWN", same, "tok-a"),
+                       full("NEWER-TEXT", "2026-09-27T20:05:59+02:00", "tok-b"),
+                       full("NEWER-UNTOKENED", "2026-09-27T18:06:00Z")],
+                      "tok-a"),
+           _of_launch([full("OWN", same, "tok-a")], "tok-b"),
+           _of_launch([full("OWN", same, "tok-a")], ""),
+           _of_launch([full("TASK-RUN", same, "tok-a", scope="task")],
+                      "tok-a")]
+    check("fgl13 RED-FIRST: the row carrying the token is this run's whatever "
+          "newer rows sit beside it; a token no row carries, an empty one and "
+          "a row of another scope name no run: %r" % (got,),
+          got == ["OWN", None, None, None])
+    newest = _of_launch([full("EARLIER", same, "tok-a"),
+                         full("LATER", same, "tok-a")], "tok-a")
+    check("fgl14 two rows carrying one token are read newest-by-moment, a tie "
+          "going to the row read later: %r" % (newest,),
+          newest == "LATER")
+    token = M.launch_token()
+    check("fgl15 a run's token is one no other run of this file carries: %r"
+          % ((token, M.launch_token()),),
+          bool(token) and token != M.launch_token())
 
 
 def _named_catch_cases(check):
@@ -1209,11 +1245,9 @@ def _pinned_learning_cases(check):
     rows = [{"runId": "RUN-OTHER", "scope": "full",
              "ts": "2026-09-27T18:05:46Z"}]
     lost = ["docs/audit/evidence/2026-09.ci-1.jsonl"]
-    started = _parse("2026-09-27T18:05:40Z")
-    _row, rec = M.find_row(rows, ["  evidence: recorded RUN-GONE"], started,
-                           lost)
-    _row, since = M.find_row([], ["  (no evidence line)"], started, lost)
-    _row, clean = M.find_row(rows, ["  evidence: recorded RUN-GONE"], started,
+    _row, rec = M.find_row(rows, ["  evidence: recorded RUN-GONE"], "tok", lost)
+    _row, since = M.find_row([], ["  (no evidence line)"], "tok", lost)
+    _row, clean = M.find_row(rows, ["  evidence: recorded RUN-GONE"], "tok",
                              [])
     check("fgp3 RED-FIRST: a run the readable rows do not hold is never "
           "called absent while a ledger file was read with losses - both "
