@@ -22277,6 +22277,9 @@
     ],
     "changelog.d/P237.9.fixed.md": [
       "P237.9"
+    ],
+    "changelog.d/P237.11.fixed.md": [
+      "P237.11"
     ]
   },
   "bugs": [
@@ -26054,7 +26057,7 @@
     {
       "id": "BUG-183-kll",
       "title": "tests/test_full_gate.py fgl10 failed once on CI's 3.8 floor leg and passes locally on 3.8",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-28T12:58:24Z",
       "reportedBy": null,
@@ -26064,7 +26067,7 @@
       "actual": null,
       "files": [],
       "taskId": "P237.9",
-      "fixedIn": null,
+      "fixedIn": "8e4731f5ce89",
       "notes": null
     },
     {

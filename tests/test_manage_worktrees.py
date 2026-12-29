@@ -680,6 +680,50 @@ def _phase_setup_cases(check, root, proj):
     for made in (phase_tree, bare):
         if os.path.isdir(made):
             _g(proj, "worktree", "remove", "--force", made)
+    _phase_setup_tree_cases(check, root, proj)
+
+
+def _phase_setup_tree_cases(check, root, proj):
+    """`phase-setup --tree` gives a tree other than the checkout the
+    `.worktreeinclude` files before its setup runs, whether or not a setup is
+    declared, and gives the checkout itself nothing. `proj` lists `.env` and
+    `build/o.js` as ignored files that exist only in the checkout."""
+    listed = [".env", "build/o.js"]
+    plain = os.path.join(root, "envphase-plain")
+    os.makedirs(plain)
+    code, ans = M.do_phase_setup(proj, plain, None)
+    inc = ans.get("include") or {}
+    check("ps7 phase-setup --tree over a tree other than the checkout copies the "
+          "listed ignored files into it and reports them under include, with "
+          "no setup declared",
+          code == M.E_OK and inc.get("copied") == listed
+          and open(os.path.join(plain, ".env")).read() == "TOKEN=abc\n"
+          and os.path.isfile(os.path.join(plain, "build", "o.js"))
+          and (ans.get("setup") or {}).get("status") == "none", repr(ans)[:300])
+    check("ps8 ...and a file the include does not list stays out of it",
+          not os.path.exists(os.path.join(plain, "other.key")), repr(inc))
+
+    # The twin of ps7: the copy must not run for the checkout itself.
+    for n, label, tree in ((9, "omitted", None), (10, "named", proj)):
+        code, ans = M.do_phase_setup(proj, tree, None)
+        check("ps%d phase-setup --tree %s, the checkout itself, copies nothing: "
+              "no include key in the answer" % (n, label),
+              code == M.E_OK and "include" not in ans, repr(ans)[:300])
+
+    # A declared setup sees the copied files: the copy comes first.
+    withsetup = os.path.join(root, "envphase-with-setup")
+    code, _out = _g(proj, "worktree", "add", "--detach", withsetup, "HEAD")
+    seen = os.path.join(withsetup, "seen.txt")
+    cmd = _py("import shutil;shutil.copy('.env','seen.txt')")
+    code, ans = M.do_phase_setup(proj, withsetup, cmd)
+    check("ps11 a declared setup in a tree other than the checkout runs over the "
+          "copied files: the file it reads is already there",
+          code == M.E_OK and os.path.isfile(seen)
+          and open(seen).read() == "TOKEN=abc\n"
+          and (ans.get("include") or {}).get("copied") == listed,
+          repr(ans)[:300])
+    _g(proj, "worktree", "remove", "--force", withsetup)
+    _harness.remove_tree(plain)
 
 
 def _run_cases(check, root):
