@@ -6686,6 +6686,125 @@ def _refusal_kind_cases(check, repos):
           seen == table - set(KINDS_ANSWERED_BY_THE_SCOPED_SUITE))
 
 
+def _racing_head(fx):
+    """Move HEAD to a sibling's commit the moment this verb's `git commit`
+    starts - the one way a fixture gets a commit that is made and then refused.
+    Returns the function that puts the real runner back."""
+    real = M._scoped_commit.run_git_group
+    sibling = {}
+
+    def racing(git_root, args, *rest, **kwargs):
+        if list(args[:1]) == ["commit"] and not sibling:
+            head = TI._git(fx["root"], "rev-parse", "HEAD").strip()
+            tree = TI._git(fx["root"], "rev-parse", "HEAD^{tree}").strip()
+            sibling["sha"] = TI._git(fx["root"], "commit-tree", tree, "-p",
+                                     head, "-m", "sibling").strip()
+            TI._git(fx["root"], "update-ref", "HEAD", sibling["sha"], head)
+        return real(git_root, args, *rest, **kwargs)
+    M._scoped_commit.run_git_group = racing
+
+    def restore():
+        M._scoped_commit.run_git_group = real
+    return restore
+
+
+@_own_repos
+def _drive_stub_state_cases(check, repos):
+    """Every state the drive suite's commit-verb stand-in offers is one the real
+    verb reaches: the same exit code and the same `--json` keys, `declared`'s
+    own keys included, and for a do-nothing state the same `quiet` sentence."""
+    import test_drive_phase as TDP
+
+    reached = {}
+
+    def real_state(fx):
+        code, text = _state(fx, "--json")
+        return code, (_one_object(text) or {})
+
+    fx = repos.make()
+    _dirty_work(fx)
+    _gate(fx)
+    reached["committed"] = _kind_answer(fx)
+
+    fx = repos.make()
+    _kept_deletion(fx)
+    restore = _racing_head(fx)
+    try:
+        reached["landed"] = _kind_answer(fx)
+    finally:
+        restore()
+
+    fx = repos.make()
+    TI._git(fx["root"], "checkout", "--", SHARD_REL)
+    _unclosed(fx)
+    TI._git(fx["root"], "commit", "-q", "-m", "fixture: P1.1 unclosed", "--",
+            SHARD_REL)
+    reached["nothing-uncommitted"] = _kind_answer(fx)
+
+    fx = repos.make()
+    _restartable(fx)
+    _write(os.path.join(fx["root"], OWNED), "a = 9  # another task's dirt\n")
+    _start(fx)
+    _gate(fx)
+    reached["refused/attempt"] = _kind_answer(fx)
+
+    fx = repos.make()
+    _dirty_work(fx)
+    _set_task(fx, gate=["false"])
+    _gate(fx)
+    reached["refused/verdict"] = _kind_answer(fx)
+
+    fx = repos.make()
+    _file_executor_return(fx)
+    _gate(fx)
+    reached["refused/close-evidence"] = _kind_answer(fx)
+
+    fx = repos.make(leave_dirty=True)
+    _exhaust(fx)
+    reached["state-committed"] = real_state(fx)
+
+    fx = repos.make()
+    TI._git(fx["root"], "add", SHARD_REL)
+    TI._git(fx["root"], "commit", "-q", "-m", "chore: settle the shard")
+    reached["state-nothing-uncommitted"] = real_state(fx)
+
+    offered = {
+        "committed": ("committed", {}),
+        "landed": ("landed", {}),
+        "nothing-uncommitted": ("nothing-uncommitted", {}),
+        "refused/attempt": ("refused", {"kind": "attempt",
+                                        "attempt": {"during": ["x"]}}),
+        "refused/verdict": ("refused", {"kind": "verdict",
+                                        "verdict": {"state": "refused"}}),
+        "refused/close-evidence": ("refused", {"kind": "close-evidence",
+                                               "causes": ["records-only"]}),
+        "state-committed": ("state-committed", {}),
+        "state-nothing-uncommitted": ("state-nothing-uncommitted", {})}
+    for label in sorted(offered):
+        state, fields = offered[label]
+        code, out, _err = TDP._commit_verb_answer(state, why="a sentence",
+                                                  **fields)
+        stub = json.loads(out)
+        real_code, real = reached[label]
+        check("dvs-%s the drive stand-in's `%s` answer is the real verb's: "
+              "exit %r vs %r, --json keys differ by %r, declared keys by %r, "
+              "quiet %r vs %r"
+              % (label, state, code, real_code,
+                 sorted(set(stub) ^ set(real)),
+                 sorted(set(stub.get("declared") or ())
+                        ^ set(real.get("declared") or ())),
+                 stub.get("quiet"), real.get("quiet")),
+              real_code == code and sorted(real) == sorted(stub)
+              and sorted(real.get("declared") or ())
+              == sorted(stub.get("declared") or ())
+              and real.get("quiet") == stub.get("quiet")
+              and real.get("committed") is stub.get("committed"))
+    check("dvs-all every state the stand-in offers is reached above: %r"
+          % (sorted(set(TDP.COMMIT_VERB_STATES)
+                    - set(v[0] for v in offered.values())),),
+          set(TDP.COMMIT_VERB_STATES) == set(v[0] for v in offered.values()))
+
+
 def _committed_refused_text_cases(check):
     """The text form of a run that committed and was then refused names the
     commit it made beside the refusal; a refusal that committed nothing names
@@ -6749,7 +6868,8 @@ STAGES = (("nm-block", "_no_maintenance_cases"),
           ("co-block", "_coauthor_cases"),
           ("vt-block", "_verdict_trailer_cases"),
           ("rp-block", "_record_place_cases"),
-          ("rk-block", "_refusal_kind_cases"))
+          ("rk-block", "_refusal_kind_cases"),
+          ("dvs-block", "_drive_stub_state_cases"))
 
 
 if __name__ == "__main__":

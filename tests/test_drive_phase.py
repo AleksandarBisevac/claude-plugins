@@ -15815,15 +15815,14 @@ def _nested_plan_run(M, prefix, stray=False):
     ctx = {"gitRoot": app, "project": app, "manifest": os.path.join(
         app, "docs", "audit", "audit-plan.json"), "phase": "P1", "did": []}
     saved = dict((n, getattr(M, n)) for n in (
-        "member_records", "held_wave", "integration_state", "_verb_or_stop",
-        "_state_answer"))
+        "member_records", "held_wave", "integration_state", "_verb_or_stop"))
     try:
         M.member_records = lambda c: ["docs/audit/audit-plan.json"]
         M.held_wave = lambda c: {}
         M.integration_state = lambda c: (None, {})
-        M._verb_or_stop = lambda c, script, argv: (verbs.append(script) or "{}",
-                                                   None)
-        M._state_answer = lambda out: ("abcdef0123", [])
+        M._verb_or_stop = lambda c, script, argv: (
+            verbs.append(script) or _commit_verb_answer(
+                "state-committed", sha="abcdef0123")[1], None)
         stop = M.commit_member_records(ctx, {"id": "P1.1"})
     finally:
         for name, value in saved.items():
@@ -24424,6 +24423,199 @@ def _step_plan(phase, meta=None):
     return {"meta": dict(meta or {}), "phases": [phase]}
 
 
+# --- the commit verb's answers, built the way the verb builds them -------------
+# A stand-in for `commit-task-work.py` answers only what the verb itself can
+# answer: every answer is `_scoped_commit.answer` plus the fields the verb adds
+# for that state, worded with the verb's own constants and printed by the
+# verb's own `_print`. `tests/test_commit_task_work.py` drives the real verb into
+# each of these states and compares exit code and `--json` keys, so a state the
+# verb cannot reach is not one this table may offer.
+COMMIT_VERB_STATES = ("committed", "landed", "nothing-uncommitted", "refused",
+                      "state-committed", "state-nothing-uncommitted")
+_CV_SHA = "abc1234def5abc1234def5abc1234def5abc1234"
+
+
+def _cv_declared(verb):
+    """The `declared` an answer reached after the read carries."""
+    return verb._scoped_commit.declared_field({
+        "state": "changed", "uncommitted": ["src/f1.txt"], "committed": [],
+        "landedByOthers": [], "ignored": [], "why": ""})
+
+
+def _cv_task_answer(verb, state, sha, why, kind, verdict, attempt, causes):
+    """`(exit code, answer)` of a task commit in `state`, with the fields
+    `commit_work` and the committed branch add after `answer`."""
+    sc = verb._scoped_commit
+    declared = _cv_declared(verb)
+    done = {"nonce": "0123abcd", "carried": True}
+    if state == "nothing-uncommitted":
+        code, answer = verb.E_OK, sc.answer([], quiet=verb.NOTHING_UNCOMMITTED)
+    elif state == "refused":
+        code, answer = verb.E_FAIL, sc.answer(
+            [], declared=declared, refused=why, kind=kind,
+            close_evidence=causes)
+        answer["verdict"] = verdict
+    elif state == "landed":
+        code, answer = verb.E_FAIL, sc.answer(
+            [], declared=declared, committed=True, commit=sha,
+            staged=["src/f1.txt"], refused=why, journalled=True, done=done,
+            kind="committed-refused")
+        answer["verdict"] = None
+        answer["overridden"] = False
+    else:
+        code, answer = verb.E_OK, sc.answer(
+            [], declared=declared, committed=True, commit=sha,
+            staged=["src/f1.txt"], journalled=True, done=done)
+        answer["verdict"] = None
+        answer["overridden"] = False
+        answer["claims"] = ""
+        answer.update(verb.needs_fields(None))
+    answer["attempt"] = attempt
+    answer.setdefault("verdict", None)
+    answer.setdefault("overridden", False)
+    answer.setdefault("bugLinks", [])
+    answer.setdefault("indexRows", [])
+    return code, answer
+
+
+def _commit_verb_answer(state, text=False, sha=_CV_SHA, why="", kind="",
+                        verdict=None, attempt=None, causes=None):
+    """`(code, out, err)` of the commit verb in `state` (`COMMIT_VERB_STATES`):
+    its `--json` object, or its lines with `text`. `sha` is the commit a
+    committing state names; `why`, `kind`, `verdict`, `attempt` and `causes`
+    (the `closeEvidence` list) belong to `refused`, and `why` to `landed`."""
+    if state == "landed" and not why:
+        why = "HEAD moved during the commit"
+    if state not in COMMIT_VERB_STATES:
+        raise ValueError("the commit verb has no state %r; it answers in %r"
+                         % (state, COMMIT_VERB_STATES))
+    verb = _loader.load_script("commit-task-work.py", "ctw_for_drive")
+    sc = verb._scoped_commit
+    if state.startswith("state-"):
+        if state == "state-committed":
+            code, answer = verb.E_OK, sc.answer(
+                [], committed=True, commit=sha, staged=["docs/audit/p.json"],
+                journalled=True, done={"nonce": "0123abcd", "carried": True})
+            answer["indexCarried"] = None
+            answer["indexLeft"] = []
+        else:
+            code, answer = verb.E_OK, sc.answer(
+                [], quiet=verb.STATE_NOTHING_UNCOMMITTED)
+        answer = verb.state_answer(answer)
+    else:
+        code, answer = _cv_task_answer(
+            verb, state, sha, why, kind, verdict, attempt, causes)
+    lines = []
+
+    class _Args(object):
+        as_json = not text
+    verb._print(answer, code, _Args(), lines.append)
+    return code, "\n".join(lines) + ("\n" if text else ""), ""
+
+
+_COMMIT_VERB = "commit-task-work.py"
+
+
+def _int_first_tuples(node):
+    """The tuple literals under `node` whose first element is an int literal:
+    the `(exit code, out, err)` a verb stand-in returns."""
+    return [n for n in ast.walk(node) if isinstance(n, ast.Tuple) and n.elts
+            and isinstance(n.elts[0], ast.Constant)
+            and type(n.elts[0].value) is int]
+
+
+def _names_commit_verb(node):
+    return any(isinstance(n, ast.Constant) and n.value == _COMMIT_VERB
+               for n in ast.walk(node))
+
+
+def literal_commit_stubs(source):
+    """How many places in `source` answer the commit verb with a literal
+    `(code, out, err)` tuple: a `return` of one inside a branch whose test names
+    the verb, or one anywhere under a value of a dict keyed by the verb."""
+    found = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.If) and _names_commit_verb(node.test):
+            for stmt in node.body:
+                found.update(
+                    (r.lineno, r.col_offset) for r in ast.walk(stmt)
+                    if isinstance(r, ast.Return)
+                    and r.value in _int_first_tuples(r.value))
+        if isinstance(node, ast.Dict):
+            for key, value in zip(node.keys, node.values):
+                if key is not None and _names_commit_verb(key):
+                    found.update((t.lineno, t.col_offset)
+                                 for t in _int_first_tuples(value))
+    return len(found)
+
+
+_CV_PLANTS = (
+    ("a returned literal in a branch naming the verb",
+     'def stub(script):\n    if script == "commit-task-work.py":\n'
+     '        return 0, "nothing to commit\\n", ""\n'),
+    ("a literal under a dict key naming the verb",
+     'ANSWERS = {("commit-task-work.py", "plan.json"): (0, "{}", "")}\n'),
+    ("a literal behind a lambda under such a key",
+     'ANSWERS = {"commit-task-work.py": lambda args: (0, "{}", "")}\n'))
+
+
+def _commit_stub_cases(check):
+    """The suite stands in for the commit verb only through
+    `_commit_verb_answer`: no literal answer of it is left, the scan finds each
+    shape of one when it is planted, and finds none in the helper-built twin or
+    in a literal answer of another verb."""
+    with open(os.path.abspath(__file__), "r", encoding="utf-8") as fh:
+        source = fh.read()
+    left = literal_commit_stubs(source)
+    check("cvs1 this suite holds no literal (code, out, err) answer of the "
+          "commit verb: %r" % (left,), left == 0)
+    for n, (label, plant) in enumerate(_CV_PLANTS, 2):
+        got = literal_commit_stubs(source + "\n\n" + plant)
+        check("cvs%d the scan counts %s planted in a copy of the suite's text, "
+              "one more than the suite holds: %r" % (n, label, got), got == 1)
+    twin = ('def stub(script):\n    if script == "commit-task-work.py":\n'
+            '        return _commit_verb_answer("nothing-uncommitted")\n')
+    other = ('def stub(script):\n    if script == "audit-lock.py":\n'
+             '        return 0, "acquired", ""\n')
+    check("cvs5 THE TWIN: a helper-built stub of the commit verb and a literal "
+          "answer of another verb are not counted: %r"
+          % ((literal_commit_stubs(source + "\n\n" + twin),
+              literal_commit_stubs(source + "\n\n" + other)),),
+          literal_commit_stubs(source + "\n\n" + twin) == 0
+          and literal_commit_stubs(source + "\n\n" + other) == 0)
+    kinds = {"refused": "verdict"}
+    built = dict((st, _commit_verb_answer(st, kind=kinds.get(st, "")))
+                 for st in COMMIT_VERB_STATES)
+    texts = dict((st, _commit_verb_answer(st, text=True,
+                                          kind=kinds.get(st, ""))[1])
+                 for st in COMMIT_VERB_STATES)
+    check("cvs6 each state answers as a JSON object whose `committed` and "
+          "`quiet` say what the state is, in the exit code the verb gives it: "
+          "%r" % (dict((k, (v[0], sorted(json.loads(v[1]))[:3]))
+                       for k, v in built.items()),),
+          [built[st][0] for st in COMMIT_VERB_STATES] == [0, 1, 0, 1, 0, 0]
+          and [json.loads(built[st][1])["committed"]
+               for st in COMMIT_VERB_STATES]
+          == [True, True, False, False, True, False]
+          and json.loads(built["nothing-uncommitted"][1])["quiet"]
+          == _loader.load_script(_COMMIT_VERB, "ctw_for_drive").NOTHING_UNCOMMITTED
+          and "declared" not in json.loads(built["nothing-uncommitted"][1])
+          and json.loads(built["committed"][1])["declared"]["state"] == "changed")
+    check("cvs7 the text form is the verb's own lines: a refusal opens with "
+          "REFUSED and the sentence, a commit names its SHA's first twelve "
+          "characters: %r" % (texts,),
+          _commit_verb_answer("refused", text=True, why="x", kind="verdict")[1]
+          .startswith("[commit-task-work] REFUSED: x\n")
+          and texts["committed"].startswith(
+              "[commit-task-work] committed %s\n" % (_CV_SHA[:12],))
+          and not texts["committed"].lstrip().startswith("{"))
+    answered, said = _harness.attempt(_commit_verb_answer, "nothing-to-stage")
+    check("cvs8 a state the verb has no answer for raises instead of answering: "
+          "%r" % (said,),
+          not answered and said.startswith("ValueError")
+          and "nothing-to-stage" in said)
+
+
 def _verb_rig(answers=None):
     """`(run_verb, calls)`: a `run_verb` answering `(script, first argument)`
     or `script` from `answers` - `(code, out, err)`, or a function of the args
@@ -24432,9 +24624,8 @@ def _verb_rig(answers=None):
     stock = {"run-test-gate.py": (0, "[run-test-gate] GATE GREEN: true\n", ""),
              "audit-lookup.py": (0, "written: .claude/state/briefs/P1.1/b.md\n",
                                  ""),
-             "commit-task-work.py": (0, json.dumps({
-                 "committed": True, "commit": "abc1234def5", "refused": ""}),
-                 ""),
+             "commit-task-work.py": lambda args: _commit_verb_answer(
+                 "state-committed" if "--state" in args else "committed"),
              "audit-lock.py": (0, "[audit-lock] acquired phase-P1\n", "")}
     calls = []
 
@@ -24455,7 +24646,8 @@ def _verb_rig(answers=None):
                 fh.write("# Brief for P1.1 (reviewer, mode: task)\n\n"
                          "## The recorded gate run\nNo run is recorded for "
                          "this task (no task.testEvidence).\n")
-        return stock.get(script, (0, "", ""))
+        held = stock.get(script, (0, "", ""))
+        return held(args) if callable(held) else held
     return run_verb, calls
 
 
@@ -32033,8 +32225,9 @@ def _preflight_units(check):
               ("audit-task.py", ["scope", "P1.1", "audit-plan.json",
                                  "--project-dir", "/nowhere", "--files",
                                  "src/f1.txt,vitest.config.ts"])])
-    calls = _step_rig(M, phase, answers={("commit-task-work.py", "audit-plan.json"):
-                                         (0, json.dumps({"commit": "abc1234"}), "")})
+    calls = _step_rig(M, phase, answers={
+        ("commit-task-work.py", "audit-plan.json"): _commit_verb_answer(
+            "state-committed", sha="abc1234")})
     blocked = _caught(M.apply_answer, _step_ctx(), _step_plan(phase), phase, dict(gap),
                              "block", "the human will widen it by hand")
     check("pf3 block blocks the task through the verb, keeps the record, and "
@@ -36710,16 +36903,20 @@ def _commit_calls(calls):
 
 
 _LC_SHA = "abc1234def5abc1234def5abc1234def5abc1234"
-_LC_OK = (0, json.dumps({"committed": True, "commit": _LC_SHA, "refused": ""}), "")
-_LC_LANDED = (1, json.dumps({"committed": True, "commit": _LC_SHA,
-                             "refused": "HEAD moved during the commit"}), "")
+def _lc_ok():
+    return _commit_verb_answer("committed", sha=_LC_SHA)
+
+
+def _lc_landed():
+    return _commit_verb_answer("landed", sha=_LC_SHA)
 
 
 def _lc_drive(M, phase, reply, own):
     """A step rig whose task commit answers `reply` to every `--json` ask and
     whose `own_commit` names `own`; the commit asks are counted by the rig."""
     calls = _step_rig(M, phase, answers={"commit-task-work.py": lambda args: (
-        (0, '{"commit": null}', "") if "--state" in args else reply())})
+        _commit_verb_answer("state-nothing-uncommitted") if "--state" in args
+        else reply())})
     M.own_commit = lambda ctx, task: own
     return calls
 
@@ -36736,7 +36933,7 @@ def _landed_commit_cases(check):
         return
     task_u = _step_task()
     phase = _step_phase([task_u], key="phase")
-    calls = _lc_drive(M, phase, lambda: _LC_LANDED, _LC_SHA)
+    calls = _lc_drive(M, phase, _lc_landed, _LC_SHA)
     ctx = _step_ctx()
     sha, stop = M.executor_commit(ctx, task_u)
     check("ldc1 a commit answer with committed true, a SHA and a refusal (HEAD "
@@ -36746,7 +36943,7 @@ def _landed_commit_cases(check):
           sha == _LC_SHA and stop is None
           and any("HEAD moved during the commit" in d for d in ctx["did"])
           and len(_commit_calls(calls)) == 1)
-    calls = _lc_drive(M, phase, lambda: _LC_LANDED, None)
+    calls = _lc_drive(M, phase, _lc_landed, None)
     ctx = _step_ctx()
     sha_n, stop_n = M.executor_commit(ctx, task_u)
     text = _text_of(stop_n)
@@ -36775,9 +36972,9 @@ def _landed_commit_cases(check):
           and _scripts(calls)[-1] == ("audit-task.py", "done")
           and [a for s, a, _i in calls if s == "audit-task.py"
                and a[:1] == ["done"] and _LC_SHA in a])
-    refusal = (1, json.dumps({"committed": False, "refused": "undeclared",
-                              "attempt": {"during": ["x.txt"]}}), "")
-    replies = [refusal, _LC_OK]
+    refusal = _commit_verb_answer("refused", why="undeclared", kind="attempt",
+                                  attempt={"during": ["x.txt"]})
+    replies = [refusal, _lc_ok()]
     calls = _lc_drive(M, phase, lambda: replies.pop(0), None)
     M.undeclared_split = lambda answer: ((["x.txt"], []) if not (answer or {})
                                         .get("committed") else ([], []))
@@ -36799,21 +36996,25 @@ def _commit_refused_cases(check):
     drive never asks the same commit again without an answer, and each answer
     does what it says - rerun asks once more, override carries the human's
     reason to the commit verb, block stops the task."""
-    refusal = ("[commit-task-work] REFUSED: the recorded gate is red\n"
-               "  `--override-verdict <reason>` commits anyway\n")
-    ok = (0, "[commit-task-work] committed abc1234def5\n", "")
+    gate_red = {"state": "refused", "sentence": "the recorded gate is red",
+                "row": None, "notes": []}
+    refusal = _commit_verb_answer(
+        "refused", text=True, kind="verdict", verdict=gate_red,
+        why="the recorded gate is red\n  `--override-verdict <reason>` commits "
+            "anyway")
+    ok = _commit_verb_answer("committed", text=True)
     task_u = _step_task()
     phase = _step_phase([task_u], key="phase")
     # The verb's `--json` answer to the same refusal, which says WHICH check
     # refused: the verdict check carries the verdict it refused over, every
     # earlier check carries none.
-    def reply(verdict, attempt=None, why="the recorded gate is red"):
-        return (1, json.dumps({"committed": False, "refused": why,
-                               "verdict": verdict, "attempt": attempt}), "")
+    def reply(verdict, attempt=None, why="the recorded gate is red",
+              kind="verdict", causes=None):
+        return _commit_verb_answer("refused", why=why, kind=kind,
+                                   verdict=verdict, attempt=attempt,
+                                   causes=causes)
 
-    gate_red = {"state": "refused", "sentence": "the recorded gate is red",
-                "row": None, "notes": []}
-    mode = {"now": (1, refusal, ""), "json": reply(gate_red)}
+    mode = {"now": refusal, "json": reply(gate_red)}
 
     def drive(label, writer=False):
         M, why = _unit_driver(label)
@@ -36824,13 +37025,14 @@ def _commit_refused_cases(check):
         # The record commit a block makes (`--state`) is not the task's.
         calls = _step_rig(M, phase, answers={
             "commit-task-work.py": lambda args: (
-                (0, '{"commit": null}', "") if "--state" in args
-                else _LC_OK if mode["now"][0] == 0 else mode["json"])})
+                _commit_verb_answer("state-nothing-uncommitted")
+                if "--state" in args
+                else _lc_ok() if mode["now"][0] == 0 else mode["json"])})
         if writer:
             M.recorded_session = lambda task_: "s-writer"
         return M, calls, None
 
-    mode["now"] = (1, refusal, "")
+    mode["now"] = refusal
     M, calls, why = drive("drive_phase_commit_refused")
     if M is None:
         check("cf1 the driver loads", False, why)
@@ -36907,7 +37109,7 @@ def _commit_refused_cases(check):
 
     # override: the reason reaches the commit verb as --override-verdict, which
     # is what becomes the Audit-Override trailer.
-    mode["now"] = (1, refusal, "")
+    mode["now"] = refusal
     M, calls, _w = drive("drive_phase_commit_override")
     ctx = _step_ctx()
     _caught(M.close_task, ctx, phase, task_u)
@@ -36936,7 +37138,7 @@ def _commit_refused_cases(check):
     mutant.commit_args = lambda ctx_, task_, override=None: [
         ctx_["manifest"], task_["id"], "--project", ctx_["project"],
         "--subject", str(task_.get("title") or task_["id"])]
-    mode["now"] = (1, refusal, "")
+    mode["now"] = refusal
     ctx_m = _step_ctx()
     _caught(mutant.close_task, ctx_m, phase, task_u)
     pending_m = _computed(mutant)
@@ -36956,7 +37158,7 @@ def _commit_refused_cases(check):
     # the writer's claim first, and when that asks claim-unbound-writer
     # instead, the resume has the writer answer again over code the human
     # never saw - so the commit a later close asks carries no override.
-    mode["now"] = (1, refusal, "")
+    mode["now"] = refusal
     M, calls, _w = drive("drive_phase_commit_override_unbound")
     ctx = _step_ctx()
     _caught(M.close_task, ctx, phase, task_u)
@@ -36983,7 +37185,7 @@ def _commit_refused_cases(check):
           and not [a for a in ran[1] if a.startswith("--override-verdict")])
 
     # block: the task is stopped with the human's reason, nothing is committed.
-    mode["now"] = (1, refusal, "")
+    mode["now"] = refusal
     M, calls, _w = drive("drive_phase_commit_block")
     ctx = _step_ctx()
     _caught(M.close_task, ctx, phase, task_u)
@@ -37004,7 +37206,7 @@ def _commit_refused_cases(check):
 
     # THE WRITER'S ROUTE refuses the same way: a refusal that is not paths to
     # set aside is the decision too, and one close asks no commit twice.
-    mode["now"] = (1, refusal, "")
+    mode["now"] = refusal
     M, calls, _w = drive("drive_phase_commit_writer", writer=True)
     ctx = _step_ctx()
     said = _caught(M.close_task, ctx, phase, task_u)
@@ -37040,12 +37242,13 @@ def _commit_refused_cases(check):
     undeclared = {"during": ["docs/other.md"], "cleanAtStart": ["docs/other.md"]}
     earlier = [("cf9 an undeclared path (the attempt check)",
                 reply(None, undeclared, "docs/other.md changed during the "
-                     "attempt and no task declares it"), False),
+                     "attempt and no task declares it", kind="attempt"), False),
                ("cf9b a close without evidence (the close-evidence check)",
-                reply(None, None, "P1.1 changed none of the files it declares"),
+                reply(None, None, "P1.1 changed none of the files it declares",
+                      kind="close-evidence", causes=["records-only"]),
                 True)]
     for label, answer_json, writer in earlier:
-        mode["now"], mode["json"] = (1, refusal, ""), answer_json
+        mode["now"], mode["json"] = refusal, answer_json
         M, calls, _w = drive("drive_phase_commit_earlier_%s" % (label.split()[0],),
                              writer=writer)
         ctx = _step_ctx()
@@ -37074,7 +37277,7 @@ def _commit_refused_cases(check):
     # THE OTHER DIRECTION: a guard that withheld override everywhere would pass
     # the two cases above. The verdict check's refusal carries the verdict, and
     # there override is offered and a reason is taken.
-    mode["now"], mode["json"] = (1, refusal, ""), reply(gate_red)
+    mode["now"], mode["json"] = refusal, reply(gate_red)
     M, calls, _w = drive("drive_phase_commit_verdict")
     ctx = _step_ctx()
     said_v = _caught(M.close_task, ctx, phase, task_u)
@@ -37093,7 +37296,7 @@ def _commit_refused_cases(check):
 
     # A reason starting with a dash is a value, never a flag: one argument.
     dashed = "-the red is the base's own"
-    mode["now"], mode["json"] = (1, refusal, ""), reply(gate_red)
+    mode["now"], mode["json"] = refusal, reply(gate_red)
     M, calls, _w = drive("drive_phase_commit_dashed")
     ctx = _step_ctx()
     _caught(M.close_task, ctx, phase, task_u)
@@ -37143,11 +37346,14 @@ def _refusal_off_plan_cases(check):
     a digest of the words - and never the words: those are printed from the
     verb's live output, and on a later `next` from a record this clone keeps
     outside the plan, or said to be held nowhere."""
-    refusal = ("[commit-task-work] REFUSED: %s changed during the attempt and "
-               "no task declares it\n%s\n" % (_RK_PATH, _RK_HOOK))
-    answer = (1, json.dumps({"committed": False, "refused": (
-        "%s changed during the attempt and no task declares it\n%s"
-        % (_RK_PATH, _RK_HOOK)), "verdict": None, "attempt": None}), "")
+    words = ("%s changed during the attempt and no task declares it\n%s"
+             % (_RK_PATH, _RK_HOOK))
+    held_attempt = {"during": [_RK_PATH], "declaredPredates": [], "mixed": [],
+                    "cleanAtStart": []}
+    answer = _commit_verb_answer("refused", why=words, kind="attempt",
+                                 attempt=held_attempt)
+    refusal = _commit_verb_answer("refused", text=True, why=words,
+                                  kind="attempt", attempt=held_attempt)
     root = os.path.realpath(_harness.fixture_root("drive-refusal-words-"))
     _harness.git(root, "init", "-q")
     try:
@@ -37158,7 +37364,7 @@ def _refusal_off_plan_cases(check):
         task_u = _step_task()
         phase = _step_phase([task_u], key="phase")
         calls = _step_rig(M, phase, answers={"commit-task-work.py": lambda args: (
-            answer if "--json" in args else (1, refusal, ""))})
+            answer if "--json" in args else refusal)})
         ctx = _step_ctx(gitRoot=root)
         said = _caught(M.close_task, ctx, phase, task_u)
         held = _fr.start_mark(task_u, M.COMMIT_REFUSAL) or {}
@@ -40328,6 +40534,7 @@ STAGES = (("rwt-block", "_resource_wait_cases"),
           ("tm-block", "_timing_cases"),
           ("tm10-block", "_timing_close_cases"),
           ("ssg-block", "_settle_stale_gate_cases"),
+          ("cvs-block", "_commit_stub_cases"),
           ("cf-block", "_commit_refused_cases"),
           ("ldc-block", "_landed_commit_cases"),
           ("dsr-block", "_drive_record_cases"),
