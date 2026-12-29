@@ -12148,6 +12148,9 @@ _BB_DRIVE_SITES = {
                  "no subject's record holds",
     "gate_in_background": "a mean of gate durations (`gate_mean_ms`), a tally "
                           "naming no subject's verdict",
+    "base_setup_due": "a mean of gate durations (`gate_mean_ms`) beside the "
+                      "setup's recorded seconds, a tally naming no subject's "
+                      "verdict",
     "new_gate_row": "a launch's own run, by its token among the rows its "
                     "subject holds (`holder_key`; block bz of "
                     "tests/test_drive_phase.py)",
