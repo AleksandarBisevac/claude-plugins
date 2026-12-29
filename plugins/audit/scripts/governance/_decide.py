@@ -136,6 +136,10 @@ DECISIONS = {
     # stands (`resume`, a round); `block` keeps the task. No `rerun`: the
     # commit would be asked over the same record and refused the same way.
     "claim-unbound-writer": (("resume", "block"), ("block",)),
+    # The same claim with no writer round left, or no session recorded: only a
+    # writer's new answer binds it, so `retry` starts the task afresh (an
+    # attempt) and `block` keeps the task; no `rerun`, for the same reason.
+    "claim-unbound": (("retry", "block"), ("block",)),
     "clauses-uncovered": (("retry", "block"), ("block",)),
     # A test file changed after the filed proof the commit is bound to.
     "tests-moved": (("retry", "block"), ("block",)),
@@ -299,6 +303,7 @@ SIGNAL_VERBS = {
     "decide-commit-refused": "judge",
     "decide-clauses-uncovered-writer": "judge", "decide-clauses-uncovered": "judge",
     "decide-claim-unbound-writer": "judge",
+    "decide-claim-unbound": "judge",
     "decide-integration-refused": "judge", "decide-undeclared-change": "judge",
     "decide-tree-behind": "judge", "decide-tree-not-moved": "ask",
     "decide-scope-gap": "judge", "decide-gate-red": "judge",

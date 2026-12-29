@@ -835,6 +835,14 @@ STEPS = {
                 "nothing was filed",
         "rule": ("recommended: resume - the uncovered clauses go to the session "
                  "that wrote it and no attempt is spent; block keeps the task.",)},
+    "decide-claim-unbound": {
+        "line": "decide claim-unbound %(task)s: the writer's claim is bound to no "
+                "tree the commit can stand on, and no writer round is left to "
+                "answer it again (%(why)s)",
+        "rule": ("recommended: retry - the task starts afresh and an attempt is "
+                 "spent, since only a writer's new answer binds a claim; block "
+                 "keeps the task. No rerun is offered: it would ask the commit "
+                 "over the same record.",)},
     "decide-claim-unbound-writer": {
         "line": "decide claim-unbound-writer %(task)s: the writer's claim is bound "
                 "to no tree the commit can stand on (%(why)s)",
@@ -14936,12 +14944,6 @@ def close_task(ctx, phase, task, intent_basis=None):
         stop = note_mark(ctx, task, COMMIT_OVERRIDE, False)
         if stop is not None:
             return stop
-    # A claim the drive's own act moved off the commit's tree is filed again
-    # before the commit is asked, so the commit never refuses it on a digest
-    # nothing but the writer's answer could change.
-    refused = None if own else refile_moved_claim(ctx, task)
-    if refused is not None:
-        return refused
     began, ctx[COMMIT_MS] = _utc_stamp(), []
     landed = _fr.start_mark(plan_task(ctx, task), COMMIT_LANDED)
     if own:
@@ -15296,6 +15298,14 @@ def advance(ctx, manifest, phase, task, tree=None):
         said = integrate_member(ctx, phase, task)
         if said is not None:
             return said
+    # Right after the integration, against the head it merged on, or - for a
+    # widen or a repoint, and an integration that re-gated - once the run that
+    # graded the moved tree and the task's review and confirmations are behind
+    # it: the claim the drive moved is filed again here, never by the commit,
+    # and a claim that cannot be is a decision the commit is never asked over.
+    said = rebind_moved_step(ctx, task)
+    if said is not None:
+        return said
     _turn, basis = _advance_plan("close", {
         "key": key, "reviewed": reviewer is not None,
         "isFix": lambda: _fr.is_fix_task(task, phase),
@@ -19099,7 +19109,7 @@ def rebind_claim(ctx, task, tree, head, act):
 # the declared-work digest of the tree the commit stands on off the record's,
 # and the commit then refused the record on every ask: rerun asked the same
 # question of the same record. So before the commit is asked, the drive files
-# the record again over the tree as it stands (`refile_moved_claim`) - when the
+# the record again over the tree as it stands (`rebind_moved_claim`, at the task's step) - when the
 # files the record was taken over still hash to its digest in the tree the
 # writer wrote, which is what keeps the claims the writer's, and, for an
 # integrated member, when the phase tree holds at those files exactly what the
@@ -19384,7 +19394,22 @@ def integration_explains(ctx, task, own, scope):
     return True, ""
 
 
-def refile_moved_claim(ctx, task):
+def rebind_moved_step(ctx, task):
+    """None, or the decision or stop of `rebind_moved_claim`. A decision there
+    hands the task to a writer's new answer, so an override answered for an
+    earlier refused commit is spent with it: the commit a later close asks is
+    over code the human who answered never saw."""
+    asked = rebind_moved_claim(ctx, task)
+    if asked is None:
+        return None
+    if _fr.start_mark(plan_task(ctx, task), COMMIT_OVERRIDE):
+        stop = note_mark(ctx, task, COMMIT_OVERRIDE, False)
+        if stop is not None:
+            return stop
+    return asked
+
+
+def rebind_moved_claim(ctx, task):
     """None, or the decision or stop: the writer's claim record for `task`'s
     current start filed again over the tree the commit stands on, when an act of
     the drive's (`claim_moved_by`) moved that tree's declared-work digest off
@@ -19411,7 +19436,9 @@ def refile_moved_claim(ctx, task):
     graded the tree, and a `TASK_CLAIM_REFILED` journal row says it. Otherwise
     the writer's own bytes moved too, or the member's tree no longer stands to
     tell, and the decision is `claim-unbound-writer` while a resume round is
-    left; with none left, None, and the commit's refusal is the answer.
+    left; with none left, or no session recorded, it is `claim-unbound`, whose
+    `retry` starts the task afresh - only a writer's new answer binds a claim,
+    so the commit is never asked over this record.
 
     AN INTEGRATED MEMBER'S PHASE TREE ANSWERS TOO: the member's own tree
     holding the claimed bytes says nothing of the phase tree the commit stands
@@ -19459,7 +19486,10 @@ def refile_moved_claim(ctx, task):
                  else "the member's tree no longer stands to read them in")
         session = recorded_session(fresh)
         if not session or writer_state(ctx, fresh)["resumes"] >= MAX_RESUME_ROUNDS:
-            return None
+            return decision(ctx, "claim-unbound", task, _clip(
+                "%s; %s; %s" % (act, found, "no resume round left"
+                                if session else "no writer session recorded"),
+                160))
         return decision(ctx, "claim-unbound-writer", task, _clip(
             "%s; %s" % (act, found), 160), extra={
                 "session": session, "prompt": CLAIM_UNBOUND_HEAD,

@@ -903,19 +903,25 @@ verb writes and refuses, and what the run commands leave behind, is
         read to be put back, or the task's verdict refused the commit; **2** the manifest will not
         load, there is no such task, or an override carries no reason.
 
-        **Before the commit is asked, the drive files the writer's claim again where the drive
-        itself moved what the claim is bound to.** A widening of the task's scope
+        **At the act that moved it, never at the commit, the drive files the writer's claim again
+        where the drive itself moved what the claim is bound to.** A widening of the task's scope
         (`audit-task.py scope`) or an integration into the phase tree changes the declared-work
         digest the commit checks the claim's tree against, and the writer's bytes did not move.
-        The drive then files the same return over the tree as it stands (`refile_moved_claim` in
-        `drive-phase.py`) and records the re-filing in a `task.writerClaim.refiled` journal row,
+        The drive then files the same return over the tree as it stands (`rebind_moved_claim` in
+        `drive-phase.py`) - right after the integration, against the head it merged on, or for a
+        widen at the step that closes the task, after the gate run that graded the widened tree and
+        before the commit is asked - and records the re-filing in a `task.writerClaim.refiled` journal row,
         beside the filing verb's own row - only where the files the claim was filed over still hash
         to its digest in the tree the writer wrote. Where they do not, the writer's own bytes moved
         too, no re-filing is about the claims the writer made, and the decision is
         `claim-unbound-writer`: `resume` has the session that wrote it answer again over the tree as
         it stands, its return filed anew and no attempt spent, and `block` keeps the task. No rerun
-        is offered, because it would ask the commit over the same record, and with no resume round
-        left the commit's own refusal is the answer. Nothing here is yours to run by hand.
+        is offered, because it would ask the commit over the same record. With no resume round left,
+        or no writer session recorded, the decision is `claim-unbound`: `retry` starts the task
+        afresh and spends an attempt, since only a writer's new answer binds a claim, and `block`
+        keeps the task; the commit is never asked over that record. A digest the drive's acts do not
+        explain - the writer's own bytes, a hand edit in the phase tree - is still the commit's to
+        refuse. Nothing here is yours to run by hand.
 
         **The commit carries exactly this attempt, and it refuses the two ways it could carry
         anything else.** `/audit:task start` recorded a snapshot of every dirty path's bytes. A

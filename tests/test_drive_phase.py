@@ -15308,6 +15308,67 @@ def _moved_regate_cases(check):
               for o in a.option_strings])
 
 
+def _count_rebind_in_close(M):
+    """Wraps the drive's re-filing and its close: `{"inside", "outside"}` count
+    the re-filings asked within a close and outside one; `restore` unwraps.
+    A driver that re-files under the commit-time name is counted under it, so
+    the counts tell the two drivers apart rather than the wrapper failing."""
+    name = ("rebind_moved_claim" if hasattr(M, "rebind_moved_claim")
+            else "refile_moved_claim")
+    real_rebind, real_close = getattr(M, name), M.close_task
+    seen, depth = {"inside": 0, "outside": 0}, []
+
+    def rebind(ctx, task):
+        seen["inside" if depth else "outside"] += 1
+        return real_rebind(ctx, task)
+
+    def close(*args, **kwargs):
+        depth.append(1)
+        try:
+            return real_close(*args, **kwargs)
+        finally:
+            depth.pop()
+
+    def restore():
+        setattr(M, name, real_rebind)
+        M.close_task = real_close
+    setattr(M, name, rebind)
+    M.close_task = close
+    seen["restore"] = restore
+    return seen
+
+
+def _refile_at_close(M, journal, prefix, **wave):
+    """`_refile_wave` with the close wrapped: `entries` holds, per close asked
+    for P1.2, how many re-filing rows of P1.2's the journal held on entry;
+    `inside` counts re-filings asked within a close; `decided` the decisions
+    the prints ask of P1.2."""
+    entries, real_close = [], M.close_task
+    seen = _count_rebind_in_close(M)
+    wrapped = M.close_task
+
+    def close(ctx, phase, task, *args, **kwargs):
+        if task.get("id") == "P1.2":
+            entries.append(len([
+                r for r in journal.read_all(ctx["project"])
+                if isinstance(r, dict) and r.get("action") == M.TASK_CLAIM_REFILED
+                and (r.get("details") or {}).get("taskId") == "P1.2"]))
+        return wrapped(ctx, phase, task, *args, **kwargs)
+    M.close_task = close
+    try:
+        root, mpath, prints, _answered = _refile_wave(M, prefix, **wave)
+    finally:
+        seen["restore"]()
+        M.close_task = real_close
+    task = tasks_of(mpath).get("P1.2", {})
+    said = "\n".join(prints)
+    return {"status": task.get("status"), "commit": task.get("commit"),
+            "entries": entries, "inside": seen["inside"],
+            "decided": [d for d in re.findall(r"^decide (\S+) P1\.2:", said, re.M)
+                        if d != "undeclared-change"],
+            "last": prints[-1] if prints else ""}
+
+
 def _refile_widen_cases(check):
     """A writer's claim filed before a widen answer, whose own file the
     integration then merged a sibling's bytes into, is filed again by the drive
@@ -15375,6 +15436,47 @@ def _refile_widen_cases(check):
           and "decide claim-unbound-writer P1.2:" in last
           and "--answer resume|block" in last and "rerun" not in
           [ln for ln in last.splitlines() if ln.startswith("answer:")][-1])
+    check("rfw16 THE TWIN of rfw15: with a resume round left the same moved "
+          "claim is claim-unbound-writer, never claim-unbound: %r" % (last[-400:],),
+          "decide claim-unbound-writer P1.2:" in last
+          and "decide claim-unbound P1.2:" not in last)
+    # THE RE-FILING IS THE INTEGRATION'S, NOT THE COMMIT'S: the close is asked
+    # with the re-filing row already in the journal, and no re-filing runs
+    # inside the close.
+    run = _refile_at_close(M, _journal_io, "refile-eager")
+    check("rfw12 a wave member integrated over a sibling's merge, the drive's "
+          "integration commit behind it, closes with no commit-refused and no "
+          "decision, its one re-filing row already written when the close is "
+          "asked and no re-filing asked inside the close: %r"
+          % ((run["status"], run["entries"], run["inside"], run["decided"]),),
+          run["status"] == "done" and run["entries"][:1] == [1]
+          and run["inside"] == 0 and run["decided"] == [])
+    run = _refile_at_close(M, _journal_io, "refile-eager-hand",
+                           hand="A\nb\nc\nX\ne\nF\n")
+    check("rfw13 THE TWIN: the member's claimed file edited in the phase tree "
+          "after its integration is not re-filed at the integration and its "
+          "commit is still refused: %r"
+          % ((run["status"], run["entries"], run["decided"]),),
+          run["status"] == "in_progress" and set(run["entries"]) == {0}
+          and run["decided"] == ["commit-refused"])
+    # THE CAP SPENT: no writer round is left to answer the moved claim again,
+    # so the decision is claim-unbound and the commit is never asked.
+    held_cap = M.MAX_RESUME_ROUNDS
+    M.MAX_RESUME_ROUNDS = 0
+    try:
+        run = _refile_at_close(M, _journal_io, "refile-unbound-cap",
+                               moved="A\nB\nc\nd\ne\nf\n")
+    finally:
+        M.MAX_RESUME_ROUNDS = held_cap
+    check("rfw15 a claim the drive's integration unbound, the writer's own file "
+          "moved and the resume cap spent, is decide claim-unbound offering "
+          "retry and block - no rerun - and the close is never asked, so "
+          "commit-task-work never runs: %r"
+          % ((run["status"], run["commit"], run["decided"], run["entries"],
+              run["last"][-600:]),),
+          run["decided"] == ["claim-unbound"] and run["entries"] == []
+          and run["status"] == "in_progress" and not run["commit"]
+          and "--answer retry|block" in run["last"])
     # A TASK WITH NO TREE OF ITS OWN: the scope widened after the filing and
     # accepted with `close`, the gate measured again under it - the claim is
     # filed again over the project, the tree the writer wrote, and said.
@@ -15399,6 +15501,27 @@ def _refile_widen_cases(check):
           and details[0].get("mode") == "widen"
           and details[0].get("to") == record.get("scopeDigest")
           and "src/f2.txt" in str(rebound.get("act")))
+    root, mpath = _repo("refile-plain-eager", task_ids=TASKS[:1],
+                        per_task="always")
+    _filed_then_widened(M, root, mpath)
+    _next(M, root, mpath)
+    seen = _count_rebind_in_close(M)
+    try:
+        _next(M, root, mpath, "--answer", "close", "--reason",
+              "the widened file is context only")
+        _file_reviewer(root, mpath, "P1.1")
+        _next(M, root, mpath)
+    finally:
+        seen["restore"]()
+    check("rfw14 a widen the drive applies re-binds the claim before the commit "
+          "is asked, outside it: re-filing asked outside the close, "
+          "none inside it, and the commit-time re-filing is gone: %r"
+          % ((seen["outside"], seen["inside"],
+              hasattr(M, "refile_moved_claim"),
+              tasks_of(mpath).get("P1.1", {}).get("status")),),
+          seen["outside"] >= 1 and seen["inside"] == 0
+          and not hasattr(M, "refile_moved_claim")
+          and tasks_of(mpath).get("P1.1", {}).get("status") == "done")
     # THE PHASE TREE ANSWERS TOO: the member's own tree still holds the claimed
     # bytes, so a check of that tree alone files the claim over a hand edit.
     # The edit sits two lines from both merged ones, so it reads as neither.
@@ -37347,7 +37470,7 @@ def _commit_refused_cases(check):
           len(ran_m) == 2
           and not [a for a in ran_m[1] if a.startswith("--override-verdict")])
 
-    # AN OVERRIDE IS SPENT BY THE ASK IT ANSWERED: the close after it re-files
+    # AN OVERRIDE IS SPENT BY THE ASK IT ANSWERED: the step after it re-files
     # the writer's claim first, and when that asks claim-unbound-writer
     # instead, the resume has the writer answer again over code the human
     # never saw - so the commit a later close asks carries no override.
@@ -37362,13 +37485,13 @@ def _commit_refused_cases(check):
             "the red is the base's own")
     unbound = [(M.E_OK, "decide claim-unbound-writer P1.1: the writer answers "
                 "again")]
-    M.refile_moved_claim = lambda ctx_, task_: unbound.pop() if unbound else None
-    asked = _caught(M.close_task, ctx, phase, task_u)
+    M.rebind_moved_claim = lambda ctx_, task_: unbound.pop() if unbound else None
+    asked = _caught(M.rebind_moved_step, ctx, task_u)
     spent = _fr.start_mark(M.plan_task(ctx, task_u), M.COMMIT_OVERRIDE)
     _caught(M.close_task, ctx, phase, task_u)
     ran = _commit_calls(calls)
     check("cf5u an override answered for a refused commit is not applied to a "
-          "later commit after a claim-unbound-writer resume: the close the "
+          "later commit after a claim-unbound-writer resume: the step the "
           "answer reaches stops at the re-filing's decision with no commit "
           "asked, the override is spent on that start, and the commit the next "
           "close asks holds no --override-verdict: %r"
