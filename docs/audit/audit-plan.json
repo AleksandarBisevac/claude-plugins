@@ -14708,7 +14708,8 @@
       "P229.15",
       "P231.24-t0r",
       "P231.25-t0r",
-      "P231.117-t0r"
+      "P231.117-t0r",
+      "P231.118-t0r"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -18949,7 +18950,8 @@
       "P231.19",
       "P231.24-t0r",
       "P231.25-t0r",
-      "P231.94-t0r"
+      "P231.94-t0r",
+      "P231.118-t0r"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -26466,6 +26468,38 @@
       "taskId": null,
       "fixedIn": "89b9a0420",
       "notes": "P231.24-t0r brought reference/orchestrator.md to 61986/62000; measure-context --gate shows no breach at the phase head."
+    },
+    {
+      "id": "BUG-185-t0r",
+      "title": "A single red suite case is filed as a finding against every other check in the same gate run",
+      "status": "open",
+      "severity": "med",
+      "reportedAt": "2026-12-29T00:12:50Z",
+      "reportedBy": null,
+      "description": "docs/audit/phases/P231.json carries dozens of findings (P231-R84 onward, one per check or suite) whose issue text is the same: the check 'is red at 255d239' and the only failing line is 'FAIL tests/test_run_test_gate.py: exited 1' for case grl4. The checks named (tools/check-committed-pii.py among them) pass when run alone at that commit and at HEAD; only the grl4 timing case was red, so each of those findings is a fix task spent on a check that was never broken. Where: the code that turns a red phase gate run into per-step findings (drive-phase.py, not read in full here).",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-186-t0r",
+      "title": "A deferred run red together and green alone is charged to every suite, filing one finding and one fix task per suite",
+      "status": "in_progress",
+      "severity": "high",
+      "reportedAt": "2026-12-29T00:49:23Z",
+      "reportedBy": null,
+      "description": "A deferred-suite run that is red with every suite together and green with each suite alone charges the combined exit to EVERY suite of the run (drive-phase.py, the `all(r[\"code\"] == 0 ...)` arm of the deferred run, beside TOGETHER_RED). Each charged suite becomes its own high finding and its own paid fix task: one run at a phase head filed 87 findings and minted 87 fix tasks, though the combined output named one failing suite (tests/test_run_test_gate.py, case grl4) and every other suite measured green at the head.\n\nRequired behaviour:\n1. In the together-red/alone-green arm, charge only the suites the combined output names as failed (`tail_failed_suites` / `output_failed_cases` over the whole text). A suite the output does not name is not red and gets no finding.\n2. When the combined output names no failing suite, file ONE finding for the run (the deferring tasks' suites listed in it), not one per suite.\n3. A guard on fan-out: one red record never files more findings than the suites its output names plus one for an unnamed remainder; a test pins it with a fixture of many owners and one named failure.\nCases (tests/test_drive_phase.py): a run of 5 suites red together, green alone, output naming suite B -> exactly one finding, for B; the same with an output naming nothing -> exactly one finding naming the run; the existing together-red case keeps its meaning (a failure that needs company is not dropped as green). Prove each red first by restoring the charge-every-suite comprehension.\nDocs: reference/orchestrator.md is at its ceiling; state the behaviour in the deferred-run docstring and PLUGIN-BUILD-GUIDE.md only if a paragraph there describes this arm.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P231.118-t0r",
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {

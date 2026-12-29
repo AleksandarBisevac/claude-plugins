@@ -1147,8 +1147,10 @@ REVIEW_FIX = "reviewFix"
 REVIEW_FIX_SENT = "reviewFixSent"
 REOPEN_REASON = ("the phase review's finding(s) %s, confirmed by the validation "
                  "pass at %s, go back to this task's writer")
+# Group 2 is the identity of the validation pass the hand-back followed, read as
+# one opaque string; a reason that names none leaves it unmatched.
 _REOPEN_IDS = re.compile(r"^the phase review's finding\(s\) ([^\s,]+(?:,[^\s,]+)*),"
-                         r" confirmed by the validation pass")
+                         r" confirmed by the validation pass(?: at ([^\s,]+),)?")
 # How long a writer session's prompt cache lives: a session last active longer
 # ago than this is resumed at a full re-read, so a fresh one is started instead.
 CACHE_LIFE_SECONDS = 3600
@@ -8641,7 +8643,7 @@ def carried_paths(ctx, phase, task, tree=None):
     HEAD` says it is in HEAD's history: one a reset took out, or a sha git does
     not know, delivers nothing at this HEAD. It is left out and named in
     `left`, one `"<sha12> <reason>"` each, never counted and never a stop."""
-    carried, _handed, why = reopen_record(ctx, phase)
+    carried, _handed, _rounds, why = reopen_record(ctx, phase)
     if why is not None:
         return None, None, why
     shas = sorted(sha for sha, tid in carried.items() if tid == task["id"])
@@ -21356,19 +21358,21 @@ def task_commits(phase, carried):
 
 
 def reopen_record(ctx, phase):
-    """`(carried, handed, None)` off the journal's `task.reopen` rows for the
-    phase - `carried` `{sha: task id}`, the commit each re-open cleared, and
+    """`(carried, handed, rounds, None)` off the journal's `task.reopen` rows for
+    the phase - `carried` `{sha: task id}`, the commit each re-open cleared,
     `handed` `{finding id: [task id, ...]}`, one entry per hand-back the drive
-    made, read off the reason it writes - or `(None, None, why)` when the
-    journal cannot be read. The journal, because the commit a task carried
-    is then nowhere else."""
+    made, read off the reason it writes, and `rounds` `{finding id: {round
+    identity, ...}}`, one identity per validation pass that handed the finding
+    back, however many tasks it was handed to - or `(None, None, None, why)`
+    when the journal cannot be read. A reason naming no pass is a round of its
+    own. The journal, because the commit a task carried is then nowhere else."""
     try:
         rows = _journal_io.read_all(ctx["project"])
     except Exception as exc:                                   # noqa: BLE001
-        return None, None, "the journal could not be read (%s)" % (exc,)
+        return None, None, None, "the journal could not be read (%s)" % (exc,)
     ids = set(t.get("id") for t in _tasks(phase))
-    carried, handed = {}, {}
-    for row in rows:
+    carried, handed, rounds = {}, {}, {}
+    for number, row in enumerate(rows):
         details = row.get("details") if isinstance(row.get("details"), dict) else {}
         tid = details.get("taskId")
         if row.get("action") != TASK_REOPEN or tid not in ids:
@@ -21377,9 +21381,11 @@ def reopen_record(ctx, phase):
                        if isinstance(c, dict) and c.get("field") == "commit"
                        and c.get("from"))
         mine = _REOPEN_IDS.match(str(details.get("reason") or ""))
+        identity = (mine.group(2) if mine else None) or "row %d" % (number,)
         for fid in (mine.group(1).split(",") if mine else []):
             handed.setdefault(fid, []).append(tid)
-    return carried, handed, None
+            rounds.setdefault(fid, set()).add(identity)
+    return carried, handed, rounds, None
 
 
 def _overlap(first, last, ranges):
@@ -21507,7 +21513,7 @@ def noted_now(ctx, phase, head, reviewed):
     writer, problem = writer_setting(ctx.get("config"))
     if problem or not writer or not reviewed or not head:
         return {}
-    _carried, handed, why = reopen_record(ctx, phase)
+    _carried, handed, _rounds, why = reopen_record(ctx, phase)
     if why is not None:
         return {}
     verdicts = held_verdicts(ctx, phase, head)
@@ -22015,7 +22021,7 @@ def held_here(ctx, phase, task, fid):
         return None, "the phase review holds no finding %s" % (fid,)
     if finding.get("heldBy"):
         return finding.get("heldBy") == task, None
-    carried, _handed, why = reopen_record(ctx, phase)
+    carried, _handed, _rounds, why = reopen_record(ctx, phase)
     if why is not None:
         return None, why
     owners, why = finding_owners(ctx, task_commits(phase, carried), finding)
@@ -22040,7 +22046,7 @@ def hand_back(ctx, phase, head, blocking):
     `standing_review_fix`), so a re-open the verb refused leaves a note no
     step carries. No fix task is added. None, or the stop - the stop for a
     finding whose every owner is spent coming before any re-open."""
-    carried, _handed, why = reopen_record(ctx, phase)
+    carried, _handed, _rounds, why = reopen_record(ctx, phase)
     if why is not None:
         return _stopped(ctx, "environment", "%s, so which task was handed a "
                         "finding back before is not known" % (why,))
@@ -22587,16 +22593,18 @@ def review_findings_step(ctx, phase, review):
     None when the triage goes on as before: no writer session, no review
     filed, or nothing confirmed left open.
 
-    A ROUND, for one finding, is a filed phase review or a hand-back of it,
-    whichever count is higher, so the cap holds under every `review.perTask`:
-    a key that files no second review still spends a round on each re-open."""
+    A ROUND, for one finding, is a filed phase review or a hand-back round of
+    it, whichever count is higher, so the cap holds under every
+    `review.perTask`: a key that files no second review still spends a round on
+    each pass that hands it back. A pass handing it to two tasks is one round
+    (`reopen_record`'s `rounds`), not two."""
     writer, problem = writer_setting(ctx["config"])
     if problem or not writer or review is None:
         return None
     head = git_head(ctx)
     if not head:
         return _stopped(ctx, "environment", "git named no HEAD, so no finding can be judged at it")
-    carried, handed, why = reopen_record(ctx, phase)
+    carried, handed, rounds, why = reopen_record(ctx, phase)
     if why is not None:
         return _stopped(ctx, "environment", "%s, so the commits a re-opened task carried and the "
                         "findings handed back are not known" % (why,))
@@ -22629,10 +22637,10 @@ def review_findings_step(ctx, phase, review):
     filed_rounds, cap, problem = review_rounds(ctx, phase)
     if problem:
         return _stopped(ctx, "environment", problem)
-    rounds = max([filed_rounds] + [1 + len(handed.get(f["id"]) or [])
-                                   for f, _owners in blocking])
-    if rounds >= cap:
-        return cap_stop(ctx, phase, blocking, rounds, cap)
+    spent = max([filed_rounds] + [1 + len(rounds.get(f["id"]) or ())
+                                  for f, _owners in blocking])
+    if spent >= cap:
+        return cap_stop(ctx, phase, blocking, spent, cap)
     stop = hand_back(ctx, phase, head, blocking)
     return HANDED_BACK if stop is None else stop
 

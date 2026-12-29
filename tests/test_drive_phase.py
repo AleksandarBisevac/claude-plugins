@@ -9263,7 +9263,7 @@ def _pv_unit_cases(check):
           stop is None and calls == ["P1.2"] and noted == ["P1.2"])
     real_record = M.reopen_record
     first = by_id["P1.1"]["commit"]
-    M.reopen_record = lambda _c, _p: ({first: "P1.1"}, {}, None)
+    M.reopen_record = lambda _c, _p: ({first: "P1.1"}, {}, {}, None)
     try:
         reset()
         declares["P1.2"] = ["x.py"]
@@ -9288,7 +9288,8 @@ def _pv_unit_cases(check):
         reset()
         second = by_id["P1.2"]["commit"]
         M.reopen_record = lambda _c, _p: (
-            {first: "P1.1", second: "P1.2"}, {"P1-R5": ["P1.1", "P1.2"]}, None)
+            {first: "P1.1", second: "P1.2"}, {"P1-R5": ["P1.1", "P1.2"]},
+            {"P1-R5": {"c" * 12}}, None)
         reopened = [dict(by_id[tid], status="in_progress", commit=None)
                     for tid in ("P1.1", "P1.2")]
         for t, sha in zip(reopened, (first, second)):
@@ -9654,10 +9655,11 @@ def _reopened_writer_cases(check):
     real_record = M.reopen_record
 
     def record_with_strays(ctx, phase):
-        carried, handed_ids, why_r = real_record(ctx, phase)
+        carried, handed_ids, round_ids, why_r = real_record(ctx, phase)
         if carried is None:
-            return carried, handed_ids, why_r
-        return dict(carried, **{gone: "P1.1", unknown: "P1.1"}), handed_ids, why_r
+            return carried, handed_ids, round_ids, why_r
+        return (dict(carried, **{gone: "P1.1", unknown: "P1.1"}), handed_ids,
+                round_ids, why_r)
     M.reopen_record = record_with_strays
     try:
         _reopened_clause_steps(check, M, root, mpath, bindir, log,
@@ -12159,6 +12161,65 @@ def _journal_only_project(files):
         _write_lf(os.path.join(jdir, name),
                   "".join(json.dumps(row) + "\n" for row in rows))
     return root
+
+
+def _round_identity_checks(check, M):
+    """A hand-back round is counted once per validation pass that handed the
+    finding back, however many tasks it went to: two re-open rows naming one
+    pass spend one round, and two passes spend two."""
+    finding = {"id": "P1-R1", "severity": "med", "file": "src/f1.txt",
+               "issue": "the fix left f1 half said"}
+
+    def reopen(tid, head):
+        return {"ts": "2026-10-30T19:07:52Z", "action": M.TASK_REOPEN,
+                "target": tid, "details": {
+                    "taskId": tid, "reason": M.REOPEN_REASON % ("P1-R1", head)}}
+
+    tasks = [{"id": "P1.1", "status": "done", "commit": _HEAD_A},
+             {"id": "P1.2", "status": "done", "commit": _HEAD_B}]
+    real = dict((n, getattr(M, n)) for n in (
+        "git_head", "sort_findings", "validation_step", "resolve_fixed",
+        "hand_back", "cap_stop", "review_rounds"))
+    out = {}
+    for label, rows in (
+            ("one", [reopen("P1.1", "a" * 12), reopen("P1.2", "a" * 12)]),
+            ("two", [reopen("P1.1", "a" * 12), reopen("P1.2", "b" * 12)])):
+        root = _journal_only_project({"2026-10.drive.jsonl": rows})
+        ctx = _unit_ctx(project=root, gitRoot=root,
+                        config={"executor": dict(DEFAULT_EXECUTOR)})
+        phase = _unit_phase(tasks=tasks, findings=[finding])
+        handed, capped = [], []
+        try:
+            M.git_head = lambda c: _HEAD_A
+            M.sort_findings = lambda c, p, h, record: ({
+                "candidates": [], "fixed": [], "unowned": [],
+                "blocking": [(finding, ["P1.1", "P1.2"])]}, None)
+            M.validation_step = lambda *a: (_ for _ in ()).throw(
+                AssertionError("nothing is left to validate"))
+            M.resolve_fixed = lambda c, fixed: None
+            M.hand_back = lambda *a: handed.append(a) or None
+            M.cap_stop = lambda c, p, blocking, rounds, cap: (
+                capped.append((rounds, cap)) or "capped")
+            M.review_rounds = lambda c, p: (1, 3, None)
+            step = M.review_findings_step(ctx, phase, {"verdict": "findings"})
+            record = M.reopen_record(ctx, phase)
+        finally:
+            for name, fn in real.items():
+                setattr(M, name, fn)
+            shutil.rmtree(root, ignore_errors=True)
+        out[label] = (record[2], len(handed), capped,
+                      step is M.HANDED_BACK, step)
+    check("ri1 two re-open rows of one validation pass, for two tasks, are one "
+          "round: the record holds one identity, no cap stop fires at "
+          "maxRounds 3 and the finding goes back to a writer: %r" % (out["one"],),
+          out["one"][0] == {"P1-R1": {"a" * 12}} and out["one"][1] == 1
+          and out["one"][2] == [] and out["one"][3] is True)
+    check("ri2 THE TWIN: re-open rows of two validation passes are two rounds, "
+          "so the cap stop fires at maxRounds 3 with 3 rounds spent and no "
+          "writer is handed the finding: %r" % (out["two"],),
+          out["two"][0] == {"P1-R1": {"a" * 12, "b" * 12}}
+          and out["two"][1] == 0 and out["two"][2] == [(3, 3)]
+          and out["two"][4] == "capped")
 
 
 def _same_moment_cases(check, M):
@@ -23157,7 +23218,7 @@ def _signoff_branch_units(check):
                                          "findings": [still]}})
     try:
         M.git_head = lambda ctx: _HEAD_A
-        M.reopen_record = lambda ctx, phase: ({}, {}, None)
+        M.reopen_record = lambda ctx, phase: ({}, {}, {}, None)
         M.sort_findings = lambda ctx, phase, head, record: (asked.append(head) or {
             "candidates": [], "fixed": [], "unowned": [],
             "blocking": [(still, ["P1.1"])]}, None)
@@ -23184,6 +23245,8 @@ def _signoff_branch_units(check):
           in _text_of(said_w)
           and [t for t, _text in noted] == ["P1.1"]
           and "review round 2 of 2 spent" in noted[0][1])
+
+    _round_identity_checks(check, M)
 
     over_test = {"id": "P1-R1", "severity": "low", "file": "tests/test_f1.py:3",
                  "issue": "no case pins f1", "resolution": "add one"}
