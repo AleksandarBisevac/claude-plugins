@@ -2485,6 +2485,11 @@
           "at": "2026-12-29T05:12:51Z",
           "text": "drive mark: spent for the start of 2026-12-29T01:49:41Z: \"2026-12-29T05:09:47Z.3d6d57\"",
           "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T10:13:46Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-29T10:13:04Z over scope c202aa4222c8",
+          "origin": "drive"
         }
       ],
       "bugId": "BUG-177-kll",
@@ -5909,7 +5914,7 @@
     {
       "id": "P237.10",
       "title": "A decision's open time is counted once per stop, and a run's two step threads keep separate resource wait records",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Three findings, all still present at main 25b6d1f12.\n\n1. From the gate-coverage phase review: _task_timing.decision_open_stages (~503) pairs each drive.stop with the first later drive.answer naming the same decision and subject, so two stops of one decision and subject followed by one answer produce two stages over overlapping time - that open time is counted twice. REQUIRED: an answer closes at most one stop. Pair from the newest unanswered stop before the answer (the one the answer was given to; the earlier stop was superseded, re-printed for the same matter), or consume each answer once - pick the reading that matches what the drive journals when it re-prints a stop (read drive-phase.py park/stop_record, read only) and say why in the docstring. RED FIRST: revert and the first case goes red (it reports two stages). tests/test_drive_phase.py pt9 (~37014) reads these stages; it is in this task's gate, do not edit it.\n\n2. From the gate-coverage phase review: run-test-gate's step threads (the gate thread and the red-first thread) take resources under the same `waiter` (the launch token, run-test-gate.py hold_resources ~5880), and _locks.resource_wait_path (~2037) names the record by waiter alone, so the first thread to acquire empties the record (_take_resource's finally, ~2120) while the second may still be waiting, and resource_wait_sentence in the drive reads no wait. REQUIRED, inside _locks.py only: a wait record per waiting thread (for example the waiter plus the thread ident in the file name), and resource_wait_of(project, waiter) answers the live wait of any record for that waiter. Records stay emptied rather than unlinked (_drop's docstring states why: unlink is reserved for the directory mutex) - say in resource_wait_path's docstring that a record is per waiting thread and is emptied, not removed, so the directory holds one small file per thread that ever waited. RED FIRST: name the record by waiter alone again and the second case goes red.\n\n3. Carried finding (layout, part of a three-file finding): tests/test__task_timing.py has three blank lines before _phase_stage_cases (~628-631) and one before _selftest (~673); tests/test__manifest_merge.py has three blank lines at ~774-776. REQUIRED: two blank lines between top-level definitions. (The test_drive_phase.py half of the same finding is another task's.)\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
       "files": [
         "plugins/audit/scripts/manifest/_task_timing.py",
@@ -5937,14 +5942,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-29T10:13:52Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -5976,7 +5981,18 @@
           "text": "declared to answer a reading: plugins/audit/scripts/manifest/_manifest_merge.py reads tests/test__manifest_merge.py - quotes its text beside its path: 'the newest one'",
           "origin": "tool"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-29T10:13:52Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-29T10:13:52Z",
+        "dirtyPaths": 2,
+        "record": "c836cdef9724bd10cbbd0f28048cade2"
+      }
     },
     {
       "id": "P237.11",
@@ -7872,7 +7888,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P237.3"
+        "P237.3",
+        "P237.4"
       ],
       "records": [
         "docs/audit/audit-plan.json",
