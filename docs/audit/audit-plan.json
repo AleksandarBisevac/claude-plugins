@@ -1494,6 +1494,12 @@
       "title": "The landed mechanisms keep their promises",
       "status": "pending",
       "shard": "phases/P238.json"
+    },
+    {
+      "id": "P237",
+      "title": "Every open low bug is fixed before 4.1",
+      "status": "pending",
+      "shard": "phases/P237.json"
     }
   ],
   "fileIndex": {
@@ -2200,7 +2206,8 @@
       "P212.9",
       "P228.10",
       "P229.6",
-      "P229.15"
+      "P229.15",
+      "P237.16"
     ],
     "PLUGIN-BUILD-GUIDE.md": [
       "P2.4",
@@ -4385,7 +4392,8 @@
       "P156.3",
       "P161.5-toy",
       "P212.5",
-      "P230.19-5a4"
+      "P230.19-5a4",
+      "P237.11"
     ],
     "plugins/audit/hooks/_config.py": [
       "P1.1",
@@ -4800,7 +4808,8 @@
       "P199.13",
       "P224.1",
       "P224.40-m69",
-      "P225.6-aqu"
+      "P225.6-aqu",
+      "P237.17"
     ],
     "plugins/audit/hooks/py-launch.sh": [
       "P1.2",
@@ -5042,7 +5051,8 @@
       "P230.20-5a4",
       "P230.35-5a4",
       "P236.7",
-      "P238.8"
+      "P238.8",
+      "P237.3"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -5232,7 +5242,8 @@
       "P235.6",
       "P235.8",
       "P235.9",
-      "P235.10"
+      "P235.10",
+      "P237.2"
     ],
     "plugins/audit/reference/phase-signoff.md": [
       "P61.5",
@@ -6021,7 +6032,8 @@
       "P212.11-wn7",
       "P212.15-wn7",
       "P215.7",
-      "P230.19-5a4"
+      "P230.19-5a4",
+      "P237.11"
     ],
     "plugins/audit/scripts/governance/_evidence_io.py": [
       "P29.4",
@@ -6182,7 +6194,8 @@
       "P236.3",
       "P236.4",
       "P236.8",
-      "P236.10"
+      "P236.10",
+      "P237.19"
     ],
     "plugins/audit/scripts/governance/_invariants.py": [
       "P22.5",
@@ -6301,7 +6314,8 @@
       "P211.3",
       "P215.9",
       "P225.1",
-      "P234.7"
+      "P234.7",
+      "P237.8"
     ],
     "plugins/audit/scripts/governance/_locks.py": [
       "P22.11",
@@ -6347,7 +6361,8 @@
       "P227.1",
       "P229.16",
       "P235.9",
-      "P238.5"
+      "P238.5",
+      "P237.10"
     ],
     "plugins/audit/scripts/governance/_policy.py": [
       "P15.4",
@@ -6470,7 +6485,8 @@
       "P131.2",
       "P169.37-6l3",
       "P199.1",
-      "P209.17-9dw"
+      "P209.17-9dw",
+      "P237.8"
     ],
     "plugins/audit/scripts/governance/audit-lock.py": [
       "P34.2",
@@ -6843,7 +6859,9 @@
       "P236.8",
       "P236.9",
       "P238.5",
-      "P238.6"
+      "P238.6",
+      "P237.4",
+      "P237.19"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -7022,7 +7040,9 @@
       "P142.1",
       "P169.7",
       "P230.8",
-      "P230.11"
+      "P230.11",
+      "P237.2",
+      "P237.13"
     ],
     "plugins/audit/scripts/manifest/_branch.py": [
       "P18.2",
@@ -8433,7 +8453,8 @@
       "P225.3",
       "P225.7-aqu",
       "P231.22",
-      "P236.10"
+      "P236.10",
+      "P237.18"
     ],
     "plugins/audit/scripts/status/_gate_feed.py": [
       "P48.3",
@@ -8704,7 +8725,8 @@
       "P230.20-5a4",
       "P230.21-5a4",
       "P229.18-kll",
-      "P238.9"
+      "P238.9",
+      "P237.13"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -8952,7 +8974,8 @@
       "P199.15",
       "P211.4",
       "P215.22",
-      "P225.6-aqu"
+      "P225.6-aqu",
+      "P237.17"
     ],
     "plugins/audit/scripts/usage/usage_ledger.py": [
       "P14.1",
@@ -9006,7 +9029,9 @@
       "P224.1",
       "P224.40-m69",
       "P225.4-aqu",
-      "P225.6-aqu"
+      "P225.6-aqu",
+      "P237.17",
+      "P237.18"
     ],
     "plugins/audit/templates/audit-plan.starter.json": [
       "P1.5"
@@ -11425,7 +11450,8 @@
       "P225.9-aqu",
       "P229.6",
       "P229.15",
-      "P229.21-kll"
+      "P229.21-kll",
+      "P237.16"
     ],
     "tools/harvest-worktree.py": [
       "P43.3"
@@ -11895,7 +11921,8 @@
       "P195.18-fj9",
       "P229.6",
       "P229.15",
-      "P229.21-kll"
+      "P229.21-kll",
+      "P237.16"
     ],
     "plugins/audit/scripts/governance/_gate_derive.py": [
       "P79.2",
@@ -12048,7 +12075,8 @@
       "P199.7",
       "P210.19-meb",
       "P210.30-meb",
-      "P215.11"
+      "P215.11",
+      "P237.9"
     ],
     "plugins/audit/tests/test_full_gate.py": [
       "P80.10",
@@ -13495,7 +13523,8 @@
       "P229.13",
       "P229.15",
       "P229.16",
-      "P229.19-kll"
+      "P229.19-kll",
+      "P237.6"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -13781,7 +13810,8 @@
       "P224.40-m69",
       "P225.2",
       "P225.6-aqu",
-      "P225.7-aqu"
+      "P225.7-aqu",
+      "P237.18"
     ],
     "plugins/audit/tests/test__usage_core.py": [
       "P104.2",
@@ -14671,7 +14701,9 @@
       "P238.3",
       "P238.5",
       "P238.8",
-      "P238.9"
+      "P238.9",
+      "P237.1",
+      "P237.13"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15033,7 +15065,8 @@
       "P236.6",
       "P238.3",
       "P238.4",
-      "P238.7"
+      "P238.7",
+      "P237.2"
     ],
     "docs/research/pipeline-cost-results.md": [
       "P118.19-v7t",
@@ -15911,7 +15944,8 @@
       "P231.19",
       "P232.23",
       "P235.4",
-      "P229.16"
+      "P229.16",
+      "P237.2"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -16122,7 +16156,8 @@
       "P230.35-5a4",
       "P229.3",
       "P229.4",
-      "P229.15"
+      "P229.15",
+      "P237.14"
     ],
     "tests/fixtures/pricing-page-2026-10-10.md": [
       "P131.1"
@@ -16238,7 +16273,8 @@
       "P229.8",
       "P236.1",
       "P236.5",
-      "P238.6"
+      "P238.6",
+      "P237.3"
     ],
     "tests/test__areas.py": [
       "P131.1",
@@ -16248,7 +16284,9 @@
       "P197.38-m4f",
       "P215.41-8u5",
       "P230.8",
-      "P230.11"
+      "P230.11",
+      "P237.2",
+      "P237.13"
     ],
     "tests/test__branch.py": [
       "P131.1",
@@ -16619,7 +16657,8 @@
       "P231.22",
       "P229.11",
       "P229.13",
-      "P236.10"
+      "P236.10",
+      "P237.18"
     ],
     "tests/test__evidence_io.py": [
       "P131.1",
@@ -16817,7 +16856,8 @@
       "P236.3",
       "P236.4",
       "P236.8",
-      "P236.10"
+      "P236.10",
+      "P237.19"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16998,7 +17038,8 @@
       "P227.1",
       "P235.9",
       "P229.16",
-      "P238.5"
+      "P238.5",
+      "P237.10"
     ],
     "tests/test__machine_paths.py": [
       "P131.1",
@@ -17044,7 +17085,8 @@
       "P224.16-m69",
       "P224.44-m69",
       "P229.2",
-      "P231.6"
+      "P231.6",
+      "P237.10"
     ],
     "tests/test__manifest_phases.py": [
       "P131.1",
@@ -17447,7 +17489,8 @@
       "P229.11",
       "P229.13",
       "P229.16",
-      "P229.19-kll"
+      "P229.19-kll",
+      "P237.2"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -17655,7 +17698,8 @@
       "P224.40-m69",
       "P225.2",
       "P225.6-aqu",
-      "P225.7-aqu"
+      "P225.7-aqu",
+      "P237.18"
     ],
     "tests/test__usage_coverage.py": [
       "P131.1"
@@ -17701,7 +17745,8 @@
       "P131.1"
     ],
     "tests/test__utc_stamp.py": [
-      "P131.1"
+      "P131.1",
+      "P237.7"
     ],
     "tests/test__verdict_binding.py": [
       "P131.1",
@@ -17768,13 +17813,15 @@
       "P215.13",
       "P225.3",
       "P230.12",
-      "P236.10"
+      "P236.10",
+      "P237.12"
     ],
     "tests/test_audit_journal.py": [
       "P131.1",
       "P199.1",
       "P199.3",
-      "P209.17-9dw"
+      "P209.17-9dw",
+      "P237.8"
     ],
     "tests/test_audit_lock.py": [
       "P131.1",
@@ -17903,7 +17950,8 @@
       "P235.7",
       "P230.20-5a4",
       "P229.18-kll",
-      "P238.9"
+      "P238.9",
+      "P237.13"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -18125,7 +18173,8 @@
       "P238.3",
       "P238.4",
       "P238.7",
-      "P238.9"
+      "P238.9",
+      "P237.3"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -18137,7 +18186,8 @@
       "P199.14",
       "P199.15",
       "P211.4",
-      "P215.22"
+      "P215.22",
+      "P237.17"
     ],
     "tests/test_audit_version.py": [
       "P131.1",
@@ -18178,7 +18228,8 @@
       "P230.4",
       "P230.31-5a4",
       "P230.34-5a4",
-      "P234.9"
+      "P234.9",
+      "P237.11"
     ],
     "tests/test_commit_audit_state.py": [
       "P131.1",
@@ -18813,7 +18864,11 @@
       "P238.3",
       "P238.5",
       "P238.8",
-      "P238.9"
+      "P238.9",
+      "P237.1",
+      "P237.13",
+      "P237.14",
+      "P237.15"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -18832,7 +18887,8 @@
       "P199.7",
       "P210.19-meb",
       "P210.30-meb",
-      "P215.11"
+      "P215.11",
+      "P237.9"
     ],
     "tests/test_gen_demo_manifest.py": [
       "P131.1",
@@ -18979,7 +19035,8 @@
       "P212.11-wn7",
       "P212.15-wn7",
       "P215.7",
-      "P230.19-5a4"
+      "P230.19-5a4",
+      "P237.11"
     ],
     "tests/test_materialize_proposal.py": [
       "P131.1"
@@ -19001,7 +19058,8 @@
       "P131.1",
       "P169.9",
       "P199.13",
-      "P225.6-aqu"
+      "P225.6-aqu",
+      "P237.17"
     ],
     "tests/test_migrate_json_encoding.py": [
       "P131.1"
@@ -19021,7 +19079,8 @@
       "P148.15-xpz"
     ],
     "tests/test_py_launch.py": [
-      "P131.1"
+      "P131.1",
+      "P237.14"
     ],
     "tests/test_read_ado_links.py": [
       "P131.1",
@@ -19235,7 +19294,10 @@
       "P236.8",
       "P236.9",
       "P238.5",
-      "P238.6"
+      "P238.6",
+      "P237.4",
+      "P237.14",
+      "P237.19"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -19354,7 +19416,9 @@
       "P211.4",
       "P224.40-m69",
       "P225.4-aqu",
-      "P225.6-aqu"
+      "P225.6-aqu",
+      "P237.17",
+      "P237.18"
     ],
     "tests/test_validate_config.py": [
       "P131.1",
@@ -19565,7 +19629,8 @@
       "P226.3",
       "P228.12",
       "P229.5",
-      "P229.20-kll"
+      "P229.20-kll",
+      "P237.16"
     ],
     "tests/test__config_rules_lints.py": [
       "P131.2",
@@ -19646,7 +19711,8 @@
       "P220.13-y84",
       "P224.8",
       "P224.39-m69",
-      "P235.8"
+      "P235.8",
+      "P237.3"
     ],
     "tests/test__impact.py": [
       "P131.18-dau",
@@ -19822,7 +19888,8 @@
       "P201.14-zs2",
       "P208.6-z1w",
       "P208.7-z1w",
-      "P218.17-jf5"
+      "P218.17-jf5",
+      "P237.14"
     ],
     "plugins/audit/scripts/ui/report/filters.js": [
       "P163.1",
@@ -19918,7 +19985,8 @@
       "P216.5",
       "P216.19-5hk",
       "P221.6",
-      "P229.2"
+      "P229.2",
+      "P237.10"
     ],
     "tests/test__task_timing.py": [
       "P167.2",
@@ -19932,7 +20000,8 @@
       "P216.5",
       "P216.19-5hk",
       "P221.6",
-      "P229.2"
+      "P229.2",
+      "P237.10"
     ],
     "tools/replay-affected.py": [
       "P168.7"
@@ -21553,10 +21622,12 @@
     ],
     "tools/affected-regressions.json": [
       "P229.3",
-      "P229.10"
+      "P229.10",
+      "P237.6"
     ],
     "tools/suite-reads.py": [
-      "P229.4"
+      "P229.4",
+      "P237.5"
     ],
     "changelog.d/P229.1.changed.md": [
       "P229.1"
@@ -21635,7 +21706,8 @@
       "P230.13"
     ],
     "changelog.d/P230.14.changed.md": [
-      "P230.14"
+      "P230.14",
+      "P237.3"
     ],
     "tests/fixtures/maestro/console-failed.txt": [
       "P230.15"
@@ -22100,7 +22172,8 @@
       "P230.38-5a4"
     ],
     "changelog.d/P230.39-5a4.fixed.md": [
-      "P230.39-5a4"
+      "P230.39-5a4",
+      "P237.1"
     ],
     "changelog.d/P230.41-5a4.fixed.md": [
       "P230.41-5a4"
@@ -25701,7 +25774,7 @@
     {
       "id": "BUG-171-5a4",
       "title": "tests/test_audit_doctor.py sx1, sx1b, sx1c red at HEAD run directly",
-      "status": "open",
+      "status": "in_progress",
       "severity": "low",
       "reportedAt": "2026-12-27T01:27:22Z",
       "reportedBy": null,
@@ -25710,14 +25783,14 @@
       "expected": null,
       "actual": null,
       "files": [],
-      "taskId": null,
+      "taskId": "P237.12",
       "fixedIn": null,
       "notes": null
     },
     {
       "id": "BUG-172-5a4",
       "title": "_impact._declared_covers docstring says _impact sits below _task_outputs; they now share the floor layer",
-      "status": "open",
+      "status": "in_progress",
       "severity": "low",
       "reportedAt": "2026-12-27T04:06:56Z",
       "reportedBy": null,
@@ -25726,14 +25799,14 @@
       "expected": null,
       "actual": null,
       "files": [],
-      "taskId": null,
+      "taskId": "P237.3",
       "fixedIn": null,
       "notes": null
     },
     {
       "id": "BUG-173-5a4",
       "title": "orchestrator.md Executor skills bullet omits the file-root level resolve_skills now reads",
-      "status": "open",
+      "status": "in_progress",
       "severity": "low",
       "reportedAt": "2026-12-27T06:29:47Z",
       "reportedBy": null,
@@ -25742,14 +25815,14 @@
       "expected": null,
       "actual": null,
       "files": [],
-      "taskId": null,
+      "taskId": "P237.2",
       "fixedIn": null,
       "notes": null
     },
     {
       "id": "BUG-174-5a4",
       "title": "Low findings of the second field report's phase, carried for the next low batch",
-      "status": "open",
+      "status": "in_progress",
       "severity": "low",
       "reportedAt": "2026-12-27T16:29:35Z",
       "reportedBy": null,
@@ -25758,14 +25831,14 @@
       "expected": null,
       "actual": null,
       "files": [],
-      "taskId": null,
+      "taskId": "P237.15",
       "fixedIn": null,
       "notes": null
     },
     {
       "id": "BUG-175-5a4",
       "title": "gate_in_background ignores the base setup's cost",
-      "status": "open",
+      "status": "in_progress",
       "severity": "low",
       "reportedAt": "2026-12-27T18:28:08Z",
       "reportedBy": null,
@@ -25774,14 +25847,14 @@
       "expected": null,
       "actual": null,
       "files": [],
-      "taskId": null,
+      "taskId": "P237.1",
       "fixedIn": null,
       "notes": null
     },
     {
       "id": "BUG-176-kll",
       "title": "Four recorded CI reds are not reached by the current selector from their task's declared files",
-      "status": "open",
+      "status": "in_progress",
       "severity": "low",
       "reportedAt": "2026-12-27T21:44:33Z",
       "reportedBy": null,
@@ -25790,14 +25863,14 @@
       "expected": null,
       "actual": null,
       "files": [],
-      "taskId": null,
+      "taskId": "P237.6",
       "fixedIn": null,
       "notes": null
     },
     {
       "id": "BUG-177-kll",
       "title": "run-test-gate coverage reads a declared directory entry as not named by a run that named files under it",
-      "status": "open",
+      "status": "in_progress",
       "severity": "low",
       "reportedAt": "2026-12-28T00:54:37Z",
       "reportedBy": null,
@@ -25806,7 +25879,7 @@
       "expected": null,
       "actual": null,
       "files": [],
-      "taskId": null,
+      "taskId": "P237.4",
       "fixedIn": null,
       "notes": null
     },
@@ -25829,7 +25902,7 @@
     {
       "id": "BUG-179-kll",
       "title": "test_audit_journal mr1/mr3 merge-vs-append race goes red on the windows CI cell independent of the change",
-      "status": "open",
+      "status": "in_progress",
       "severity": "low",
       "reportedAt": "2026-12-28T06:10:05Z",
       "reportedBy": null,
@@ -25838,14 +25911,14 @@
       "expected": null,
       "actual": null,
       "files": [],
-      "taskId": null,
+      "taskId": "P237.8",
       "fixedIn": null,
       "notes": null
     },
     {
       "id": "BUG-180-kll",
       "title": "The floor sweep on a machine whose floor interpreter is only reachable as python3.8 reds four suites",
-      "status": "open",
+      "status": "in_progress",
       "severity": "med",
       "reportedAt": "2026-12-28T07:33:04Z",
       "reportedBy": null,
@@ -25854,14 +25927,14 @@
       "expected": null,
       "actual": null,
       "files": [],
-      "taskId": null,
+      "taskId": "P237.14",
       "fixedIn": null,
       "notes": null
     },
     {
       "id": "BUG-181-kll",
       "title": "tests/test__utc_stamp.py us3 can fail at a second boundary: the helper reads the coarse gmtime() clock while the case bounds it with time.time()",
-      "status": "open",
+      "status": "in_progress",
       "severity": "low",
       "reportedAt": "2026-12-28T11:23:44Z",
       "reportedBy": null,
@@ -25870,14 +25943,14 @@
       "expected": null,
       "actual": null,
       "files": [],
-      "taskId": null,
+      "taskId": "P237.7",
       "fixedIn": null,
       "notes": null
     },
     {
       "id": "BUG-182-kll",
       "title": "Low findings of the gate-coverage phase review, for the low batch",
-      "status": "open",
+      "status": "in_progress",
       "severity": "low",
       "reportedAt": "2026-12-28T11:32:32Z",
       "reportedBy": null,
@@ -25886,14 +25959,14 @@
       "expected": null,
       "actual": null,
       "files": [],
-      "taskId": null,
+      "taskId": "P237.16",
       "fixedIn": null,
       "notes": null
     },
     {
       "id": "BUG-183-kll",
       "title": "tests/test_full_gate.py fgl10 failed once on CI's 3.8 floor leg and passes locally on 3.8",
-      "status": "open",
+      "status": "in_progress",
       "severity": "low",
       "reportedAt": "2026-12-28T12:58:24Z",
       "reportedBy": null,
@@ -25902,7 +25975,7 @@
       "expected": null,
       "actual": null,
       "files": [],
-      "taskId": null,
+      "taskId": "P237.9",
       "fixedIn": null,
       "notes": null
     }

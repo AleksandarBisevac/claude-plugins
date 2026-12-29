@@ -1,0 +1,990 @@
+{
+  "id": "P237",
+  "title": "Every open low bug is fixed before 4.1",
+  "status": "pending",
+  "description": "Low batch before 4.1: every open bug of the plan (BUG-171..BUG-177, BUG-179..BUG-183), with the findings carried onto BUG-174 and BUG-182 verified one by one against main. Findings that touch drive-phase.py are kept in one chain of four tasks so they meet the parallel phase's edits as few times as possible.",
+  "desiredOutcome": "No bug of the plan is open: the carried low review findings of the two field-report phases and of the gate-coverage phase are fixed or closed with evidence, the doctor's standing-approval cases hold inside a writer session, the base measurement weighs its setup before choosing inline or background, a declared directory counts as named by a run naming a file under it, the floor sweep runs under an interpreter named python3.8, the three CI flakes are fixed at their cause, and the four unattributed CI regression pairs are each attributed.",
+  "testGate": [
+    "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_lookup.py tests/test__areas.py tests/test__refs.py tests/test__deps.py tests/test__impact.py tests/test__affected_tests.py tests/test_audit_task.py tests/test_run_test_gate.py tests/test__evidence_io.py tests/test_py_launch.py tests/test_drive_without_model.py tests/test_audit_doctor.py tests/test__utc_stamp.py tests/test_audit_journal.py tests/test_full_gate.py tests/test__task_timing.py tests/test__locks.py tests/test__manifest_merge.py tests/test_manage_worktrees.py tests/test_close_phase.py tests/test__clause_coverage.py tests/_harness.py tools/suite-reads.py tools/affected.py tools/gate-parity.py",
+    "python3 tools/measure-context.py --gate"
+  ],
+  "blockedBy": [],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P237.1",
+      "title": "A red's base measurement weighs its setup before choosing inline or background, and never counts a resource wait against the inline bound",
+      "status": "pending",
+      "description": "Five findings in the base-measurement path of drive-phase.py. Line numbers are at main 25b6d1f12.\n\n1. (closes the bug linked to this task) drive-phase.py measure path ~7558: `due, why = gate_in_background(ctx, _evio.red_step_names(row))` decides inline vs background from the red steps' recorded mean alone (gate_in_background ~15321). The cost of executor.worktreeSetup in the base tree (base_tree_setup ~7005, run by _base_in ~6927) never enters it, so a project with a slow setup is sent to the background only after an inline cut, having paid the setup once inline and again in the background tree. REQUIRED: for a base measurement, the choice adds the setup's cost to the steps' mean. The setup's seconds are recorded by manage-worktrees (`seconds` in the setup record, manage-worktrees.py ~610/~817): record them on the base mark's BASE_SETUP_KEY entry when base_tree_setup returns, and read the newest recorded figure for the same command. A declared setup with no recorded duration is a duration nobody can know before it runs, which is exactly the rule gate_in_background already applies to joined steps: background, with a reason saying so. No setup declared: unchanged. Do this in the base caller (or a small helper beside it), not by widening gate_in_background's signature for every caller - it has five callers (`grep -n \"gate_in_background(\" plugins/audit/scripts/governance/drive-phase.py`). RED FIRST: drop the setup term and the first and third cases go red.\n\n2. Carried review finding (setup unbounded, base_tree_setup ~6889-6910 then): PARTLY FIXED ALREADY. The setup now runs through run_verb_bounded with the inline bound and the step gets only what is left (_base_in ~6947-6961), and an empty error now falls back to `exit N` (base_tree_setup ~7031), so `did not complete ()` cannot be printed. The remaining half is item 1. State this in the return with the line numbers.\n\n3. Carried review finding (a setup cut inline is paid twice): the fragment changelog.d/P230.39-5a4.fixed.md claims \"a setup stopped at the bound hands the base to the background run, which skips a setup that already finished\". False: take_base ~7129 clears the mark's tree after a cut and the background run builds a fresh tempfile.mkdtemp tree (~6757), so ensure_tree_setup's completed record is gone and the setup runs again. With item 1 the case shrinks to a first-ever setup with no recorded duration, which now goes to the background before any inline run. REQUIRED: reword that sentence of the fragment to what the code does (a setup with no recorded duration, or one whose recorded duration with the steps' mean passes the bound, is measured in the background; a base cut inline is measured again from a fresh tree, setup included). If that path was dropped from --files, leave the fragment and say so in the return.\n\n4. Carried review finding (no end-to-end pin of the setup outcome on the background path): tests/test_drive_phase.py bts1-bts17 (~46880-47830) call _base_in and mark_after directly and stub base_held, so no case shows the setup key surviving mark_keeper/put_base, fold_reading's dict(held, **progress) and decided_mark. Reading says it survives; add the pin (the fifth tests.add entry). RED FIRST: drop BASE_SETUP_KEY from the fields the fold carries and the case goes red.\n\n5. From the gate-coverage phase review: a resource wait inside the bounded inline --base-of run (_base_run_in ~6964, run_verb_bounded ~1355) counts against the inline bound, so a run that waits behind another run's resource is cut and relaunched in the background, wasting the wait. REQUIRED, same rule as item 1: a wait whose length nobody can know goes to the background before the run starts. Before an inline base run, ask whether any resource the red steps declare is held by another run (the resource lock's holder file that _locks.resource_paths names, read through what _locks already exposes; do NOT edit _locks.py - another task of this phase edits it in the same wave - and if no existing reader answers, stop and say so in the return rather than widening the task). If held, launch in the background with the reason naming the resource and holder. RED FIRST: skip the check and the held-resource case goes red.\n\nDEPENDANTS you answer for: every caller of gate_in_background (unchanged behaviour for gates with no setup), take_base, launch_base, measure_launch, fold_progress, mark_after, the base mark schema readers (base_held), and the bts*/kb*/rnc* cases (stay green).\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P230.39-5a4.fixed.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: with executor.worktreeSetup declared and no recorded setup duration, the base of a red whose steps' recorded mean is under the foreground bound is launched in the background, never measured inline; red at the phase head",
+          "tests/test_drive_phase.py: the twin: with no setup declared the same red is measured inline, and with a recorded setup whose seconds plus the steps' mean stay under the bound it is measured inline too",
+          "tests/test_drive_phase.py: a recorded setup whose seconds plus the red steps' mean pass the bound sends the base to the background, and the reason names both figures",
+          "tests/test_drive_phase.py: a base whose gate resource is held by another run at the moment of choosing is launched in the background with a reason naming the resource and holder; the twin with the resource free is measured inline",
+          "tests/test_drive_phase.py: one case drives take_base (or measure_launch) with stubs and reads base_held(...)['setup'] back through fold_progress, pinning the setup outcome end to end"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-29T01:38:53Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        }
+      ],
+      "bugId": "BUG-175-5a4"
+    },
+    {
+      "id": "P237.2",
+      "title": "A repository-root area holds every file, a bracketed directory is a literal path, and the orchestrator reference lists the file-root skills level",
+      "status": "pending",
+      "description": "Six findings, all still present at main 25b6d1f12.\n\n1. (closes the bug linked to this task; also the carried finding on orchestrator.md:166-168) plugins/audit/reference/orchestrator.md:166-168, the **Executor skills** bullet, lists `meta.defaultSkills`, each tag's `meta.areas[tag].skills`, then `task.skills`. _areas.resolve_skills (~301) also adds, between the tagged areas and task.skills, the skills of every area whose root holds one of the task's declared files (`_areas.SKILL_LEVELS` ~295 names all four). README.md, execute-task.md and manifest-conventions.md already say so. REQUIRED: the bullet names all four levels in resolve_skills' order. The file is at its ceiling (61999 of 62000 bytes, `python3 tools/measure-context.py --gate`), so the edit must not grow it: rewrite the bullet shorter (for example name the levels once, tersely, and point at `_areas.SKILL_LEVELS` for the wording) - never cut another section's content to make room. tests/test__refs.py ds10 (~3655) builds its truth from a plan with no root-holding level, and ds11 compares only three levels, so neither can see the omission: give the ds10 fixture an area whose root holds a declared file and extend `_skill_order_in` to read the file-root level, so ds11 compares four. RED FIRST: restore the three-level bullet and ds11 goes red.\n\n2. Carried finding: plugins/audit/scripts/manifest/_areas.py root_of (~144) returns \".\" for a root \"/\" or \".\", and file_root_areas (~273) tests containment with _task_outputs.covers, for which covers(\".\", \"services/x.py\") is False - a repository-root area holds nothing. A root written \"./services\" is not normalised either. REQUIRED: in file_root_areas (or root_of), a root of \".\" holds every non-empty path, and a leading \"./\" is stripped. Do not change _task_outputs.covers (the plan gate and commit scope read it). RED FIRST: remove the \".\" arm and the first case goes red.\n\n3. Carried finding: _areas.py _GLOB_CHARS (~258) treats \"[\" as a glob character, so _fixed_prefix cuts app/[id]/page.tsx to app and a root app/[id] does not hold it (Next.js-style route directories are common). REQUIRED: \"[\" is a glob character only when a closing \"]\" follows in the same segment AND the bracket text is a character class shape - the simplest rule that keeps app/[id] literal: treat a segment as a glob only for \"*\" or \"?\". State the choice in file_root_areas' docstring. _impact._declared_covers already reads app/[id]/page.tsx as one file, so this makes the two agree. RED FIRST: put \"[\" back into _GLOB_CHARS and the second case goes red.\n\n4. Carried finding: tests/test__areas.py:168 comment narrates history (\"before the file-root level every case here resolved only the task's own list\"). REQUIRED: state only what the fixture is (areas registered with roots, a phase with no tag).\n\n5. Carried finding (same class): tools/lints/_deps.py:191 comment on _task_outputs says \"it began inside `_manifest_vocab` and was moved out because ...\". REQUIRED: keep the constraint (nothing on the hook path may reach _manifest_vocab, so the path rule lives in a module the hook loads), drop the history.\n\n6. Carried finding: plugins/audit/reference/verbs-in-full.md ~1735 has one 181-character line (\"mention (`_areas.resolve_skills`); `task.skills: null` still opts a task out of every level. The list is set whole, ...\"). REQUIRED: re-wrap that paragraph to the file's usual width; no word changes.\n\nDEPENDANTS you answer for: resolve_skills and every reader of file_root_areas (the writer brief's skills, the doctor's unresolved-skills row), _skill_order_in and ds12/ds13 in tests/test__refs.py.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/manifest/_areas.py",
+        "tests/test__areas.py",
+        "tools/lints/_deps.py",
+        "plugins/audit/reference/orchestrator.md",
+        "tests/test__refs.py",
+        "plugins/audit/reference/verbs-in-full.md"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test__areas.py: an area with root \".\" (and one with root \"/\") holds a task declaring x.py and services/a.py; a root written \"./services\" holds services/a.py; the quiet twin: root services does not hold x.py; red at the phase head",
+          "tests/test__areas.py: a root app/[id] holds a declared app/[id]/page.tsx, and a glob entry services/*.py is still not held by root services/api; red at the phase head",
+          "tests/test__refs.py: ds10/ds11 read four levels - plan default, tagged area, file-root area, task - and the orchestrator bullet names them in that order; red at the phase head"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__areas.py tests/test__refs.py tests/test__deps.py",
+          "python3 tools/measure-context.py --gate",
+          "python3 tools/lints/_deps.py --register-citations plugins/audit/reference/orchestrator.md plugins/audit/reference/verbs-in-full.md"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test__areas.py",
+          "reads": "plugins/audit/scripts/manifest/_areas.py",
+          "at": "2026-12-29T01:39:07Z",
+          "text": "declared to answer a reading: tests/test__areas.py reads plugins/audit/scripts/manifest/_areas.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tools/lints/_deps.py",
+          "at": "2026-12-29T01:39:07Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tools/lints/_deps.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        }
+      ],
+      "bugId": "BUG-173-5a4"
+    },
+    {
+      "id": "P237.3",
+      "title": "Comments and documents say what the code does: the coverage helper's layer, the own-red rule, a changelog line, and a ceiling looked up by name",
+      "status": "pending",
+      "description": "Five findings, all still present at main 25b6d1f12.\n\n1. (closes the bug linked to this task) plugins/audit/scripts/status/_impact.py _declared_covers docstring (~931-934): \"spelled here because this module sits below `_task_outputs` and may not import it\". tools/lints/_deps.py LAYERS now puts _task_outputs in the same floor row as _impact (~181-197), so the reason is a same-layer edge, which the layer lint refuses as it refuses a downward one; the conclusion holds. REQUIRED: reword the reason to that.\n\n2. Carried finding: tests/test__affected_tests.py:31, the import comment `(MAX_PATHS: the bound a list once was cut at)` narrates history. REQUIRED: say what the case uses it for (the bound a fixture list is built past), or drop the parenthesis.\n\n3. Carried finding: plugins/audit/reference/execute-task.md ~280-284 says no base run starts \"for a red whose every failing suite is a file the task's `tests.add` created\". The code also exempts a red whose failing flows and cases sit in tests.add files. REQUIRED: find the predicate in drive-phase.py (read only; grep for the tests.add own-red check near the base-need logic) and make the sentence name exactly what it exempts (failing suites, flows and cases in files the task's tests.add created), no longer than needed.\n\n4. Carried finding: changelog.d/P230.14.changed.md lists the did-field change but omits that a step recording a stop now says `stop recorded`. REQUIRED: add it to the fragment's list (one clause). If that path was dropped from --files, leave it and say so in the return.\n\n5. Carried finding: tests/test_audit_task.py ~17687 `doc_ceiling = mc.DOC_CEILINGS[0][1] if ceiling else 1` picks the orchestrator.md ceiling by position and falls back to a pad of 1 that proves nothing. REQUIRED: `dict(mc.DOC_CEILINGS)[\"reference/orchestrator.md\"]`, and no fallback (the case already fails when mc is absent). RED FIRST: put a second entry ahead of orchestrator.md in a local copy of DOC_CEILINGS inside the case's setup and show the old line picks the wrong figure (state it in the return; do not commit that copy).\n\nDEPENDANTS: the layer lint (tests/test__deps.py) and the doc pins in tests/test__refs.py stay green.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/status/_impact.py",
+        "tests/test__affected_tests.py",
+        "plugins/audit/reference/execute-task.md",
+        "tests/test_audit_task.py",
+        "changelog.d/P230.14.changed.md"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__impact.py tests/test__affected_tests.py tests/test__refs.py tests/test_audit_task.py",
+          "python3 tools/release.py changelog-check",
+          "python3 tools/lints/_deps.py --register-citations plugins/audit/scripts/status/_impact.py plugins/audit/reference/execute-task.md"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [],
+      "bugId": "BUG-172-5a4"
+    },
+    {
+      "id": "P237.4",
+      "title": "A declared directory counts as named by a run naming a file under it, and a derived step's base that ran nothing reads as ran no check",
+      "status": "pending",
+      "description": "Three findings in plugins/audit/scripts/governance/run-test-gate.py, all still present at main 25b6d1f12.\n\n1. (closes the bug linked to this task) _names_declared (~2791) compares a declared entry (line range stripped) to the runner's named paths through _evidence_io.listed_by, which matches only by equality or a path suffix. A declared directory entry `docs` with a run naming `docs/x.md` gives overlap [] and \"declared but not named by the run: docs\", although _task_outputs.covers, the one rule for a declared path, says the entry holds that file. Reproduced at main: coverage(['docs'], ['docs/x.md']) returns ([], '... declared but not named by the run: docs'). REQUIRED: _names_declared also answers True when some named path is covered by the entry (_task_outputs.covers, or the hooks' covers the module already reaches - do not write a third copy of the rule). The same predicate feeds derived_step_gap (~2805); state in the return whether a derived listing can hold a directory and that the change is right there too. RED FIRST: remove the covers arm and the first case goes red.\n\n2. Carried finding: _unmatched_base_why (~605) produces \"<BASE_RAN_NO_CHECK> (exit N, nothing counted or named)\" for a declared step whose same-named base step answered but measured nothing; no case in tests/test_run_test_gate.py asserts it (kb8/rnc1 reach base_unmeasured and base_need instead). REQUIRED: the second tests.add case and its twin. RED FIRST: make _unmatched_base_why skip the ran_none arm and the case goes red.\n\n3. Carried finding: in _charge_words (~788), the derived/per-suite branch (~836-846) filters the answering base steps by _ev.step_measured, so when the base step that ran the suite measured nothing the word becomes \"<suite> (no step of the base run ran it)\", not the ran-no-check word. drive-phase.py base_ran_nothing (~7059) looks for _evidence_io.BASE_RAN_NO_CHECK in the unknown words, so such a base is never marked unknowable by mark_after and never counted toward UNMEASURED_BOUND; only the whole-step shape is. REQUIRED: in that branch, when no measured step answers but a step that runs the suite (_ev.step_runs_suite) answered without measuring, emit the same ran-no-check wording _unmatched_base_why uses (share it, do not spell it twice). Do not edit drive-phase.py: base_ran_nothing already reads the word. RED FIRST: revert the branch and the third case goes red.\n\nDEPENDANTS you answer for: coverage's callers (the NO OVERLAP signal and the run row's basis), derived_step_gap, base_red and its readers in drive-phase.py (base_ran_nothing, mark_after - read them and state they hold), and the existing kb*/rnc*/pr* cases. A later field-report phase reworks how a step that ran nothing is detected (_evidence_io.step_measured); keep this change to the word and the branch so that work composes with it.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "tests/test_run_test_gate.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_run_test_gate.py: coverage(['docs'], ['docs/x.md']) names docs in the overlap and does not say 'declared but not named by the run: docs'; the twin coverage(['docs'], ['doc/x.md']) still does; red at the phase head",
+          "tests/test_run_test_gate.py: a red declared step charged against a base step of its name that exited 1 with ran None and nothing named reads '<step> (the base run's step of that name ran no check (exit 1, nothing counted or named))'; the twin where that base step named a case reads it as measured; red at the phase head",
+          "tests/test_run_test_gate.py: a derived step's failing suite answered by a base step that ran the suite but measured nothing carries the ran-no-check word, not 'no step of the base run ran it', so drive-phase base_ran_nothing reads it; red at the phase head"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__evidence_io.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "at": "2026-12-29T01:39:27Z",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite",
+          "origin": "tool"
+        }
+      ],
+      "bugId": "BUG-177-kll"
+    },
+    {
+      "id": "P237.5",
+      "title": "suite-reads runs every suite as isolated as the sweep runs it, tells a failed run from a seen one, and reads tool gates through the selector's own parse",
+      "status": "pending",
+      "description": "Four carried findings in tools/suite-reads.py (the gate-coverage phase review), all still present at main 25b6d1f12. The tool carries its own cases (sr1-sr10); add to them.\n\n1. affected_selector (~276-292) is the glue to the real reach graph and no case runs it: sr4/sr5 use a stub, so a change in affected.TOOL_SELFTEST's format would turn every tool suite into unknown with every case green. REQUIRED: the second tests.add case. RED FIRST: change the parse to expect 4 words and the case goes red.\n\n2. select() (~285-292) re-parses `python3 tools/<x> --selftest` with `len(words) == 3 and words[2] == \"--selftest\"`; tools/affected.py already owns that shape in _selftest_path (~1008), which splits the TOOL_SELFTEST template. REQUIRED: use affected._selftest_path(g) and delete the local parse. (Case 1 then covers it.)\n\n3. A suite that exits non-zero or is cut short still gets status `seen` (parse_logs ~213, record_suite ~222); its reads are a partial record and only the `exit` field says so. REQUIRED: a non-zero exit or a timeout gets its own status word (for example `failed run`), defined beside SEEN (~81), and the report says it. Also: the clause's known case (docs/audit/audit-plan.json read by both tests/test__deps.py and tests/test__refs.py) was reproduced for one suite only - run the tool on both (`python3 tools/suite-reads.py tests/test__deps.py tests/test__refs.py`, or its spelling) and say in the return which reads it records and why one is missing if it is; if the cause is in the tool, fix it. RED FIRST: map a non-zero exit back to SEEN and the first case goes red.\n\n4. child_env (~160-171) drops only CLAUDE* and AUDIT_* and sets HOME and TMPDIR: it leaves out the refusing claude/gh/az PATH shadows, the GIT_AUTHOR_*/GIT_COMMITTER_*/EMAIL strip, GIT_CONFIG_NOSYSTEM and GIT_CONFIG_GLOBAL that tools/sweep-selftests.py applies, and the default --jobs (~478) is cpu_count - 2 outside the sweep's shared slot pool. REQUIRED: reuse the sweep's environment filtering (shadow_env and the identity/config filtering in tools/sweep-selftests.py) by importing it - do not copy it; if a piece cannot be imported without starting the sweep, state that in the module docstring and default --jobs conservatively (for example 2) with the reason. Do not edit tools/sweep-selftests.py. RED FIRST: drop the reuse and the third case goes red.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "tools/suite-reads.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tools/suite-reads.py: a suite that exits non-zero records status failed-run (its own word), not seen, with its partial reads kept; red at the phase head",
+          "tools/suite-reads.py: affected_selector() over the real tree selects tests/test__refs.py for tests/test__refs.py, and a tool path selects its own tools/<name>.py through affected's gate parse; red if the parse is mutated",
+          "tools/suite-reads.py: child_env drops GIT_AUTHOR_*/GIT_COMMITTER_*/EMAIL, sets GIT_CONFIG_NOSYSTEM, and puts the refusing claude/gh/az shadows first on PATH, the same filtering the sweep applies; red at the phase head"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tools/suite-reads.py tests/_harness.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": []
+    },
+    {
+      "id": "P237.6",
+      "title": "Every recorded CI red pair is attributed or explained, and a change to the sweep lists the harness's own selftest",
+      "status": "pending",
+      "description": "Two findings around tools/affected.py, both still present at main 25b6d1f12.\n\n1. (closes the bug linked to this task) tools/affected-regressions.json `unattributed` holds four CI pairs with no evidence field (the fifth, red tests/test_audit_journal.py at 3432f3137308, already carries its evidence and is the journal race another task of this phase fixes): red tests/test__utc_stamp.py at 16652990e685 (changed tools/gate-parity.py), red tests/test_run_test_gate.py at 6cd8992d0b1f (changed tests/test_render_report.py), red tests/test_stamp_verification.py at 2a88ca859678, red tests/test_usage_ledger.py at 6cc7d23c446f. Either the red belongs to another commit on the CI head (misattribution), the suite is flaky, or the selector has a hole. REQUIRED, per pair: read the CI run's head and its diff against the previous green (gh run list/view; the pair's commit is the task's close), run the red suite at that head and its parent, and decide: a selector hole gets the missing edge or rule in tools/affected.py and the pair moves to `pairs`; a misattribution or a flake stays in `unattributed` with an `evidence` field in the shape the fifth pair uses (what failed, where, and why it is not this change). Known lead: the tests/test__utc_stamp.py red matches the us3 second-boundary flake (the coarse gmtime clock against time.time bounds) another task of this phase fixes - confirm from the CI log's failing case before writing it. measure-affected-miss.py --regressions must stay at no MISS among `pairs`.\n\n2. From the gate-coverage phase review: tests/_harness.py --selftest loads and runs tools/sweep-selftests.py, but _is_runner('tests/_harness.py') (~810) is False (it is not a suite, a tool or a repo hook), so a change to the sweep never lists the harness's own selftest; reach_chains' docstring (~827-829, \"reaches the runner and its own cases\") overstates it for the harness. REQUIRED: the harness's selftest is a runnable target of a change to what it runs - add it where _is_runner and the gate spelling meet (the harness is run by `python3 tools/sweep-selftests.py tests/_harness.py`), and make the docstring true. RED FIRST: revert and the case goes red.\n\nDEPENDANTS: tools/suite-reads.py imports affected (another task of this phase edits it - do not edit it here), tools/measure-affected-miss.py, the drive's affected split (_affected_tests reads affected's graph: run tests/test__affected_tests.py once and say it is green).\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "tools/affected.py",
+        "tools/affected-regressions.json"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tools/affected.py: a change to tools/sweep-selftests.py lists tests/_harness.py among the runnable suites (its --selftest loads and runs the sweep), and reach_chains says so; red at the phase head"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tools/affected.py",
+          "python3 tools/measure-affected-miss.py --regressions"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [
+        "reproducing-ci-locally"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [],
+      "bugId": "BUG-176-kll"
+    },
+    {
+      "id": "P237.7",
+      "title": "The utc_stamp clock case bounds the stamp with the clock the helper reads, so a second boundary cannot fail it",
+      "status": "pending",
+      "description": "(closes the bug linked to this task) tests/test__utc_stamp.py us3 (~37-41): `before = int(time.time())`, `got = M.utc_stamp()`, `after = int(time.time())`. utc_stamp() with no epoch calls argument-less time.gmtime(), which on Linux reads time(NULL), a coarse clock that can lag clock_gettime(CLOCK_REALTIME) (what time.time() reads) by milliseconds. Across a second boundary `before` is already N+1 while gmtime() still returns N, and the case fails (CI run 52264703120, linux plain 2, got '2026-12-28T09:29:09Z'). Fix the case, not the helper: the argument-less gmtime is the seam tests pin a child's clock through. REQUIRED: take both bounds from the clock the helper reads (calendar.timegm(time.gmtime())), and say why in one comment line. Add the stubbed-clock case (patch time.gmtime and time.time inside the case, restore in finally) that reproduces the CI failure against the old bounds. RED FIRST: put the time.time() bounds back and the new case goes red.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "tests/test__utc_stamp.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test__utc_stamp.py: us3 holds when time.time() has crossed a second boundary that time.gmtime() has not yet - shown with a stubbed pair of clocks one second apart; red at the phase head"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__utc_stamp.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [
+        "reproducing-ci-locally"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [],
+      "bugId": "BUG-181-kll"
+    },
+    {
+      "id": "P237.8",
+      "title": "A row appended while the journal merge grades its result lands after the merge on every platform, and the race case cannot pass or fail on timing alone",
+      "status": "pending",
+      "description": "(closes the bug linked to this task) tests/test_audit_journal.py mr1 and mr3 (~2103, ~2123): a second process appends a row while audit-journal.py merge grades its result, polled with time.sleep; they failed on the windows selftests cell in CI runs 50710171749 (3432f3137308) and 48916020629 (9ec9402716c1), whose changed paths share nothing, and pass locally at both commits. Either the case's timing window lets the raced row land beside the merge, or the merge lock does not exclude the appender on Windows (msvcrt locking is per byte range and advisory differently from fcntl).\n\nREQUIRED: find which. Read the merge's lock and the appender's lock path in audit-journal.py and the journal helpers it uses (read only unless the fault is there); read the case's synchronisation. If the product lets a row land beside the merge on Windows, fix the product (declared: audit-journal.py and _journal_io.py; if the fix belongs in another module, stop and say which, rather than editing an undeclared file). If the product is right and the case races, replace the sleep-polled window with an explicit handshake (the appender waits for a marker the merge writes while it holds the lock, or the case holds the lock itself), so the outcome no longer depends on scheduling. Say in the return which it was and the evidence. You may not have a Windows machine: the owner has one - if the proof needs Windows, write the exact command and the expected output into the return.\n\nRED FIRST: with the handshake removed (or the lock fix reverted) the case must fail deterministically on POSIX too - build the fixture so that the wrong ordering is forced, not hoped for; a case that can only go red on Windows timing is the defect being fixed.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "tests/test_audit_journal.py",
+        "plugins/audit/scripts/governance/audit-journal.py",
+        "plugins/audit/scripts/governance/_journal_io.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_audit_journal.py: with the merge holding its lock, a second process's append is forced to start inside the merge's grading window by a handshake (no sleep window), and the appended row lands after the merge's own rows; red with the handshake or the lock fix removed"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_journal.py tests/test__journal_io.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [
+        "reproducing-ci-locally"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_audit_journal.py",
+          "reads": "plugins/audit/scripts/governance/audit-journal.py",
+          "at": "2026-12-29T01:39:46Z",
+          "text": "declared to answer a reading: tests/test_audit_journal.py reads plugins/audit/scripts/governance/audit-journal.py - its own suite",
+          "origin": "tool"
+        }
+      ],
+      "bugId": "BUG-179-kll"
+    },
+    {
+      "id": "P237.9",
+      "title": "The full-gate learning case reads this run's own row by its id, not by a second-resolution stamp",
+      "status": "pending",
+      "description": "(closes the bug linked to this task) tests/test_full_gate.py fgl10 (~487) failed once on CI's 3.8 floor leg (run 52296608523, selftests linux floor 1) with coupling ['tests/test_old.py'] and no bugs, where it expects the miss of this run's own row (tests/test_cart.py) to be learned and an earlier run's not; the file was unchanged, and local runs pass. The case reads \"the newest full row stamped since this run began\": a row whose second-resolution stamp equals the run's start second, or a ledger shared between cases, can make the earlier row the newest.\n\nREQUIRED: reproduce under load (for example `python3.8 tools/sweep-selftests.py --jobs 8 tests/test_full_gate.py` repeated, or a fixture that writes the earlier row in the same second as the run's start - prefer the deterministic fixture). Find which row was read and why. Make the selection strict on something finer than a second-resolution stamp: the run's own id, which the row carries. If the product (the full gate's learning step in plugins/audit/scripts/governance/full-gate.py) has the same stamp-based selection, fix it there - a real run can meet it too - and say so. RED FIRST: the deterministic same-second fixture fails against the stamp-based selection and passes against the id-based one.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "tests/test_full_gate.py",
+        "plugins/audit/scripts/governance/full-gate.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_full_gate.py: an earlier full row stamped in the same second as this run's start is not read as this run's row: only this run's own miss (tests/test_cart.py) is learned; red against the stamp-based selection"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_full_gate.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [
+        "reproducing-ci-locally"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_full_gate.py",
+          "reads": "plugins/audit/scripts/governance/full-gate.py",
+          "at": "2026-12-29T01:39:53Z",
+          "text": "declared to answer a reading: tests/test_full_gate.py reads plugins/audit/scripts/governance/full-gate.py - its own suite",
+          "origin": "tool"
+        }
+      ],
+      "bugId": "BUG-183-kll"
+    },
+    {
+      "id": "P237.10",
+      "title": "A decision's open time is counted once per stop, and a run's two step threads keep separate resource wait records",
+      "status": "pending",
+      "description": "Three findings, all still present at main 25b6d1f12.\n\n1. From the gate-coverage phase review: _task_timing.decision_open_stages (~503) pairs each drive.stop with the first later drive.answer naming the same decision and subject, so two stops of one decision and subject followed by one answer produce two stages over overlapping time - that open time is counted twice. REQUIRED: an answer closes at most one stop. Pair from the newest unanswered stop before the answer (the one the answer was given to; the earlier stop was superseded, re-printed for the same matter), or consume each answer once - pick the reading that matches what the drive journals when it re-prints a stop (read drive-phase.py park/stop_record, read only) and say why in the docstring. RED FIRST: revert and the first case goes red (it reports two stages). tests/test_drive_phase.py pt9 (~37014) reads these stages; it is in this task's gate, do not edit it.\n\n2. From the gate-coverage phase review: run-test-gate's step threads (the gate thread and the red-first thread) take resources under the same `waiter` (the launch token, run-test-gate.py hold_resources ~5880), and _locks.resource_wait_path (~2037) names the record by waiter alone, so the first thread to acquire empties the record (_take_resource's finally, ~2120) while the second may still be waiting, and resource_wait_sentence in the drive reads no wait. REQUIRED, inside _locks.py only: a wait record per waiting thread (for example the waiter plus the thread ident in the file name), and resource_wait_of(project, waiter) answers the live wait of any record for that waiter. Records stay emptied rather than unlinked (_drop's docstring states why: unlink is reserved for the directory mutex) - say in resource_wait_path's docstring that a record is per waiting thread and is emptied, not removed, so the directory holds one small file per thread that ever waited. RED FIRST: name the record by waiter alone again and the second case goes red.\n\n3. Carried finding (layout, part of a three-file finding): tests/test__task_timing.py has three blank lines before _phase_stage_cases (~628-631) and one before _selftest (~673); tests/test__manifest_merge.py has three blank lines at ~774-776. REQUIRED: two blank lines between top-level definitions. (The test_drive_phase.py half of the same finding is another task's.)\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/manifest/_task_timing.py",
+        "tests/test__task_timing.py",
+        "plugins/audit/scripts/governance/_locks.py",
+        "tests/test__locks.py",
+        "tests/test__manifest_merge.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test__task_timing.py: two drive.stop rows of the same decision and subject followed by one drive.answer yield one decisionOpen stage, from the stop the answer answered; red at the phase head",
+          "tests/test__locks.py: two threads of one process waiting under one launch token keep two wait records; when the first acquires, resource_wait_of still reports the second's wait; red at the phase head"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__task_timing.py tests/test__locks.py tests/test__manifest_merge.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test__task_timing.py",
+          "reads": "plugins/audit/scripts/manifest/_task_timing.py",
+          "at": "2026-12-29T01:39:59Z",
+          "text": "declared to answer a reading: tests/test__task_timing.py reads plugins/audit/scripts/manifest/_task_timing.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__locks.py",
+          "reads": "plugins/audit/scripts/governance/_locks.py",
+          "at": "2026-12-29T01:39:59Z",
+          "text": "declared to answer a reading: tests/test__locks.py reads plugins/audit/scripts/governance/_locks.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P237.11",
+      "title": "phase-setup into a tree other than the checkout is pinned by cases, its document says when it copies, and the commit-bound case says what its end marker can show",
+      "status": "pending",
+      "description": "Two carried findings (one reported twice), still present at main 25b6d1f12.\n\n1. plugins/audit/scripts/git/manage-worktrees.py do_phase_setup (~794-803) copies the .worktreeinclude files into a --tree other than the git root, then asks ensure_tree_setup; tests/test_manage_worktrees.py has no case for it (the drive's bts cases stub run_verb). The copy also runs when no setup is declared, while plugins/audit/commands/worktree.md (~99-100) says \"With no setup declared there is nothing to run and no record is read or written\". REQUIRED: the two tests.add cases. Then decide the no-setup case: the structurally right answer is that the copy still happens (a base tree needs the included files - for example an .env - even with no setup command, so the base measures what the task tree measured); make worktree.md say so in the sentence that is now false. If reading the drive shows the base tree must NOT get them without a setup, skip the copy when setup is falsy instead, and say why. RED FIRST: remove the copy and the first case goes red.\n\n2. tests/test_close_phase.py cb1 (~2902-2945): the hook writes hook.end only after `sleep 60`, and the case reads it at roughly 8-12 s, so its absence cannot tell a killed hook from one still running; on Windows, where the TERM check is dropped, it is the only evidence the hook stopped. REQUIRED (the structurally stronger option): the hook writes a heartbeat line each second for a few seconds (for example `i=0; while [ $i -lt 5 ]; do i=$((i+1)); echo $i >> hook.beat; sleep 1; done` before its sleep); after the verb returns, the case reads hook.beat twice a little more than a second apart and requires the line count not to grow. Keep took < ceiling. RED FIRST: make the verb wait without killing the hook (stub the kill) and the heartbeat check goes red.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/git/manage-worktrees.py",
+        "tests/test_manage_worktrees.py",
+        "plugins/audit/commands/worktree.md",
+        "tests/test_close_phase.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_manage_worktrees.py: phase-setup --tree <a non-checkout tree> with a .worktreeinclude file copies it into the tree and reports it under include; red at the phase head",
+          "tests/test_manage_worktrees.py: phase-setup --tree equal to the git root copies nothing and has no include key; with no setup declared, the copy follows the rule the document states (pick one, see the description)"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_manage_worktrees.py tests/test_close_phase.py tests/test__refs.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_manage_worktrees.py",
+          "reads": "plugins/audit/scripts/git/manage-worktrees.py",
+          "at": "2026-12-29T01:40:07Z",
+          "text": "declared to answer a reading: tests/test_manage_worktrees.py reads plugins/audit/scripts/git/manage-worktrees.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P237.12",
+      "title": "The doctor's standing-approval cases hand the hook an owner's environment, so they hold when the suite runs inside a writer session",
+      "status": "pending",
+      "description": "(closes the bug linked to this task) tests/test_audit_doctor.py _standing_cases (~1689-1755) arms a standing approval by running hooks/detect-plan-skip.py as the owner typing \"#approve-high-risk\", with env = dict(os.environ) plus CLAUDE_PROJECT_DIR. When the suite itself runs inside a writer session (a writer running it directly, as a task's executor did), os.environ carries the writer-session marker (hooks/_config.py WRITER_SESSION_ENV, AUDIT_WRITER_SESSION), and the hook correctly refuses to arm from a writer session, so sx1b, sx1c and sx1 fail ('not armed'). Reproduced at main 25b6d1f12: calling _standing_cases with AUDIT_WRITER_SESSION=1 gives sx1a pass, sx1b/sx1c/sx1 fail; without it all four pass. The sweep filters that variable, which is why CI is green. The product is right; the case is not self-contained.\n\nREQUIRED: the env the case hands the hook is an owner's: drop every session marker the sweep drops - the writer-session marker, the session subject (_config.SESSION_SUBJECT_ENV), the drive-origin mark (_journal_io.DRIVE_ORIGIN_ENV) and the CLAUDE_* session variables - reading the names from those constants, never retyping them. Look for any other case in the file that hands os.environ to a hook or verb whose answer depends on who is typing, and treat it the same way (say which you found). RED FIRST: run the cases with AUDIT_WRITER_SESSION=1 exported before and after (the new tests.add case does this inside the suite by setting it in os.environ for the duration and restoring it in finally).\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "tests/test_audit_doctor.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_audit_doctor.py: sx1b, sx1c and sx1 hold with AUDIT_WRITER_SESSION set in the suite's own environment; red at the phase head"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_doctor.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [],
+      "bugId": "BUG-171-5a4"
+    },
+    {
+      "id": "P237.13",
+      "title": "A lock wait never hides a write from the did-line, a fresh session's prompt does not speak of a resumed one, and a resumed writer's skills reason names its session",
+      "status": "pending",
+      "description": "Seven carried findings (the second field-report phase's review), all still present at main 25b6d1f12. Line numbers at that commit.\n\n1. drive-phase.py OBSERVATION_CLAUSE (~3398) matches `waited out the plan index lock`, which write_drive_record appends (~3140) AFTER a real write. changes_of (~26070) drops every observation clause, and written_clauses (~26060) names only the hand-out and the stop, so a step whose only clause is that wait but which wrote a session record, a spent sign-off record or an answer (the write_drive_record callers) ends `changed nothing`. REQUIRED: write_drive_record records that it wrote (a written-state key in ctx beside HANDED_OUT_KEY/STOP_RECORDED_KEY, naming what) and written_clauses names it; keep the wait an observation. RED FIRST: drop the new key and the first case goes red.\n\n2. drive-phase.py park (~3439): the comment \"The same decision computed again keeps its stop as it was: no write.\" is false - write_drive_record is still called and rewrites the record; only STOP_RECORDED_KEY differs. REQUIRED: reword to what happens (the stop is unchanged, so the step does not report a stop recorded). Do not skip the write.\n\n3. tests/test_drive_phase.py ro2f (~19857): exercises three of the five OBSERVATION_CLAUSE shapes; `not listed yet` and `ci.cadence unread:` have no case and no near-miss CI clause is asserted to stay a change. REQUIRED: the second tests.add entry.\n\n4. drive-phase.py correction_lines (~5418) titles every section with CORRECTIONS_TITLE \"Operator corrections since your session started\" and CORRECTIONS_LEAD \"...take precedence over ... anything said earlier in this session\". cold_prompt (~22106) calls it with since None for a FRESH session, which has no earlier session. REQUIRED: with since None the section uses the brief's own heading (BRIEF_NOTE_HEADINGS[0], \"Operator notes on this attempt:\") and a lead that does not speak of an earlier session; a resumed prompt keeps today's title. strip_note_lines must still remove the brief's own note sections (csb* cases stay green). RED FIRST: revert and the third case goes red.\n\n5. drive-phase.py writer_skill_reading (~3853) passes `dict(run, carried=invoked)` to uninvoked_skills without a `resumed` key, so for a resumed session with an unread earlier round the reviewer's skills section reads \"it resumed session None, and no reading ...\". REQUIRED: build the dict with resumed=run.get('session'), as session_reading (~4400) does. RED FIRST: drop the key and the fourth case goes red.\n\n6. plugins/audit/scripts/status/audit-lookup.py _skill_names (~2495) and three inline `n.rsplit(\":\", 1)[-1]` (~2531, ~2542, ~2543) repeat drive-phase.py _bare_skill (~4386). REQUIRED: one helper in plugins/audit/scripts/manifest/_areas.py (both entry points can import it; check tools/lints/_deps.py LAYERS before adding the import, and say which layer each sits on), used by audit-lookup for all four spellings and by drive-phase in place of _bare_skill's body (keep the name _bare_skill as a thin alias only if removing it would touch more than its callers; prefer replacing its callers). A suite for _areas already exists (tests/test__areas.py): add one case for the helper.\n\n7. tests/test_audit_lookup.py sk3-sk5 (~2822-2845): skills_review_lines' 'invoked but not claimed' branch and the invoked-None-with-why branch have no case. REQUIRED: the fifth tests.add entry.\n\nDEPENDANTS you answer for: did_clauses, changed_line, signal_line, kept_whole_clause (the new write clause must not be cut to +N if a dispatch's is not), cold_prompt, findings_dispatch, resumed_corrections, session_reading, the reviewer brief composition (compose_reviewer_brief - its size is near the reviewer ceiling: `python3 tools/measure-context.py --gate`; this change must not grow it), and the existing ro*/wsr*/csb*/rbs*/sk* cases.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "plugins/audit/scripts/status/audit-lookup.py",
+        "tests/test_audit_lookup.py",
+        "plugins/audit/scripts/manifest/_areas.py",
+        "tests/test__areas.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_drive_phase.py: a step whose only did-clause is 'waited out the plan index lock ... before writing <x>' after a real session-record write ends 'changed: ...' naming the write, not 'changed nothing'; the twin with the wait and no write still says changed nothing; red at the phase head",
+          "tests/test_drive_phase.py: ro2f's fixture also holds 'CI abc1234 not listed yet' and 'ci.cadence unread: x', and a near-miss 'CI dispatched on b at abc1234' is rejected by observation_clause; red if the regex is widened to any CI clause",
+          "tests/test_drive_phase.py: a fresh cold findings prompt (correction_lines with since None) opens with the brief's own notes heading and no 'since your session started' wording; a resumed one keeps the corrections title; red at the phase head",
+          "tests/test_drive_phase.py: writer_skill_reading for a resumed writer session whose earlier round has no recorded reading gives a why naming that session id, never 'session None'; red at the phase head",
+          "tests/test_audit_lookup.py: skills_review_lines with invoked=['writing-python'] and claimed=[] says 'invoked but not claimed: writing-python'; with invoked None and a why it carries the runner-recorded-no-reading line and an unchecked claim; red if either branch is cut"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_lookup.py tests/test__areas.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P237.1",
+        "P237.2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-29T01:40:22Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_audit_lookup.py",
+          "reads": "plugins/audit/scripts/status/audit-lookup.py",
+          "at": "2026-12-29T01:40:22Z",
+          "text": "declared to answer a reading: tests/test_audit_lookup.py reads plugins/audit/scripts/status/audit-lookup.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__areas.py",
+          "reads": "plugins/audit/scripts/manifest/_areas.py",
+          "at": "2026-12-29T01:40:22Z",
+          "text": "declared to answer a reading: tests/test__areas.py reads plugins/audit/scripts/manifest/_areas.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P237.14",
+      "title": "The floor sweep is green under an interpreter reachable only as python3.8, and the stage-timing cases assert literal seconds",
+      "status": "pending",
+      "description": "Four findings.\n\n1. (closes the bug linked to this task - severity med) With python3.8 (3.8.20) as FLOOR_PYTHON on macOS, `python3.8 tools/sweep-selftests.py` reports four suites red: tests/test_py_launch.py (pl1, pl2, pl20-22: the launcher answers \"No Python interpreter found (tried python3, python, py)\"), tests/test_run_test_gate.py (rcw3/rcw4 record a step exiting 127), tests/test_drive_without_model.py (dm1/dm85), tests/test_drive_phase.py (cases not yet named). On the owner's Mac python3.8 lives in <home>/.local/bin, which holds python3.8 and no python3. One cause is confirmed by reading: tests/test_py_launch.py:303 `real_dir = os.path.dirname(sys.executable)` hands the launcher a PATH entry assumed to hold a `python3`. REQUIRED: reproduce with the floor command (`FLOOR_PYTHON=python3.8 sh tools/verify.sh --only selftests-floor`, or `python3.8 tools/sweep-selftests.py <suite>` per suite) if python3.8 is present (`command -v python3.8`); name each suite's failing cases and the cause. A suite must not assume the interpreter running it is reachable as `python3` from any PATH it builds: where a suite hands a PATH that must resolve an interpreter, it builds a shim directory holding a `python3` that execs sys.executable - one helper in tests/_harness.py used by every such suite, not a copy per suite. If a cause is in product code rather than a suite (a plugin script spawning `python3` by name where it should use sys.executable), stop and name the file instead of editing it undeclared. If python3.8 is not on this machine, use any interpreter reached only by a versioned name in a temporary directory (a symlink named python3.X to sys.executable with PATH stripped of python3) to reproduce. RED FIRST: the reproduction itself (red before, green after) - record the command and both summaries in the return.\n\n2. Carried finding (gate-coverage review): tests/test_drive_phase.py pt1 (~12357), pt4 (~12427) and pt8 (~8731) run on the real clock and assert seconds == _timing_seconds(entry), computed from the entry's own two stamps; a step finishing within a second gives 0 == 0. REQUIRED: stub _utc_stamp with two fixed values, as pt3 (~12388) does, and assert a literal. RED FIRST: swap the stamps in the stub's order and the case goes red.\n\n3. Carried finding: pt3 has no quiet twin: nothing shows a launch with no at, or an unparsable one, writes no deferred stage. REQUIRED: pt3b (second tests.add entry).\n\n4. Carried finding (layout, this file's half): tests/test_drive_phase.py line ~65 `import calendar` sits after `tempfile`, out of order, and _timing_seconds (~12493) / _probe_drain_reads (~12500) are separated by one blank line. REQUIRED: alphabetical import, two blank lines.\n\nDEPENDANTS: every suite importing tests/_harness.py (the sweep runs _harness's own selftest: keep it green), and the sweep's isolation rules (CLAUDE.md, Tests section) - a shim directory is built under tempfile.mkdtemp() and removed in finally.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "tests/_harness.py",
+        "tests/test_py_launch.py",
+        "tests/test_drive_without_model.py",
+        "tests/test_run_test_gate.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "regression",
+        "add": [
+          "tests/test_drive_phase.py: pt1, pt4 and pt8 stub _utc_stamp with two fixed values and assert a literal seconds figure; red if the stage's seconds are computed from a wrong pair of stamps",
+          "tests/test_drive_phase.py: pt3b, the twin of pt3: a deferred launch with no at (or an unparsable one) writes no deferred stage; red at the phase head if a stage is written"
+        ],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_py_launch.py tests/test_drive_without_model.py tests/test_run_test_gate.py tests/test_drive_phase.py tests/_harness.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [
+        "reproducing-ci-locally"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P237.13",
+        "P237.4"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [],
+      "bugId": "BUG-180-kll"
+    },
+    {
+      "id": "P237.15",
+      "title": "The remaining drive cases assert what they claim, and every carried finding of the field-report phases is closed",
+      "status": "pending",
+      "description": "The last task of the linked bug, which carries the low review findings of the phase that answered the second and third field reports. Other tasks of this phase fix the rest (base measurement, areas and the orchestrator bullet, prose and changelog lines, run-test-gate's words, phase-setup and the commit-bound case, the did-line and skills reading); this task depends on all of them. Before closing, read each of those tasks' returns and confirm each finding it was given is fixed; name any that is not in the return.\n\nFIX (test-only, tests/test_drive_phase.py):\n1. wsr3c (~6044) accepts either branch depending on whether the clock ticked between the round and the read (shown.count(...) == 1 if since == round_at else shown == \"\"), so each half asserts only on some runs. REQUIRED: pin the dispatch stamps in the fixture as rss1-rss3 do, so exactly one branch applies, and assert that branch. RED FIRST: change the pinned stamps so the other branch applies and the case goes red.\n2. rbs9 (~27390-27410) checks the claiming filing's outcome only by equality with the twin's, so both failing the same way passes. REQUIRED: also assert the literal non-stop, non-failed outcome the twin is known to produce. RED FIRST: make the filing stop and both rbs9 halves would match - the literal assertion goes red.\n3. bg1 (~3371) is the first gate dispatch and holds a signal line but no did-field assertion; bg4d (~4374), the firing case, runs only where os.killpg exists. REQUIRED: bg1d right after bg1: _did_field(line).startswith('dispatch file written').\n4. The phase-gate dispatch also writes its hand-out through write_launch (launch_phase_gate ~22610); no case asserts its did field. REQUIRED: one assertion on a phase-gate background dispatch signal that its did field starts with 'dispatch file written'.\n5. _below_explain_head (~1387) and _above_change_line (~11901) docstrings cite case labels (ro1, ro2b) to say why they strip a line. REQUIRED: say what the stripped line is (the read-only head; the trailing change line), no case labels.\n6. ro1's message (~19736) and a sibling (~19783) hard-code 2048 while the assertion uses EXPLAIN_BYTES (~19291). REQUIRED: drop the number from the message text (or interpolate EXPLAIN_BYTES).\n\nCLOSE WITHOUT CHANGE, each with the evidence stated in your return:\n7. The note-section strip ending at the first blank line (a multi-line note leaving a fragment): FIXED by commit e9aa54fce - strip_note_lines (drive-phase.py ~22161) takes each rendered note out whole first (_without_rendered_notes ~22138) and _section_items keeps a note's continuation lines with it; tests/test_drive_phase.py csb8 (~40380) pins a multi-line note.\n8. The brief-size check owed by an earlier fix: `python3 tools/measure-context.py --gate` exits 0 at main 25b6d1f12 (GATE OK, every entry within its ceiling); this task's gate runs it again.\n9. The redundant output-lints case f3 (tests/test__output_lints.py:151-158): the finding marks it optional; keep it as a named pin (no change).\n10. orchestrator.md no longer stating that a plain `next` ends on a change line: accepted as that task's trade-off; the behaviour is documented in plugins/audit/commands/next.md:32, run.md:28, review.md:18 and resume.md:36, and pinned by tests/test_drive_phase.py ~3393 (did field 'changed nothing').\n11. The base setup running unbounded and printing 'did not complete ()': fixed for the bound and the empty error (drive-phase.py _base_in ~6947-6961, base_tree_setup ~7031); the inline/background half is the base-measurement task of this phase.\nRe-verify each against the tree you work in before writing it into the return.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py",
+          "python3 tools/measure-context.py --gate"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P237.14",
+        "P237.1",
+        "P237.13",
+        "P237.2",
+        "P237.3",
+        "P237.4",
+        "P237.11"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [],
+      "bugId": "BUG-174-5a4"
+    },
+    {
+      "id": "P237.16",
+      "title": "verify.sh says what VERIFY_OS is read by and which OS owes the floor leg, gate-parity's selector cases bind by label, and the gate-coverage findings are closed",
+      "status": "pending",
+      "description": "The last task of the linked bug, which carries the gate-coverage phase's review: four items in its description and fifteen carried findings. Other tasks of this phase fix the rest (the harness selftest in the reach graph, the shared resource wait record, the resource wait inside the inline base run, the decision-open double count, suite-reads, the stage-timing cases, layout slips, a history comment); this task depends on all of them. Before closing, read each of those tasks' returns and confirm each item it was given is fixed; name any that is not.\n\nFIX:\n1. tools/verify.sh CI_ONLY (~144-146) has no windows row for selftests-floor, while CONTRIBUTING.md and .github/workflows/ci.yml run the floor leg on Linux only, so `--per-run-here` on Windows owes a slice no Windows cell runs and fails where the interpreter is absent. REQUIRED: declare `selftests-floor|windows|<reason: CI runs the floor leg on Linux alone>` - check ci.yml first and state the job it read; tools/gate-parity.py (selector_drift) must stay green.\n2. tools/verify.sh comment (~137-139) and CONTRIBUTING.md (~221) say VERIFY_OS makes `--list` and `--ci-only` answer for another OS class and that nothing else reads it. --ci-only exits before verify_os runs and prints every OS's rows, so it never reads VERIFY_OS; --per-run-here reads it to choose its selection; and verify_os runs on every invocation, so an invalid value refuses even a plain run with exit 2. REQUIRED: reword both to that (VERIFY_OS names the OS class for --list and --per-run-here; an invalid value is refused by every run). Verify each clause by running the commands (`VERIFY_OS=bogus sh tools/verify.sh --list; echo $?`, `VERIFY_OS=windows sh tools/verify.sh --ci-only`), not by reading.\n3. The drive could not bind tools/gate-parity.py's sel1-sel4 (~4847-4880) to a printed gate label (testsAddGaps), though the cases exist and pass. REQUIRED: run `python3 tools/sweep-selftests.py tools/gate-parity.py` (and the tool's --selftest) and look at how those labels print next to the others the drive binds; find why the binder misses them (the label is 'sel1 %s (...)' with an interpolated clause first - compare with a label the binder reads) and fix the label shape in gate-parity.py so the drive binds them. State the binder's rule you read (grep the drive's case-label reader; read only).\n4. tests/test__clause_coverage.py ~2175: `def _cases(check):` sits directly under the last check(...) line. REQUIRED: two blank lines before it.\n\nCLOSE WITHOUT CHANGE, each with the evidence stated in your return (re-verify first):\n5. cw8b's thin margin against a fixed bound: fixed by commit cd99e29eb - each plant now repeats its scan until one call at the shortest length costs WIDE_PLANT_WEIGHT times the reading's own call, measured in the child (tests/test__clause_coverage.py ~1729-1736), so the margin no longer depends on the CPU.\n6. Why the quadratic copy read linear on Windows: the normalisation in 5 does not depend on the cause, and the next CI windows legs were the proof asked for - CI run 52318415480 at c3837ee0d, every windows selftests cell (plain 1-5, cp1252 1-3) success.\n7. cw24/cw25 removed with WIDE_SIGNIFICANT: deliberate, required by that task (no sub-tick ratio remains); the noise floor is covered through the sample-span check cw18.\nDEPENDANTS: tools/gate-parity.py's own cases (sel*), .github/workflows/ci.yml (read only), every per-run slice's selection.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "tools/verify.sh",
+        "tools/gate-parity.py",
+        "CONTRIBUTING.md",
+        "tests/test__clause_coverage.py"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tools/gate-parity.py tests/test__clause_coverage.py",
+          "python3 tools/gate-parity.py",
+          "python3 tools/lints/_deps.py --register-citations CONTRIBUTING.md tools/verify.sh"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P237.1",
+        "P237.14",
+        "P237.3",
+        "P237.5",
+        "P237.6",
+        "P237.10"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tools/gate-parity.py",
+          "reads": "tools/verify.sh",
+          "at": "2026-12-29T01:41:25Z",
+          "text": "declared to answer a reading: tools/gate-parity.py reads tools/verify.sh - quotes its text beside its path: 'npx vitest run'",
+          "origin": "tool"
+        }
+      ],
+      "bugId": "BUG-182-kll"
+    },
+    {
+      "id": "P237.17",
+      "title": "A backfilled usage row is stamped with its price row's own date, through the one pricing basis the metering hook uses",
+      "status": "pending",
+      "description": "DEFECT. scripts/usage/audit-usage.py backfill builds its scan options by hand (~1129-1135: \"pricing\", \"pricingAsOf\", \"pricingSource\", \"pricingBasis\") and never passes \"pricingRowAsOf\"; main (~1542-1544) passes backfill only resolved asOf/source/basis. The metering hook passes it (hooks/meter-usage.py ~489, `\"pricingRowAsOf\": resolved_pricing.get(\"rowAsOf\")`). usage_ledger.py (~1022) stamps rateAsOf through rate_as_of(model, {\"table\", \"asOf\", \"rowAsOf\"}), which falls back to the table's date when rowAsOf is None. Probe at main: the hook path stamps a 5.6 row 2026-12-23 (its row's date); the backfill path stamps 2026-10-10 (the shipped table date, whose fixture holds no 5.6 row). With a project price overlay above the published table, the per-row published dates are lost the same way.\nSCENARIO. The doctor (status/_doctor_trail.py ~266-277) tells the user to run /audit:usage --backfill; every rewritten row of a newer model then cites a price date and fixture that never priced it.\n\nREQUIRED. One helper in usage_ledger.py builds the scan's pricing options from one resolved pricing (the dict project_pricing / resolve_pricing returns): table, asOf, rowAsOf, source, basis. The hook (which loads usage_ledger.py by path) and the backfill both call it; the hand-built dicts are deleted. Existing ledger rows are not rewritten by this task (the backfill rewrites what it rescans).\n\nEFFECT ON OTHER FEATURES. Cost surfaces that print a row's price date read rateAsOf unchanged; only the value a backfilled row carries becomes the right one.\n\nRULES FOR THIS TASK. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint the code keeps. No register ids anywhere. Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks may not import scripts (they load a script by path through hooks/_config.find_script, as meter-usage.py loads usage_ledger.py). Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py, so not one sentence may be added there; document in the reference file this description names. Line numbers are read at main 25b6d1f12 and marked ~: re-read each at your base. Prove every new case red first by the mutation named in its entry, and restore in the same command. Write the changelog fragment changelog.d/<this task id>.fixed.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/usage/audit-usage.py",
+        "plugins/audit/scripts/usage/usage_ledger.py",
+        "plugins/audit/hooks/meter-usage.py",
+        "tests/test_audit_usage.py",
+        "tests/test_usage_ledger.py",
+        "tests/test_meter_usage.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_audit_usage.py: --backfill over a transcript of a model whose price row carries its own as-of date (newer than the table's) stamps rateAsOf with the row's date; red at the phase head (today the table's pricingAsOf), and red again when the backfill stops passing the row date",
+          "tests/test_usage_ledger.py: the shared scan-options helper built from one resolved pricing carries table, asOf, rowAsOf, source and basis, and the hook's and the backfill's scan options are equal for the same resolution; red when either caller builds its own dict"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_usage.py tests/test_usage_ledger.py tests/test_meter_usage.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [
+        "choosing-what-to-optimize"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_audit_usage.py",
+          "reads": "plugins/audit/scripts/usage/audit-usage.py",
+          "at": "2026-12-29T01:41:46Z",
+          "text": "declared to answer a reading: tests/test_audit_usage.py reads plugins/audit/scripts/usage/audit-usage.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_usage_ledger.py",
+          "reads": "plugins/audit/scripts/usage/usage_ledger.py",
+          "at": "2026-12-29T01:41:46Z",
+          "text": "declared to answer a reading: tests/test_usage_ledger.py reads plugins/audit/scripts/usage/usage_ledger.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_meter_usage.py",
+          "reads": "plugins/audit/hooks/meter-usage.py",
+          "at": "2026-12-29T01:41:46Z",
+          "text": "declared to answer a reading: tests/test_meter_usage.py reads plugins/audit/hooks/meter-usage.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P237.18",
+      "title": "A usage row metered while its model had no price is priced at read once a table prices the model, instead of staying unpriced forever",
+      "status": "pending",
+      "description": "DEFECT. scripts/usage/usage_ledger.py (~1019-1020) writes `row[\"rate\"] = rate` where rate is None for a model the table does not price. scripts/usage/_usage_core.py priced_at_read (~966-969) treats any row holding the key as stamped: `if \"rate\" in row: kind = \"stamped\"; usd = _price_at_rate(row, stamped_rate) if isinstance(stamped_rate, dict) else None`. A None stamp records no price, so there is no history to protect, yet the row is never priced against the table again.\nSCENARIO. A new model runs before /audit:version refreshes the published price table (or before the project adds a usage.pricing row). Those rows stay unpriced on every read, even after the table prices the model. --backfill rescans only transcripts still on this machine, so a teammate's committed rows, or rows whose transcripts were cleaned up, can never be priced. This contradicts the shipped promise that a new model's price no longer needs a release, for exactly the sessions that ran before the refresh.\n\nREQUIRED. priced_at_read treats a row whose rate is None (or absent) as unstamped and prices it against the table in force, saying in its basis that the price was applied at read and from which table and date. New rows for an unpriced model carry no rate key (keep the unpriced reason field the ledger already writes, if any). The doctor's unpriced-model message says the rows will price at read once the table names the model, instead of advising a backfill only.\n\nEFFECT ON OTHER FEATURES. Rows with a real stamped rate are unchanged (their old price stays what they claim). Per-task and per-person cost totals gain the formerly unpriced rows once the model is priced.\n\nRULES FOR THIS TASK. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint the code keeps. No register ids anywhere. Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks may not import scripts (they load a script by path through hooks/_config.find_script, as meter-usage.py loads usage_ledger.py). Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py, so not one sentence may be added there; document in the reference file this description names. Line numbers are read at main 25b6d1f12 and marked ~: re-read each at your base. Prove every new case red first by the mutation named in its entry, and restore in the same command. Write the changelog fragment changelog.d/<this task id>.fixed.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/usage/_usage_core.py",
+        "plugins/audit/scripts/usage/usage_ledger.py",
+        "plugins/audit/scripts/status/_doctor_trail.py",
+        "tests/test__usage_core.py",
+        "tests/test_usage_ledger.py",
+        "tests/test__doctor_trail.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__usage_core.py: priced_at_read over a row holding rate None for model X, against a table that now prices X, returns the table's cost with kind 'table' and the row's own date as basis; red at the phase head (today costUSD None as 'stamped'), and red again when 'rate' in row is read as stamped regardless of value",
+          "tests/test__usage_core.py: a row with a real stamped rate keeps its stamped price when the table's price for its model changes; red when a stamped rate is re-priced",
+          "tests/test_usage_ledger.py: a newly metered row for an unpriced model is written without a rate key (or with an explicit unpriced reason), never rate None read as a stamp; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__usage_core.py tests/test_usage_ledger.py tests/test__doctor_trail.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [
+        "choosing-what-to-optimize"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P237.17"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test__usage_core.py",
+          "reads": "plugins/audit/scripts/usage/_usage_core.py",
+          "at": "2026-12-29T01:41:53Z",
+          "text": "declared to answer a reading: tests/test__usage_core.py reads plugins/audit/scripts/usage/_usage_core.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_usage_ledger.py",
+          "reads": "plugins/audit/scripts/usage/usage_ledger.py",
+          "at": "2026-12-29T01:41:53Z",
+          "text": "declared to answer a reading: tests/test_usage_ledger.py reads plugins/audit/scripts/usage/usage_ledger.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__doctor_trail.py",
+          "reads": "plugins/audit/scripts/status/_doctor_trail.py",
+          "at": "2026-12-29T01:41:53Z",
+          "text": "declared to answer a reading: tests/test__doctor_trail.py reads plugins/audit/scripts/status/_doctor_trail.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P237.19",
+      "title": "The gate's machine line claims solitude only over the runs it could read: every worktree of the repository, or it says which ledger it read",
+      "status": "pending",
+      "description": "DEFECT. governance/run-test-gate.py _say_who_else_was_running (~7056-7108) prints \"machine: this run had the machine to itself\" from _evidence_io.shared_the_machine (~6269) over _ev.read_rows(project, ...) - the ledger of the tree the gate ran in. Parallel phases and wave members run in separate worktrees, each with its own ledger, so an overlapping gate run in another worktree is invisible and the line asserts solitude it never measured. The orchestrating reader is told to read this line beside the verdict when deciding between a re-run and a real red (the machine line is kept on the record, RECORD_LINE_KEYS).\nSCENARIO. Two phases' gates run at once in two worktrees of one checkout on one machine; one goes red under load; its machine line says it had the machine to itself, and the red is treated as the work's.\n\nREQUIRED. shared_the_machine (and undecided_neighbours, which the same line uses) read the gate runs of every worktree of the same repository (git rev-parse --git-common-dir, git worktree list --porcelain; one helper, with a bounded git timeout), each run named with its tree. A worktree whose ledger cannot be read makes the line say so (\"whether runs in <tree> overlapped is not knowable: <why>\") instead of the solitude sentence. With one worktree, behaviour is unchanged. The attribution of a red (contested_by) is untouched by this task.\n\nEFFECT ON OTHER FEATURES. The record keeps the line as printed. Nothing refuses: the line stays an observation beside the verdict. NOTE FOR THE ORCHESTRATOR: this task edits run-test-gate.py and _evidence_io.py, which the gate-context tasks of a pending phase also edit - order it after them if both are in flight.\n\nRULES FOR THIS TASK. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint the code keeps. No register ids anywhere. Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks may not import scripts (they load a script by path through hooks/_config.find_script, as meter-usage.py loads usage_ledger.py). Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py, so not one sentence may be added there; document in the reference file this description names. Line numbers are read at main 25b6d1f12 and marked ~: re-read each at your base. Prove every new case red first by the mutation named in its entry, and restore in the same command. Write the changelog fragment changelog.d/<this task id>.fixed.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "plugins/audit/scripts/governance/_evidence_io.py",
+        "tests/test_run_test_gate.py",
+        "tests/test__evidence_io.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__evidence_io.py: a gate run whose window overlaps a gate run recorded in another worktree's ledger of the same repository is reported as sharing the machine with it; red at the phase head (today only the run's own tree's ledger is read), and red again when the other worktrees are not read",
+          "tests/test_run_test_gate.py: when another worktree's ledger cannot be read, the machine line names it and does not print 'this run had the machine to itself'; red when the unreadable tree is skipped silently"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__evidence_io.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [
+        "orchestrating-parallel-work",
+        "running-resumable-sync-jobs"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "at": "2026-12-29T01:42:01Z",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/_evidence_io.py",
+          "at": "2026-12-29T01:42:01Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/_evidence_io.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    }
+  ]
+}
