@@ -502,9 +502,14 @@ def append_phase_stage(stages, stage):
 
 def decision_open_stages(rows, phase_id):
     """The `decisionOpen` stages of phase `phase_id`, derived from journal
-    `rows`: each `drive.stop` row paired with the first later `drive.answer`
-    row naming the same decision and subject. A stop with no answer yet has no
-    stage. Neither row carries a head, so the stage carries none."""
+    `rows`: an answer closes the newest open `drive.stop` row naming the same
+    decision and subject before it, and only that one. The drive writes a
+    stop row again when the same decision comes out over changed facts, and
+    an answer is given to the stop then open, so an earlier stop of the same
+    matter was superseded and its time is inside the newer stop's; pairing
+    each stop with an answer would count that time twice. A stop with no
+    answer yet has no stage. Neither row carries a head, so the stage carries
+    none. Stages come in the order of their stops."""
     def details(row):
         held = row.get("details") if isinstance(row, dict) else None
         return held if isinstance(held, dict) else {}
@@ -515,15 +520,14 @@ def decision_open_stages(rows, phase_id):
     def matter(row):
         return (details(row).get("decision"), details(row).get("subject"))
 
-    ordered = [r for r in rows if mine(r)]
-    stages = []
-    for i, row in enumerate(ordered):
-        if row.get("action") != "drive.stop":
-            continue
-        answers = [a for a in ordered[i + 1:] if a.get("action") == "drive.answer"
-                   and matter(a) == matter(row)]
-        stage = make_phase_stage("decisionOpen", row.get("ts"),
-                                 answers[0].get("ts"), None,
-                                 DECISION_OPEN_BASIS) if answers else None
-        stages.extend([stage] if stage else [])
-    return stages
+    open_stops = {}
+    found = []
+    for i, row in enumerate(r for r in rows if mine(r)):
+        if row.get("action") == "drive.stop":
+            open_stops[matter(row)] = (i, row)
+        elif row.get("action") == "drive.answer" and matter(row) in open_stops:
+            at, stop = open_stops.pop(matter(row))
+            stage = make_phase_stage("decisionOpen", stop.get("ts"),
+                                     row.get("ts"), None, DECISION_OPEN_BASIS)
+            found.extend([(at, stage)] if stage else [])
+    return [stage for _at, stage in sorted(found, key=lambda f: f[0])]

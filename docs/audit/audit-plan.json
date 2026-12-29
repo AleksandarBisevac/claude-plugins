@@ -22283,6 +22283,9 @@
     ],
     "changelog.d/P237.3.documentation.md": [
       "P237.3"
+    ],
+    "changelog.d/P237.10.fixed.md": [
+      "P237.10"
     ]
   },
   "bugs": [
@@ -25884,7 +25887,7 @@
     {
       "id": "BUG-172-5a4",
       "title": "_impact._declared_covers docstring says _impact sits below _task_outputs; they now share the floor layer",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-27T04:06:56Z",
       "reportedBy": null,
@@ -25894,7 +25897,7 @@
       "actual": null,
       "files": [],
       "taskId": "P237.3",
-      "fixedIn": null,
+      "fixedIn": "0498f154d0d7",
       "notes": null
     },
     {
