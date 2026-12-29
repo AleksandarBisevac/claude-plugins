@@ -829,7 +829,10 @@ def _check_bugs(manifest, index, schema=None, schema_root=None):
             f.append(_output.finding("crossrefs.bugs.bugid-does-resolve", "%s: bugId '%s' does not resolve to a bug" % (twhere, bug_ref)))
         else:
             linked = index["bug_by_id"].get(bug_ref) or {}
-            if linked.get("taskId") != tid:
+            # A cancelled task's bugId records what it was for; the bug's
+            # taskId moves on to the task that replaces it.
+            cancelled = (index["task_by_id"].get(tid) or {}).get("status") == "cancelled"
+            if linked.get("taskId") != tid and not cancelled:
                 f.append(_output.finding("crossrefs.bugs.bugid-bug-taskid", "%s: bugId '%s' but that bug's taskId is %r — "
                          "link must be reciprocal"
                          % (twhere, bug_ref, linked.get("taskId"))))
@@ -868,7 +871,8 @@ def _check_derived(manifest):
 _DERIVED_BASIS = {
     ("phase", "status"): "every task is terminal, a sign-off verdict is recorded "
                          "and any branch has merged",
-    ("bug", "status"): "its fix task is done",
+    ("bug", "status", "fixed"): "its fix task is done",
+    ("bug", "status", "triaged"): "its fix task is cancelled",
     ("bug", "fixedIn"): "its fix task is done at a recorded commit",
 }
 
@@ -880,7 +884,9 @@ def _derived_body(row):
             "field alone (an older plugin's hooks, jq, an agent) gets the stale "
             "value; `%s` stores every derived value, under the index lock"
             % (row["field"], row["stored"] if row["stored"] is not None else "empty",
-               _DERIVED_BASIS.get((row["kind"], row["field"]), row["basis"]),
+               _DERIVED_BASIS.get((row["kind"], row["field"], row["derived"]),
+                                  _DERIVED_BASIS.get((row["kind"], row["field"]),
+                                                     row["basis"])),
                derived, SETTLE_COMMAND))
 
 

@@ -5328,6 +5328,19 @@ def _release_findings(assembled, tids, to=None):
     return phase_ids, changes
 
 
+def _bugs_freed_by(assembled, tids):
+    """The ids of the open bugs whose fix task is one of `tids` - called after
+    those tasks are cancelled. A person's verdict and a fixed bug are not
+    freed: neither is waiting for a fix task. The bug row is read, never
+    written: the cancelled task keeps its `bugId` as history, and the bug's
+    status derives from the cancelled link."""
+    closed = _mio.HUMAN_BUG_VERDICT + ("fixed",)
+    wanted = set(tids)
+    return [b.get("id") for b in (assembled.get("bugs") or [])
+            if isinstance(b, dict) and b.get("taskId") in wanted
+            and b.get("status") not in closed]
+
+
 def _locked_cancel(args, project, config, mpath, tid, reason, out):
     try:
         raw_index = _mio.read_json(mpath)
@@ -5389,6 +5402,7 @@ def _locked_cancel(args, project, config, mpath, tid, reason, out):
     cascaded = _cascade_ids(cascade)
     freed_in, released = _release_findings(
         assembled, [tid] if kind == "task" else cascaded)
+    freed_bugs = _bugs_freed_by(assembled, [tid] if kind == "task" else cascaded)
     phase_id = phase.get("id")
     phase_ids = [phase_id] + [p for p in freed_in if p != phase_id]
     snap = _snapshot([path for pid in phase_ids
@@ -5420,7 +5434,7 @@ def _locked_cancel(args, project, config, mpath, tid, reason, out):
         return E_INVALID
 
     jres = _journal_cancel(project, config, mpath, kind, tid, phase_id,
-                           reason, cascade, released)
+                           reason, cascade, released, freed_bugs)
     index_note = _index_dirty_note(written, mpath, project, phase_id)
     git_root = os.path.abspath(os.path.join(project,
                                             (config or {}).get("gitRoot") or "."))
@@ -5433,6 +5447,7 @@ def _locked_cancel(args, project, config, mpath, tid, reason, out):
         result = {"ok": True, "id": tid, "kind": kind, "phase": phase_id,
                   "reason": reason, "at": now, "cascaded": cascaded,
                   "releasedFindings": [c["id"] for c in released],
+                  "freedBugs": freed_bugs,
                   "written": written,
                   "warnings": _wg.collapse_machine(warnings, written_manifest)}
         result.update(jres)
@@ -5449,6 +5464,9 @@ def _locked_cancel(args, project, config, mpath, tid, reason, out):
     if released:
         out("  free for a new fix task (`add --fixes`): %s"
             % ", ".join("%s" % (c["id"],) for c in released))
+    if freed_bugs:
+        out("  bug free for a new fix task (`add --bug`): %s"
+            % ", ".join(freed_bugs))
     for line in _wg.collapse(warnings, written_manifest):
         out("WARNING: " + line)
     if not jres.get("journaled") and jres.get("journaledWhy") == "failed":
@@ -5473,7 +5491,7 @@ def _cascade_ids(cascade):
 
 
 def _journal_cancel(project, config, mpath, kind, tid, phase_id, reason,
-                    cascade, released=()):
+                    cascade, released=(), freed_bugs=()):
     """The `task.cancel` / `phase.cancel` row: why the work stopped, and what
     stopped with it.
 
@@ -5519,6 +5537,8 @@ def _journal_cancel(project, config, mpath, kind, tid, phase_id, reason,
     if released:
         summary += " (released %s)" % ", ".join(
             "%s" % (c["id"],) for c in released)
+    if freed_bugs:
+        summary += " (bug %s free for a new fix task)" % ", ".join(freed_bugs)
     changes = [{"id": c["id"], "field": "status",
                 "from": c["was"], "to": "cancelled"}
                for c in cascade if c.get("id")] + list(released)
@@ -5717,14 +5737,11 @@ def _locked_amend(args, project, config, mpath, tid, reason, fields, out):
         if new_id not in entry:
             entry.append(new_id)
     rewired_in, rewired = _rewire_dependants(assembled, tid, new_id)
-    # RECIPROCAL LINKS MOVE WITH THE SUCCESSOR, in this one write: it inherits
-    # `bugId` and `fixes`, and the validator refuses a task naming a bug whose
-    # `taskId` does not name it back - the cancelled task included, so it
-    # gives the bug up.
+    # THE BUG'S LINK MOVES WITH THE SUCCESSOR, in this one write: it inherits
+    # `bugId` and `fixes`, and the validator refuses a live task naming a bug
+    # whose `taskId` does not name it back. The cancelled task keeps its
+    # `bugId` as the record of what it was for.
     bug_moved = _move_bug_link(assembled, succ.get("bugId"), tid, new_id)
-    if bug_moved:
-        bug_moved.append({"id": tid, "field": "bugId",
-                          "from": node.pop("bugId"), "to": None})
     refound_in, retargeted = _release_findings(assembled, [tid], to=new_id)
     phase_ids = [phase_id] + [p for p in rewired_in + refound_in if p != phase_id]
     phase_ids = [p for i, p in enumerate(phase_ids) if p not in phase_ids[:i]]

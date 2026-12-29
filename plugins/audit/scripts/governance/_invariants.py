@@ -653,6 +653,16 @@ def shards_at(git_root, rev, index_rel, index_doc, phase_id):
             posixpath.join(posixpath.dirname(index_rel), name))))
 
 
+def _holds_bug(task, bug_id=None):
+    """True when `task` is a live holder of a bug link: it names a bug (`bug_id`
+    when given) and is not cancelled. A cancelled task's `bugId` is history -
+    the bug's `taskId` has moved on to the task that replaced it - so it never
+    decides which task a bug belongs to."""
+    return (isinstance(task, dict) and task.get("status") != "cancelled"
+            and isinstance(task.get("bugId"), str)
+            and (bug_id is None or task["bugId"] == bug_id))
+
+
 def _no_task_holds(bug, before, shard_now, elsewhere):
     """True when no task holds the bug row `bug`: its `taskId` is empty or names
     no task of any shard, and no task's `bugId` names it. `before` is the base's
@@ -670,7 +680,7 @@ def _no_task_holds(bug, before, shard_now, elsewhere):
         return False
     shards = list(others) + [shard_now]
     return not any(tid in _task_ids_of(shard) for shard in shards) \
-        and not any(isinstance(task, dict) and task.get("bugId") == bug["id"]
+        and not any(_holds_bug(task, bug["id"])
                     for shard in shards
                     for task in ((shard or {}).get("tasks") or []))
 
@@ -717,7 +727,7 @@ def owned_index(base_index, source_index, shard_now, shard_parent, phase_id,
             else {}, owned, _derived_rows(shard_now))
     linked = dict((t.get("bugId"), t.get("id"))
                   for t in ((shard_now or {}).get("tasks") or [])
-                  if isinstance(t, dict) and isinstance(t.get("bugId"), str))
+                  if _holds_bug(t))
     bugs = list(doc.get("bugs") or [])
     held = dict((b.get("id"), b) for b in bugs if isinstance(b, dict))
     asked = []

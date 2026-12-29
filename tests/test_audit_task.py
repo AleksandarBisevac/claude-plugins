@@ -18061,6 +18061,10 @@ def _amend_cases(check):
               and lby[succ_id].get("bugId") == "BUG-1")
         check("am12 the bug's taskId names the successor: %r"
               % (lbug.get("taskId"),), lbug.get("taskId") == succ_id)
+        check("am12b the cancelled predecessor keeps its bugId as history: %r"
+              % (lby.get("P1.1", {}).get("bugId"),),
+              lby.get("P1.1", {}).get("bugId") == "BUG-1"
+              and lby.get("P1.1", {}).get("status") == "cancelled")
         check("am13 the finding's fixTask names the successor, which keeps "
               "fixes: %r" % ((lfind.get("P1-R1"), lby.get(succ_id, {})
                               .get("fixes")),),
@@ -23300,6 +23304,45 @@ def _crossfile_cases(check):
               and (task_in(mpath, "P2.4") or {}).get("bugId") == "BUG-1"
               and len(rows(proj, "task.add")) == 1
               and M._validator().validate(plan(mpath))[0] == [])
+
+        # ---- cancel gives the bug back; a new fix task can be linked -------------
+        fx = base_manifest()
+        fx["bugs"] = [a_bug("BUG-1")]
+        proj, mpath = mk("xf-cancel", fx, sharded=True)
+        code, txt = run(["add", "Fix BUG-1", "--phase", "P2", "--bug", "BUG-1",
+                         "--files", "src/x.ts", "--project-dir", proj,
+                         "--tests-mode", "gate-only"])
+        first = "P2.4"
+        code_c, txt_c = run(["cancel", first, "--reason", "wrong approach",
+                             "--project-dir", proj])
+        after_cancel = bug_of(mpath, "BUG-1")
+        code2, txt2 = run(["add", "Fix BUG-1 properly", "--phase", "P2", "--bug",
+                           "BUG-1", "--files", "src/x.ts", "--project-dir", proj,
+                           "--tests-mode", "gate-only"])
+        relinked = bug_of(mpath, "BUG-1")
+        check("xf4c RED-FIRST: after `cancel` of the task materialized from a "
+              "bug, the cancel says the bug is free, writes nothing on the bug, "
+              "and `add --bug` exits 0 - the bug's taskId names the new task "
+              "and the cancelled one keeps its bugId: %r"
+              % ((code_c, code2, relinked, txt2[-300:]),),
+              code == 0 and code_c == 0
+              and "bug free for a new fix task" in txt_c
+              and "BUG-1" in txt_c.split("bug free for a new fix task")[1]
+              and after_cancel.get("taskId") == first
+              and after_cancel.get("status") == "in_progress"
+              and code2 == 0 and relinked.get("taskId") == "P2.5"
+              and (task_in(mpath, first) or {}).get("bugId") == "BUG-1"
+              and (task_in(mpath, first) or {}).get("status") == "cancelled"
+              and (task_in(mpath, "P2.5") or {}).get("bugId") == "BUG-1"
+              and M._validator().validate(plan(mpath))[0] == [])
+        # QUIET TWIN: cancelling a task that fixes no bug names no bug.
+        proj, mpath = mk("xf-cancel-plain", base_manifest(), sharded=True)
+        code_q, txt_q = run(["cancel", "P2.3", "--reason", "dropped",
+                             "--project-dir", proj])
+        check("xf4d QUIET TWIN: cancelling a task that fixes no bug says nothing "
+              "about a bug being free: %r" % ((code_q, txt_q[-200:]),),
+              code_q == 0 and "free for a new fix task" not in txt_q
+              and "bug free" not in txt_q)
 
         # ---- the three writes are under the index lock ---------------------------
         if not shutil.which("git"):

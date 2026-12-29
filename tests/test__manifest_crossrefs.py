@@ -329,6 +329,26 @@ def _cases(check):
     check("mc18 ...and a link that IS reciprocal from both ends is silent - "
           "the case that fails if the comparison is inverted",
           f == [] and w == [], (f, w))
+    # A cancelled task's bugId is history: the bug names its replacement. The
+    # same shape on a pending task is still the reciprocity finding, which is
+    # what keeps the exemption to cancelled.
+    bug3 = {"id": "BUG-1", "title": "b", "status": "in_progress", "taskId": "P0.2"}
+    _pair = {"P0.1": {"id": "P0.1", "bugId": "BUG-1"},
+             "P0.2": {"id": "P0.2", "bugId": "BUG-1"}}
+    got = []
+    for old in ("cancelled", "pending"):
+        by_id = {k: dict(v, status=(old if k == "P0.1" else "pending"))
+                 for k, v in _pair.items()}
+        idx = _index(task_ids=["P0.1", "P0.2"], task_by_id=by_id,
+                     bug_list=[bug3], bug_ids=["BUG-1"], bug_by_id={"BUG-1": bug3},
+                     bug_links=[("task P0.1", "P0.1", "BUG-1"),
+                                ("task P0.2", "P0.2", "BUG-1")])
+        f, w = M._check_bugs({"bugs": [bug3]}, idx)
+        got.append([x for x in f if "link must be reciprocal" in x])
+    check("mc18b a CANCELLED task naming a bug that names its replacement "
+          "validates; a PENDING task in the same shape is still the "
+          "reciprocity finding: %r" % (got,),
+          got[0] == [] and len(got[1]) == 1 and "task P0.1" in got[1][0])
     bad = {"id": "BUG-x", "title": "b", "status": "open"}
     f, w = M._check_bugs({"bugs": [bad]},
                          _index(bug_list=[bad], bug_ids=["BUG-x"],
@@ -1110,6 +1130,22 @@ def _cases(check):
                                 "task is done, so it derives fixed")
           and _sw[2].startswith("bug BUG-1: stored fixedIn is empty")
           and all(M.SETTLE_COMMAND in w for w in _sw))
+    _cx = {"meta": {"version": 2}, "fileIndex": {}, "phases": [
+        {"id": "P1", "title": "One", "status": "in_progress", "tasks": [
+            {"id": "P1.1", "title": "t", "status": "cancelled",
+             "bugId": "BUG-1"}]}],
+           "bugs": [{"id": "BUG-1", "title": "b", "status": "in_progress",
+                     "taskId": "P1.1", "fixedIn": None}]}
+    _cf, _cw = M._check_derived(_cx)
+    check("sd1b the derived-status warning for a bug linked to a CANCELLED task "
+          "says its fix task is cancelled, derives triaged, and the basis "
+          "line from `bug_basis` words it the same: %r" % (_cw,),
+          _cf == [] and len(_cw) == 1
+          and _cw[0].startswith("bug BUG-1: stored status is in_progress while "
+                                "its fix task is cancelled, so it derives triaged")
+          and "is done" not in _cw[0].split(", so it derives")[0]
+          and _mio.derived_disagreements(_cx)[0]["basis"]
+          == "fix task P1.1 is cancelled")
     check("sd2 ...and a signed-off phase whose branch has not merged is NOT named: "
           "its derivation still answers in_progress, and the case goes red when "
           "the check reads a verdict alone as done: %r" % (_sw,),

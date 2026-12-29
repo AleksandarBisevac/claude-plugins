@@ -2866,6 +2866,34 @@ def _taskless_bug_cases(check):
           "cannot be read say nothing: %r" % (got,),
           got == (False, False, True, False, False))
 
+    # A cancelled predecessor keeps the bugId it was materialized for; the live
+    # successor carries the same one. Which task the bug belongs to must not
+    # depend on the order the shard lists them in.
+    pred = {"id": "P1.1", "status": "cancelled", "files": [], "bugId": "BUG-1"}
+    succ = {"id": "P1.2", "status": "pending", "files": [], "bugId": "BUG-1"}
+    row = _bug("BUG-1", "in_progress", "P1.2")
+    orders = []
+    for tasks in ([pred, succ], [succ, pred]):
+        pair = {"id": "P1", "tasks": tasks}
+        changes, doc = M.owned_index(base, {"bugs": [row]}, pair, pair, "P1")
+        orders.append((doc["bugs"] == [row], changes["bugLinks"]))
+    check("tb2b RED-FIRST: a bug linked by a cancelled predecessor and its live "
+          "successor belongs to the successor, whichever task is listed last: %r"
+          % (orders,),
+          orders == [(True, [("BUG-1", "P1.2")])] * 2)
+    # QUIET TWIN: a live task keeps the link by itself, and a bug row naming
+    # the cancelled predecessor is not carried - the cancelled task holds nothing.
+    alone = {"id": "P1", "tasks": [dict(pred, status="pending")]}
+    stale = _bug("BUG-1", "in_progress", "P1.2")
+    only_pred = {"id": "P1", "tasks": [pred]}
+    got = (M.owned_index(base, {"bugs": [_bug("BUG-1", "in_progress", "P1.1")]},
+                         alone, alone, "P1")[0]["bugLinks"],
+           M.owned_index(base, {"bugs": [stale]}, only_pred, only_pred,
+                         "P1")[0]["bugLinks"])
+    check("tb2c QUIET TWIN: a live holder links its bug, and a cancelled task "
+          "alone does not decide a bug whose row names another task: %r" % (got,),
+          got[0] == [("BUG-1", "P1.1")] and ("BUG-1", "P1.1") not in got[1])
+
     root = _harness.fixture_root("iv-taskless-")
     try:
         index_rel = "docs/audit/audit-plan.json"

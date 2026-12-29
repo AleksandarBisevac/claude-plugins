@@ -301,6 +301,15 @@ current. Neither is legacy, and a mutating command does not nudge you off either
   precedence, or ceasing to read a verdict as sign-off, is a major. What is not promised is the
   wording surfaces use for the state in between ("sign-off due"), under the standing exclusion
   for a command's wording below.
+- **A cancelled task keeps its `bugId`, and the bug it was for reads `triaged`.** The reciprocity
+  rule between a task's `bugId` and a bug's `taskId` no longer applies to a task whose status is
+  `cancelled`: such a task may name a bug that names another task, so a plan valid before stays
+  valid and only more is accepted. A bug stored as `in_progress` whose `taskId` names a cancelled
+  task DERIVES `triaged`, and `audit-task.py settle` stores it under the index lock; a reader
+  never rewrites the stored value, a stored `open` or `triaged` is unchanged, and a person's
+  `wontfix`/`not_a_bug` and a done fix task (`fixed`) read exactly as before. `/audit:task
+  cancel` and `amend` leave the cancelled task's `bugId` in place. Reversing that, so that a
+  cancelled link is held reciprocal again, is a major.
 - **`meta.phaseGate` and `meta.gateBudgetMs` are under the same promise, and absence keeps
   meaning today's behaviour byte-for-byte.** With no `meta.phaseGate` at all, a new phase's
   default gate is every `meta.buildCommands` key, in `buildCommands` order — exactly what

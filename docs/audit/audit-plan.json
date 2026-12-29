@@ -5038,7 +5038,9 @@
       "P231.22",
       "P230.16-5a4",
       "P230.20-5a4",
-      "P230.35-5a4"
+      "P230.35-5a4",
+      "P231.119-t0r",
+      "P231.120-t0r"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -14710,7 +14712,9 @@
       "P231.24-t0r",
       "P231.25-t0r",
       "P231.117-t0r",
-      "P231.118-t0r"
+      "P231.118-t0r",
+      "P231.119-t0r",
+      "P231.120-t0r"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -17135,7 +17139,8 @@
       "P224.44-m69",
       "P229.2",
       "P231.6",
-      "P231.51-t0r"
+      "P231.51-t0r",
+      "P231.9"
     ],
     "tests/test__manifest_phases.py": [
       "P131.1",
@@ -18954,7 +18959,9 @@
       "P231.24-t0r",
       "P231.25-t0r",
       "P231.94-t0r",
-      "P231.118-t0r"
+      "P231.118-t0r",
+      "P231.119-t0r",
+      "P231.120-t0r"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -20431,7 +20438,8 @@
       "P235.6",
       "P235.10",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.120-t0r"
     ],
     "tests/test__decide.py": [
       "P177.1",
@@ -20483,7 +20491,8 @@
       "P235.6",
       "P235.10",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.120-t0r"
     ],
     "changelog.d/P177.1.changed.md": [
       "P177.1",
@@ -26501,6 +26510,22 @@
       "actual": null,
       "files": [],
       "taskId": "P231.118-t0r",
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-187-t0r",
+      "title": "read-ado-links basis says the fix task is done for a bug derived triaged from a cancelled task",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-29T01:38:58Z",
+      "reportedBy": null,
+      "description": "plugins/audit/scripts/manifest/read-ado-links.py, in the bug rows of the status map (about line 246-250): whenever effective_bug_status differs from the stored status the basis is worded 'bug.status is X and fix task T is done'. A stored in_progress bug whose task is cancelled now derives triaged, so the basis names a done fix task that is cancelled. It should take its wording from _manifest_io.bug_basis.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
       "fixedIn": null,
       "notes": null
     }
