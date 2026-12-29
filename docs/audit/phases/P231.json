@@ -999,9 +999,30 @@
         "file": "tests/test_drive_phase.py:40808-40812",
         "issue": "`ptr3`, the quiet twin, asserts only that \"phase-tree\" is absent, the code is not `E_USAGE`, and the text is non-empty. That would also pass on an unrelated refusal or stop. The twin does not show that the drive proceeds as today.",
         "resolution": "Assert the positive outcome the worktree walk prints, for example a started or dispatched line for the first task, or the absence of any stop line."
+      },
+      {
+        "id": "P231-R138",
+        "severity": "low",
+        "file": "tests/test__doctor_trail.py:3356-3380 and tests/test_drive_phase.py:24468-24490",
+        "issue": "The unreadable-journal cases (`dt-st1c`, `sx2b`) use `os.chmod(jdir, 0)`. They pass vacuously on non-posix (`os.name != \"posix\" or ...`). They also fail if the sweep ever runs as root, because root still lists a mode-0 directory. Neither effect is guarded or noted.",
+        "resolution": "Also skip when `os.geteuid() == 0`, or make the journal unreadable another way, such as a journal path that is a file. Print a skip line, so a skipped case is not read as green."
+      },
+      {
+        "id": "P231-R139",
+        "severity": "med",
+        "file": "plugins/audit/hooks/_config.py:5108-5125",
+        "issue": "`repository_trees` runs `git worktree list --porcelain -z` with no fallback. `-z` only exists from git 2.36. On git 2.34 (Ubuntu 22.04) or 2.30 (Debian 11), git exits non-zero, and because `_inside_a_repository` is true the function returns `([], \"git worktree list refused ...\")`. `standing_approval_across` then reads that as `unread`, so the approval reads as not armed in every tree, including the one it was armed in. Before this change the drive read its own journal with no git call, so the approval worked on those hosts. The repo already knows this: `scripts/git/_worktrees.py` `list_worktrees` (line 790) retries without `-z` and parses the plain form. The failure direction is safe (it asks), but the feature is lost on an old git.",
+        "resolution": "In `repository_trees`, retry `git worktree list --porcelain` without `-z` when the `-z` run is rejected. Parse the newline form the same way, since a hook cannot import `_worktrees`. Add a case that forces the `-z` refusal and shows the approval is still honoured."
+      },
+      {
+        "id": "P231-R140",
+        "severity": "low",
+        "file": "plugins/audit/hooks/_config.py:5368-5371",
+        "issue": "`standing_use_entry` now writes `basis` as `... the arming row is in the journal of tree %s` from `approval.get(\"tree\")`. Callers that pass the single-tree `standing_approval` result (`tests/test_audit_doctor.py:1711`, `tests/test_stamp_verification.py:507`) have `tree` None. The row would then read `journal of tree None`.",
+        "resolution": "Omit the tree sentence when `approval.get(\"tree\")` is falsy, or have `standing_approval` always supply a label."
       }
     ],
-    "outcome": "[findings: 137 - 94 high, 4 med, 39 low; 5 with a recorded fix commit]"
+    "outcome": "[findings: 140 - 94 high, 5 med, 41 low; 5 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -18229,7 +18250,7 @@
     {
       "id": "P231.21",
       "title": "A phase is driven only from the tree that holds its branch: from any other checkout the drive writes nothing and decides where to go",
-      "status": "in_progress",
+      "status": "done",
       "description": "Mechanism gap (2026-12-25): `next P230` run from the checkout holding the parent branch (main) planned a wave and wrote drive state onto main instead of refusing or making the phase tree; it was restored by hand and the phase worktree created by hand. TODAY: `drive` (governance/drive-phase.py ~22783) takes the phase lock and walks; nothing asks whether the checkout it runs in holds the phase's branch. The question exists, in the wrong place: audit-task.py `_phase_entry` (~6519) refuses a task `start` on the wrong branch, cuts the branch from the parent, or adopts the composed name - but the wave planner writes its state before any start. OPTIONS: (a) a stop - a persisting condition, so by the stop-kind rule it must be a decision; (b) RECOMMENDED: one predicate asked before the drive's first write, answered as a decision whose answers change the input. FIX: (1) move `_phase_entry` into manifest/_branch.py (or a module both entry points import; an entry point may not import another) as `phase_entry(git_root, meta, phase)`; audit-task's start calls it unchanged. (2) `drive` asks it after the lock and before `drive_locked` writes anything: `on-branch`/`adopt` proceed; `refused` because the branch is checked out in another worktree (`_worktrees.holder_of`) is decision `phase-tree` with answer `go-there` (prints the tree and a chain line to re-run `next` there; nothing written here) and `block`; `cut` at waveWidth above 1, or with the phase branch absent and `executor.worktreeRoot` set, is decision `phase-tree` with `make-tree` (runs `manage-worktrees.py add` for the phase, then prints the chain line into it) and `here` (cut in this checkout, as a start does today at width 1); `cut` at waveWidth 1 with no worktreeRoot proceeds as today. The lock is released on the decision exactly as on any other. (3) A `next` that lands on this decision leaves the plan bytes and the drive state directory as they were (assert both). ACCEPTANCE: from a checkout on the parent while another worktree holds the phase branch, `next` prints `phase-tree` naming that worktree and writes nothing; `--answer make-tree` with no phase tree creates it via the verb and prints the chain line; in the phase tree `next` proceeds as today. DEPENDANTS: audit-task `start` (unchanged behaviour - its pins in tests/test_audit_task.py stay green), `landing_open_why` (~22626, the landed case asks the parent on purpose - exempt a phase already signed off/landed), `sweep_base_trees` (runs before the walk - make sure it writes nothing either, or move it after the question), commands/phase.md step 2, reference/orchestrator.md phase entry, tests/test_drive_phase.py (every fixture that drives from a checkout not on the phase branch must now be on it or answer the decision - count them first and report). Phase, task, bug and finding ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint itself. Stdlib only, Python 3.8, no annotations/typing/f-strings/walrus, %-formatting. Line numbers are at the P230 checkout head a0e384b45 (~); re-read every one at your base. STOP-KIND RULE (only when P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. Every decision you add or change: its DECISIONS row, a `decide-<name>` STEPS entry with line and rule, SIGNAL_VERBS, `withheld` when an answer can be dead, and the decision list in reference/execute-task.md (or phase-signoff.md when sign-off owns it); COMPATIBILITY.md already says `decision` and `word` may gain members. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P231.1 = the queued task introducing the closed stop-kind table.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -18272,14 +18293,18 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "a0b9efe259cb",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P231.21.fixed.md, plugins/audit/reference/orchestrator.md, plugins/audit/scripts/governance/_decide.py, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/manifest/_branch.py, plugins/audit/scripts/manifest/audit-task.py, tests/test__branch.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P231.21 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-29T13:21:07Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-29T15:30:50Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: `next` from a checkout on the parent while a linked worktree holds the phase branch prints the phase-tree decision naming that worktree, and the plan bytes and the drive state directory are unchanged; red at the P231 base (a wave is planned and state written)",
+        "tests/test_drive_phase.py: the twin - the same `next` in the worktree holding the phase branch proceeds as today",
+        "tests/test__branch.py: phase_entry answers on-branch, adopt, cut and refused exactly as audit-task's start did (the moved function keeps its four answers)"
+      ],
       "notes": [
         {
           "at": "2026-12-26T19:22:10Z",
@@ -18439,6 +18464,16 @@
           "at": "2026-12-29T15:30:22Z",
           "text": "drive mark: confirmed for the start of 2026-12-29T13:21:07Z",
           "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T15:31:07Z",
+          "text": "drive mark: reviewAsked for the start of 2026-12-29T13:21:07Z",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T21:24:00Z",
+          "text": "drive mark: reviewAsked for the start of 2026-12-29T13:21:07Z: false",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -18579,17 +18614,30 @@
             "ms": 73939,
             "round": 2,
             "startedAt": "2026-12-29T15:28:33Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit a0b9efe259cb",
+            "kind": "commit",
+            "ms": 5757,
+            "startedAt": "2026-12-29T15:30:38Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-29T14:07:26Z.6a8fde",
+            "kind": "wait",
+            "ms": 8000,
+            "startedAt": "2026-12-29T14:01:03Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-29T14:07:26Z.6a8fde",
+            "kind": "base",
+            "ms": 375372,
+            "runId": "2026-12-29T14:07:26Z.6a8fde",
+            "startedAt": "2026-12-29T14:01:11Z"
           }
         ],
         "firstStartedAt": "2026-12-29T13:21:07Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-29T13:21:07Z",
-        "dirtyPaths": 7,
-        "record": "fb8e361b4f62850093c668f264cd6a2d"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -19311,12 +19359,103 @@
             "returnDigest": "sha256:116b017d33798653106510e6c6bc7208720cf9803ab26e7616e5bef82939166f"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "diverges",
+        "commit": "a0b9efe259cb",
+        "at": "2026-12-29T15:30:50Z",
+        "return": "P231.21 `reviewerRecord` (start 2026-12-29T13:21:07Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-29T15:17:19Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__branch.py` in a throwaway tree at HEAD: the run timed out after 459 s and its process group was torn down; could-not-prove branch `not-run` - the change that would make the proof possible: make the declared test command run in a throwaway tree at HEAD - declare the command that does (`/audit:task build-command test ...`) and what it needs installed; run without CLAUDE_PROJECT_DIR, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: tests/test__branch.py holds no STAGES table this can read; deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:e947cc2ce4c7cb7f896f5789df13829892325930d61829e6c22d39477b187b47; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "d9656d5f1b97565463b736b180e1844b11b81316",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": ".claude/hooks/guard-uncommitted.py",
+              "sha256": "sha256:338e42f493e48d54cf0186a49fd5d9542901348fbc3d82f2b893a8f5ad6b0757"
+            },
+            {
+              "path": "changelog.d/P231.21.fixed.md",
+              "sha256": "sha256:99c919a2973262b43f3216a4a4619f7f4eaf33cbcbf35b7d894aee26e53701e6"
+            },
+            {
+              "path": "plugins/audit/commands/phase.md",
+              "sha256": "sha256:e85928782a139beebad62659ef1478db201b9cd1ae74bcbb53e9b0631cb46308"
+            },
+            {
+              "path": "plugins/audit/reference/execute-task.md",
+              "sha256": "sha256:c5ff4cb3e956bbff3129b845402c2808edb5024623366e8b7368b79f9df1fe47"
+            },
+            {
+              "path": "plugins/audit/reference/orchestrator.md",
+              "sha256": "sha256:58e481bdb962c6a9734cb86b73bf85fb5273fd2fb1407ad727a9c82dc776a5f8"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/_decide.py",
+              "sha256": "sha256:b02edf14bfd2a03b5806605eb843e8e8a44c576933b2118d65c143e07592555a"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:edc135334d182c6a24a55fd9e6d548c4a13500f6fba58f28be15692e4c7f89ca"
+            },
+            {
+              "path": "plugins/audit/scripts/manifest/_branch.py",
+              "sha256": "sha256:f62b4477837e7458790eae9fca25b330dcabe85d4e4225c486758d92445c709e"
+            },
+            {
+              "path": "plugins/audit/scripts/manifest/audit-task.py",
+              "sha256": "sha256:faf7d7d4155811c767cd1aca6bb55b764b357dfab6caf590262ae5647def9993"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:d0320bc2b0bd0101971e3b80f0434013fd6682e735900ffc537451249fb9b7e7"
+            },
+            {
+              "path": "tools/prove-gates.py",
+              "sha256": "sha256:faf0f978daea83093d36994ae915bf5ed21acc70eeb73fbc653df81a06265668"
+            }
+          ],
+          "sha256": "sha256:f59485aaa31953d1d1d6e941fb5335d3926142e946028eb65ddd491943daa64d"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__branch.py",
+              "sha256": "sha256:c9d622a878127855660286db4a5766f9973a3bd4ace826c0cd4c60c4d86169d5"
+            },
+            {
+              "path": "tests/test__decide.py",
+              "sha256": "sha256:583a6d4f63e0c164a70155b24151bc55653821c3e2e7314db6bd3e30e0d177ed"
+            },
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:1e79be2d3ee075707dfbe740d24096447bc9fcd1f11697a26601b0d1f23cf910"
+            },
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:eda726dbfb79b19554075b7c514b946a96bda4030f1fab372140a0ec58107e3d"
+            },
+            {
+              "path": "tests/test_audit_task.py",
+              "sha256": "sha256:33414d0371e7fd86af0e0fe1f5e9fe864a59338b0bd1a7e308d0ae973be04b08"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:981542d4dda2bb07751d2acaa561fcdc30f9f4e0b6620b8e4c4f210cdfdf6277"
+            }
+          ],
+          "sha256": "sha256:5e4b0cc197e63a3a97ee00cbd52a2e1387eadec72892cdfef0102e2f7657784a"
+        }
       }
     },
     {
       "id": "P231.22",
       "title": "The owner's standing high-risk approval reaches every tree of the repository it was armed in",
-      "status": "pending",
+      "status": "in_progress",
       "description": "The standing high-risk approval (armed by the owner's own prompt keyword, revoked by its twin, hooks/detect-plan-skip.py _record_standing) is journaled into the session's project root, while drive-phase.py reads it (cfg_mod.standing_approval over the rows of the phase tree it drives, ~15598) from the journal of the tree it runs in. A phase run in its own worktree, or a task in a task tree, therefore never sees an approval the owner armed in the session's checkout: the owner is asked per phase although they answered once. The approval is a fact about the owner and the repository, not about one checkout. Fix: (1) the arming and revoking rows stay in the session root's journal (the trail stays where it was written) AND the read side looks for the newest owner-written arming/revoking row across every worktree of the same repository (git rev-parse --git-common-dir, git worktree list --porcelain), with the same ordering rule standing_approval already applies (a revocation among the newest words reads as not armed); (2) a use row (risk.standing.used) is still written in the tree whose commit it lets through, citing the arming row's hash and naming the tree that holds it; (3) a worktree whose journal cannot be read makes the reading 'not armed' (fail toward asking), and doctor's check_standing_approval reports which tree holds the live arming; (4) nothing else widens: per-phase record-risk-confirmation keeps its named list and is consulted first. Hooks may not import scripts: the cross-tree read lives in hooks/_config.py if the hook needs it, else in the drive. DEPENDANTS: tests/test_detect_plan_skip.py standing cases, tests/test_drive_phase.py standing-use cases, _doctor_trail check_standing_approval and its suite, reference/execute-task.md step 4a and commands/phase.md where the standing approval is described, SECURITY.md fail-mode table if the read changes its failure direction. State the rule in docs; do not cite task or phase ids. Acceptance: (1) an approval armed in tree A is honoured by a drive running in worktree B of the same repository, with the use row in B citing A's arming row; (2) a revocation in A after the arming stops B at the next high-risk commit; (3) an unreadable worktree journal reads as not armed; (4) an approval armed in an unrelated repository is never honoured. Write the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/hooks/detect-plan-skip.py",
@@ -19341,7 +19480,9 @@
         "tests/test_hooks.py",
         "tools/check-committed-pii.py",
         "tools/check-git-pipeline.py",
-        "tools/gate-parity.py"
+        "tools/gate-parity.py",
+        "plugins/audit/scripts/status/audit-status.py",
+        "tests/test_audit_status.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -19363,14 +19504,14 @@
       "dependsOn": [
         "P231.1"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-29T21:33:52Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -19475,8 +19616,1023 @@
           "at": "2026-12-28T14:48:30Z",
           "text": "declared to answer a reading: tools/gate-parity.py reads SECURITY.md - quotes its text beside its path: 'refusing handler'",
           "origin": "tool"
+        },
+        {
+          "at": "2026-12-29T21:34:53Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-29T21:33:52Z over scope fe853bd55dc7",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T21:47:30Z",
+          "text": "writer session 4f1c719f-d4a4-4bb9-b3f5-24526606c058 round 0: total_cost_usd=2.3891997999999997 (from its own result; stream P231.22.writer.20261229T213457Z.67671.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T22:07:48Z",
+          "text": "drive mark: measured for the start of 2026-12-29T21:33:52Z: \"2026-12-29T22:07:29Z.cb3488:sha256-160a56646f611efcb6ba01e95db3b3c9\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T22:15:48Z",
+          "text": "drive mark: spent for the start of 2026-12-29T21:33:52Z: \"2026-12-29T22:07:29Z.cb3488\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T22:16:00Z",
+          "text": "drive stop: named the untrusted edits for the start of 2026-12-29T21:33:52Z (5f21146de6c1)",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T22:23:11Z",
+          "text": "writer session 4f1c719f-d4a4-4bb9-b3f5-24526606c058 round 1: total_cost_usd=2.7351685999999993 (from its own result; stream P231.22.writer.20261229T221603Z.90973.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T22:31:20Z",
+          "text": "test files changed after the red proof (resume round 1): tests/test_drive_phase.py; re-proved red over them, task leg ran: could-not-prove - `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__doctor_trail.py` in a throwaway tree at HEAD: the run timed out after 465 s and its process group was torn down; could-not-prove branch `not-run` - the change that would make the proof possible: make the declared test command...",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T22:41:42Z",
+          "text": "drive mark: measured for the start of 2026-12-29T21:33:52Z: \"2026-12-29T22:41:22Z.3bf936:sha256-bbc8125d4ed5781b22bd46fc596f14ea\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T22:41:57Z",
+          "text": "drive mark: measured for the start of 2026-12-29T21:33:52Z: \"2026-12-29T22:41:49Z.93784a:sha256-db391606e1755b5ad28d220f4f4b44b9\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T22:42:54Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-29T21:33:52Z over round {\"at\":\"2026-12-29T22:42:25Z\",\"round\":1}",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T22:43:50Z",
+          "text": "reviewer session 5a97e39c-d419-49ac-b92f-83e0293ec141 round 0: total_cost_usd=0.29900909999999997 (from its own result; stream P231.22.reviewer.20261229T224258Z.28546.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T22:44:47Z",
+          "text": "drive mark: reviewSentBack for the start of 2026-12-29T21:33:52Z: {\"findings\":1,\"intent\":\"\",\"resumed\":\"4f1c719f-d4a4-4bb9-b3f5-24526606c058\",\"said\":\"P231.22's task review (med plugins/audit/scripts/status/audit-status.py:2538-2559) go to a resume of session 4f1c719f-d4a4-4bb9-b3f5-24526606c058 (session 4f1c719f was last active 21 min ago; the cache lives 60 min)\"}",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T22:45:23Z",
+          "text": "writer session 4f1c719f-d4a4-4bb9-b3f5-24526606c058 round 0: total_cost_usd=2.8502407999999995 (from its own result; stream P231.22.writer.20261229T224449Z.46160.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T22:46:02Z",
+          "text": "files widened by plugins/audit/scripts/status/audit-status.py, tests/test_audit_status.py: asked for by the writer: the reviewer's finding: standing_approval_block in audit-status.py still reads only this tree's journal (standing_approval over read_all), so status disagrees with the drive and doctor, which now read across every worktree; the fix switches it to _config.standing_approval_across, treats a non-empty unread list as the error line, shows the holding tree in _standing_approval_lines, and adds a sibling-worktree status case to tests/test_audit_status.py",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T22:46:06Z",
+          "text": "drive mark: scopeAccepted for the start of 2026-12-29T21:33:52Z: {\"scope\":[\".github/ISSUE_TEMPLATE/config.yml\",\"SECURITY.md\",\"changelog.d/P231.22.fixed.md\",\"plugins/audit/commands/phase.md\",\"plugins/audit/hooks/_config.py\",\"plugins/audit/hooks/detect-plan-skip.py\",\"plugins/audit/reference/execute-task.md\",\"plugins/audit/scripts/governance/drive-phase.py\",\"plugins/audit/scripts/status/_doctor_trail.py\",\"plugins/audit/scripts/status/audit-status.py\",\"tests/test__config.py\",\"tests/test__doctor_trail.py\",\"tests/test__evidence_io.py\",\"tests/test__panel_page.py\",\"tests/test__refs.py\",\"tests/test_audit_status.py\",\"tests/test_detect_plan_skip.py\",\"tests/test_drive_phase.py\",\"tests/test_hooks.py\",\"tools/affected.py\",\"tools/check-committed-pii.py\",\"tools/check-git-pipeline.py\",\"tools/gate-parity.py\",\"tools/prove-gates.py\",\"tools/sweep-selftests.py\"],\"why\":\"asked for by the writer: the reviewer's finding: standing_approval_block in audit-status.py still reads only this tree's journal (standing_approval over read_all), so status disagrees with the drive and doctor, which now read across every worktree; the fix switches it to _config.standing_approval_across, treats a non-empty unread list as the error line, shows the holding tree in _standing_approval_lines, and adds a sibling-worktree status case to tests/test_audit_status.py\"}",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T22:46:10Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-29T21:33:52Z over scope a3c66a5b730c",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T22:46:14Z",
+          "text": "drive mark: spent for the start of 2026-12-29T21:33:52Z: \"2026-12-29T22:41:49Z.93784a\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T22:59:45Z",
+          "text": "writer session 4f1c719f-d4a4-4bb9-b3f5-24526606c058 round 2: total_cost_usd=3.5711519999999997 (from its own result; stream P231.22.writer.20261229T224639Z.47751.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T23:20:55Z",
+          "text": "drive mark: measured for the start of 2026-12-29T21:33:52Z: \"2026-12-29T23:20:35Z.4618f8:sha256-03e8ca3ab70aad8cf724b7d8b84b366e\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T23:21:10Z",
+          "text": "drive mark: measured for the start of 2026-12-29T21:33:52Z: \"2026-12-29T23:21:02Z.70e27e:sha256-f2604d37741f09d344f3300c1976d7f7\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T23:22:09Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-29T21:33:52Z over round {\"at\":\"2026-12-29T23:21:40Z\",\"round\":2}",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T23:23:28Z",
+          "text": "reviewer session 8375e0d1-b089-4ca3-949b-4483b29a9506 round 0: total_cost_usd=0.36716150000000003 (from its own result; stream P231.22.reviewer.20261229T232214Z.87780.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T23:23:33Z",
+          "text": "drive mark: reviewerReturnRefused for the start of 2026-12-29T21:33:52Z: {\"refusal\":\"`intent.answer` is `matches` but `intent.note` quotes no clause of the task's own description - note: 'Clauses (1)-(3) are met. The read side pools every worktree\\\\'s journal (`standing_approval_across`), and one hash seen in several trees is read once. The newest-words rule is kept by tagging each tree as its own writer. The use row is written in the driving tree and names the arming tree (`standing_use_entry` basis, `drive-phase.py:16552`). An unreadable tree or an unlistable worktree list reads as not armed. The doctor and `audit-status` name the arming tree. Clause (4) is kept: the per-phase confirmation is not touched, and `detect-plan-skip.py` is unchanged, so arming and revoking still write to the session root. The docs say the rule without task ids, and `phase.md` and the changelog fragment were updated. The claim (\\\"read across every worktree ... as the drive and doctor do\\\") matches the diff, but the diff drops the claim\\\\'s implicit support for git versions the plugin otherwise supports (finding 1). The claim says `execute-task.md` and `SECURITY.md` needed no change. I grepped both and found no standing-approval prose in either, and the failure direction is unchanged (unreadable still asks). The review brief lists `check_standing_approval`\\\\'s suite as a dependant, and that suite is updated.'; description: \\\"The standing high-risk approval (armed by the owner's own prompt keyword, revoked by its twin, hooks/detect-plan-skip.py _record_standing) is journaled into the session's project root, while drive-phase.py reads it (cfg_mod.standing_approval over the rows of the phase tree it drives, ~15598) from the journal of the tree it runs in. A phase run in its own worktree, or a task in a task tree, therefore never sees an approval the owner armed in the session's checkout: the owner is asked per phase although they answered once. The approval is a fact about the owner and the repository, not about one checkout. Fix: (1) the arming and revoking rows stay in the session root's journal (the trail stays where it was written) AND the read side looks for the newest owner-written arming/revoking row across every worktree of the same repository (git rev-parse --git-common-dir, git worktree list --porcelain), with the same ordering rule standing_approval already applies (a revocation among the newest words reads as not armed); (2) a use row (risk.standing.used) is still written in the tree whose commit it lets through, citing the arming row's hash and naming the tree that holds it; (3) a worktree whose journal cannot be read makes the reading 'not armed' (fail toward asking), and doctor's check_standing_approval reports which tree holds the live arming; (4) nothing else widens: per-phase record-risk-confirmation keeps its named list and is consulted first. Hooks may not import scripts: the cross-tree read lives in hooks/_config.py if the hook needs it, else in the drive. DEPENDANTS: tests/test_detect_plan_skip.py standing cases, tests/test_drive_phase.py standing-use cases, _doctor_trail check_standing_approval and its suite, reference/execute-task.md step 4a and commands/phase.md where the standing approval is described, SECURITY.md fail-mode table if the read changes its failure direction. State the rule in docs; do not cite task or phase ids. Acceptance: (1) an approval armed in tree A is honoured by a drive running in worktree B of the same repository, with the use row in B citing A's arming row; (2) a revocation in A after the arming stops B at the next high-risk commit; (3) an unreadable worktree journal reads as not armed; (4) an approval armed in an unrelated repository is never honoured. Write the changelog fragment changelog.d/<this task id>.fixed.md.\\\"\",\"seq\":1,\"session\":\"8375e0d1-b089-4ca3-949b-4483b29a9506\"}",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T23:24:10Z",
+          "text": "reviewer session 8375e0d1-b089-4ca3-949b-4483b29a9506 round 0: total_cost_usd=0.41090200000000004 (from its own result; stream P231.22.reviewer.20261229T232338Z.23945.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T23:24:30Z",
+          "text": "drive mark: confirmed for the start of 2026-12-29T21:33:52Z",
+          "origin": "drive"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P231.22.20261229T213352Z.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-29T21:34:56Z"
+          },
+          {
+            "basis": "durationMs in session record P231.22.20261229T213352Z.0.jsonl",
+            "kind": "writer",
+            "ms": 741390,
+            "round": 1,
+            "startedAt": "2026-12-29T21:34:57Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-29T21:55:45Z",
+            "ms": 98581,
+            "basis": "selectionMs in run 2026-12-29T22:07:29Z.cb3488's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-29T22:07:29Z.cb3488"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-29T21:57:24Z",
+            "ms": 600510,
+            "basis": "durationMs in run 2026-12-29T22:07:29Z.cb3488's record (run-test-gate --record)",
+            "runId": "2026-12-29T22:07:29Z.cb3488"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 463.02 s, task 463.02 s, fix not run (the proof stopped before it was made: the run timed out after 463 s and its process group was torn down) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 481316,
+            "startedAt": "2026-12-29T21:47:36Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P231.22.20261229T213352Z.1.jsonl",
+            "kind": "wait",
+            "ms": 11000,
+            "startedAt": "2026-12-29T22:15:52Z"
+          },
+          {
+            "basis": "durationMs in session record P231.22.20261229T213352Z.1.jsonl",
+            "kind": "writer",
+            "ms": 417148,
+            "round": 2,
+            "startedAt": "2026-12-29T22:16:03Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-29T22:31:27Z",
+            "ms": 55075,
+            "basis": "selectionMs in run 2026-12-29T22:41:22Z.3bf936's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-29T22:41:22Z.3bf936"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-29T22:32:23Z",
+            "ms": 538514,
+            "basis": "durationMs in run 2026-12-29T22:41:22Z.3bf936's record (run-test-gate --record)",
+            "runId": "2026-12-29T22:41:22Z.3bf936"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 465.02 s, task 465.02 s, fix not run (the proof stopped before it was made: the run timed out after 465 s and its process group was torn down) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 480660,
+            "startedAt": "2026-12-29T22:23:17Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-29T22:41:22Z.3bf936",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-29T22:31:26Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P231.22.20261229T213352Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-29T22:42:57Z"
+          },
+          {
+            "basis": "durationMs in session record P231.22.20261229T213352Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 36898,
+            "round": 1,
+            "startedAt": "2026-12-29T22:42:58Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P231.22.20261229T213352Z.2.jsonl",
+            "kind": "wait",
+            "ms": 7000,
+            "startedAt": "2026-12-29T22:44:42Z"
+          },
+          {
+            "basis": "durationMs in session record P231.22.20261229T213352Z.2.jsonl",
+            "kind": "writer",
+            "ms": 21646,
+            "round": 1,
+            "startedAt": "2026-12-29T22:44:49Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P231.22.20261229T213352Z.3.jsonl",
+            "kind": "wait",
+            "ms": 22000,
+            "startedAt": "2026-12-29T22:46:17Z"
+          },
+          {
+            "basis": "durationMs in session record P231.22.20261229T213352Z.3.jsonl",
+            "kind": "writer",
+            "ms": 754036,
+            "round": 3,
+            "startedAt": "2026-12-29T22:46:39Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-29T23:07:58Z",
+            "ms": 53059,
+            "basis": "selectionMs in run 2026-12-29T23:20:35Z.4618f8's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-29T23:20:35Z.4618f8"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-29T23:08:52Z",
+            "ms": 702314,
+            "basis": "durationMs in run 2026-12-29T23:20:35Z.4618f8's record (run-test-gate --record)",
+            "runId": "2026-12-29T23:20:35Z.4618f8"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 462.04 s, task 461.04 s, fix not run (the proof stopped before it was made: the run timed out after 461 s and its process group was torn down) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 480522,
+            "startedAt": "2026-12-29T22:59:52Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-29T23:20:35Z.4618f8",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-12-29T23:07:58Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P231.22.20261229T213352Z.reviewer.1.jsonl",
+            "kind": "wait",
+            "ms": 2000,
+            "startedAt": "2026-12-29T23:22:12Z"
+          },
+          {
+            "basis": "durationMs in session record P231.22.20261229T213352Z.reviewer.1.jsonl",
+            "kind": "reviewer",
+            "ms": 55789,
+            "round": 2,
+            "startedAt": "2026-12-29T23:22:14Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P231.22.20261229T213352Z.reviewer.2.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-29T23:23:37Z"
+          },
+          {
+            "basis": "durationMs in session record P231.22.20261229T213352Z.reviewer.2.jsonl",
+            "kind": "reviewer",
+            "ms": 14170,
+            "round": 3,
+            "startedAt": "2026-12-29T23:23:38Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-29T21:33:52Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-29T21:33:52Z",
+        "dirtyPaths": 7,
+        "record": "5a8800c539e6d3980a064641f4ced510"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261229T213352Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "4f1c719f-d4a4-4bb9-b3f5-24526606c058",
+          "record": ".claude/state/sessions/drive/P231.22.20261229T213352Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "modelAlias": "opus",
+          "cost": 2.3891997999999997,
+          "stream": ".claude/state/sessions/P231.22.writer.20261229T213457Z.67671.jsonl",
+          "head": "a0b9efe259cb942629b727c53cdbf72a5d69f733",
+          "startedAt": "2026-12-29T21:34:57Z",
+          "ms": 741390
+        },
+        {
+          "role": "writer",
+          "start": "20261229T213352Z",
+          "seq": 1,
+          "round": 1,
+          "sessionId": "4f1c719f-d4a4-4bb9-b3f5-24526606c058",
+          "record": ".claude/state/sessions/drive/P231.22.20261229T213352Z.1.jsonl",
+          "model": "claude-opus-5-5",
+          "modelAlias": "opus",
+          "cost": 2.7351685999999993,
+          "stream": ".claude/state/sessions/P231.22.writer.20261229T221603Z.90973.jsonl",
+          "head": "a0b9efe259cb942629b727c53cdbf72a5d69f733",
+          "startedAt": "2026-12-29T22:16:03Z",
+          "ms": 417148
+        },
+        {
+          "role": "reviewer",
+          "start": "20261229T213352Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "5a97e39c-d419-49ac-b92f-83e0293ec141",
+          "record": ".claude/state/sessions/drive/P231.22.20261229T213352Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "modelAlias": "sonnet",
+          "cost": 0.29900909999999997,
+          "stream": ".claude/state/sessions/P231.22.reviewer.20261229T224258Z.28546.jsonl",
+          "head": "a0b9efe259cb942629b727c53cdbf72a5d69f733",
+          "startedAt": "2026-12-29T22:42:58Z",
+          "ms": 36898
+        },
+        {
+          "role": "writer",
+          "start": "20261229T213352Z",
+          "seq": 2,
+          "round": 0,
+          "sessionId": "4f1c719f-d4a4-4bb9-b3f5-24526606c058",
+          "record": ".claude/state/sessions/drive/P231.22.20261229T213352Z.2.jsonl",
+          "model": "claude-opus-5-5",
+          "modelAlias": "opus",
+          "cost": 2.8502407999999995,
+          "stream": ".claude/state/sessions/P231.22.writer.20261229T224449Z.46160.jsonl",
+          "head": "a0b9efe259cb942629b727c53cdbf72a5d69f733",
+          "startedAt": "2026-12-29T22:44:49Z",
+          "ms": 21646
+        },
+        {
+          "role": "writer",
+          "start": "20261229T213352Z",
+          "seq": 3,
+          "round": 2,
+          "sessionId": "4f1c719f-d4a4-4bb9-b3f5-24526606c058",
+          "record": ".claude/state/sessions/drive/P231.22.20261229T213352Z.3.jsonl",
+          "model": "claude-opus-5-5",
+          "modelAlias": "opus",
+          "cost": 3.5711519999999997,
+          "stream": ".claude/state/sessions/P231.22.writer.20261229T224639Z.47751.jsonl",
+          "head": "a0b9efe259cb942629b727c53cdbf72a5d69f733",
+          "startedAt": "2026-12-29T22:46:39Z",
+          "ms": 754036
+        },
+        {
+          "role": "reviewer",
+          "start": "20261229T213352Z",
+          "seq": 1,
+          "round": 0,
+          "sessionId": "8375e0d1-b089-4ca3-949b-4483b29a9506",
+          "record": ".claude/state/sessions/drive/P231.22.20261229T213352Z.reviewer.1.jsonl",
+          "model": "claude-sonnet-5-5",
+          "modelAlias": "sonnet",
+          "cost": 0.36716150000000003,
+          "stream": ".claude/state/sessions/P231.22.reviewer.20261229T232214Z.87780.jsonl",
+          "head": "a0b9efe259cb942629b727c53cdbf72a5d69f733",
+          "startedAt": "2026-12-29T23:22:14Z",
+          "ms": 55789
+        },
+        {
+          "role": "reviewer",
+          "start": "20261229T213352Z",
+          "seq": 2,
+          "round": 0,
+          "sessionId": "8375e0d1-b089-4ca3-949b-4483b29a9506",
+          "record": ".claude/state/sessions/drive/P231.22.20261229T213352Z.reviewer.2.jsonl",
+          "model": "claude-sonnet-5-5",
+          "modelAlias": "sonnet",
+          "cost": 0.41090200000000004,
+          "stream": ".claude/state/sessions/P231.22.reviewer.20261229T232338Z.23945.jsonl",
+          "head": "a0b9efe259cb942629b727c53cdbf72a5d69f733",
+          "startedAt": "2026-12-29T23:23:38Z",
+          "ms": 14170
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-29T23:21:02Z.70e27e",
+        "status": "passed",
+        "durationMs": 2103,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:106bbfc422e122af9794582bdf7755877cddbefdf7d3731fc3830f1f19856975",
+        "reuseKey": "1:sha256:69272d61c1a1e7026f116d074d46db8afe6c8a1aa5c70a9805063d141e7e986b",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-29T23:20:35Z.4618f8",
+          "ts": "2026-12-29T23:20:35Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
+        "selectionMs": 239,
+        "at": "2026-12-29T23:21:02Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-29T23:20:35Z.4618f8",
+          "startedAt": "2026-12-29T23:08:52Z",
+          "durationMs": 702314,
+          "selectionMs": 53059,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:69272d61c1a1e7026f116d074d46db8afe6c8a1aa5c70a9805063d141e7e986b",
+          "gateDigest": "sha256:106bbfc422e122af9794582bdf7755877cddbefdf7d3731fc3830f1f19856975",
+          "gateSource": "task",
+          "deferred": [
+            "tests/test__config.py",
+            "tests/test_audit_status.py",
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            ".claude/hooks/guard-uncommitted.py",
+            "tests/test__affected_tests.py",
+            "tests/test__areas.py",
+            "tests/test__claude_home.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__config_rules.py",
+            "tests/test__decide.py",
+            "tests/test__demo_cast.py",
+            "tests/test__deps.py",
+            "tests/test__doctor_completions.py",
+            "tests/test__doctor_hygiene.py",
+            "tests/test__doctor_policy.py",
+            "tests/test__doctor_report.py",
+            "tests/test__doctor_setup.py",
+            "tests/test__evidence_io.py",
+            "tests/test__evidence_view.py",
+            "tests/test__filed_returns.py",
+            "tests/test__gate_derive.py",
+            "tests/test__gate_feed.py",
+            "tests/test__held_reading.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__impact.py",
+            "tests/test__invariants.py",
+            "tests/test__journal_io.py",
+            "tests/test__live_copy.py",
+            "tests/test__loader.py",
+            "tests/test__locks.py",
+            "tests/test__machine_paths.py",
+            "tests/test__manifest_ado.py",
+            "tests/test__manifest_crossrefs.py",
+            "tests/test__manifest_io.py",
+            "tests/test__manifest_merge.py",
+            "tests/test__manifest_phases.py",
+            "tests/test__manifest_rules.py",
+            "tests/test__manifest_typos.py",
+            "tests/test__manifest_vocab.py",
+            "tests/test__merge_bytes.py",
+            "tests/test__merge_install.py",
+            "tests/test__output.py",
+            "tests/test__output_lints.py",
+            "tests/test__panel_composition.py",
+            "tests/test__panel_discovery.py",
+            "tests/test__panel_page.py",
+            "tests/test__panel_paths.py",
+            "tests/test__panel_policy.py",
+            "tests/test__panel_runstate.py",
+            "tests/test__panel_settings.py",
+            "tests/test__panel_state.py",
+            "tests/test__panel_usage.py",
+            "tests/test__panel_write.py",
+            "tests/test__proc_group.py",
+            "tests/test__proposals.py",
+            "tests/test__refs.py",
+            "tests/test__report_html.py",
+            "tests/test__report_page.py",
+            "tests/test__report_usage.py",
+            "tests/test__runner_collects.py",
+            "tests/test__runner_output.py",
+            "tests/test__scoped_commit.py",
+            "tests/test__skill_places.py",
+            "tests/test__status_facts.py",
+            "tests/test__suite_command.py",
+            "tests/test__task_outputs.py",
+            "tests/test__trail_audit.py",
+            "tests/test__tree_stamp.py",
+            "tests/test__usage_core.py",
+            "tests/test__usage_detail.py",
+            "tests/test__usage_load.py",
+            "tests/test__usage_markdown.py",
+            "tests/test__usage_overview.py",
+            "tests/test__usage_viz.py",
+            "tests/test__verdict_binding.py",
+            "tests/test__warning_groups.py",
+            "tests/test__worktrees.py",
+            "tests/test_audit_doctor.py",
+            "tests/test_audit_journal.py",
+            "tests/test_audit_logs.py",
+            "tests/test_audit_lookup.py",
+            "tests/test_audit_task.py",
+            "tests/test_audit_usage.py",
+            "tests/test_bench_report.py",
+            "tests/test_build_shop.py",
+            "tests/test_close_phase.py",
+            "tests/test_commit_task_work.py",
+            "tests/test_derive_phase_gate.py",
+            "tests/test_drive_without_model.py",
+            "tests/test_full_gate.py",
+            "tests/test_gen_demo_manifest.py",
+            "tests/test_gen_demo_usage.py",
+            "tests/test_guard_bash_writes.py",
+            "tests/test_guard_capabilities.py",
+            "tests/test_guard_edits.py",
+            "tests/test_guard_history_rewrite.py",
+            "tests/test_guard_secrets_read.py",
+            "tests/test_hooks.py",
+            "tests/test_integrate_task.py",
+            "tests/test_journal_writes.py",
+            "tests/test_materialize_proposal.py",
+            "tests/test_merge_manifest.py",
+            "tests/test_meter_usage.py",
+            "tests/test_migrate_json_encoding.py",
+            "tests/test_migrate_manifest.py",
+            "tests/test_panel_server.py",
+            "tests/test_plan_window.py",
+            "tests/test_propose_gates.py",
+            "tests/test_record_risk_confirmation.py",
+            "tests/test_remind_tdd.py",
+            "tests/test_render_report.py",
+            "tests/test_repair_commits.py",
+            "tests/test_repair_tests_add.py",
+            "tests/test_require_plan.py",
+            "tests/test_resolve_ado_parent.py",
+            "tests/test_run_agent_session.py",
+            "tests/test_run_test_gate.py",
+            "tests/test_set_priority.py",
+            "tests/test_stamp_verification.py",
+            "tests/test_validate_config.py",
+            "tests/test_validate_manifest.py",
+            "tests/test_verify_invariants.py",
+            "tools/_suite.py",
+            "tools/affected.py",
+            "tools/bench-hooks.py",
+            "tools/capture-demo-gif.py",
+            "tools/check-committed-pii.py",
+            "tools/check-example-ledgers.py",
+            "tools/check-example-pins.py",
+            "tools/check-git-pipeline.py",
+            "tools/check-prohibitions.py",
+            "tools/check-rendered-artifacts.py",
+            "tools/gate-parity.py",
+            "tools/measure-affected-miss.py",
+            "tools/measure-context.py",
+            "tools/prove-gates.py",
+            "tools/reach-diff.py",
+            "tools/release.py",
+            "tools/stream-cost.py",
+            "tools/suite-reads.py",
+            "tools/sweep-selftests.py",
+            "tools/where.py",
+            "tools/count-ui-pins.py"
+          ],
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-29T23:07:58Z-1e1b4f80",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__config.py",
+              "tests/test__doctor_trail.py",
+              "tests/test__refs.py",
+              "tests/test_audit_status.py",
+              "tests/test_detect_plan_skip.py",
+              "tests/test_drive_phase.py",
+              "tools/gate-parity.py"
+            ],
+            "coverageBasis": "the runner named 24 path(s); the work under test declares 25 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 20 more; declared but not named by the run: .github/ISSUE_TEMPLATE/config.yml, SECURITY.md, changelog.d/P231.22.fixed.md, plugins/audit/commands/phase.md, plugins/audit/hooks/_config.py and 13 more; breadth: the run named 16 suite path(s) and this task declares 25 file(s), and 9 of them are suites the task neither declares nor is named after (test__deps.py, tests/_harness.py, tests/test__deps.py, tests/test__manifest_io.py, tests/test__manifest_merge.py, tests/test__output_lints.py and 3 more) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
+          "at": "2026-12-29T23:20:35Z",
+          "testedState": {
+            "head": "a0b9efe25",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:83a2231b616cfc25ca577119ef3bb950425369fede43e7ddaab9085d6b274c5d",
+            "scopeBasis": "25 declared file(s); 25 read, 0 missing",
+            "scopeListDigest": "sha256:1e8d2ad7d2ac426e0d1b47ab1f00a772970e380a59049cc9d264e928a90e08f7",
+            "dirtyDigest": "sha256:4c2422015ace8f5a42dd81fd3f6a81c81ff492a48e134f42a1cef0efee42497d",
+            "dirtyBasis": "git described the tree before the run; 16 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 20157,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_detect_plan_skip.py tests/test__doctor_trail.py + affected/related: tests/test__config.py, tests/test_audit_status.py + affected/walk: tests/test__deps.py, tests/test__manifest_io.py, tests/test__manifest_merge.py, tests/test__output_lints.py, tests/test__refs.py, tests/test__worktrees.py, tests/test_gen_demo_manifest.py, tests/test_usage_ledger.py, tools/_suite.py, tools/gate-parity.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 682083,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 5024,
+                "files": [
+                  {
+                    "path": "tests/test__doctor_trail.py",
+                    "cases": 195,
+                    "seconds": 6.9
+                  },
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1964,
+                    "seconds": 2655.7
+                  },
+                  {
+                    "path": "tests/test__config.py",
+                    "cases": 458,
+                    "seconds": 16.4
+                  },
+                  {
+                    "path": "tests/test__deps.py",
+                    "cases": 330,
+                    "seconds": 217.0
+                  },
+                  {
+                    "path": "tests/test__manifest_io.py",
+                    "cases": 216,
+                    "seconds": 39.4
+                  },
+                  {
+                    "path": "tests/test__manifest_merge.py",
+                    "cases": 94,
+                    "seconds": 3.7
+                  },
+                  {
+                    "path": "tests/test__output_lints.py",
+                    "cases": 204,
+                    "seconds": 101.8
+                  },
+                  {
+                    "path": "tests/test__refs.py",
+                    "cases": 325,
+                    "seconds": 54.1
+                  },
+                  {
+                    "path": "tests/test__worktrees.py",
+                    "cases": 188,
+                    "seconds": 47.5
+                  },
+                  {
+                    "path": "tests/test_audit_status.py",
+                    "cases": 466,
+                    "seconds": 26.5
+                  },
+                  {
+                    "path": "tests/test_detect_plan_skip.py",
+                    "cases": 63,
+                    "seconds": 2.0
+                  },
+                  {
+                    "path": "tests/test_gen_demo_manifest.py",
+                    "cases": 148,
+                    "seconds": 2.8
+                  },
+                  {
+                    "path": "tests/test_usage_ledger.py",
+                    "cases": 157,
+                    "seconds": 1.4
+                  },
+                  {
+                    "path": "tools/_suite.py",
+                    "cases": 35,
+                    "seconds": 69.0
+                  },
+                  {
+                    "path": "tools/gate-parity.py",
+                    "cases": 181,
+                    "seconds": 65.6
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (15 timed); tests/test_drive_phase.py 2655.7s; tests/test__deps.py 217.0s; tests/test__output_lints.py 101.8s",
+              "commandBytes": 412,
+              "commandSha256": "5f2370b96c78de3501cd572326fee80d56349abe8cd1fc423db721804a5aa08d",
+              "program": "python3"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-29T23:20:35Z.4618f8",
+            "launch": "2026-12-29T23:07:58Z-1e1b4f80",
+            "status": "passed",
+            "at": "2026-12-29T23:20:35Z"
+          },
+          {
+            "runId": "2026-12-29T22:41:22Z.3bf936",
+            "launch": "2026-12-29T22:31:26Z-ec8dff50",
+            "status": "passed",
+            "at": "2026-12-29T22:41:22Z"
+          },
+          {
+            "runId": "2026-12-29T22:07:29Z.cb3488",
+            "launch": "2026-12-29T21:55:43Z-da711718",
+            "status": "failed",
+            "at": "2026-12-29T22:07:29Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-29T23:21:02Z.70e27e",
+        "status": "passed",
+        "at": "2026-12-29T23:21:02Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-29T21:33:52Z",
+        "round": 2,
+        "at": "2026-12-29T23:21:40Z",
+        "scopeDigest": "sha256:83a2231b616cfc25ca577119ef3bb950425369fede43e7ddaab9085d6b274c5d",
+        "scope": [
+          "plugins/audit/hooks/detect-plan-skip.py",
+          "plugins/audit/hooks/_config.py",
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "tests/test_detect_plan_skip.py",
+          "tests/test_drive_phase.py",
+          "plugins/audit/scripts/status/_doctor_trail.py",
+          "tests/test__doctor_trail.py",
+          "plugins/audit/reference/execute-task.md",
+          "plugins/audit/commands/phase.md",
+          "SECURITY.md",
+          "changelog.d/P231.22.fixed.md",
+          "tests/test__evidence_io.py",
+          "tools/affected.py",
+          "tests/test__refs.py",
+          "tools/prove-gates.py",
+          "tests/test__config.py",
+          "tools/sweep-selftests.py",
+          ".github/ISSUE_TEMPLATE/config.yml",
+          "tests/test__panel_page.py",
+          "tests/test_hooks.py",
+          "tools/check-committed-pii.py",
+          "tools/check-git-pipeline.py",
+          "tools/gate-parity.py",
+          "plugins/audit/scripts/status/audit-status.py",
+          "tests/test_audit_status.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P231.22.fixed.md, plugins/audit/commands/phase.md, plugins/audit/hooks/_config.py, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/status/_doctor_trail.py, plugins/audit/scripts/status/audit-status.py, tests/test__doctor_trail.py, tests/test_audit_status.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P231.22 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_drive_phase.py: arming row in one worktree's journal, drive in another worktree of the same repo lets a high-risk commit through and writes a use row citing it; red at base (the drive reads only its own tree)",
+            "tests/test_drive_phase.py: a later revocation in the first worktree makes the second ask again; and an arming row in an unrelated repository is not honoured",
+            "tests/test__doctor_trail.py: doctor names the tree holding the live arming"
+          ],
+          "redFirst": {
+            "at": "2026-12-29T23:07:51Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__doctor_trail.py` in a throwaway tree at HEAD: the run timed out after 461 s and its process group was torn down; could-not-prove branch `not-run` - the change that would make the proof possible: make the declared test command run in a throwaway tree at HEAD - declare the command that does (`/audit:task build-command test ...`) and what it needs installed; run without CLAUDE_PROJECT_DIR, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case sx2a sits in _standing_across_trees_cases, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:9a24b4ded3893ca5dcd4373d01cbb7e12553365a1ddba054ca6da058cad52f17; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "head": "a0b9efe259cb942629b727c53cdbf72a5d69f733",
+            "implementationDigest": {
+              "files": [
+                {
+                  "path": ".github/ISSUE_TEMPLATE/config.yml",
+                  "sha256": "sha256:a48b316c425cc57704dc5b71e6a1a4be66bf6fa6bcbcda5fa35370b0dbaceff3"
+                },
+                {
+                  "path": "SECURITY.md",
+                  "sha256": "sha256:9abaa03de26f71a87060935c6a42846c8924ad661c469f3a81e135171ede9777"
+                },
+                {
+                  "path": "changelog.d/P231.22.fixed.md",
+                  "sha256": "sha256:913a0b9ef7154fb7a94d85f139e3ed86fca528b56a1be4cb5cb16e81bb34f7ce"
+                },
+                {
+                  "path": "plugins/audit/commands/phase.md",
+                  "sha256": "sha256:244d4cd60490f09eaecb6b92d4384c57ea40bf6e9d17d2144d2f903684b20bb4"
+                },
+                {
+                  "path": "plugins/audit/hooks/_config.py",
+                  "sha256": "sha256:5586b0a7b8b67252f4e29c4d4adca83c883ec5450ee571c154039be06667c61f"
+                },
+                {
+                  "path": "plugins/audit/hooks/detect-plan-skip.py",
+                  "sha256": "sha256:05fd5097b0e4082b34a50cbea08d60c419669a6808f90de7e966d30a2e6aa90c"
+                },
+                {
+                  "path": "plugins/audit/reference/execute-task.md",
+                  "sha256": "sha256:c5ff4cb3e956bbff3129b845402c2808edb5024623366e8b7368b79f9df1fe47"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/drive-phase.py",
+                  "sha256": "sha256:99b852493e6193032c00fefe4b24485fb5931971352604a2e217407dd60c6280"
+                },
+                {
+                  "path": "plugins/audit/scripts/status/_doctor_trail.py",
+                  "sha256": "sha256:ba8822498d92ec38c7de567b1234309c2313e6bf0f5981c8def715ffb1bf1a7b"
+                },
+                {
+                  "path": "plugins/audit/scripts/status/audit-status.py",
+                  "sha256": "sha256:d731554a9add8d304b3c6742db8fb1d5397e2a05ed153081c088f06dae9fc343"
+                },
+                {
+                  "path": "tools/affected.py",
+                  "sha256": "sha256:d0320bc2b0bd0101971e3b80f0434013fd6682e735900ffc537451249fb9b7e7"
+                },
+                {
+                  "path": "tools/check-committed-pii.py",
+                  "sha256": "sha256:9b22e5a4438ba69b5a5aa97d24116a8163a512ced52e5859f27ca976c9eee8ce"
+                },
+                {
+                  "path": "tools/check-git-pipeline.py",
+                  "sha256": "sha256:2fee6f74d7bb123e0ff5d34b1dd88f793c153ba5320c9bd5351d599c657b5f07"
+                },
+                {
+                  "path": "tools/gate-parity.py",
+                  "sha256": "sha256:53c6214d65bdfb6e4bacbfefb02c0812d2e18e4bde971553c198903f5bff586e"
+                },
+                {
+                  "path": "tools/prove-gates.py",
+                  "sha256": "sha256:faf0f978daea83093d36994ae915bf5ed21acc70eeb73fbc653df81a06265668"
+                },
+                {
+                  "path": "tools/sweep-selftests.py",
+                  "sha256": "sha256:b89947713a7841a3af11c037573679ba6ddf124edaa76cce79a0a97ca5fdaa27"
+                }
+              ],
+              "sha256": "sha256:2b30d5b5aa2b4e139620e10021b061e40ce16ce12dc3b46ea636952c49b572a8"
+            },
+            "source": "red-first-helper",
+            "status": "could-not-prove",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__config.py",
+                  "sha256": "sha256:9d48247edcdbcbb0970ddc983b966dcbe45cdedf027dacb76119f69f7bc340bf"
+                },
+                {
+                  "path": "tests/test__doctor_trail.py",
+                  "sha256": "sha256:288d8920549f87e18f08f1ef3ef026e220b5cffa8ecfc6bc65d1c518fa3541f0"
+                },
+                {
+                  "path": "tests/test__evidence_io.py",
+                  "sha256": "sha256:1e79be2d3ee075707dfbe740d24096447bc9fcd1f11697a26601b0d1f23cf910"
+                },
+                {
+                  "path": "tests/test__panel_page.py",
+                  "sha256": "sha256:b14a11540dfa6b61f32be2999493e9eb3f5fd368223cce02b38a07a2db6fb928"
+                },
+                {
+                  "path": "tests/test__refs.py",
+                  "sha256": "sha256:eda726dbfb79b19554075b7c514b946a96bda4030f1fab372140a0ec58107e3d"
+                },
+                {
+                  "path": "tests/test_audit_status.py",
+                  "sha256": "sha256:3d2b54e481bb7d578d8cd08ea1e9ab92cdb939a4bf969f316708f4dcd8aa8eb6"
+                },
+                {
+                  "path": "tests/test_detect_plan_skip.py",
+                  "sha256": "sha256:b26c18fc6b8b330f3c63af4e7df1079d8686691a4ebe02b6ecea09aebad1aeac"
+                },
+                {
+                  "path": "tests/test_drive_phase.py",
+                  "sha256": "sha256:30beaaf4786df40074d0918a7f4d9d5adaae62f93fc7bbdf16f9904a8f5711cb"
+                },
+                {
+                  "path": "tests/test_hooks.py",
+                  "sha256": "sha256:ebec0f447fca54bbebd548ef4921eb5ff3c4e1d5ee1003d0ecaa5c79081d7939"
+                }
+              ],
+              "sha256": "sha256:553f930d93bb7afe1df649c803a6b0d2a6ef9f86317b7a0762821ac6bc71fbab"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:deea8c04a5a56b213cde71fe0f60a17760d0826f2d73b5f7bb26789dd8cd98ba\",\"dirtyDigest\":\"sha256:144f34ce8aee23ef1624372b13c7d8a9e3ca8f3f01c3365de523d98bb0fe842a\",\"dirtyPaths\":{\"changelog.d/P231.22.fixed.md\":\"913a0b9ef7154fb7\",\"plugins/audit/commands/phase.md\":\"244d4cd60490f09e\",\"plugins/audit/hooks/_config.py\":\"5586b0a7b8b67252\",\"plugins/audit/scripts/governance/drive-phase.py\":\"99b852493e619303\",\"plugins/audit/scripts/status/_doctor_trail.py\":\"ba8822498d92ec38\",\"plugins/audit/scripts/status/audit-status.py\":\"d731554a9add8d30\",\"tests/test__doctor_trail.py\":\"288d8920549f87e1\",\"tests/test_audit_status.py\":\"3d2b54e481bb7d57\",\"tests/test_drive_phase.py\":\"30beaaf4786df400\"},\"head\":\"a0b9efe25\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\".github/ISSUE_TEMPLATE/config.yml\",\"SECURITY.md\",\"changelog.d/P231.22.fixed.md\",\"plugins/audit/commands/phase.md\",\"plugins/audit/hooks/_config.py\",\"plugins/audit/hooks/detect-plan-skip.py\",\"plugins/audit/reference/execute-task.md\",\"plugins/audit/scripts/governance/drive-phase.py\",\"plugins/audit/scripts/status/_doctor_trail.py\",\"plugins/audit/scripts/status/audit-status.py\",\"tests/test__config.py\",\"tests/test__doctor_trail.py\",\"tests/test__evidence_io.py\",\"tests/test__panel_page.py\",\"tests/test__refs.py\",\"tests/test_audit_status.py\",\"tests/test_detect_plan_skip.py\",\"tests/test_drive_phase.py\",\"tests/test_hooks.py\",\"tools/affected.py\",\"tools/check-committed-pii.py\",\"tools/check-git-pipeline.py\",\"tools/gate-parity.py\",\"tools/prove-gates.py\",\"tools/sweep-selftests.py\"],\"scopeDigest\":\"sha256:83a2231b616cfc25ca577119ef3bb950425369fede43e7ddaab9085d6b274c5d\",\"v\":2}",
+          "writerClaim": "I fixed the reviewer's finding: `/audit:status` now reads the standing approval across every worktree of the repository, as the drive and doctor do. All of it is uncommitted for the drive to commit.\n\n**What changed this round:**\n- **`audit-status.py`**:\n  - `standing_approval_block` now calls `_config.standing_approval_across(project, config)`. If any tree's journal can't be read, status prints `STANDING APPROVAL  unknown - <reason>`, and the reason names that tree.\n  - `_standing_approval_lines` prints `armed since <ts> in the journal of tree <tree>; N commit(s) used it`.\n- **`_config.standing_approval_across`**: when a config is passed, it now places the journal in every tree, not just the caller's. Its paths are relative to the project, so they point to the same place in each checkout. Without this, a sibling tree with no config file of its own was read at the default journal path, which is the wrong place when the plan sits elsewhere. The drive passes no config, so each tree still reads under its own config, as before.\n- **`tests/test_audit_status.py`**:\n  - `sa2` and the `sa6` stub follow the new reader and the new line shape.\n  - New `sa7`: armed in tree A only, status run in tree B shows it armed and names A's branch.\n  - Its twin `sa7b`: before arming, B prints no line.\n  - New `sa8`: a sibling journal that can't be read gives `unknown`, naming that tree.\n\n**Checked:**\n- With the old single-tree read put back in status, `sa2`, `sa6`, `sa7` and `sa8` fail; restored afterwards.\n- The sweep over the status, doctor-trail, drive-phase, detect-plan-skip, config, output-lints and audit-doctor suites exited 0: 7/7 files ok, 3525 cases.\n- The pre-gate is clean.\n\n**Declared files left untouched:**\n- `detect-plan-skip.py`: arming and revoking still write only to the session tree's journal.\n- `execute-task.md`: it does not describe the standing approval.\n- `SECURITY.md`: an unreadable journal still leads to asking, so the failure direction is unchanged.\n- The remaining declared tools, tests and config files: nothing they check changed.\n\n**Dependants:**\n- `test_detect_plan_skip.py`: still correct, since the hook is unchanged.\n- `test_drive_phase.py`: its existing standing cases still pass. The drive still passes no config, so its reading is unchanged.\n- `_doctor_trail.py` and its suite: they read across trees and name the arming tree. The doctor passes its config, which now applies to every tree; `dt-st1` through `dt-st1c` pass.\n- `test_audit_doctor.py` `sx1*`: pass, as part of the 7/7 sweep.\n- `phase.md`: says the approval holds in any working tree of the repository.\n- `_config.py` importers: nothing existing was renamed. `standing_approval` gains a `tree` key, and the use row's `basis` names the arming tree.\n- `audit-status.py`: changed as above; it is the last caller that still read only one tree.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 24468}, \"2\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 24492}, \"3\": {\"delivered\": true, \"file\": \"tests/test__doctor_trail.py\", \"line\": 3356}, \"4\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/drive-phase.py\", \"line\": 16529}, \"5\": {\"delivered\": true, \"file\": \"plugins/audit/hooks/_config.py\", \"line\": 5164}, \"6\": {\"delivered\": true, \"file\": \"plugins/audit/hooks/_config.py\", \"line\": 5208}, \"7\": {\"delivered\": true, \"file\": \"plugins/audit/hooks/_config.py\", \"line\": 5112}, \"casesAdded\": [[\"sx2a\"], [\"sx2c\", \"sx2d\", \"sx2b\"], [\"dt-st1\", \"dt-st1b\", \"dt-st1c\"]], \"skillsInvoked\": [\"writing-python\", \"before-you-claim\", \"no-silent-pass\"]}",
+          "diffPaths": [
+            "changelog.d/P231.22.fixed.md",
+            "plugins/audit/commands/phase.md",
+            "plugins/audit/hooks/_config.py",
+            "plugins/audit/scripts/governance/drive-phase.py",
+            "plugins/audit/scripts/status/_doctor_trail.py",
+            "plugins/audit/scripts/status/audit-status.py",
+            "tests/test__doctor_trail.py",
+            "tests/test_audit_status.py",
+            "tests/test_drive_phase.py"
+          ],
+          "reproofs": [
+            {
+              "at": "2026-12-29T22:31:17Z",
+              "changed": [
+                "tests/test_drive_phase.py"
+              ],
+              "status": "could-not-prove",
+              "when": "resume round 1"
+            }
+          ],
+          "skillsInvoked": [
+            "writing-python",
+            "before-you-claim",
+            "no-silent-pass"
+          ],
+          "casesAdded": [
+            [
+              "sx2a"
+            ],
+            [
+              "sx2c",
+              "sx2d",
+              "sx2b"
+            ],
+            [
+              "dt-st1",
+              "dt-st1b",
+              "dt-st1c"
+            ]
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-29T21:33:52Z",
+        "at": "2026-12-29T23:24:16Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "med",
+              "file": "plugins/audit/hooks/_config.py:5108-5125",
+              "issue": "`repository_trees` runs `git worktree list --porcelain -z` with no fallback. `-z` only exists from git 2.36. On git 2.34 (Ubuntu 22.04) or 2.30 (Debian 11), git exits non-zero, and because `_inside_a_repository` is true the function returns `([], \"git worktree list refused ...\")`. `standing_approval_across` then reads that as `unread`, so the approval reads as not armed in every tree, including the one it was armed in. Before this change the drive read its own journal with no git call, so the approval worked on those hosts. The repo already knows this: `scripts/git/_worktrees.py` `list_worktrees` (line 790) retries without `-z` and parses the plain form. The failure direction is safe (it asks), but the feature is lost on an old git.",
+              "resolution": "In `repository_trees`, retry `git worktree list --porcelain` without `-z` when the `-z` run is rejected. Parse the newline form the same way, since a hook cannot import `_worktrees`. Add a case that forces the `-z` refusal and shows the approval is still honoured."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "plugins/audit/hooks/_config.py:5368-5371",
+              "issue": "`standing_use_entry` now writes `basis` as `... the arming row is in the journal of tree %s` from `approval.get(\"tree\")`. Callers that pass the single-tree `standing_approval` result (`tests/test_audit_doctor.py:1711`, `tests/test_stamp_verification.py:507`) have `tree` None. The row would then read `journal of tree None`.",
+              "resolution": "Omit the tree sentence when `approval.get(\"tree\")` is falsy, or have `standing_approval` always supply a label."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Task clause (1): \"the read side looks for the newest owner-written arming/revoking row across every worktree of the same repository (git rev-parse --git-common-dir, git worktree list --porcelain), with the same ordering rule standing_approval already applies\". The diff does this in `_config.standing_approval_across`, which pools every tree's journal from `repository_trees` and de-duplicates by hash. Each tree is its own writer for `journal.last_words`, so the ordering rule is kept. Arming and revoking still go to the session root, because `detect-plan-skip.py` is unchanged. Clause (2): \"a use row (risk.standing.used) is still written in the tree whose commit it lets through, citing the arming row's hash and naming the tree that holds it\". `drive-phase.py` `standing_use` appends in `ctx[\"project\"]`, and `standing_use_entry` carries the arming hash in `reason` and the tree in `basis`. Clause (3): \"a worktree whose journal cannot be read makes the reading 'not armed' (fail toward asking), and doctor's check_standing_approval reports which tree holds the live arming\". Any unreadable journal, or a worktree list that cannot be had, goes into `unread` and forces `armed` False. `_doctor_trail.check_standing_approval` prints `in the journal of tree <tree>`, and `audit-status` does the same. Clause (4): \"nothing else widens: per-phase record-risk-confirmation keeps its named list and is consulted first\". That path is untouched. Clause: \"Hooks may not import scripts: the cross-tree read lives in hooks/_config.py\". The read is there. Clause: \"State the rule in docs; do not cite task or phase ids\". `phase.md` and the changelog fragment state the rule with no ids. Acceptance (1)-(4) map to `sx2a`, `sx2c`, `sx2b` and `sx2d`. The one gap is `-z` with no fallback (finding 1): the clause names `git worktree list --porcelain` without `-z`, and the diff adds `-z` and drops the feature on git before 2.36. The executor's claim, \"`/audit:status` now reads the standing approval across every worktree of the repository, as the drive and doctor do\", describes the diff. Its claim that `execute-task.md` and `SECURITY.md` need no edit holds: neither carries standing-approval prose, and the failure direction (unreadable asks) is unchanged. The filed outcome text only lists the touched files and says red-first `could-not-prove`, which matches the record.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "The filed redFirst status is `could-not-prove`. Its basis says `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__doctor_trail.py` in a throwaway tree at HEAD \"timed out after 461 s\" and its process group was torn down. By reading, `sx2a` expects `turn[0] == \"standing\"`, and the drive at base reads only its own tree, so it would return `decision`. That is a reading, not a run, so I do not echo `proved`.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "The gate command is the literal `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_detect_plan_skip.py tests/test__doctor_trail.py`. Those files are large, and I read only the cases this task added, not the existing standing-approval cases in them. I did not judge whether they would survive the behaviour being deleted. For the added cases I found a literal assertion on each named value (`sx2a` use row `reason` and `basis`, `dt-st1` detail text) and a quiet twin (`sx2d`, `dt-st1b`, `sa7b`). I also checked that no added case has a comment citing an id."
+          },
+          "verdict": "findings",
+          "tasks": [],
+          "reviewedRecord": {
+            "start": "2026-12-29T21:33:52Z",
+            "round": 2,
+            "tag": "2026-12-29T21:33:52Z round 2 sha256:a807e1f5100e4088eef55f5e84e2e24b02c09a65bc8c736c2758d80131919e69",
+            "returnDigest": "sha256:7ade567492299271bafe1ece027826dda7e65f122525cb4927de11479fb32f60"
+          }
+        }
+      }
     },
     {
       "id": "P231.23-t0r",
@@ -30054,6 +31210,76 @@
           "origin": "tool"
         }
       ]
+    },
+    {
+      "id": "P231.121-t0r",
+      "title": "The owner's standing grant answers a review's diverges intent itself, armed and revoked only by the owner's own prompt",
+      "status": "pending",
+      "description": "The owner of an autonomous run should not be asked, one stop at a time, to type `--answer continue --reason \"<their words>\"` for every task review whose intent answer is `diverges` (drive-phase.py `decide-review-answer`, \"a human action item\"). The owner has already granted the run its autonomy; the per-stop question costs hours of idle drive and a command the session may not type itself.\n\nRequired: a standing owner grant for review-diverges answers, built on the same mechanism as the standing high-risk approval (hooks/detect-plan-skip.py `_record_standing`, `_config.standing_prompt_act` / `standing_entry` / `standing_approval`, and the cross-tree reading P231.22 adds):\n1. `#approve-diverges` in the owner's own typed prompt arms it and `#revoke-diverges` revokes it - one journal row each with the prompt's words, read only off a UserPromptSubmit `prompt` (never a subagent's or a writer session's text, never a tool argument), exactly as `#approve-high-risk` is.\n2. While armed, the drive answers a `review-answer` diverges stop itself with `continue`, citing the grant row (its words become the answer's reason), and every finding of that review stays open for sign-off triage, where a med or high finding gets a fix task - a diverges is never accepted silently: the did-line names the task, the grant row, and the findings carried.\n3. Revoked or never armed, the stop asks exactly as today.\n4. `/audit:doctor` reports whether the grant is armed and since when, beside the high-risk row.\nCases: armed grant -> the diverges stop is answered `continue` with the grant's words and the findings stay open; revoked -> the stop asks; a grant row written by a non-prompt source is not honoured; a grant in another tree of the repository is honoured (P231.22's reading). Prove each red first by removing the grant check.\nDocs: SECURITY.md's fail-mode table and the standing-approval paragraph name the new grant; commands/phase.md and reference/execute-task.md say what the stop does when armed. reference/orchestrator.md is at its context ceiling - do not grow it.",
+      "files": [
+        "plugins/audit/hooks/detect-plan-skip.py",
+        "plugins/audit/hooks/_config.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/status/_doctor_trail.py",
+        "tests/test_detect_plan_skip.py",
+        "tests/test__config.py",
+        "tests/test_drive_phase.py",
+        "SECURITY.md",
+        "plugins/audit/commands/phase.md",
+        "plugins/audit/reference/execute-task.md"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: with #approve-diverges armed, a review-answer diverges stop is answered continue citing the grant row and its findings stay open",
+          "tests/test_detect_plan_skip.py: #approve-diverges and #revoke-diverges in an owner prompt write one journal row each, and the same words from a non-prompt source write none"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_detect_plan_skip.py tests/test__config.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P231.22"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_detect_plan_skip.py",
+          "reads": "plugins/audit/hooks/detect-plan-skip.py",
+          "at": "2026-12-29T21:25:18Z",
+          "text": "declared to answer a reading: tests/test_detect_plan_skip.py reads plugins/audit/hooks/detect-plan-skip.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__config.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "at": "2026-12-29T21:25:18Z",
+          "text": "declared to answer a reading: tests/test__config.py reads plugins/audit/hooks/_config.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-29T21:25:18Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        }
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md - the mechanism audit of 2026-12-26, its wave9 studies integrated in wave9/INTEGRATION.md",
@@ -30061,21 +31287,19 @@
   "drive": {
     "waves": 6,
     "stop": {
-      "at": "2026-12-29T14:07:52Z",
-      "decision": "gate-red-writer",
-      "subject": "P231.21",
-      "basis": "GATE RED: python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_; red the task introduced: tests/test_drive_phase.py; session bd2b147f, round 1/2",
+      "at": "2026-12-29T22:45:27Z",
+      "decision": "scope-gap",
+      "subject": "P231.22",
+      "basis": "the writer asks to edit plugins/audit/scripts/status/audit-status.py, tests/test_audit_status.py, outside the task's files: the reviewer's finding: standing_approval_block in audit-status.py still reads only this tree's journal (standing_approval over read_all), so status disagree...",
       "options": [
-        "resume",
-        "retry",
-        "rerun",
+        "widen",
         "block"
       ]
     },
     "answer": {
-      "word": "resume",
+      "word": "widen",
       "reason": "",
-      "at": "2026-12-29T14:08:24Z"
+      "at": "2026-12-29T22:45:48Z"
     },
     "deferredRun": {
       "checked": {
@@ -30104,12 +31328,14 @@
         "P231.17": "2026-12-29T09:15:21Z.9f569e",
         "P231.18": "2026-12-29T10:58:37Z.67e883",
         "P231.19": "2026-12-29T11:41:58Z.4f45ef",
-        "P231.20": "2026-12-29T12:57:15Z.8e33f7"
+        "P231.20": "2026-12-29T12:57:15Z.8e33f7",
+        "P231.21": "2026-12-29T15:27:27Z.65386f"
       }
     },
     "signOff": {
       "continued": [
-        "P231.20 intent diverges: Nastavi - tri med nalaza se popravljaju fix taskovima u P231 pre sign-off-a"
+        "P231.20 intent diverges: Nastavi - tri med nalaza se popravljaju fix taskovima u P231 pre sign-off-a",
+        "P231.21 intent diverges: Nastavi - dva med nalaza se popravljaju fix taskovima u P231 pre sign-off-a, lowovi idu u low batch"
       ]
     }
   },
@@ -30529,12 +31755,49 @@
       "endedAt": "2026-12-29T14:08:28Z",
       "seconds": 32,
       "basis": "journal drive.stop ts -> drive.answer ts"
+    },
+    {
+      "kind": "ciWait",
+      "startedAt": "2026-12-29T13:20:57Z",
+      "endedAt": "2026-12-29T15:31:01Z",
+      "seconds": 7804,
+      "basis": "the CI mark's dispatch at -> run 52529496320 read completed",
+      "head": "d9656d5f1b97565463b736b180e1844b11b81316"
+    },
+    {
+      "kind": "decisionOpen",
+      "startedAt": "2026-12-29T15:31:12Z",
+      "endedAt": "2026-12-29T21:23:51Z",
+      "seconds": 21159,
+      "basis": "journal drive.stop ts -> drive.answer ts"
+    },
+    {
+      "kind": "deferred",
+      "startedAt": "2026-12-29T21:24:03Z",
+      "endedAt": "2026-12-29T21:33:25Z",
+      "seconds": 562,
+      "basis": "drive.deferredRun.launch.at -> the result's write",
+      "head": "a0b9efe259cb942629b727c53cdbf72a5d69f733"
+    },
+    {
+      "kind": "decisionOpen",
+      "startedAt": "2026-12-29T22:14:58Z",
+      "endedAt": "2026-12-29T22:15:41Z",
+      "seconds": 43,
+      "basis": "journal drive.stop ts -> drive.answer ts"
+    },
+    {
+      "kind": "decisionOpen",
+      "startedAt": "2026-12-29T22:45:32Z",
+      "endedAt": "2026-12-29T22:45:52Z",
+      "seconds": 20,
+      "basis": "journal drive.stop ts -> drive.answer ts"
     }
   ],
   "ci": {
-    "runId": "52514888768",
-    "sha": "b458791b4266ea1e42da69154326e3c3e0f1516d",
-    "at": "2026-12-29T13:02:38Z",
+    "runId": "52529496320",
+    "sha": "d9656d5f1b97565463b736b180e1844b11b81316",
+    "at": "2026-12-29T15:30:54Z",
     "conclusion": "failure",
     "failing": [
       {
@@ -30542,9 +31805,15 @@
         "steps": [
           "verify slice"
         ]
+      },
+      {
+        "job": "selftests (windows, cp1252 2)",
+        "steps": [
+          "verify slice"
+        ]
       }
     ],
-    "supersedes": "52507648883",
+    "supersedes": "52514888768",
     "history": [
       {
         "runId": "52364969193",
@@ -30715,16 +31984,42 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "52529496320",
+        "sha": "d9656d5f1b97565463b736b180e1844b11b81316",
+        "conclusion": "failure",
+        "at": "2026-12-29T15:30:54Z",
+        "failing": [
+          {
+            "job": "browser (report)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, cp1252 2)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "52514888768",
-      "sha": "b458791b4266ea1e42da69154326e3c3e0f1516d",
+      "runId": "52529496320",
+      "sha": "d9656d5f1b97565463b736b180e1844b11b81316",
       "conclusion": "failure",
-      "at": "2026-12-29T13:02:38Z",
+      "at": "2026-12-29T15:30:54Z",
       "failing": [
         {
           "job": "browser (report)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (windows, cp1252 2)",
           "steps": [
             "verify slice"
           ]

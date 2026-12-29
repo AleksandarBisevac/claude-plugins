@@ -22,7 +22,8 @@ phase id to run. A phase id spelling a verb: ask (AskUserQuestion) which.
 1. `--confirm-high-risk "<your words>"`: run `S/governance/record-risk-confirmation.py"
    <manifest> <phaseId> --confirm-high-risk "<your words>"` first; print the ids it covers
    verbatim in your reply - a task off it asks unless the owner typed `#approve-high-risk`
-   (`#revoke-high-risk` disarms). **The operator's words go in VERBATIM**.
+   in any working tree of this repository (`#revoke-high-risk` disarms it for all of them;
+   a tree whose journal cannot be read leaves it disarmed). **The operator's words go in VERBATIM**.
 2. Run `S/governance/drive-phase.py" next <phaseId> --signal` and do what it says until
    `done` (a hook may start it): `audit <phase> <verb> <subject> ... | <basis> | next: <command>`, whole at
    `next <phaseId> --explain <subject>`; over a wave, `--explain <member id>` prints only that

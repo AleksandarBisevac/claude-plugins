@@ -24243,6 +24243,7 @@ def _signoff_verb_cases(check):
         return
     _round_cost_verb_cases(check, M)
     _standing_verb_cases(check, M)
+    _standing_across_trees_cases(check, M)
     _reuse_gate_verb_cases(check, M)
     _blocked_verb_cases(check, M)
     _fix_scope_cases(check, M)
@@ -24410,6 +24411,101 @@ def _standing_verb_cases(check, M):
           turn[0] == "standing" and len(uses) == 1
           and use.get("taskId") == "P1.1" and bool(digest) and digest in named
           and turn2 == ("decision", None))
+
+
+
+def _standing_across_trees_cases(check, M):
+    """The owner arms the standing approval in one working tree and a drive in
+    another tree of the same repository honours it, writing its use row in its
+    own journal; a revocation in the first tree, a journal that cannot be read,
+    or an arming in an unrelated repository leaves the decision asked."""
+    import _journal_io
+
+    def risky(plan):
+        for task in plan["phases"][0]["tasks"]:
+            if task["id"] == "P1.1":
+                task["risk"] = "high"
+
+    def git(cwd, *args):
+        return subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+             "-C", cwd] + list(args), capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=60).returncode
+
+    def drive_in(root, mpath):
+        phase = _phase_of(mpath)
+        task = _mio.tasks_by_id(_mio.load_manifest(mpath))["P1.1"]
+        ctx = _verb_ctx(root, mpath)
+        with _Env(root):
+            turn = M._advance_plan("risk", {
+                "risk": "high", "confirmed": False, "inAdvance": False,
+                "declared": {"state": "changed"},
+                "standing": lambda: M.standing_use(ctx, phase, task)})
+        return turn, ctx["did"]
+
+    def uses_in(root):
+        return [r for r in _journal_io.read_all(root)
+                if r.get("action") == "risk.standing.used"]
+
+    root_a, mpath_a = _repo("standing-tree-a", task_ids=TASKS[:2])
+    _commit_plan(root_a, mpath_a, risky, "P1.1 is high risk")
+    root_b = root_a + "-tree-b"
+    added = git(root_a, "worktree", "add", "-q", "-b", "drive-side", root_b)
+    mpath_b = os.path.join(root_b, os.path.relpath(mpath_a, root_a))
+    branch_a = subprocess.run(["git", "-C", root_a, "branch", "--show-current"],
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=60).stdout.strip()
+    try:
+        armed = _owner_types(root_a, "#approve-high-risk")
+        arms = [r for r in _journal_io.read_all(root_a)
+                if r.get("action") == "risk.standing.armed"]
+        arms_b = [r for r in _journal_io.read_all(root_b)
+                  if r.get("action") == "risk.standing.armed"]
+        turn, _did = drive_in(root_b, mpath_b)
+        uses_b, uses_a = uses_in(root_b), uses_in(root_a)
+        use = (uses_b[0].get("details") or {}) if len(uses_b) == 1 else {}
+        ref = str(arms[0].get("hash"))[:12] if len(arms) == 1 else "<none>"
+        check("sx2a an approval armed in tree A's journal lets a drive in tree B "
+              "of the same repository through the high-risk step, and B's journal "
+              "holds exactly one use row citing A's arming row and naming A's "
+              "branch, while A's journal holds none: %r"
+              % ((added, armed, turn, use, branch_a),),
+              added == 0 and armed == 0 and arms_b == [] and turn[0] == "standing"
+              and len(uses_b) == 1 and uses_a == []
+              and use.get("reason", "").startswith("standing approval %s armed " % (ref,))
+              and bool(branch_a) and use.get("basis", "").endswith(
+                  "; the arming row is in the journal of tree %s" % (branch_a,)))
+        jdir = os.path.join(root_a, "docs", "audit", "journal")
+        os.chmod(jdir, 0)
+        try:
+            turn_u, did_u = drive_in(root_b, mpath_b)
+        finally:
+            os.chmod(jdir, 0o755)
+        check("sx2b a tree whose journal cannot be read makes the reading not "
+              "armed: the drive in B asks the high-risk decision and says which "
+              "tree's journal it could not read: %r" % ((turn_u, did_u),),
+              os.name != "posix" or (turn_u == ("decision", None) and any(
+                  "standing approval not read" in d and branch_a in d for d in did_u)))
+        time.sleep(1.1)
+        revoked = _owner_types(root_a, "#revoke-high-risk")
+        turn_r, _did_r = drive_in(root_b, mpath_b)
+        check("sx2c a revocation typed in tree A after the arming stops tree B at "
+              "its next high-risk commit, and writes no further use row: %r"
+              % ((revoked, turn_r, len(uses_in(root_b))),),
+              revoked == 0 and turn_r == ("decision", None)
+              and len(uses_in(root_b)) == 1)
+    finally:
+        git(root_a, "worktree", "remove", "--force", root_b)
+        _harness.remove_tree(root_b)
+    root_x, _mpath_x = _repo("standing-unrelated-x", task_ids=TASKS[:2])
+    root_y, mpath_y = _repo("standing-unrelated-y", task_ids=TASKS[:2])
+    _commit_plan(root_y, mpath_y, risky, "P1.1 is high risk")
+    armed_x = _owner_types(root_x, "#approve-high-risk")
+    turn_y, _did_y = drive_in(root_y, mpath_y)
+    check("sx2d THE TWIN: an approval armed in an unrelated repository is never "
+          "honoured - the drive there asks the high-risk decision and writes no "
+          "use row: %r" % ((armed_x, turn_y),),
+          armed_x == 0 and turn_y == ("decision", None) and uses_in(root_y) == [])
 
 
 def _reuse_gate_verb_cases(check, M):

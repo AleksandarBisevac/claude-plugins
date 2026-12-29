@@ -4935,11 +4935,13 @@ def _standing_approval_cases(check):
                           dict(use, hash="u3", details={"reason": "other"})])
     text = _cli([mpath], root)[1]
     blob = json.loads(_cli([mpath, "--json"], root)[1]).get("standingApproval")
-    check("sa2 armed: text names it, the time it was armed and the two "
-          "commits that used it (a third use row cites another arming): %r"
-          % (text[-200:],),
-          "STANDING APPROVAL  armed since %s; 2 commit(s) used it" % arm_ts
-          in text and text.count("STANDING APPROVAL") == 1)
+    tree = (blob or {}).get("tree")
+    check("sa2 armed: text names it, the time it was armed, the tree whose "
+          "journal holds it and the two commits that used it (a third use row "
+          "cites another arming): %r" % (text[-200:],),
+          bool(tree) and "STANDING APPROVAL  armed since %s in the journal of "
+          "tree %s; 2 commit(s) used it" % (arm_ts, tree) in text
+          and text.count("STANDING APPROVAL") == 1)
     check("sa3 armed: --json carries armed, since and uses: %r" % (blob,),
           isinstance(blob, dict) and blob.get("armed") is True
           and blob.get("since") == arm_ts and blob.get("uses") == 2)
@@ -4967,19 +4969,73 @@ def _standing_approval_cases(check):
         journal_lib = staticmethod(lambda: _Rows)
 
         @staticmethod
-        def standing_approval(rows):
+        def standing_approval_across(project, config=None):
             return {"armed": True, "since": "SENTINEL-SINCE", "row": "x",
-                    "words": None, "uses": 77, "revokedAt": None}
+                    "words": None, "uses": 77, "revokedAt": None,
+                    "tree": "SENTINEL-TREE", "unread": []}
     real = M._loader.load_hooks_config
     M._loader.load_hooks_config = lambda modname=None: _Stub
     try:
         got = M.standing_approval_block(mpath, root)
     finally:
         M._loader.load_hooks_config = real
-    check("sa6 the block is _config.standing_approval's answer (a stub reader "
-          "with since/uses no journal holds comes through unchanged): %r"
-          % (got,), got.get("since") == "SENTINEL-SINCE" and got.get("uses") == 77)
+    check("sa6 the block is _config.standing_approval_across's answer (a stub "
+          "reader with since/uses/tree no journal holds comes through "
+          "unchanged): %r" % (got,),
+          got.get("since") == "SENTINEL-SINCE" and got.get("uses") == 77
+          and got.get("tree") == "SENTINEL-TREE")
     _harness.remove_tree(root)
+    _standing_sibling_tree_cases(check)
+
+
+def _standing_sibling_tree_cases(check):
+    """Status run in one working tree shows an approval armed in a sibling
+    tree's journal, naming that tree - the reading the drive in that tree acts
+    on - and a sibling tree whose journal cannot be listed is `unknown`."""
+    tmp = _harness.fixture_root("audit-status-sa-tree-")
+    ident = ("git", "-c", "user.name=t", "-c", "user.email=t@example.invalid")
+    try:
+        tree_a = os.path.join(tmp, "tree-a")
+        tree_b = os.path.join(tmp, "tree-b")
+        os.makedirs(tree_a)
+        _harness.git(tree_a, "init", "-q", "-b", "arm-side", prefix=ident)
+        with open(os.path.join(tree_a, "audit-plan.json"), "w",
+                  encoding="utf-8") as fh:
+            json.dump(_fixture(), fh)
+        _harness.git(tree_a, "add", "audit-plan.json", prefix=ident)
+        _harness.git(tree_a, "commit", "-q", "-m", "plan", prefix=ident)
+        _harness.git(tree_a, "worktree", "add", "-q", "-b", "drive-side", tree_b,
+                     prefix=ident)
+        mpath_b = os.path.join(tree_b, "audit-plan.json")
+        before = _cli([mpath_b], tree_b)[1]
+        arm_ts = "2026-10-01T08:00:00Z"
+        _standing_rows(tree_a, [_standing_row("risk.standing.armed", arm_ts,
+                                              "abcdef0123456789abcdef")])
+        text = _cli([mpath_b], tree_b)[1]
+        blob = json.loads(_cli([mpath_b, "--json"], tree_b)[1]).get(
+            "standingApproval")
+        check("sa7 armed in tree A's journal only, status run in tree B prints "
+              "it armed and names tree A's branch as the tree holding it: %r"
+              % ((text[-240:], blob),),
+              "STANDING APPROVAL  armed since %s in the journal of tree "
+              "arm-side; 0 commit(s) used it" % (arm_ts,) in text
+              and isinstance(blob, dict) and blob.get("tree") == "arm-side")
+        check("sa7b THE TWIN: before the arming row exists, status in tree B "
+              "prints nothing about a standing approval: %r" % (before[-200:],),
+              "STANDING APPROVAL" not in before)
+        jdir = os.path.join(tree_a, "journal")
+        os.chmod(jdir, 0)
+        try:
+            unread = _cli([mpath_b], tree_b)[1]
+        finally:
+            os.chmod(jdir, 0o755)
+        check("sa8 a sibling tree whose journal cannot be listed makes status "
+              "say unknown, naming that tree, never armed: %r" % (unread[-240:],),
+              os.name != "posix" or (
+                  "STANDING APPROVAL  unknown - the journal of tree arm-side"
+                  in unread and "armed since" not in unread))
+    finally:
+        _harness.remove_tree(tmp)
 
 
 def _timing_render_plan(timed=True, agent_only=False, open_task=False):

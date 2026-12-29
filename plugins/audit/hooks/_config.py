@@ -5063,7 +5063,9 @@ def standing_approval(rows):
     arming row's hash prefix, the name a use row cites, and `uses` counts the
     use rows citing THIS arming - a use under an earlier arming went through a
     different approval. A revocation leaves `revokedAt` set until the next
-    arming. Raises RuntimeError when the journal reader cannot be loaded:
+    arming. `tree` is the arming row's `_tree` tag, which only
+    `standing_approval_across` sets. Raises RuntimeError when the journal
+    reader cannot be loaded:
     "not armed" is a claim that case does not support."""
     journal = journal_lib()
     if journal is None:
@@ -5084,7 +5086,7 @@ def standing_approval(rows):
     revoked_at = revoked[-1].get("ts") if revoked else None
     if current is None:
         return {"armed": False, "since": None, "row": None, "words": None,
-                "uses": 0, "revokedAt": revoked_at}
+                "uses": 0, "revokedAt": revoked_at, "tree": None}
     ref = str(current.get("hash") or "")[:STANDING_REF_CHARS]
     since = current.get("ts")
     head = STANDING_USE_REASON % (ref, since)
@@ -5092,7 +5094,122 @@ def standing_approval(rows):
             and str((r.get("details") or {}).get("reason") or "") == head]
     return {"armed": bool(ref), "since": since, "row": ref,
             "words": (current.get("details") or {}).get("reason"),
-            "uses": len(uses), "revokedAt": None}
+            "uses": len(uses), "revokedAt": None, "tree": current.get("_tree")}
+
+
+def _inside_a_repository(path):
+    """True when `path` or a directory above it holds a `.git` entry."""
+    at = os.path.abspath(path)
+    while True:
+        if os.path.lexists(os.path.join(at, ".git")):
+            return True
+        up = os.path.dirname(at)
+        if up == at:
+            return False
+        at = up
+
+
+def repository_trees(project):
+    """`(trees, why)`: every working tree of the repository `project` sits in,
+    as `[(path, label)]` with this tree's own first, each path the place the
+    project stands in that tree; `why` None, or git's reason when the trees
+    could not be listed.
+
+    `git worktree list` names the trees sharing one `--git-common-dir`, so a
+    tree of another repository is never among them. A bare entry has no
+    working tree and is left out. `label` is the tree's branch, or its
+    directory's name when it has none - never its absolute path, which a
+    committed row would carry off the machine. A `project` in no repository
+    at all is its own only tree."""
+    import subprocess
+    here = os.path.abspath(project)
+    try:
+        done = subprocess.run(["git", "-C", here, "worktree", "list", "--porcelain", "-z"],
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=10)
+        top = subprocess.run(["git", "-C", here, "rev-parse", "--show-toplevel"],
+                             capture_output=True, text=True, encoding="utf-8",
+                             errors="replace", timeout=10)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return [], "git could not be run: %s" % (exc,)
+    if done.returncode != 0 or top.returncode != 0:
+        if not _inside_a_repository(here):
+            return [(here, os.path.basename(here))], None
+        return [], ("git worktree list refused: %s"
+                    % ((done.stderr or top.stderr or "").strip() or "no reason given"))
+    rel = os.path.relpath(os.path.realpath(here), os.path.realpath(top.stdout.strip()))
+    entries, entry = [], {}
+    for line in done.stdout.split("\0") + [""]:
+        if not line:
+            if entry.get("worktree") and "bare" not in entry:
+                entries.append(entry)
+            entry = {}
+            continue
+        key, _sep, value = line.partition(" ")
+        entry[key] = value
+    mine = os.path.realpath(here)
+
+    def label_of(e):
+        branch = e.get("branch") or ""
+        return (branch[len("refs/heads/"):] if branch.startswith("refs/heads/")
+                else branch) or os.path.basename(e["worktree"])
+    listed = [(os.path.normpath(os.path.join(e["worktree"], rel)), label_of(e))
+              for e in entries]
+    own = [label for path, label in listed if os.path.realpath(path) == mine]
+    others = [(path, label) for path, label in listed
+              if os.path.realpath(path) != mine]
+    return [(here, own[0] if own else os.path.basename(here))] + others, None
+
+
+def standing_approval_across(project, config=None):
+    """`standing_approval`'s reading over the journals of every working tree
+    of `project`'s repository (`repository_trees`), with `tree` naming the
+    tree that holds the live arming row and `unread` the reasons any tree's
+    journal could not be read.
+
+    The approval is the owner's answer for the repository, while each tree
+    keeps its own journal: the hook writes the arming row in the session's
+    tree and a drive in another tree must still see it. The rows are pooled
+    and one row appearing in several trees - a committed journal file every
+    branch carries - is read once, by hash. Each tree is a writer of its own
+    for `journal.last_words`, so the newest second's ordering rule holds
+    across trees as within one. A tree whose journal cannot be read, or trees
+    that cannot be listed, read as NOT armed: a revocation could be in the
+    journal nobody read, and not armed is the reading that asks. `config`,
+    when given, places the journal in every tree - its paths are relative to
+    the project, so they name the same place in each checkout; None reads each
+    tree under the config it holds.
+    Raises RuntimeError as `standing_approval` does."""
+    journal = journal_lib()
+    if journal is None:
+        raise RuntimeError("the journal reader (_journal_io.py) could not be "
+                           "loaded, so the order of the trail cannot be read")
+    trees, why = repository_trees(project)
+    unread = [why] if why else []
+    pooled, seen = [], set()
+    for index, (path, label) in enumerate(trees):
+        try:
+            rows, problems = journal.read_all_reporting(path, config)
+        except Exception as exc:                               # noqa: BLE001
+            rows, problems = [], ["%s: %s" % (type(exc).__name__, exc)]
+        unread.extend("the journal of tree %s: %s" % (label, p) for p in problems)
+        for row in rows:
+            ref = row.get("hash")
+            if ref and ref in seen:
+                continue
+            if ref:
+                seen.add(ref)
+            row = dict(row)
+            row["_file"] = "%d:%s" % (index, row.get("_file") or "")
+            row["_tree"] = label
+            pooled.append(row)
+    state = standing_approval(pooled)
+    state["trees"] = [label for _path, label in trees]
+    state["unread"] = unread
+    if unread:
+        state.update({"armed": False, "since": None, "row": None,
+                      "words": None, "tree": None})
+    return state
 
 
 # --- the owner's typed answer to a drive stop ----------------------------------
@@ -5233,12 +5350,14 @@ def owner_prompt_row(rows, phase_id, stop, word):
 
 def standing_use_entry(task_id, phase_id, digest, approval):
     """The journal entry one commit under the standing approval writes: the
-    task, its scope digest, and the arming row it used."""
+    task, its scope digest, the arming row it used, and in `basis` the tree
+    whose journal holds that row (`standing_approval_across`)."""
     return {"action": STANDING_USED,
             "summary": ("%s: high-risk commit under the standing approval armed %s"
                         % (task_id, approval.get("since"))),
             "details": {"taskId": str(task_id), "phaseId": str(phase_id),
-                        "basis": "scope digest %s" % (digest,),
+                        "basis": ("scope digest %s; the arming row is in the "
+                                  "journal of tree %s" % (digest, approval.get("tree"))),
                         "reason": STANDING_USE_REASON % (approval.get("row"),
                                                          approval.get("since"))},
             "actor": {"sessionId": os.environ.get("CLAUDE_CODE_SESSION_ID"),

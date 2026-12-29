@@ -3225,7 +3225,8 @@
       "P235.3",
       "P235.4",
       "P235.8",
-      "P231.22"
+      "P231.22",
+      "P231.121-t0r"
     ],
     "docs/audit/audit-plan.json": [
       "P2.7",
@@ -4119,7 +4120,8 @@
       "P230.23-5a4",
       "P230.30-5a4",
       "P231.21",
-      "P231.22"
+      "P231.22",
+      "P231.121-t0r"
     ],
     "plugins/audit/commands/propose.md": [
       "P31.2",
@@ -4543,7 +4545,8 @@
       "P229.8",
       "P230.3",
       "P229.16",
-      "P231.22"
+      "P231.22",
+      "P231.121-t0r"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -4564,7 +4567,8 @@
       "P176.2-ihj",
       "P199.21-qq3",
       "P209.9-9dw",
-      "P231.22"
+      "P231.22",
+      "P231.121-t0r"
     ],
     "plugins/audit/hooks/guard-bash-writes.py": [
       "P4.2",
@@ -5041,7 +5045,8 @@
       "P230.20-5a4",
       "P230.35-5a4",
       "P231.119-t0r",
-      "P231.120-t0r"
+      "P231.120-t0r",
+      "P231.121-t0r"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -8411,7 +8416,8 @@
       "P224.1",
       "P225.3",
       "P225.7-aqu",
-      "P231.22"
+      "P231.22",
+      "P231.121-t0r"
     ],
     "plugins/audit/scripts/status/_gate_feed.py": [
       "P48.3",
@@ -8769,7 +8775,8 @@
       "P216.7",
       "P230.1",
       "P233.5",
-      "P235.7"
+      "P235.7",
+      "P231.22"
     ],
     "plugins/audit/scripts/status/audit-version.py": [
       "P67.1",
@@ -14716,7 +14723,8 @@
       "P231.117-t0r",
       "P231.118-t0r",
       "P231.119-t0r",
-      "P231.120-t0r"
+      "P231.120-t0r",
+      "P231.121-t0r"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -16410,7 +16418,8 @@
       "P229.16",
       "P231.22",
       "P231.94-t0r",
-      "P231.12"
+      "P231.12",
+      "P231.121-t0r"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -18088,7 +18097,8 @@
       "P230.1",
       "P233.5",
       "P235.7",
-      "P231.74-t0r"
+      "P231.74-t0r",
+      "P231.22"
     ],
     "tests/test_audit_task.py": [
       "P131.1",
@@ -18427,7 +18437,8 @@
       "P209.9-9dw",
       "P215.14",
       "P231.22",
-      "P231.80-t0r"
+      "P231.80-t0r",
+      "P231.121-t0r"
     ],
     "tests/test_drive_phase.py": [
       "P131.1",
@@ -18963,7 +18974,8 @@
       "P231.94-t0r",
       "P231.118-t0r",
       "P231.119-t0r",
-      "P231.120-t0r"
+      "P231.120-t0r",
+      "P231.121-t0r"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"

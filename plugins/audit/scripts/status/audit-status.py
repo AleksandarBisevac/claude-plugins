@@ -2536,31 +2536,33 @@ def trail_gap_block(manifest, manifest_path, project):
 
 
 def standing_approval_block(manifest_path, project):
-    """The owner's standing high-risk approval as the hooks read it: `{}` when
-    none was ever armed or revoked (nothing to say), else the answer of
-    `_config.standing_approval` unchanged - `armed`, `since`, `uses`,
-    `revokedAt` - or `{"error": why}` when the trail or the reader could not be
-    had, because "not armed" is a claim neither case supports."""
+    """The owner's standing high-risk approval as the drive reads it, over the
+    journals of every working tree of the repository: `{}` when none was ever
+    armed or revoked (nothing to say), else the answer of
+    `_config.standing_approval_across` - `armed`, `since`, `uses`,
+    `revokedAt`, and `tree`, the tree whose journal holds the live arming - or
+    `{"error": why}` when a tree's journal, the trail or the reader could not
+    be had, because "not armed" is a claim none of those cases supports."""
     try:
         _root, config = _evidence_io.project_config_for(manifest_path, project)
         hooks = _loader.load_hooks_config(modname="audit__config")
-        reader = getattr(hooks, "standing_approval", None)
+        reader = getattr(hooks, "standing_approval_across", None)
         if reader is None:
             return {"error": "the hooks' _config has no standing-approval reader"}
-        journal = hooks.journal_lib()
-        if journal is None:
-            return {"error": "the hooks could not load the journal reader"}
-        state = reader(journal.read_all(project, config))
+        state = reader(project, config)
     except Exception as exc:                       # defensive; see the docstring
         return {"error": "the journal could not be read: %s" % (exc,)}
+    if state.get("unread"):
+        return {"error": "; ".join(state["unread"])}
     if not state["armed"] and not state["revokedAt"]:
         return {}
     return dict(state)
 
 
 def _standing_approval_lines(summary, pt=None):
-    """`STANDING APPROVAL` - armed (since when, how many commits used it) or
-    revoked. Nothing when the block is absent or empty (never armed)."""
+    """`STANDING APPROVAL` - armed (since when, in which tree's journal, how
+    many commits used it) or revoked. Nothing when the block is absent or
+    empty (never armed)."""
     pt = pt or _cli_fmt.PLAIN
     block = (summary or {}).get("standingApproval")
     if not isinstance(block, dict) or not block:
@@ -2569,8 +2571,11 @@ def _standing_approval_lines(summary, pt=None):
         return ["", pt.paint("  STANDING APPROVAL  unknown - %s" % block["error"],
                              "warn")]
     if block.get("armed"):
-        return ["", pt.paint("  STANDING APPROVAL  armed since %s; %d commit(s) "
-                             "used it" % (block.get("since"), block.get("uses", 0)),
+        where = (" in the journal of tree %s" % (block["tree"],)
+                 if block.get("tree") else "")
+        return ["", pt.paint("  STANDING APPROVAL  armed since %s%s; %d commit(s) "
+                             "used it" % (block.get("since"), where,
+                                          block.get("uses", 0)),
                              "warn")]
     return ["", "  STANDING APPROVAL  revoked %s" % (block.get("revokedAt"),)]
 

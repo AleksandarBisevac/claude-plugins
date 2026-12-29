@@ -16517,15 +16517,23 @@ def standing_use(ctx, phase, task, tree=None):
     as they stand before the commit, and the arming row it used; a digest
     that cannot be taken is the same refusal, said on the did-line.
 
-    The reading of the trail is the hooks' own (`_config.standing_approval`),
-    the module whose prompt hook writes the arming rows."""
+    The reading of the trail is the hooks' own, the module whose prompt hook
+    writes the arming rows, over the journals of every working tree of the
+    repository (`_config.standing_approval_across`): the owner arms it in the
+    session's tree and this drive may run in another. The use row is written
+    here, in the tree whose commit it lets through, naming the tree that holds
+    the arming row; a tree whose journal could not be read is said on the
+    did-line and the decision is asked."""
     try:
-        rows = _journal_io.read_all(ctx["project"])
         cfg_mod = _loader.load_hooks_config(modname="audit__config")
-        approval = cfg_mod.standing_approval(rows)
+        approval = cfg_mod.standing_approval_across(ctx["project"])
     except Exception as exc:                                   # noqa: BLE001
         ctx["did"].append("standing approval not read for %s (%s: %s)"
                           % (task["id"], type(exc).__name__, exc))
+        return None
+    if approval.get("unread"):
+        ctx["did"].append("standing approval not read for %s: %s"
+                          % (task["id"], "; ".join(approval["unread"])))
         return None
     if not approval["armed"]:
         return None
@@ -16548,8 +16556,8 @@ def standing_use(ctx, phase, task, tree=None):
         ctx["did"].append("standing approval not used for %s: its journal row "
                           "was not written (%s)" % (task["id"], why))
         return None
-    return ("high-risk %s commits under the standing approval armed %s"
-            % (task["id"], approval["since"]))
+    return ("high-risk %s commits under the standing approval armed %s in %s"
+            % (task["id"], approval["since"], approval.get("tree")))
 
 
 # --- waves: ready disjoint tasks, each in a tree of its own ---------------------
