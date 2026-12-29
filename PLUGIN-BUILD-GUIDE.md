@@ -7175,8 +7175,12 @@ one with its allow case - a suite no task deferred since the green run is not ru
 `dfi` cases hold the introducer, the fix task's scope and `queued`, `dfi5` the allow case where
 no commit touched a named path.
 
-A red that appears only in the run of all the suites together is charged to every suite only
-when that run ended with an ordinary exit. When it ended killed - a negative exit, a signal, or
+A red that appears only in the run of all the suites together is charged only when that run
+ended with an ordinary exit, and then to the suites its whole output names as failed
+(`tail_failed_suites`), the rest staying green; an output naming none of the run's suites charges
+every suite under `TOGETHER_KEY`, and `deferred_findings` files ONE finding for the run
+(`together_finding`), so a red record files at most a finding per named suite, or one. `dfr21`
+holds the named arm and `dfr22` the unnamed one. When it ended killed - a negative exit, a signal, or
 `run_lint_probe`'s step-bound timeout (`deferred_together_killed`) - and every suite is green
 alone, the kill is the machine's, not evidence about the code: `deferred_run` leaves the result
 `inconclusive` with the cause and the last `machine budget:` line the sweep printed
@@ -7187,7 +7191,7 @@ another head, or over other owed records, starts a row of one (`fold_inconclusiv
 `DEFERRED_INCONCLUSIVE_BOUND` in a row the drive asks `deferred-inconclusive`, naming each run:
 `rerun` drops the row and launches again, `block` blocks the ready tasks with the reason. `dfk1`
 holds the killed arm, `dfk2` the decision, `dfk3` the allow twin - a together-only exit of 1
-still charged to every suite - and `dfk4` a second kill at another head, which asks nothing.
+still charged, as one finding for the run - and `dfk4` a second kill at another head, which asks nothing.
 
 **Deciding on facts: named planners, and no single `decide()`.** The drive's planners sit
 under `# --- deciding a step on facts ---`: `_advance_plan`

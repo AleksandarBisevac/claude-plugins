@@ -23911,6 +23911,10 @@ TOGETHER_RED = ("red only in the run of all the suites together (exit %d), "
 # (`deferred_together_killed`): such a run says nothing about the code, so the
 # first is run again, and the second asks instead of looping.
 DEFERRED_INCONCLUSIVE = "deferred-inconclusive"
+# The mark on each suite charged with a run red together, green alone, whose
+# output named none of the run's suites: the fold keeps them under this key on
+# the red record and `deferred_findings` files them as one finding.
+TOGETHER_KEY = "together"
 DEFERRED_INCONCLUSIVE_BOUND = 2
 # The line a sweep prints when it waits on the machine's shared slots
 # (`tools/sweep-selftests.py`); the last one is kept as the kill's context.
@@ -24200,6 +24204,9 @@ def fold_deferred(ctx, manifest, phase, launch, result):
     red = {"head": launch.get("head"), "records": launch.get("records") or {},
            "failing": failing, "tails": tails, "failed": failed,
            "cases": cases,
+           TOGETHER_KEY: sorted(s for s in failing
+                                if isinstance(ran.get(s), dict)
+                                and ran[s].get(TOGETHER_KEY)),
            "at": _utc_stamp(),
            "held": sorted(s for s in owners if s != DEFERRED_WIDEN_OWNER)}
     red["introducers"] = deferred_introducers(ctx, phase, red)
@@ -24693,8 +24700,12 @@ def deferred_findings(red, merged=True, wide=True):
     head = str(red.get("head") or "?")[:7]
     intro = red.get("introducers") or {}
     uncovered, folded = widening_cover(red) if merged else (None, {})
-    found = []
-    for suite, tids in sorted((red.get("failing") or {}).items()):
+    failing = red.get("failing") or {}
+    together = [s for s in red.get(TOGETHER_KEY) or [] if s in failing]
+    found = [together_finding(red, together, head)] if together else []
+    for suite, tids in sorted(failing.items()):
+        if suite in together:
+            continue
         if suite == DEFERRED_WIDEN_OWNER and uncovered == []:
             continue
         tids = list(dict.fromkeys(list(tids) + folded.get(suite, [])))
@@ -24730,6 +24741,27 @@ def deferred_findings(red, merged=True, wide=True):
                       + reported_clause(suite, red),
                       "resolution": resolution})
     return found
+
+
+def together_finding(red, together, head):
+    """The one finding of a run red together and green alone whose output
+    named none of its suites: its file every suite of the run
+    (`finding_suites`), its words the deferring tasks and what the run
+    reported."""
+    failing = red.get("failing") or {}
+    tids = list(dict.fromkeys(t for s in together for t in failing[s]))
+    names = list(dict.fromkeys(n for s in together
+                               for n in finding_suites(s, red)))
+    return {"severity": "high", "file": ", ".join(names),
+            "issue": "the run of the deferred suites %s together is red at "
+                     "%s while each is green alone, and its output names no "
+                     "failing suite; the task gate of %s deferred them to the "
+                     "phase gate, so the task closed green without running "
+                     "them%s" % (", ".join(together), head, ", ".join(tids),
+                                 reported_clause(together[0], red)),
+            "resolution": "make the run of %s together pass at the phase "
+                          "head; the cause is in what %s changed"
+                          % (", ".join(together), ", ".join(tids))}
 
 
 def text_clause(text):
@@ -25039,8 +25071,12 @@ def deferred_run(ctx):
     record (`result`) for the next `next` to fold. All of them
     at once first; red, each again alone, so a failure is charged to the
     suite that failed rather than to every suite of the run - unless none is
-    red alone, when the run's own exit is charged to every suite, since a
-    failure that appears only in company is not green - or, when that run was
+    red alone, when the run's own exit is charged to the suites its whole
+    output names as failed (`tail_failed_suites`), the rest staying green,
+    since a failure that appears only in company is not green; an output
+    naming none of the run's suites charges every suite marked
+    `TOGETHER_KEY`, and the fold files ONE finding for the run, so a red run
+    files at most a finding per named suite, or one - or, when that run was
     killed rather than failed (`deferred_together_killed`), the result is
     `inconclusive` and charges no suite (`fold_inconclusive`).
 
@@ -25099,7 +25135,10 @@ def deferred_run(ctx):
             # The run of all of them was red and no suite is red alone: a
             # failure that needs the company (or a flake) is still a failure,
             # and an all-zero `ran` would fold as green and drop it. The
-            # combined exit is charged to every suite, with the reason first.
+            # combined exit is charged, with the reason first, to the suites
+            # the output names as failed; when it names none, to every suite
+            # marked `TOGETHER_KEY`, which `deferred_findings` files as one
+            # finding for the run.
             # `text[-0:]` is the whole text, so the room is sliced from an
             # explicit start and a reason that fills the budget keeps alone.
             why = TOGETHER_RED % (code,)
@@ -25107,9 +25146,12 @@ def deferred_run(ctx):
             kept = text[len(text) - room:] if room > 0 else ""
             failed = tail_failed_suites(text)
             cases = output_failed_cases(text)
-            ran = dict((s, {"code": code, "tail": why + kept,
-                            "failed": list(failed), "cases": list(cases)})
-                       for s in suites)
+            named = [s for s in suites if s in failed]
+            for s in named or suites:
+                ran[s] = {"code": code, "tail": why + kept,
+                          "failed": list(failed), "cases": list(cases)}
+                if not named:
+                    ran[s][TOGETHER_KEY] = True
     result = {"launch": launch.get("token"), "head": git_head(ctx),
               "suites": ran}
     if inconclusive is not None:

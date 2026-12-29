@@ -31240,7 +31240,8 @@ def _deferred_run_units(check):
 
         # ORDINARY EXIT (the allow twin of dfk1): the run of both suites exits
         # 1 while each is green alone - a real failure in company, not a kill,
-        # so it is still charged to every suite and a finding filed for each.
+        # so it is still charged to every suite, and the output naming no
+        # suite files one finding for the run.
         M, _w = _unit_driver("drive_phase_deferred_exit_one")
         phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
                              _deferring_task("P1.2", "R-B", [other]),
@@ -31258,8 +31259,8 @@ def _deferred_run_units(check):
                  for f in json.loads(i or "[]")]
         check("dfk3 the run of all the suites exits 1 (no signal, no timeout) "
               "while each is green alone: still red charged to every suite "
-              "with TOGETHER_RED, never inconclusive, a finding filed for each, "
-              "and deferred-red asked: %r" % ((said, result, asked, filed),),
+              "with TOGETHER_RED, never inconclusive, one finding filed for the "
+              "run its output names no suite of, and deferred-red asked: %r" % ((said, result, asked, filed),),
               "inconclusive" not in said + asked
               and "red: %s, %s" % (other, suite) in said
               and "inconclusive" not in result
@@ -31267,7 +31268,7 @@ def _deferred_run_units(check):
                       and r.get("tail", "").startswith(M.TOGETHER_RED % (1,))
                       for r in (result.get("suites") or {}).values())
               and len(result.get("suites") or {}) == 2
-              and len(filed) == 2
+              and len(filed) == 1
               and asked.startswith("decide deferred-red "))
 
         # TOGETHER CLIP: a reason longer than the tail budget leaves no room
@@ -31292,6 +31293,51 @@ def _deferred_run_units(check):
               and all(r.get("code") == 3
                       and r.get("tail") == M.TOGETHER_RED % (3,)
                       for r in stored.values()))
+
+        # FAN-OUT: five suites red together, each green alone. An output
+        # naming one suite charges that suite alone and files one finding for
+        # it; an output naming none files one finding for the run. Charging
+        # every suite filed five findings for either output.
+        five = ["tests/test_fan_%s.py" % (c,) for c in "abcde"]
+        named = five[1]
+        for key, output in (("dfr21", "FAIL  %s: case grl4 red" % (named,)),
+                            ("dfr22", "FAIL  only in company")):
+            M, _w = _unit_driver("drive_phase_deferred_fan_%s" % (key,))
+            phase = _step_phase(
+                [_deferring_task("P1.%d" % (n + 1,), "R-%d" % (n,), [s])
+                 for n, s in enumerate(five)]
+                + [_step_task("P1.6", status="pending")])
+            calls, ran = _deferred_rig(M, phase, state, lambda c, o=output: (
+                (3, o) if all(s in c for s in five) else (0, "")))
+            _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+            _caught(M.deferred_run, _step_ctx(stateDir=state))
+            stored = ((M.deferred_held(_step_ctx(stateDir=state))
+                       .get("result") or {}).get("suites") or {})
+            _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+            filed = [f for sc, a, i in calls
+                     if sc == "audit-task.py" and a[:1] == ["finding"]
+                     for f in json.loads(i or "[]")]
+            files = [f.get("file", "") for f in filed]
+            if key == "dfr21":
+                check("dfr21 five suites red together, green alone, the "
+                      "output naming %s: exactly one finding, for that suite "
+                      "alone, and only it charged: %r"
+                      % (named, (files, stored)),
+                      len(filed) == 1
+                      and files[0].split(", ")[0] == named
+                      and not any(s in files[0] for s in five if s != named)
+                      and [s for s in five
+                           if stored.get(s, {}).get("code") != 0] == [named])
+            else:
+                check("dfr22 five suites red together, green alone, the "
+                      "output naming none: exactly one finding, naming the "
+                      "run and every suite of it: %r" % ((filed, stored),),
+                      len(filed) == 1
+                      and files[0].split(", ") == five
+                      and "the run of the deferred suites" in filed[0].get(
+                          "issue", "")
+                      and all(stored.get(s, {}).get("code") == 3
+                              for s in five))
     finally:
         shutil.rmtree(state, ignore_errors=True)
 
