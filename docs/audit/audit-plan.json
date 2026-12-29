@@ -22242,6 +22242,9 @@
     ],
     "changelog.d/P237.2.fixed.md": [
       "P237.2"
+    ],
+    "changelog.d/P237.4.fixed.md": [
+      "P237.4"
     ]
   },
   "bugs": [
