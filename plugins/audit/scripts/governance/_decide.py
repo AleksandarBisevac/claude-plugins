@@ -153,7 +153,12 @@ DECISIONS = {
     # no refusal a new start must clear: the drive asks the reviewer again for
     # the round the task holds before it asks the commit, so no `retry` is
     # offered here.
-    "commit-refused": (("rerun", "override", "block"), ("override", "block")),
+    # Which of `rerun`, `override`, `resume` and `reindex` is open is read off
+    # the refusal's kind (`COMMIT_REFUSAL_ROUTES`, through `withheld`): `resume`
+    # sends the refusal's words to the recorded writer session, `reindex` runs
+    # the plan's reindex verb and asks the commit again.
+    "commit-refused": (("rerun", "override", "resume", "reindex", "block"),
+                       ("override", "block")),
     "no-reviewer-return": (("redispatch", "not-asked"), ("not-asked",)),
     # A reviewer session's last message the drive's own filing refused for its
     # shape: the refusal is kept on the start, so the session is never filed
@@ -335,6 +340,58 @@ EXIT_CODES = {"done": 0, "stop": 1, "usage": 2, "dispatch": 3, "wait": 4,
 CANCELLED_BOUND = 2
 
 # --- deciding ------------------------------------------------------------------
+# How a commit refusal is answered, by the kind the task commit verb names it
+# with (its `refusalKind`): `resume` - the writer can change what was refused;
+# `reindex` - the plan's reindex verb can; `verdict` - the gate is measured
+# again, or the verdict overridden; `changed` - asking again is open, and
+# refused while the inputs it re-reads are unchanged since the refusal;
+# `block` - no answer of the drive changes it. A kind with no row here is
+# offered `block` alone. `close-evidence` routes by its cause: a missing
+# tests.add file is the writer's, a records-only diff is no work to commit.
+COMMIT_REFUSAL_ROUTES = {
+    "hook": "resume", "close-evidence": "resume",
+    "unheld-index-rows": "reindex",
+    "verdict": "verdict",
+    "foreign-staged": "changed", "ignored-declared": "changed",
+    "unreadable-status": "changed", "lock": "changed", "timeout": "changed",
+    "stage": "changed", "head-moved": "changed", "git-refused": "changed",
+    "journal-row": "changed",
+    "not-running": "block", "done-closed": "block", "attempt": "block",
+    "trailer": "block", "return-unread": "block", "committed-refused": "block",
+    "git-missing": "block"}
+# The answers each route leaves open besides `block`.
+ROUTE_ANSWERS = {"resume": ("resume",), "reindex": ("reindex",),
+                 "verdict": ("rerun", "override"), "changed": ("rerun",),
+                 "block": ()}
+
+
+def commit_refusal_route(pending):
+    """The route of a commit-refused record: the row of its `refusalKind`, the
+    route `close-evidence` takes by its `closeEvidence` cause, and `block` for
+    a kind with no row or a record naming no kind."""
+    kind = (pending or {}).get("refusalKind")
+    if kind == "close-evidence" and "tests-add-missing" not in (
+            (pending or {}).get("closeEvidence") or ()):
+        return "block"
+    return COMMIT_REFUSAL_ROUTES.get(kind, "block")
+
+
+def commit_refusal_why(pending, answer):
+    """The words a commit-refused `answer` its route does not open is refused
+    with, naming the refusal's kind."""
+    kind = (pending or {}).get("refusalKind") or "unnamed"
+    route = commit_refusal_route(pending)
+    if route == "resume" and answer == "resume":
+        return WITHHELD_WHY["resume"]
+    if route == "verdict" and answer == "override":
+        return WITHHELD_WHY["override"]
+    if kind not in COMMIT_REFUSAL_ROUTES:
+        return ("the refusal's kind %r has no row in the drive's routes, so "
+                "only block answers it" % (kind,))
+    return ("the refusal is of kind %r, which %s answers" % (kind, " or ".join(
+        ROUTE_ANSWERS[route] + ("block",))))
+
+
 # Why an answer is withheld, each in the words an answer to it is refused
 # with: a `commit-refused`'s `override`, and a `review-high`'s `resume`.
 WITHHELD_WHY = {
@@ -367,6 +424,8 @@ def withheld_why(pending, answer):
     """The words `answer` is refused with for the withheld answer of `pending`:
     `WITHHELD_WHY`'s, except a refused reviewer return's `resume`
     (`REFUSED_RESUME_WHY`)."""
+    if (pending or {}).get("decision") == "commit-refused":
+        return commit_refusal_why(pending, answer)
     if (pending or {}).get("decision") == "reviewer-return-refused" \
             and answer == "resume":
         return REFUSED_RESUME_WHY
@@ -378,8 +437,12 @@ def withheld_why(pending, answer):
 
 def withheld(pending):
     """The answers `pending`'s own record says cannot be honoured, as a tuple,
-    in `WITHHELD_WHY`'s order: of a `commit-refused`, `override` when its
-    refusal did not carry the gate verdict (`verdict` false or absent); of a
+    in `WITHHELD_WHY`'s order: of a `commit-refused`, every one of `rerun`,
+    `override`, `resume` and `reindex` its route (`commit_refusal_route`) does
+    not open, `override` too when the refusal did not carry the gate verdict
+    (`verdict` false or absent), and `resume` too when the record does not say
+    a writer session has a round left (`resumable`), and never `rerun` while
+    the record names a commit that landed (`landed`); of a
     `review-high`, `resume` when the record does not say a writer session is
     there with a round left (`resumable` false or absent); of a
     `reviewer-return-refused`, `re-review` when the session stated findings
@@ -393,8 +456,18 @@ def withheld(pending):
     and the refusal of an answer ask."""
     decision = (pending or {}).get("decision")
     if decision == "commit-refused":
-        return tuple(a for a, held in (("override", pending.get("verdict")),)
-                     if not held)
+        route = commit_refusal_route(pending)
+        open_now = set(ROUTE_ANSWERS[route])
+        if route == "verdict" and not pending.get("verdict"):
+            open_now.discard("override")
+        if route == "resume" and not pending.get("resumable"):
+            open_now.discard("resume")
+        # A refusal over a commit that was made closes on that commit by
+        # `rerun`, whatever its kind.
+        if pending.get("landed"):
+            open_now.add("rerun")
+        return tuple(a for a in ("rerun", "override", "resume", "reindex")
+                     if a not in open_now)
     if decision == "review-high":
         return () if pending.get("resumable") else ("resume",)
     # A reviewer session that stated findings is never replaced by a fresh one

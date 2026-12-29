@@ -862,8 +862,12 @@ STEPS = {
         "line": "decide commit-refused %(task)s: commit-task-work.py refused the "
                 "task's commit - %(why)s",
         "rule": ("The commit is not asked again until an answer: the verb's "
-                 "own words say which check refused. rerun asks it once more, "
-                 "for when the tree or the plan was settled meanwhile - over a "
+                 "own words say which check refused, and its kind which "
+                 "answers are offered. resume sends those words to the writer "
+                 "session, for a hook or a missing tests.add file; reindex "
+                 "runs the plan's reindex verb and asks the commit again; "
+                 "rerun asks it once more, refused while the index and the "
+                 "declared files are as they were at the refusal - over a "
                  "refused gate verdict it measures the gate first, and the "
                  "commit is asked over that run; override "
                  "is offered only when the refusal is the gate verdict's, and "
@@ -6070,8 +6074,8 @@ ANSWER_SPENDS = {
     "measure-base": None, "no-change": None, "no-ff": None, "not-asked": None,
     "not-reachable": None, "one-more-round": None, "override": None,
     "queued": None, "re-review": None,
-    "recheck": None, "redispatch": None, "redo": None, "rerun": None,
-    "resume": SPENDS_ROUND, "retry": SPENDS_ATTEMPT, "sign-off": None,
+    "recheck": None, "redispatch": None, "redo": None, "reindex": None,
+    "rerun": None, "resume": SPENDS_ROUND, "retry": SPENDS_ATTEMPT, "sign-off": None,
     "widen": None, ("review-high", "resume"): SPENDS_ROUND}
 # The key the start's base mark carries while a red decided over it is
 # unknown and its base can still be measured - stopped before a reading, or
@@ -13153,9 +13157,34 @@ def words_or_not_kept(ctx, task, kind, digest, remedy):
 # again (`refused_commit`). It holds the exit code, the run it refused over,
 # whether it is the verdict's refusal and the words' digest - never the words.
 COMMIT_REFUSAL = "commitRefusal"
+# The head of the prompt a commit refusal's `resume` sends the writer session.
+COMMIT_REFUSED_HEAD = ("The task commit was refused, and the refusal names "
+                       "something in your change to fix:")
 
 
-def commit_refused(ctx, task, code, text, verdict=False, landed=None):
+def rerun_inputs_digest(ctx, task):
+    """A digest of what asking the commit again re-reads: the index's staged
+    list and the porcelain status of the task's declared files, in the tree the
+    task runs in. None when git would not describe either - never a digest an
+    unreadable tree could share with a readable one."""
+    tree = member_tree(ctx, task["id"]) or ctx["gitRoot"]
+    hc = _loader.load_hooks_config(modname="audit__config")
+    top = hc.checkout_top(tree) or tree
+    project = member_project(ctx, tree) or ctx["project"]
+    specs = sorted(set(spec for spec in (
+        hc.plan_to_git(str(f).split(":")[0], top, project)
+        for f in plan_task(ctx, task).get("files") or []) if spec))
+    staged = _git_run(top, ["diff", "--cached", "--name-only", "-z"])
+    status = _git_run(top, ["status", "--porcelain", "-z",
+                            "--untracked-files=all", "--no-renames", "--"]
+                      + specs) if specs else (0, b"", None)
+    if staged[0] != 0 or status[0] != 0:
+        return None
+    return hashlib.sha256(staged[1] + b"\0--\0" + status[1]).hexdigest()[:16]
+
+
+def commit_refused(ctx, task, code, text, verdict=False, landed=None,
+                   kind="", causes=None):
     """The decision a refused task commit stops at, `commit-refused`: the verb's
     own words, whole - the refusal and the remedy it names are what the human
     answers over - collapsed to one line, which the signal line bounds as it
@@ -13170,10 +13199,18 @@ def commit_refused(ctx, task, code, text, verdict=False, landed=None):
     (`carries_verdict`): `override` is offered only then (`_decide.withheld`).
     `landed` is `{"sha", "why"}` for a run that committed and was not
     confirmed as this attempt's commit: the decision carries the SHA as
-    `landed` and the reason as `landedWhy`, and `rerun` closes on it."""
+    `landed` and the reason as `landedWhy`, and `rerun` closes on it.
+    `kind` is the answer's `refusalKind` and `causes` its `closeEvidence`: the
+    answers open are read off them (`_decide.commit_refusal_route`), and the
+    refusal records the inputs digest an asking again is refused over while
+    it is unchanged (`rerun_inputs_digest`)."""
     words = " ".join((text or "").split())
     held = {"code": code, WORDS_DIGEST: words_digest(words),
             "verdict": bool(verdict), "run": newest_run_id(plan_task(ctx, task))}
+    if kind:
+        held.update({"refusalKind": kind, "inputs": rerun_inputs_digest(ctx, task)})
+        if causes:
+            held["closeEvidence"] = sorted(causes)
     if landed:
         held.update({"landed": landed["sha"], "landedWhy": landed["why"]})
     stop = note_mark(ctx, task, COMMIT_REFUSAL, held)
@@ -13193,14 +13230,19 @@ def refusal_decision(ctx, task, held, words=None):
         words = words_or_not_kept(
             ctx, plan_task(ctx, task), COMMIT_REFUSAL, held.get(WORDS_DIGEST),
             "answer rerun to ask the commit again and read them")
+    session = recorded_session(task)
     return decision(ctx, "commit-refused", task,
                     "exit %d: %s" % (held["code"], words),
                     extra=dict({"code": held["code"], "verdict": held["verdict"],
+                                "session": session, "resumable": session is not None
+                                and writer_state(ctx, task)["resumes"] < MAX_RESUME_ROUNDS,
+                                "failing": [words], "prompt": COMMIT_REFUSED_HEAD,
                            STOP_BASIS: "exit %d: the task's commit was refused%s"
                            % (held["code"], " at its gate verdict"
                               if held["verdict"] else "")},
-                               **{k: held[k] for k in ("landed", "landedWhy")
-                                  if held.get(k)}))
+                               **{k: held[k] for k in (
+                                   "landed", "landedWhy", "refusalKind",
+                                   "closeEvidence", "inputs") if held.get(k)}))
 
 
 def refused_commit(ctx, task):
@@ -13213,6 +13255,32 @@ def refused_commit(ctx, task):
     if not isinstance(held, dict) or held.get("run") != newest_run_id(fresh):
         return None
     return refusal_decision(ctx, task, held)
+
+
+def commit_refusal_repair(ctx, task, pending, answer, reason):
+    """`resume` or `reindex` of a commit-refused decision. `resume` sends the
+    refusal's words to the recorded writer session as its prompt, in the next
+    round (`resume_writer`), the gate run it stood on spent so the round is
+    measured afresh; `reindex` runs the plan's reindex verb, and the close the
+    step reaches next asks the commit again. Either spends the recorded
+    refusal; None when the step goes on, else the stop."""
+    stop = note_mark(ctx, task, COMMIT_REFUSAL, False)
+    if stop is not None:
+        return stop
+    if answer == "resume":
+        stop = spend_run(ctx, task)
+        if stop is not None:
+            return stop
+        return resume_writer(ctx, task, dict(pending, **{
+            OPERATOR_REASON_KEY: reason, RESUME_KIND_KEY: "commit refusal"}),
+            member_tree(ctx, task["id"]))
+    _out, stop = _verb_or_stop(ctx, "audit-task.py", [
+        "reindex", ctx["manifest"], "--project-dir", ctx["project"]])
+    if stop is not None:
+        return stop
+    ctx["did"].append("%s: the plan's fileIndex was re-derived, and the commit "
+                      "is asked again" % (task["id"],))
+    return None
 
 
 def carries_verdict(answer):
@@ -13312,8 +13380,11 @@ def refused_or_landed(ctx, task, code, answer, text):
             "the commit of this attempt is %s, not this one" % (own[:12],)
             if own else "no commit of this attempt carrying its journal row "
             "and holding its declared files is found")}
+    read = answer if isinstance(answer, dict) else {}
     return None, commit_refused(ctx, task, code, text,
-                                verdict=carries_verdict(answer), landed=landed)
+                                verdict=carries_verdict(answer), landed=landed,
+                                kind=str(read.get("refusalKind") or ""),
+                                causes=read.get("closeEvidence"))
 
 
 HELD_ASIDE = "dirty before the attempt, or no start snapshot to tell"
@@ -13550,7 +13621,8 @@ def settle_aside(ctx, phase, task, paths, code, text):
     if why is not None:
         return commit_refused(ctx, task, code, "%s\n%s %s not set "
                               "aside: %s" % (text.rstrip("\n"), PREFIX,
-                                             ", ".join(plan_paths), why))
+                                             ", ".join(plan_paths), why),
+                              kind="attempt")
     rel = project_relative(ctx, patch)
     said = ("set aside before the commit, outside the task's files: %s - the "
             "writer's change kept as %s (`git apply` it from the checkout's top to "
@@ -19930,6 +20002,20 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
     if pending["decision"] == DEFERRED_INCONCLUSIVE:
         return deferred_inconclusive_answer(ctx, manifest, phase, answer,
                                             reason)
+    if pending["decision"] == "commit-refused" and answer in ("resume", "reindex"):
+        return commit_refusal_repair(ctx, task, pending, answer, reason)
+    if pending["decision"] == "commit-refused" and answer == "rerun" \
+            and not pending.get("landed") \
+            and _decide.commit_refusal_route(pending) == "changed":
+        now = rerun_inputs_digest(ctx, task)
+        if now is not None and now == pending.get("inputs"):
+            return _stopped(ctx, "answer-outcome", "%s: rerun asks the commit over "
+                            "the same inputs it was refused over - the index's "
+                            "staged list and the declared files' status are "
+                            "unchanged since the refusal of kind %r. Change "
+                            "what its words name in the index or the declared "
+                            "files first, or answer block" % (
+                                task["id"], pending.get("refusalKind")))
     if pending["decision"] == "commit-refused" and answer in ("rerun", "override"):
         # The commit is asked again, by the close the step reaches next: with
         # the human's reason as the verb's `--override-verdict` for an

@@ -37294,18 +37294,21 @@ def _commit_refused_cases(check):
         kept_e = [_caught(M.answer_refusal, ctx, pending_e, a, "r")
                   for a in ("rerun", "block")]
         check("%s: the refusal came before the verdict check, so the decision "
-              "offers rerun and block and not override - the answer line and "
+              "offers block alone, as its kind is one no answer clears - the answer line and "
               "the reason line name no override, and --answer override is "
-              "refused whatever the reason - while rerun and block stay "
-              "answerable: %r" % (label, (text_e[-200:], refused_e, kept_e)),
+              "refused whatever the reason, as is rerun, naming the kind - "
+              "while block stays answerable: %r"
+              % (label, (text_e[-200:], refused_e, kept_e)),
               isinstance(said_e, dict)
               and text_e.startswith("decide commit-refused P1.1")
-              and "--answer rerun|block" in text_e
+              and "--answer block" in text_e
               and "override" not in text_e.split("--answer", 1)[1]
               and pending_e.get("decision") == "commit-refused"
               and not pending_e.get("verdict")
               and isinstance(refused_e, str) and "override" in refused_e
-              and kept_e == [None, None]
+              and isinstance(kept_e[0], str)
+              and "kind %r" % (pending_e.get("refusalKind"),) in kept_e[0]
+              and kept_e[1] is None
               and len(_commit_calls(calls)) == 1)
 
     # THE OTHER DIRECTION: a guard that withheld override everywhere would pass
@@ -37350,6 +37353,7 @@ def _commit_refused_cases(check):
           and ("--override-verdict=" + dashed) in ran_d[1]
           and dashed not in ran_d[1])
     _refusal_off_plan_cases(check)
+    _refusal_kind_route_cases(check)
 
 
 # A refusal's words name what the verb saw: an untracked file's name, a commit
@@ -37372,6 +37376,106 @@ def _rk_names(text):
     spelling of the path."""
     plain = text.replace("\\u002f", "/").replace("\\/", "/")
     return [w for w in (_RK_PATH, "untracked-notes", _RK_HOOK) if w in plain]
+
+
+def _refusal_kind_route_cases(check):
+    """A commit refusal offers the answers its kind can be cleared by: a hook
+    refusal is the writer's, so `resume` sends its words to the writer session
+    and `rerun` is withheld; a foreign-staged refusal is asked again only once
+    the index or the declared files changed; a verdict refusal keeps `rerun`
+    and `override`."""
+    hook_words = "pre-commit hook refused: trailing whitespace in src/a.py"
+    root = os.path.realpath(_harness.fixture_root("drive-refusal-kind-"))
+    _harness.git(root, "init", "-q")
+    try:
+        M, why = _unit_driver("drive_phase_refusal_kind")
+        if M is None:
+            check("rkr1 the driver loads", False, why)
+            return
+
+        def refused(kind, words, verdict=False):
+            task_u = _step_task()
+            phase = _step_phase([task_u], key="phase")
+            held = {"state": "refused"} if verdict else None
+            answer = _commit_verb_answer("refused", why=words, kind=kind,
+                                         verdict=held)
+            text = _commit_verb_answer("refused", text=True, why=words,
+                                       kind=kind, verdict=held)
+            _step_rig(M, phase, answers={"commit-task-work.py": lambda args: (
+                answer if "--json" in args else text)})
+            ctx = _step_ctx(gitRoot=root, project=root)
+            M.recorded_session = lambda task: "sess-1"
+            said = _text_of(_caught(M.close_task, ctx, phase, task_u))
+            return ctx, phase, task_u, said, dict(_computed(M))
+
+        ctx, phase, task_u, said, pending = refused("hook", hook_words)
+        sent = []
+        M.spend_run = lambda ctx, task: None
+        M.resume_writer = lambda ctx, task, pend, tree=None: sent.append(
+            M.resume_prompt(pend.get("failing") or [], pend.get("prompt"))) or None
+        manifest = M.load_phase(ctx)[0]
+        resumed = M.apply_answer(ctx, manifest, phase, pending, "resume", "")
+        check("rkr1 a hook refusal offers resume and withholds rerun, and "
+              "--answer resume sends the hook's words to the writer session: %r"
+              % ((said[:400], pending.get("refusalKind"), resumed, sent),),
+              pending.get("refusalKind") == "hook"
+              and M._decide.withheld(pending) == ("rerun", "override", "reindex")
+              and "--answer resume|block" in said
+              and len(sent) == 1 and sent[0].count(hook_words) == 1
+              and resumed is None)
+
+        staged_words = "the git index holds src/other.py, which no task declares"
+        ctx, phase, task_u, said, pending = refused("foreign-staged", staged_words)
+        manifest = M.load_phase(ctx)[0]
+        M.ask_rerun = lambda ctx, task: None
+        same = _text_of(M.apply_answer(ctx, manifest, phase, pending, "rerun", ""))
+        with open(os.path.join(root, "other.py"), "w", encoding="utf-8") as fh:
+            fh.write("x = 1\n")
+        _harness.git(root, "add", "other.py")
+        changed = M.apply_answer(ctx, manifest, phase, pending, "rerun", "")
+        check("rkr2 a foreign-staged refusal answered rerun over an unchanged "
+              "index is refused naming what must change, and accepted once the "
+              "index changed: %r" % ((said[:300], pending.get("inputs"), same,
+                                      changed),),
+              "--answer rerun|block" in said and bool(pending.get("inputs"))
+              and "unchanged since the refusal" in same
+              and "'foreign-staged'" in same
+              and changed is None)
+
+        # A refusal over a commit that landed keeps `rerun`, which closes on
+        # that commit, whatever its kind, and the inputs digest does not hold
+        # it; the twin, the same kind with no commit, is offered block alone.
+        landed_words = "the commit was made and the journal row is missing"
+        ctx, phase, task_u, said, pending = refused("committed-refused",
+                                                    landed_words)
+        manifest = M.load_phase(ctx)[0]
+        twin = dict(pending)
+        landed = dict(pending, landed="abc123def456", landedWhy="not confirmed")
+        on_landed = M.answer_refusal(ctx, landed, "rerun", "")
+        on_twin = M.answer_refusal(ctx, twin, "rerun", "")
+        block_twin = M.answer_refusal(ctx, twin, "block", "r")
+        changed = dict(pending, refusalKind="head-moved",
+                       inputs=M.rerun_inputs_digest(ctx, task_u),
+                       landed="abc123def456", landedWhy="not confirmed")
+        closed_on = M.apply_answer(ctx, manifest, phase, changed, "rerun", "")
+        check("rkr4 a committed-refused refusal carrying landed accepts rerun, "
+              "and a landed head-moved one is not held by an unchanged inputs "
+              "digest, while the twin with no landed is offered block alone: %r"
+              % ((said[:200], on_landed, on_twin, block_twin, closed_on),),
+              pending.get("refusalKind") == "committed-refused"
+              and "--answer block" in said
+              and on_landed is None and block_twin is None
+              and isinstance(on_twin, str) and "'committed-refused'" in on_twin
+              and closed_on is None)
+
+        ctx, phase, task_u, said, pending = refused(
+            "verdict", "the gate verdict refuses", verdict=True)
+        check("rkr3 THE TWIN: a verdict refusal still offers rerun and override, "
+              "and no resume: %r" % ((said[:300], M._decide.withheld(pending)),),
+              M._decide.withheld(pending) == ("resume", "reindex")
+              and "--answer rerun|override|block" in said)
+    finally:
+        _harness.remove_tree(root)
 
 
 def _refusal_off_plan_cases(check):

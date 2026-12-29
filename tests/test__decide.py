@@ -216,7 +216,7 @@ def _cases(check):
           "--reason (rerun does not), it prints as a judge step, and its "
           "process exit is 0 beside a stop's 1: %r / %r / %r"
           % (offered, needs, M.verb_of("decide-commit-refused")),
-          tuple(offered) == ("rerun", "override", "block")
+          tuple(offered) == ("rerun", "override", "resume", "reindex", "block")
           and tuple(needs) == ("override", "block")
           and M.verb_of("decide-commit-refused") == "judge"
           and M.process_exit(M.verb_of("decide-commit-refused")) == 0
@@ -225,18 +225,86 @@ def _cases(check):
     # `override` goes over the gate verdict and no other refusal, so what the
     # pending record says decides whether it is offered. The allow case (a
     # verdict carried) is the one a guard that withheld it everywhere fails.
-    carried = {"decision": "commit-refused", "verdict": True}
-    earlier = {"decision": "commit-refused", "verdict": False}
-    unsaid = {"decision": "commit-refused"}
+    carried = {"decision": "commit-refused", "verdict": True,
+               "refusalKind": "verdict"}
+    earlier = {"decision": "commit-refused", "verdict": False,
+               "refusalKind": "verdict"}
+    unsaid = {"decision": "commit-refused", "refusalKind": "verdict"}
     other = {"decision": "gate-red", "verdict": False}
     got = [M.withheld(p) for p in (carried, earlier, unsaid, other, None)]
     check("dc13 override is withheld from a commit-refused whose refusal "
           "carried no gate verdict, also when the record does not say, and "
           "from no other decision, nor from a refusal that carried the "
           "verdict: %r" % (got,),
-          got == [(), ("override",), ("override",), (), ()]
+          got == [("resume", "reindex"), ("override", "resume", "reindex"),
+                  ("override", "resume", "reindex"), (), ()]
           and set(M.WITHHELD_WHY) == {"override", "resume", "redispatch",
                                       "re-review", "no-change"})
+
+    # The refusal's kind decides which answers are open. A hook refusal is the
+    # writer's to fix, so `rerun` is withheld and `resume` open while a session
+    # has a round; its twin, a verdict refusal, keeps `rerun`. A kind with no
+    # row is offered block alone, and the refusal words name it.
+    def kinds(kind, **extra):
+        return M.withheld(dict({"decision": "commit-refused",
+                                "refusalKind": kind}, **extra))
+    hook = kinds("hook", resumable=True)
+    hook_spent = kinds("hook", resumable=False)
+    verdict = kinds("verdict", verdict=True)
+    staged = kinds("foreign-staged")
+    unheld = kinds("unheld-index-rows")
+    closed = kinds("not-running")
+    unknown = kinds("no-such-kind")
+    tests_missing = kinds("close-evidence", resumable=True,
+                          closeEvidence=["tests-add-missing"])
+    records_only = kinds("close-evidence", resumable=True,
+                         closeEvidence=["records-only"])
+    why = M.withheld_why({"decision": "commit-refused",
+                          "refusalKind": "no-such-kind"}, "rerun")
+    check("dc31 withheld of a commit-refused reads its refusalKind: a hook "
+          "withholds rerun and keeps resume, a verdict keeps rerun and "
+          "override, foreign-staged keeps rerun alone, unheld-index-rows keeps "
+          "reindex, not-running and an unrowed kind keep block alone, and "
+          "close-evidence resumes only over a missing tests.add file: %r"
+          % ([hook, hook_spent, verdict, staged, unheld, closed, unknown,
+              tests_missing, records_only, why],),
+          hook == ("rerun", "override", "reindex")
+          and hook_spent == ("rerun", "override", "resume", "reindex")
+          and verdict == ("resume", "reindex")
+          and staged == ("override", "resume", "reindex")
+          and unheld == ("rerun", "override", "resume")
+          and closed == ("rerun", "override", "resume", "reindex")
+          and unknown == closed
+          and tests_missing == hook
+          and records_only == closed
+          and "'no-such-kind'" in why and "only block" in why)
+
+    # Every kind the commit verb names has a row in the drive's routes, so no
+    # named kind falls to the block-only default by omission.
+    # A record naming no kind is offered block alone and named `unnamed`;
+    # a refusal over a commit that landed keeps `rerun`, which closes on it,
+    # whatever its kind - the twin is the same kind with no `landed`.
+    kindless = M.withheld({"decision": "commit-refused"})
+    kindless_why = M.withheld_why({"decision": "commit-refused"}, "rerun")
+    landed = M.withheld({"decision": "commit-refused",
+                         "refusalKind": "committed-refused", "landed": "abc123"})
+    unlanded = M.withheld({"decision": "commit-refused",
+                           "refusalKind": "committed-refused"})
+    check("dc33 a kindless commit refusal is offered block alone and named "
+          "unnamed, and a landed one keeps rerun while its unlanded twin is "
+          "offered block alone: %r" % ([kindless, kindless_why, landed,
+                                        unlanded],),
+          kindless == ("rerun", "override", "resume", "reindex")
+          and "'unnamed'" in kindless_why
+          and landed == ("override", "resume", "reindex")
+          and unlanded == ("rerun", "override", "resume", "reindex"))
+
+    import _scoped_commit
+    check("dc32 every refusal kind of the task commit verb has a route row, "
+          "and every row names a kind it defines: %r" % (sorted(
+              set(_scoped_commit.REFUSAL_KINDS) ^ set(M.COMMIT_REFUSAL_ROUTES)),),
+          set(_scoped_commit.REFUSAL_KINDS) == set(M.COMMIT_REFUSAL_ROUTES)
+          and set(M.COMMIT_REFUSAL_ROUTES.values()) <= set(M.ROUTE_ANSWERS))
 
     # A bug's fix task's no-change decision withholds the no-change answer;
     # the second direction - a decision naming no bug keeps it - is what a
