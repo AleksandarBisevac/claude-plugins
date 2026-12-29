@@ -1,7 +1,7 @@
 {
   "id": "P237",
   "title": "Every open low bug is fixed before 4.1",
-  "status": "pending",
+  "status": "in_progress",
   "description": "Low batch before 4.1: every open bug of the plan (BUG-171..BUG-177, BUG-179..BUG-183), with the findings carried onto BUG-174 and BUG-182 verified one by one against main. Findings that touch drive-phase.py are kept in one chain of four tasks so they meet the parallel phase's edits as few times as possible.",
   "desiredOutcome": "No bug of the plan is open: the carried low review findings of the two field-report phases and of the gate-coverage phase are fixed or closed with evidence, the doctor's standing-approval cases hold inside a writer session, the base measurement weighs its setup before choosing inline or background, a declared directory counts as named by a run naming a file under it, the floor sweep runs under an interpreter named python3.8, the three CI flakes are fixed at their cause, and the four unattributed CI regression pairs are each attributed.",
   "testGate": [
@@ -9,8 +9,8 @@
     "python3 tools/measure-context.py --gate"
   ],
   "blockedBy": [],
-  "baseRef": null,
-  "branch": null,
+  "baseRef": "a9d8c2cc1f9ebb6e56cb30c33bb254e9da5a560c",
+  "branch": "audit/p237-every-open-low-bug-is-fixed-be",
   "mergedAt": null,
   "review": {
     "tool": null,
@@ -23,12 +23,15 @@
     {
       "id": "P237.1",
       "title": "A red's base measurement weighs its setup before choosing inline or background, and never counts a resource wait against the inline bound",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Five findings in the base-measurement path of drive-phase.py. Line numbers are at main 25b6d1f12.\n\n1. (closes the bug linked to this task) drive-phase.py measure path ~7558: `due, why = gate_in_background(ctx, _evio.red_step_names(row))` decides inline vs background from the red steps' recorded mean alone (gate_in_background ~15321). The cost of executor.worktreeSetup in the base tree (base_tree_setup ~7005, run by _base_in ~6927) never enters it, so a project with a slow setup is sent to the background only after an inline cut, having paid the setup once inline and again in the background tree. REQUIRED: for a base measurement, the choice adds the setup's cost to the steps' mean. The setup's seconds are recorded by manage-worktrees (`seconds` in the setup record, manage-worktrees.py ~610/~817): record them on the base mark's BASE_SETUP_KEY entry when base_tree_setup returns, and read the newest recorded figure for the same command. A declared setup with no recorded duration is a duration nobody can know before it runs, which is exactly the rule gate_in_background already applies to joined steps: background, with a reason saying so. No setup declared: unchanged. Do this in the base caller (or a small helper beside it), not by widening gate_in_background's signature for every caller - it has five callers (`grep -n \"gate_in_background(\" plugins/audit/scripts/governance/drive-phase.py`). RED FIRST: drop the setup term and the first and third cases go red.\n\n2. Carried review finding (setup unbounded, base_tree_setup ~6889-6910 then): PARTLY FIXED ALREADY. The setup now runs through run_verb_bounded with the inline bound and the step gets only what is left (_base_in ~6947-6961), and an empty error now falls back to `exit N` (base_tree_setup ~7031), so `did not complete ()` cannot be printed. The remaining half is item 1. State this in the return with the line numbers.\n\n3. Carried review finding (a setup cut inline is paid twice): the fragment changelog.d/P230.39-5a4.fixed.md claims \"a setup stopped at the bound hands the base to the background run, which skips a setup that already finished\". False: take_base ~7129 clears the mark's tree after a cut and the background run builds a fresh tempfile.mkdtemp tree (~6757), so ensure_tree_setup's completed record is gone and the setup runs again. With item 1 the case shrinks to a first-ever setup with no recorded duration, which now goes to the background before any inline run. REQUIRED: reword that sentence of the fragment to what the code does (a setup with no recorded duration, or one whose recorded duration with the steps' mean passes the bound, is measured in the background; a base cut inline is measured again from a fresh tree, setup included). If that path was dropped from --files, leave the fragment and say so in the return.\n\n4. Carried review finding (no end-to-end pin of the setup outcome on the background path): tests/test_drive_phase.py bts1-bts17 (~46880-47830) call _base_in and mark_after directly and stub base_held, so no case shows the setup key surviving mark_keeper/put_base, fold_reading's dict(held, **progress) and decided_mark. Reading says it survives; add the pin (the fifth tests.add entry). RED FIRST: drop BASE_SETUP_KEY from the fields the fold carries and the case goes red.\n\n5. From the gate-coverage phase review: a resource wait inside the bounded inline --base-of run (_base_run_in ~6964, run_verb_bounded ~1355) counts against the inline bound, so a run that waits behind another run's resource is cut and relaunched in the background, wasting the wait. REQUIRED, same rule as item 1: a wait whose length nobody can know goes to the background before the run starts. Before an inline base run, ask whether any resource the red steps declare is held by another run (the resource lock's holder file that _locks.resource_paths names, read through what _locks already exposes; do NOT edit _locks.py - another task of this phase edits it in the same wave - and if no existing reader answers, stop and say so in the return rather than widening the task). If held, launch in the background with the reason naming the resource and holder. RED FIRST: skip the check and the held-resource case goes red.\n\nDEPENDANTS you answer for: every caller of gate_in_background (unchanged behaviour for gates with no setup), take_base, launch_base, measure_launch, fold_progress, mark_after, the base mark schema readers (base_held), and the bts*/kb*/rnc* cases (stay green).\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
         "tests/test_drive_phase.py",
-        "changelog.d/P230.39-5a4.fixed.md"
+        "changelog.d/P230.39-5a4.fixed.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tests/test__refs.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -50,14 +53,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-29T01:46:32Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -67,9 +70,41 @@
           "at": "2026-12-29T01:38:53Z",
           "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
           "origin": "tool"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
         }
       ],
-      "bugId": "BUG-175-5a4"
+      "bugId": "BUG-175-5a4",
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-29T01:46:32Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-29T01:46:32Z",
+        "dirtyPaths": 3,
+        "record": "f6c6433a05cb20af3afd0173949293ec"
+      }
     },
     {
       "id": "P237.2",
@@ -82,7 +117,12 @@
         "tools/lints/_deps.py",
         "plugins/audit/reference/orchestrator.md",
         "tests/test__refs.py",
-        "plugins/audit/reference/verbs-in-full.md"
+        "plugins/audit/reference/verbs-in-full.md",
+        "tools/affected.py",
+        "tests/test__deps.py",
+        "tests/test_drive_phase.py",
+        ".claude/hooks/guard-uncommitted.py",
+        "tools/prove-gates.py"
       ],
       "tests": {
         "mode": "regression",
@@ -128,6 +168,41 @@
           "at": "2026-12-29T01:39:07Z",
           "text": "declared to answer a reading: tests/test__refs.py reads tools/lints/_deps.py - names its path and parses source in `_cases()`",
           "origin": "tool"
+        },
+        {
+          "reader": "tests/test__deps.py",
+          "reads": "tools/lints/_deps.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test__deps.py reads tools/lints/_deps.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tools/lints/_deps.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tools/affected.py reads tools/lints/_deps.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "tools/lints/_deps.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads tools/lints/_deps.py - quotes its text beside its path: 'an OTHER_WRITERS row'",
+          "origin": "tool"
+        },
+        {
+          "reader": ".claude/hooks/guard-uncommitted.py",
+          "reads": "plugins/audit/reference/orchestrator.md",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: .claude/hooks/guard-uncommitted.py reads plugins/audit/reference/orchestrator.md - quotes its text beside its path: 'never `git push`/force-push/`stash`'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/reference/orchestrator.md",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/reference/orchestrator.md - quotes its text beside its path: '## Reporting'",
+          "origin": "tool"
         }
       ],
       "bugId": "BUG-173-5a4"
@@ -142,7 +217,10 @@
         "tests/test__affected_tests.py",
         "plugins/audit/reference/execute-task.md",
         "tests/test_audit_task.py",
-        "changelog.d/P230.14.changed.md"
+        "changelog.d/P230.14.changed.md",
+        "tests/test__refs.py",
+        "tools/prove-gates.py",
+        "tests/test__impact.py"
       ],
       "tests": {
         "mode": "gate-only",
@@ -170,7 +248,29 @@
       "startedAt": null,
       "completedAt": null,
       "verifiedBy": [],
-      "notes": [],
+      "notes": [
+        {
+          "reader": "tests/test__impact.py",
+          "reads": "plugins/audit/scripts/status/_impact.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test__impact.py reads plugins/audit/scripts/status/_impact.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/reference/execute-task.md",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/reference/execute-task.md - quotes its text beside its path: '`jest`, `vitest` and `maestro`. The output decides'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_audit_task.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_audit_task.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        }
+      ],
       "bugId": "BUG-172-5a4"
     },
     {
@@ -180,7 +280,8 @@
       "description": "Three findings in plugins/audit/scripts/governance/run-test-gate.py, all still present at main 25b6d1f12.\n\n1. (closes the bug linked to this task) _names_declared (~2791) compares a declared entry (line range stripped) to the runner's named paths through _evidence_io.listed_by, which matches only by equality or a path suffix. A declared directory entry `docs` with a run naming `docs/x.md` gives overlap [] and \"declared but not named by the run: docs\", although _task_outputs.covers, the one rule for a declared path, says the entry holds that file. Reproduced at main: coverage(['docs'], ['docs/x.md']) returns ([], '... declared but not named by the run: docs'). REQUIRED: _names_declared also answers True when some named path is covered by the entry (_task_outputs.covers, or the hooks' covers the module already reaches - do not write a third copy of the rule). The same predicate feeds derived_step_gap (~2805); state in the return whether a derived listing can hold a directory and that the change is right there too. RED FIRST: remove the covers arm and the first case goes red.\n\n2. Carried finding: _unmatched_base_why (~605) produces \"<BASE_RAN_NO_CHECK> (exit N, nothing counted or named)\" for a declared step whose same-named base step answered but measured nothing; no case in tests/test_run_test_gate.py asserts it (kb8/rnc1 reach base_unmeasured and base_need instead). REQUIRED: the second tests.add case and its twin. RED FIRST: make _unmatched_base_why skip the ran_none arm and the case goes red.\n\n3. Carried finding: in _charge_words (~788), the derived/per-suite branch (~836-846) filters the answering base steps by _ev.step_measured, so when the base step that ran the suite measured nothing the word becomes \"<suite> (no step of the base run ran it)\", not the ran-no-check word. drive-phase.py base_ran_nothing (~7059) looks for _evidence_io.BASE_RAN_NO_CHECK in the unknown words, so such a base is never marked unknowable by mark_after and never counted toward UNMEASURED_BOUND; only the whole-step shape is. REQUIRED: in that branch, when no measured step answers but a step that runs the suite (_ev.step_runs_suite) answered without measuring, emit the same ran-no-check wording _unmatched_base_why uses (share it, do not spell it twice). Do not edit drive-phase.py: base_ran_nothing already reads the word. RED FIRST: revert the branch and the third case goes red.\n\nDEPENDANTS you answer for: coverage's callers (the NO OVERLAP signal and the run row's basis), derived_step_gap, base_red and its readers in drive-phase.py (base_ran_nothing, mark_after - read them and state they hold), and the existing kb*/rnc*/pr* cases. A later field-report phase reworks how a step that ran nothing is detected (_evidence_io.step_measured); keep this change to the word and the branch so that work composes with it.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
       "files": [
         "plugins/audit/scripts/governance/run-test-gate.py",
-        "tests/test_run_test_gate.py"
+        "tests/test_run_test_gate.py",
+        "tools/check-example-ledgers.py"
       ],
       "tests": {
         "mode": "regression",
@@ -216,6 +317,13 @@
           "reads": "plugins/audit/scripts/governance/run-test-gate.py",
           "at": "2026-12-29T01:39:27Z",
           "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/check-example-ledgers.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tools/check-example-ledgers.py reads plugins/audit/scripts/governance/run-test-gate.py - quotes its text beside its path: 'the work under test declares no files'",
           "origin": "tool"
         }
       ],
@@ -347,7 +455,9 @@
       "files": [
         "tests/test_audit_journal.py",
         "plugins/audit/scripts/governance/audit-journal.py",
-        "plugins/audit/scripts/governance/_journal_io.py"
+        "plugins/audit/scripts/governance/_journal_io.py",
+        "tests/test__journal_io.py",
+        "tools/sweep-selftests.py"
       ],
       "tests": {
         "mode": "regression",
@@ -383,6 +493,20 @@
           "reads": "plugins/audit/scripts/governance/audit-journal.py",
           "at": "2026-12-29T01:39:46Z",
           "text": "declared to answer a reading: tests/test_audit_journal.py reads plugins/audit/scripts/governance/audit-journal.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__journal_io.py",
+          "reads": "plugins/audit/scripts/governance/_journal_io.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test__journal_io.py reads plugins/audit/scripts/governance/_journal_io.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/sweep-selftests.py",
+          "reads": "plugins/audit/scripts/governance/_journal_io.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tools/sweep-selftests.py reads plugins/audit/scripts/governance/_journal_io.py - names its path and parses source in `_claude_watch_cases()`",
           "origin": "tool"
         }
       ],
@@ -446,7 +570,9 @@
         "tests/test__task_timing.py",
         "plugins/audit/scripts/governance/_locks.py",
         "tests/test__locks.py",
-        "tests/test__manifest_merge.py"
+        "tests/test__manifest_merge.py",
+        "tools/affected.py",
+        "plugins/audit/scripts/manifest/_manifest_merge.py"
       ],
       "tests": {
         "mode": "regression",
@@ -488,6 +614,20 @@
           "reads": "plugins/audit/scripts/governance/_locks.py",
           "at": "2026-12-29T01:39:59Z",
           "text": "declared to answer a reading: tests/test__locks.py reads plugins/audit/scripts/governance/_locks.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/_locks.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/_locks.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "plugins/audit/scripts/manifest/_manifest_merge.py",
+          "reads": "tests/test__manifest_merge.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: plugins/audit/scripts/manifest/_manifest_merge.py reads tests/test__manifest_merge.py - quotes its text beside its path: 'the newest one'",
           "origin": "tool"
         }
       ]
@@ -588,7 +728,10 @@
         "plugins/audit/scripts/status/audit-lookup.py",
         "tests/test_audit_lookup.py",
         "plugins/audit/scripts/manifest/_areas.py",
-        "tests/test__areas.py"
+        "tests/test__areas.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tests/test__refs.py"
       ],
       "tests": {
         "mode": "regression",
@@ -644,6 +787,27 @@
           "at": "2026-12-29T01:40:22Z",
           "text": "declared to answer a reading: tests/test__areas.py reads plugins/audit/scripts/manifest/_areas.py - its own suite",
           "origin": "tool"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
         }
       ]
     },
@@ -657,7 +821,17 @@
         "tests/test_py_launch.py",
         "tests/test_drive_without_model.py",
         "tests/test_run_test_gate.py",
-        "tests/test_drive_phase.py"
+        "tests/test_drive_phase.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tests/test__refs.py",
+        "tools/prove-gates.py",
+        "tools/sweep-selftests.py",
+        "tests/test__affected_tests.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/stamp-verification.py",
+        "tests/test__runner_collects.py",
+        "tests/test_stamp_verification.py"
       ],
       "tests": {
         "mode": "regression",
@@ -691,7 +865,78 @@
       "startedAt": null,
       "completedAt": null,
       "verifiedBy": [],
-      "notes": [],
+      "notes": [
+        {
+          "reader": "tests/test__affected_tests.py",
+          "reads": "tests/_harness.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test__affected_tests.py reads tests/_harness.py - quotes its text beside its path: 'import _harness'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/sweep-selftests.py",
+          "reads": "tests/_harness.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tools/sweep-selftests.py reads tests/_harness.py - quotes its text beside its path: 'refuses to start'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tests/_harness.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tools/affected.py reads tests/_harness.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "plugins/audit/scripts/governance/drive-phase.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: plugins/audit/scripts/governance/drive-phase.py reads tools/sweep-selftests.py - quotes its text beside its path: 'machine budget:'",
+          "origin": "tool"
+        },
+        {
+          "reader": "plugins/audit/scripts/governance/stamp-verification.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: plugins/audit/scripts/governance/stamp-verification.py reads tools/sweep-selftests.py - quotes its text beside its path: 'no --selftest'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__runner_collects.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test__runner_collects.py reads tools/sweep-selftests.py - quotes its text beside its path: 'SWEEP_DIRS = ('",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_stamp_verification.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test_stamp_verification.py reads tools/sweep-selftests.py - quotes its text beside its path: 'no --selftest'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/prove-gates.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tools/prove-gates.py reads tools/sweep-selftests.py - quotes its text beside its path: 'def _selftest():'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`",
+          "origin": "tool"
+        }
+      ],
       "bugId": "BUG-180-kll"
     },
     {
@@ -700,7 +945,9 @@
       "status": "pending",
       "description": "The last task of the linked bug, which carries the low review findings of the phase that answered the second and third field reports. Other tasks of this phase fix the rest (base measurement, areas and the orchestrator bullet, prose and changelog lines, run-test-gate's words, phase-setup and the commit-bound case, the did-line and skills reading); this task depends on all of them. Before closing, read each of those tasks' returns and confirm each finding it was given is fixed; name any that is not in the return.\n\nFIX (test-only, tests/test_drive_phase.py):\n1. wsr3c (~6044) accepts either branch depending on whether the clock ticked between the round and the read (shown.count(...) == 1 if since == round_at else shown == \"\"), so each half asserts only on some runs. REQUIRED: pin the dispatch stamps in the fixture as rss1-rss3 do, so exactly one branch applies, and assert that branch. RED FIRST: change the pinned stamps so the other branch applies and the case goes red.\n2. rbs9 (~27390-27410) checks the claiming filing's outcome only by equality with the twin's, so both failing the same way passes. REQUIRED: also assert the literal non-stop, non-failed outcome the twin is known to produce. RED FIRST: make the filing stop and both rbs9 halves would match - the literal assertion goes red.\n3. bg1 (~3371) is the first gate dispatch and holds a signal line but no did-field assertion; bg4d (~4374), the firing case, runs only where os.killpg exists. REQUIRED: bg1d right after bg1: _did_field(line).startswith('dispatch file written').\n4. The phase-gate dispatch also writes its hand-out through write_launch (launch_phase_gate ~22610); no case asserts its did field. REQUIRED: one assertion on a phase-gate background dispatch signal that its did field starts with 'dispatch file written'.\n5. _below_explain_head (~1387) and _above_change_line (~11901) docstrings cite case labels (ro1, ro2b) to say why they strip a line. REQUIRED: say what the stripped line is (the read-only head; the trailing change line), no case labels.\n6. ro1's message (~19736) and a sibling (~19783) hard-code 2048 while the assertion uses EXPLAIN_BYTES (~19291). REQUIRED: drop the number from the message text (or interpolate EXPLAIN_BYTES).\n\nCLOSE WITHOUT CHANGE, each with the evidence stated in your return:\n7. The note-section strip ending at the first blank line (a multi-line note leaving a fragment): FIXED by commit e9aa54fce - strip_note_lines (drive-phase.py ~22161) takes each rendered note out whole first (_without_rendered_notes ~22138) and _section_items keeps a note's continuation lines with it; tests/test_drive_phase.py csb8 (~40380) pins a multi-line note.\n8. The brief-size check owed by an earlier fix: `python3 tools/measure-context.py --gate` exits 0 at main 25b6d1f12 (GATE OK, every entry within its ceiling); this task's gate runs it again.\n9. The redundant output-lints case f3 (tests/test__output_lints.py:151-158): the finding marks it optional; keep it as a named pin (no change).\n10. orchestrator.md no longer stating that a plain `next` ends on a change line: accepted as that task's trade-off; the behaviour is documented in plugins/audit/commands/next.md:32, run.md:28, review.md:18 and resume.md:36, and pinned by tests/test_drive_phase.py ~3393 (did field 'changed nothing').\n11. The base setup running unbounded and printing 'did not complete ()': fixed for the bound and the empty error (drive-phase.py _base_in ~6947-6961, base_tree_setup ~7031); the inline/background half is the base-measurement task of this phase.\nRe-verify each against the tree you work in before writing it into the return.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
       "files": [
-        "tests/test_drive_phase.py"
+        "tests/test_drive_phase.py",
+        "tools/affected.py",
+        "tests/test__refs.py"
       ],
       "tests": {
         "mode": "gate-only",
@@ -735,7 +982,22 @@
       "startedAt": null,
       "completedAt": null,
       "verifiedBy": [],
-      "notes": [],
+      "notes": [
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tools/affected.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        }
+      ],
       "bugId": "BUG-174-5a4"
     },
     {
@@ -747,7 +1009,20 @@
         "tools/verify.sh",
         "tools/gate-parity.py",
         "CONTRIBUTING.md",
-        "tests/test__clause_coverage.py"
+        "tests/test__clause_coverage.py",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tests/test__refs.py",
+        "tests/test_drive_phase.py",
+        "tools/prove-gates.py",
+        "tools/sweep-selftests.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/stamp-verification.py",
+        "tests/test__runner_collects.py",
+        "tests/test_stamp_verification.py",
+        "tests/test__gate_derive.py",
+        "tests/test__manifest_phases.py",
+        "tools/measure-affected-miss.py"
       ],
       "tests": {
         "mode": "gate-only",
@@ -788,6 +1063,97 @@
           "reads": "tools/verify.sh",
           "at": "2026-12-29T01:41:25Z",
           "text": "declared to answer a reading: tools/gate-parity.py reads tools/verify.sh - quotes its text beside its path: 'npx vitest run'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/prove-gates.py",
+          "reads": "tools/verify.sh",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tools/prove-gates.py reads tools/verify.sh - quotes its text beside its path: '|the sweep refuses --spaced on Windows, whose runner does...'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__gate_derive.py",
+          "reads": "tools/gate-parity.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test__gate_derive.py reads tools/gate-parity.py - quotes its text beside its path: 'npx vitest run'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__manifest_phases.py",
+          "reads": "tools/gate-parity.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test__manifest_phases.py reads tools/gate-parity.py - quotes its text beside its path: 'npx vitest run'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tools/gate-parity.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tools/affected.py reads tools/gate-parity.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/measure-affected-miss.py",
+          "reads": "tools/gate-parity.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tools/measure-affected-miss.py reads tools/gate-parity.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/sweep-selftests.py",
+          "reads": "CONTRIBUTING.md",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tools/sweep-selftests.py reads CONTRIBUTING.md - quotes its text beside its path: 'refuses to start'",
+          "origin": "tool"
+        },
+        {
+          "reader": "plugins/audit/scripts/governance/drive-phase.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: plugins/audit/scripts/governance/drive-phase.py reads tools/sweep-selftests.py - quotes its text beside its path: 'machine budget:'",
+          "origin": "tool"
+        },
+        {
+          "reader": "plugins/audit/scripts/governance/stamp-verification.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: plugins/audit/scripts/governance/stamp-verification.py reads tools/sweep-selftests.py - quotes its text beside its path: 'no --selftest'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__runner_collects.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test__runner_collects.py reads tools/sweep-selftests.py - quotes its text beside its path: 'SWEEP_DIRS = ('",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_stamp_verification.py",
+          "reads": "tools/sweep-selftests.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test_stamp_verification.py reads tools/sweep-selftests.py - quotes its text beside its path: 'no --selftest'",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
           "origin": "tool"
         }
       ],
@@ -937,7 +1303,8 @@
         "plugins/audit/scripts/governance/run-test-gate.py",
         "plugins/audit/scripts/governance/_evidence_io.py",
         "tests/test_run_test_gate.py",
-        "tests/test__evidence_io.py"
+        "tests/test__evidence_io.py",
+        "tools/check-example-ledgers.py"
       ],
       "tests": {
         "mode": "tdd",
@@ -983,8 +1350,39 @@
           "at": "2026-12-29T01:42:01Z",
           "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/_evidence_io.py - its own suite",
           "origin": "tool"
+        },
+        {
+          "reader": "tools/check-example-ledgers.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "at": "2026-12-29T01:44:45Z",
+          "text": "declared to answer a reading: tools/check-example-ledgers.py reads plugins/audit/scripts/governance/run-test-gate.py - quotes its text beside its path: 'the work under test declares no files'",
+          "origin": "tool"
         }
       ]
     }
-  ]
+  ],
+  "drive": {
+    "wave": {
+      "id": "P237-w1",
+      "base": "a9d8c2cc1f9ebb6e56cb30c33bb254e9da5a560c",
+      "tasks": [
+        "P237.1",
+        "P237.2",
+        "P237.3",
+        "P237.4",
+        "P237.5"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
+    },
+    "waves": 1
+  },
+  "reviewPerTask": "signals",
+  "claim": {
+    "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
+    "branch": "audit/p237-every-open-low-bug-is-fixed-be",
+    "at": "2026-12-29T01:46:32Z"
+  },
+  "startedAt": "2026-12-29T01:46:32Z"
 }
