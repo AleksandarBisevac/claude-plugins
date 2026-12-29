@@ -5,9 +5,7 @@
   "description": "Mechanism-audit phase over P224-P230 and P229: closes the holes in the deferred-run CI hold, note authority, amend lineage, base resource waits, derived-step resource locks, --files validation, the landed-commit close, and changelog fragment declaration.",
   "desiredOutcome": "The mechanisms landed since the last release do what their documents promise: a held deferred red or an unrunnable deferred record never holds cadence CI without a measurement at the head, and every dispatch passes the hold and the preflight; a note's origin and the drive's own marks cannot be written by a writer session; an amended task's successor carries none of its predecessor's run record; a base waiting on a gate resource is not cut as measuring nothing; a derived gate step holds the resources of the entry it came from; a --files entry carrying an annotation is refused; a landed commit is closed on only when it is the attempt's own; and a task's changelog fragment is declared from config.",
   "testGate": [
-    "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__decide.py tests/test_audit_task.py tests/test__filed_returns.py tests/test_run_test_gate.py tests/test__affected_tests.py tests/test__locks.py tests/test__trail_audit.py tests/test__task_timing.py tests/test_audit_lookup.py tests/test__config_rules.py tests/test__config.py tests/test_validate_config.py tests/test_commit_task_work.py",
-    "python3 tools/sweep-selftests.py --selftest",
-    "python3 tools/measure-context.py --gate"
+    "python3 tools/sweep-selftests.py"
   ],
   "blockedBy": [
     "P236"

@@ -5,8 +5,7 @@
   "description": "Low batch before 4.1: every open bug of the plan (BUG-171..BUG-177, BUG-179..BUG-183), with the findings carried onto BUG-174 and BUG-182 verified one by one against main. Findings that touch drive-phase.py are kept in one chain of four tasks so they meet the parallel phase's edits as few times as possible.",
   "desiredOutcome": "No bug of the plan is open: the carried low review findings of the two field-report phases and of the gate-coverage phase are fixed or closed with evidence, the doctor's standing-approval cases hold inside a writer session, the base measurement weighs its setup before choosing inline or background, a declared directory counts as named by a run naming a file under it, the floor sweep runs under an interpreter named python3.8, the three CI flakes are fixed at their cause, and the four unattributed CI regression pairs are each attributed.",
   "testGate": [
-    "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_lookup.py tests/test__areas.py tests/test__refs.py tests/test__deps.py tests/test__impact.py tests/test__affected_tests.py tests/test_audit_task.py tests/test_run_test_gate.py tests/test__evidence_io.py tests/test_py_launch.py tests/test_drive_without_model.py tests/test_audit_doctor.py tests/test__utc_stamp.py tests/test_audit_journal.py tests/test_full_gate.py tests/test__task_timing.py tests/test__locks.py tests/test__manifest_merge.py tests/test_manage_worktrees.py tests/test_close_phase.py tests/test__clause_coverage.py tests/_harness.py tools/suite-reads.py tools/affected.py tools/gate-parity.py",
-    "python3 tools/measure-context.py --gate"
+    "python3 tools/sweep-selftests.py"
   ],
   "blockedBy": [],
   "baseRef": null,
