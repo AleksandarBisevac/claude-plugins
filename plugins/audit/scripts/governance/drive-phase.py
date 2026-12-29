@@ -13053,7 +13053,17 @@ def commit_args(ctx, task, override=None):
     parser would read it as an option."""
     args = [ctx["manifest"], task["id"], "--project", ctx["project"],
             "--subject", str(task.get("title") or task["id"])]
-    return args + ["--override-verdict=%s" % (override,)] if override else args
+    return args + override_args(override)
+
+
+def override_args(override):
+    """`--override-verdict=<reason>` for a human's `override` reason, else
+    nothing. The commit verb and `audit-task.py done` spell the flag alike,
+    and each asks the verdict binding on its own. The reason is the human's
+    own `--reason` as typed, so it goes on argv, where a verb's reading of the
+    marks a shell leaves is the right test; joined to the flag, a leading dash
+    stays a value."""
+    return ["--override-verdict=%s" % (override,)] if override else []
 
 
 # --- a refusal's words, kept off the plan ------------------------------------------
@@ -13203,7 +13213,9 @@ def commit_refused(ctx, task, code, text, verdict=False, landed=None,
     `kind` is the answer's `refusalKind` and `causes` its `closeEvidence`: the
     answers open are read off them (`_decide.commit_refusal_route`), and the
     refusal records the inputs digest an asking again is refused over while
-    it is unchanged (`rerun_inputs_digest`)."""
+    it is unchanged (`rerun_inputs_digest`).
+    `(sha, None)` when this attempt's commit has landed after all, else
+    `(None, decision)` (`refusal_decision`)."""
     words = " ".join((text or "").split())
     held = {"code": code, WORDS_DIGEST: words_digest(words),
             "verdict": bool(verdict), "run": newest_run_id(plan_task(ctx, task))}
@@ -13215,7 +13227,7 @@ def commit_refused(ctx, task, code, text, verdict=False, landed=None,
         held.update({"landed": landed["sha"], "landedWhy": landed["why"]})
     stop = note_mark(ctx, task, COMMIT_REFUSAL, held)
     if stop is not None:
-        return stop
+        return None, stop
     unkept = keep_words(ctx, plan_task(ctx, task), COMMIT_REFUSAL, words)
     if unkept:
         ctx["did"].append("%s: the commit refusal's words are printed now and "
@@ -13223,13 +13235,51 @@ def commit_refused(ctx, task, code, text, verdict=False, landed=None,
     return refusal_decision(ctx, task, held, words)
 
 
+def held_words(ctx, task, held, words=None):
+    """`words`, else the ones kept off the plan for the refusal `held` records
+    (`words_or_not_kept`)."""
+    if words is not None:
+        return words
+    return words_or_not_kept(
+        ctx, plan_task(ctx, task), COMMIT_REFUSAL, held.get(WORDS_DIGEST),
+        "answer rerun to ask the commit again and read them")
+
+
+def first_sentence(text):
+    """The first sentence of `text`, on one line: up to its first `. `."""
+    line = " ".join((text or "").split())
+    return line.split(". ", 1)[0]
+
+
 def refusal_decision(ctx, task, held, words=None):
+    """`(sha, None)` when this attempt's commit has landed (`own_commit`),
+    else `(None, decision)` - the commit-refused decision over the refusal
+    `held` records, or the stop a failed record names.
+
+    A REFUSAL IS NEVER OFFERED OVER A LANDED COMMIT. The work can land after
+    the verb refused or printed nothing - a hook that finished past the
+    drive's bound, a commit made by hand, a sibling's move that put it on
+    HEAD - and the refusal, recomputed from its record on a later `next`,
+    would otherwise ask over work already committed. The refusal is spent and
+    its first sentence printed as a did-line; the caller closes on the SHA,
+    and a close that is refused raises the decision again
+    (`refusal_question`)."""
+    own = own_commit(ctx, task)
+    if not own:
+        return None, refusal_question(ctx, task, held, words)
+    stop = note_mark(ctx, task, COMMIT_REFUSAL, False)
+    if stop is not None:
+        return None, stop
+    ctx["did"].append("%s: commit %s of this attempt landed over the refusal: "
+                      "%s" % (task["id"], own[:12],
+                              first_sentence(held_words(ctx, task, held, words))))
+    return own, None
+
+
+def refusal_question(ctx, task, held, words=None):
     """The commit-refused decision over the refusal `held` records, printing
-    `words` - else the ones kept off the plan for it (`words_or_not_kept`)."""
-    if words is None:
-        words = words_or_not_kept(
-            ctx, plan_task(ctx, task), COMMIT_REFUSAL, held.get(WORDS_DIGEST),
-            "answer rerun to ask the commit again and read them")
+    `words` (`held_words`)."""
+    words = held_words(ctx, task, held, words)
     session = recorded_session(task)
     return decision(ctx, "commit-refused", task,
                     "exit %d: %s" % (held["code"], words),
@@ -13246,14 +13296,14 @@ def refusal_decision(ctx, task, held, words=None):
 
 
 def refused_commit(ctx, task):
-    """The commit-refused decision `task`'s current start owes, computed from
-    the refusal its commit recorded (`COMMIT_REFUSAL`) while no answer has
-    spent it and no run has been recorded since the one it refused over;
-    else None."""
+    """`(sha, decision)` over the refusal `task`'s current start recorded
+    (`COMMIT_REFUSAL`) while no answer has spent it and no run has been
+    recorded since the one it refused over (`refusal_decision`); else
+    `(None, None)`."""
     fresh = plan_task(ctx, task)
     held = _fr.start_mark(fresh, COMMIT_REFUSAL)
     if not isinstance(held, dict) or held.get("run") != newest_run_id(fresh):
-        return None
+        return None, None
     return refusal_decision(ctx, task, held)
 
 
@@ -13381,7 +13431,7 @@ def refused_or_landed(ctx, task, code, answer, text):
             if own else "no commit of this attempt carrying its journal row "
             "and holding its declared files is found")}
     read = answer if isinstance(answer, dict) else {}
-    return None, commit_refused(ctx, task, code, text,
+    return commit_refused(ctx, task, code, text,
                                 verdict=carries_verdict(answer), landed=landed,
                                 kind=str(read.get("refusalKind") or ""),
                                 causes=read.get("closeEvidence"))
@@ -13619,10 +13669,12 @@ def settle_aside(ctx, phase, task, paths, code, text):
     if why is None:
         patch, why = set_aside(ctx, task, plan_paths)
     if why is not None:
-        return commit_refused(ctx, task, code, "%s\n%s %s not set "
-                              "aside: %s" % (text.rstrip("\n"), PREFIX,
-                                             ", ".join(plan_paths), why),
-                              kind="attempt")
+        # A landed commit spends the refusal; the commit asked again finds it.
+        _sha, stop = commit_refused(ctx, task, code, "%s\n%s %s not set "
+                                    "aside: %s" % (text.rstrip("\n"), PREFIX,
+                                                   ", ".join(plan_paths), why),
+                                    kind="attempt")
+        return stop
     rel = project_relative(ctx, patch)
     said = ("set aside before the commit, outside the task's files: %s - the "
             "writer's change kept as %s (`git apply` it from the checkout's top to "
@@ -14873,7 +14925,8 @@ def close_task(ctx, phase, task, intent_basis=None):
     # decision the re-filing below asks (a resume has the writer answer again,
     # over code the human never saw), nor a commit a stop cut short is ever
     # carried by a reason given for another.
-    refused = refused_commit(ctx, task)
+    held = _fr.start_mark(plan_task(ctx, task), COMMIT_REFUSAL)
+    own, refused = refused_commit(ctx, task)
     if refused is not None:
         return refused
     order = _fr.mark_order(plan_task(ctx, task), (COMMIT_REFUSAL, COMMIT_OVERRIDE))
@@ -14886,12 +14939,14 @@ def close_task(ctx, phase, task, intent_basis=None):
     # A claim the drive's own act moved off the commit's tree is filed again
     # before the commit is asked, so the commit never refuses it on a digest
     # nothing but the writer's answer could change.
-    refused = refile_moved_claim(ctx, task)
+    refused = None if own else refile_moved_claim(ctx, task)
     if refused is not None:
         return refused
     began, ctx[COMMIT_MS] = _utc_stamp(), []
     landed = _fr.start_mark(plan_task(ctx, task), COMMIT_LANDED)
-    if landed:
+    if own:
+        sha, stop = own, None
+    elif landed:
         # A rerun answered over a refusal whose run committed closes on that
         # commit: the verb, asked again, would find nothing to commit.
         stop = note_mark(ctx, task, COMMIT_LANDED, False)
@@ -14921,7 +14976,12 @@ def close_task(ctx, phase, task, intent_basis=None):
         return decision(ctx, "no-change", task,
                         "the commit step named no commit, and this attempt "
                         "landed none of the task's work")
-    extra = ["--commit", sha, "--from-return"]
+    # AN OVERRIDE ANSWERS THE CLOSE TOO. `done --commit` asks the verdict
+    # binding again and refuses a verdict that does not hold without its own
+    # `--override-verdict`, so the reason the human gave for this ask goes to
+    # the close as well - else an override answered over a refused close, or
+    # over a commit that then landed, would meet the same refusal there.
+    extra = ["--commit", sha, "--from-return"] + override_args(override)
     if intent_basis is None:
         stop = close_carrying(ctx, task, extra)
     else:
@@ -14929,6 +14989,8 @@ def close_task(ctx, phase, task, intent_basis=None):
             ctx, task, extra + ["--intent", "not-asked"],
             lambda argv: _verb_with_text(ctx, "audit-task.py", argv,
                                          "--intent-basis", intent_basis))
+    if stop is not None and own:
+        return refusal_restored(ctx, task, held, own, stop)
     if stop is not None:
         return stop
     ctx["did"].append("%s %s at %s" % (CLOSED, task["id"], sha[:7]))
@@ -14957,6 +15019,21 @@ def close_task(ctx, phase, task, intent_basis=None):
                             "at sign-off" % (task["id"], items))
         return decision(ctx, "review-answer", closed, items)
     return None
+
+
+def refusal_restored(ctx, task, held, sha, stop):
+    """The commit-refused decision again, over the refusal `held` recorded,
+    when the close on `sha` - the commit that landed over it - was refused
+    (`stop`): `done --commit` asks the verdict binding the commit did, so a
+    commit made by hand around a refused verdict is refused there too, and
+    the task is never closed past the refusal. The refusal is recorded again
+    for the start, or the stop that record names."""
+    ctx["did"].append("%s: closing on %s was refused: %s" % (
+        task["id"], sha[:12], first_sentence(str(stop[1]))))
+    record = note_mark(ctx, task, COMMIT_REFUSAL, held)
+    if record is not None:
+        return record
+    return refusal_question(ctx, task, held)
 
 
 # The close that found a reviewer answer only a human settles: the fact the

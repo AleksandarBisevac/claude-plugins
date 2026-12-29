@@ -901,9 +901,37 @@
         "file": "tests/test__decide.py:~326-330 (the comment above dc33)",
         "issue": "The comment says \"Every kind the commit verb names has a row in the drive's routes...\". That describes dc32, which sits below it. The comment is attached to the kindless-and-landed case (dc33) and misdescribes it.",
         "resolution": "Move that sentence to sit above dc32, and keep only the kindless-record and landed-record description above dc33."
+      },
+      {
+        "id": "P231-R124",
+        "severity": "low",
+        "file": "plugins/audit/scripts/governance/drive-phase.py:14972-14974",
+        "issue": "`if stop is not None and own: return refusal_restored(...)` turns every stop of the close into commit-refused, not just a verdict-binding refusal. An environment or defect stop, such as a verb crash or a note failure, is reported as the original commit refusal. The words come from the stored refusal and the real cause appears only in a did-line.",
+        "resolution": "Restore the refusal only when the stop is a verb refusal at the verdict binding. Pass other stops through unchanged."
+      },
+      {
+        "id": "P231-R125",
+        "severity": "med",
+        "file": "plugins/audit/scripts/governance/drive-phase.py:15024-15036 (refusal_restored), called at 14989-14990",
+        "issue": "refusal_restored turns every stop from close_carrying into the commit-refused decision, but the task only asked for this when `done --commit`'s verdict binding refuses the close. close_carrying also returns relay_refusal stops (index-lock exit 3, a missing return, any other verb refusal). Each of those is now hidden behind the old commit refusal's words. Its answers are fixed by the stored refusal: if that refusal was not at the verdict check, `override` is not offered and only `block` is left. The real stop text survives only as a first sentence in a did-line. Only the verdict-binding case is pinned (rlc3, with a stub `done`).",
+        "resolution": "Restore the decision only when the stop is the verdict-binding refusal. Test the stop text, or have close_carrying return a marker for it. Return every other stop unchanged. Add a quiet twin: a landed commit whose close fails for another reason keeps its own stop and is not turned into commit-refused."
+      },
+      {
+        "id": "P231-R126",
+        "severity": "low",
+        "file": "plugins/audit/scripts/governance/drive-phase.py:13392-13437 (refused_or_landed), 13255-13273 (refusal_decision)",
+        "issue": "The case where the verb's answer names a commit S and `own_commit` names a different commit O used to stop at commit-refused carrying `landed`/`landedWhy` (the 'the commit of this attempt is O, not this one' branch). commit_refused now reaches refusal_decision, which asks own_commit again, finds O and closes on O silently. That `landedWhy` branch is effectively dead, and the docstring ('the SHA and why it is not confirmed') no longer describes the code. The task says P230.4's `landed` handling is kept, and no test covers own != sha. ldc2 covers only own None.",
+        "resolution": "Either keep the stop when own differs from the verb's landed SHA, or delete that branch and fix the docstring. Add a case for own != sha that states the intended outcome."
+      },
+      {
+        "id": "P231-R127",
+        "severity": "low",
+        "file": "tests/test_drive_phase.py:37129-37156 (rlc2), 37176-37215 (rlc3)",
+        "issue": "rlc2 has no quiet twin for the no-readable-answer route. The same cut run with no landed commit is not shown to stay commit-refused; rlc1t uses a parsed refusal, not a cut run. rlc3 is meant to confirm and pin that `done --commit` refuses over the verdict binding, but the pin uses a stub `done` that returns a hard-coded refusal. It shows only that the drive reacts to such a refusal, not that the real verb refuses (that is only read from audit-task.py `_close_gate`).",
+        "resolution": "Add the cut-run case where own_commit stays None and the result is commit-refused. For the binding, add or point to a case that runs the real `audit-task.py done` over a verdict that does not hold."
       }
     ],
-    "outcome": "[findings: 123 - 94 high, 0 med, 29 low; 5 with a recorded fix commit]"
+    "outcome": "[findings: 127 - 94 high, 1 med, 32 low; 5 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -14324,7 +14352,7 @@
     {
       "id": "P231.17",
       "title": "commit-refused offers only answers that can change what the commit is refused over, chosen by the refusal's kind",
-      "status": "in_progress",
+      "status": "done",
       "description": "TODAY: `commit_refused` (drive-phase.py ~12680) offers `rerun | override | block` (`_decide` ~156) for every refusal; `rerun` asks the same commit over the same tree for refusals no rerun clears (a pre-commit hook the writer could fix, a missing tests.add file, unheld index rows the drive could reindex, a task not in_progress). FIX: read P231.11's `refusalKind`, record it on the COMMIT_REFUSAL mark with a digest of the inputs a rerun would re-read (the index's staged list and the porcelain status of the declared files), and map: `hook` and `close-evidence`/tests.add-missing -> add `resume` (the recorded writer session gets the refusal's words as its prompt, a round; withheld with WITHHELD_WHY when no session has a round left); `unheld-index-rows` -> add `reindex` (the drive runs the plan's reindex verb, then asks the commit again); `verdict` -> today's measure-then-commit `rerun` and `override`; `foreign-staged`, `ignored-declared`, `unreadable-status`, `lock`, `timeout` -> `rerun`, refused while the inputs digest is unchanged since the refusal (the refusal names what must change first); `not-running`, `done-closed`, `attempt`, `trailer`, `return-unread` -> `block` and the verb's words, `rerun` withheld. `_decide.withheld` reads the pending record's kind so the printed offer and the refusal of an answer agree. Every kind P231.11 defines has a row, and a kind the drive has no row for is offered `block` only and named (never a default rerun). DEPENDANTS: SF.5 (empty diff closes no-change before the commit - lands first, so `close-evidence`/records-only should not reach here; keep its row honest), P230.4 (landed commit never commit-refused), `apply_answer`'s commit-refused arm (~19089-19118), `refusal_decision`, tests `rrp2` (~15180) and every commit-refused case, tests/test__decide.py withheld pins, reference/execute-task.md. BASE: main after P228 has landed; the queued keys in blockedBy land first, so re-read every line number at your base - they are P228-head numbers (~). Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. Every decision you add or change: its DECISIONS row (and the needs-reason tuple), a `decide-<name>` STEPS entry with line and rule, SIGNAL_VERBS, PHASE_DECISIONS when sign-off owns it, `withheld` when an answer can be dead, and the decision list in reference/execute-task.md or reference/phase-signoff.md; COMPATIBILITY.md ~284 already says `decision` and `word` may gain members, so no entry is owed for an added one. Delete the rows this task converts from the owed-decision site table P231.1 added to tests/test_drive_phase.py (the case fails on a stale row) and drop the `owed-decision` kind at those call sites - the condition becomes a decision, never a re-labelled stop. INTEGRATION: P231.13 lands first, so an empty declared diff never reaches commit-refused; P231.18 lands after and adds the 'did it land' check in front of the kind routing. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`, and the transitional `owed-decision`, which only the frozen owed-site table admits), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan; a key left as a key is a retired spec another task carries - write no id or key into code, comments or docs): P231.11 = The task commit verb's answer names its refusal by kind from one closed table; SF.5 = the stale-fix spec replaced by P231.13 (An empty declared diff is decided before the commit: a clean review closes no-change on its basis, anything else is the no-change decision, never commit-refused); P230.4 = queued P230 task P230.4: A commit that landed is closed on, never offered as a plain commit-refused, in the drive and at landing; P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision; P231.13 = An empty declared diff is decided before the commit: a clean review closes no-change on its basis, anything else is the no-change decision, never commit-refused; P231.18 = A commit refusal recomputed on a later step, or one with no answer read, first asks whether this attempt's commit landed.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -14364,14 +14392,19 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "6fe6c89d7837",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P231.17.fixed.md, plugins/audit/scripts/governance/_decide.py, plugins/audit/scripts/governance/drive-phase.py, tests/test__decide.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P231.17 written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-29T07:23:46Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-29T09:18:37Z",
+      "verifiedBy": [
+        "tests/test_drive_phase.py: a commit refused by a pre-commit hook offers `resume` and withholds `rerun`, and `--answer resume` sends the hook's words to the writer session; red at the phase head",
+        "tests/test_drive_phase.py: a foreign-staged refusal answered `rerun` with the index unchanged is refused naming what must change, and accepted once the index changed; red at the phase head",
+        "tests/test_drive_phase.py: a verdict refusal still offers `rerun` and `override` (the twin)",
+        "tests/test__decide.py: `withheld` of a commit-refused record withholds `rerun` for a kind whose row says no rerun clears it; red at the phase head"
+      ],
       "notes": [
         {
           "at": "2026-12-26T19:20:43Z",
@@ -14647,17 +14680,30 @@
             "ms": 96422,
             "round": 2,
             "startedAt": "2026-12-29T09:16:16Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 6fe6c89d7837",
+            "kind": "commit",
+            "ms": 4507,
+            "startedAt": "2026-12-29T09:18:27Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-29T08:04:58Z.959c07",
+            "kind": "wait",
+            "ms": 8000,
+            "startedAt": "2026-12-29T07:54:13Z"
+          },
+          {
+            "basis": "durationMs in run 2026-12-29T08:04:58Z.959c07",
+            "kind": "base",
+            "ms": 636195,
+            "runId": "2026-12-29T08:04:58Z.959c07",
+            "startedAt": "2026-12-29T07:54:21Z"
           }
         ],
         "firstStartedAt": "2026-12-29T07:23:46Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-29T07:23:46Z",
-        "dirtyPaths": 7,
-        "record": "d63fb86f2d0ef78fed4b4730c04781ff"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -15263,12 +15309,75 @@
             "returnDigest": "sha256:f4037b0433390e9367c40d5fd11f98a755294e0e988f6abf625a623d4d0e3513"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "6fe6c89d7837",
+        "at": "2026-12-29T09:18:37Z",
+        "return": "P231.17 `reviewerRecord` (start 2026-12-29T07:23:46Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-29T09:05:44Z",
+        "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__decide.py` in a throwaway tree at HEAD: the run timed out after 461 s and its process group was torn down; could-not-prove branch `not-run` - the change that would make the proof possible: make the declared test command run in a throwaway tree at HEAD - declare the command that does (`/audit:task build-command test ...`) and what it needs installed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case rkr1 sits in _refusal_kind_route_cases, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:1eb063a5c991dae7d67570fb470430e526b0a205ac95fb876586d81a10635efa; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+        "head": "1d1c3ea951f83f4a77f961428c18058acbe22eef",
+        "implementationDigest": {
+          "files": [
+            {
+              "path": "changelog.d/P231.17.fixed.md",
+              "sha256": "sha256:889ce63411517bb313ba388cb5a6b5a18c37fc171087217e0327cdcd2ff69e68"
+            },
+            {
+              "path": "plugins/audit/reference/execute-task.md",
+              "sha256": "sha256:d7e3bceaa7c8a8efc696b71d8a1a4e0a9f1e15e9938da94838e54c7e450ea589"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/_decide.py",
+              "sha256": "sha256:67ee75e7c986944fe47abd6ee434171fee2f62a71bdb705c18db386adfa23c8d"
+            },
+            {
+              "path": "plugins/audit/scripts/governance/drive-phase.py",
+              "sha256": "sha256:787b74e33f39d1a9d95fabbf30270b97c38689cef93a451a7028e75b6ebcdf92"
+            },
+            {
+              "path": "tools/affected.py",
+              "sha256": "sha256:d0320bc2b0bd0101971e3b80f0434013fd6682e735900ffc537451249fb9b7e7"
+            },
+            {
+              "path": "tools/prove-gates.py",
+              "sha256": "sha256:b209f779b4cdfd98a21e141e27cb6cb96e01459fedcdbf4725f84c6bae9745ee"
+            }
+          ],
+          "sha256": "sha256:b064b6a0b2a78baa4e4eb100ab05c7deea2b147e72166c74a3fffee450812996"
+        },
+        "source": "red-first-helper",
+        "status": "could-not-prove",
+        "testDigest": {
+          "files": [
+            {
+              "path": "tests/test__decide.py",
+              "sha256": "sha256:583a6d4f63e0c164a70155b24151bc55653821c3e2e7314db6bd3e30e0d177ed"
+            },
+            {
+              "path": "tests/test__evidence_io.py",
+              "sha256": "sha256:1e79be2d3ee075707dfbe740d24096447bc9fcd1f11697a26601b0d1f23cf910"
+            },
+            {
+              "path": "tests/test__refs.py",
+              "sha256": "sha256:eda726dbfb79b19554075b7c514b946a96bda4030f1fab372140a0ec58107e3d"
+            },
+            {
+              "path": "tests/test_drive_phase.py",
+              "sha256": "sha256:87645b104f62a2ad331f6099cfb4c77851ee422a6d815948cbbd2df36b0def26"
+            }
+          ],
+          "sha256": "sha256:bdfb10a56f4764bd02a3494d092e6d5cae45fc527a64268624968da7a5252cc8"
+        }
       }
     },
     {
       "id": "P231.18",
       "title": "A commit refusal recomputed on a later step, or one with no answer read, first asks whether this attempt's commit landed",
-      "status": "pending",
+      "status": "in_progress",
       "description": "P230.4 closes on a landed commit when the commit verb's own answer says committed, and asks `own_commit` before a commit-refused decision is WRITTEN. Two routes it leaves: (a) plugins/audit/scripts/governance/drive-phase.py `refused_commit` (~12721), asked at the top of `close_task` on every later `next`, re-derives `commit-refused` from the stored `COMMIT_REFUSAL` mark through `refusal_decision` (~12707) without asking whether the work has landed since - a hook that finished after the drive's bound, a commit made by hand, a sibling's move that put it on HEAD - so a landed commit is offered as refused one step later; (b) a commit run that printed no readable answer (killed at the bound, crashed) has no `committed` field to read, and `own_commit` is then the only basis. FIX: ask `own_commit(ctx, task)` (~13222) inside `refusal_decision` - the one function both the fresh and the recomputed path reach - and, when it names this attempt's commit, close on it through the same `close_carrying` route as the commit path (stage timing as there), spend the refusal mark, and print the stored refusal's first sentence as a did-line; no decision. Also route the no-answer case of the commit step through it. `own_commit`'s identity rule (trailer of a row of this attempt, newest span commit touching declared work) is unchanged. DEPENDANTS: P230.4's `landed` field and its `rerun` closing on it (keep), `apply_answer`'s `rerun`/`override`/`block` over commit-refused (~19054), the `cr*` cases in tests/test_drive_phase.py (a stored refusal with no landed commit is repeated: the twin), tests/test__decide.py (no option change). BASE: main after P228 has landed; the field-report tasks (P230) and the queued tasks named in blockedBy land first, so re-read every line number below at your base - they are P228-head numbers. Phase, task and study keys in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. INTEGRATION: P231.17 lands first (commit-refused answers chosen by the refusal's kind). The 'did this attempt's commit land' question is asked before P231.17's kind routing, in the same decision. ALSO (added by review): a commit made by hand over a refused verdict and closed here goes through `done --commit`, which re-reads the verdict binding (audit-task.py ~8526-8575, `_vb.task_binding` and `_fr.record_verdict_binding`) - confirm, and pin it: the close is refused there and the drive raises the same commit-refused decision, never a silent close. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`, and the transitional `owed-decision`, which only the frozen owed-site table admits), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P230.4 = queued P230 task P230.4: A commit that landed is closed on, never offered as a plain commit-refused, in the drive and at landing; P231.17 = commit-refused offers only answers that can change what the commit is refused over, chosen by the refusal's kind; P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -15301,14 +15410,14 @@
         "P231.13",
         "P231.17"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-29T09:27:55Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -15338,8 +15447,660 @@
           "at": "2026-12-28T14:48:30Z",
           "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
           "origin": "tool"
+        },
+        {
+          "at": "2026-12-29T09:28:42Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-29T09:27:55Z over scope ed79ab52fb65",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T09:49:18Z",
+          "text": "writer session 759b40fd-4396-487d-8f79-b000bf945ac3 round 0: total_cost_usd=2.2361794 (from its own result; stream P231.18.writer.20261229T092845Z.14199.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T10:09:26Z",
+          "text": "drive mark: measured for the start of 2026-12-29T09:27:55Z: \"2026-12-29T10:09:04Z.b6a73f:sha256-80266c4bf2c2d900c22c481443066be3\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T10:09:38Z",
+          "text": "drive mark: measured for the start of 2026-12-29T09:27:55Z: \"2026-12-29T10:09:31Z.ae3cf4:sha256-39eedb555630231465d356cc4acd1788\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T10:10:22Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-29T09:27:55Z over round {\"at\":\"2026-12-29T10:10:02Z\",\"round\":1}",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T10:11:38Z",
+          "text": "reviewer session a5a084c8-4e5c-43bc-ad13-527632bf5267 round 0: total_cost_usd=0.37678399999999995 (from its own result; stream P231.18.reviewer.20261229T101025Z.40033.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T10:12:36Z",
+          "text": "drive mark: reviewSentBack for the start of 2026-12-29T09:27:55Z: {\"findings\":1,\"intent\":\"\",\"resumed\":\"759b40fd-4396-487d-8f79-b000bf945ac3\",\"said\":\"P231.18's task review (med plugins/audit/scripts/governance/drive-phase.py:14916-14990 (close_task / refusal_restored)) go to a resume of session 759b40fd-4396-487d-8f79-b000bf945ac3 (session 759b40fd was last active 23 min ago; the cache lives 60 min)\"}",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T10:36:43Z",
+          "text": "writer session 759b40fd-4396-487d-8f79-b000bf945ac3 round 0: total_cost_usd=3.4678750000000007 (from its own result; stream P231.18.writer.20261229T101239Z.41262.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T10:44:54Z",
+          "text": "test files changed after the red proof (resume round 0): tests/test_drive_phase.py; re-proved red over them, task leg ran: could-not-prove - `python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 460 s and its process group was torn down; could-not-prove branch `not-run` - the change that would make the proof possible: make the declared test command run in a throwaway tree at ...",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T10:45:23Z",
+          "text": "drive mark: spent for the start of 2026-12-29T09:27:55Z: \"2026-12-29T10:09:31Z.ae3cf4\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T10:58:32Z",
+          "text": "drive mark: measured for the start of 2026-12-29T09:27:55Z: \"2026-12-29T10:58:14Z.e14532:sha256-3e495d2fcd12a720d5bf3b28cb99f1cc\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T10:58:44Z",
+          "text": "drive mark: measured for the start of 2026-12-29T09:27:55Z: \"2026-12-29T10:58:37Z.67e883:sha256-ed0ecbb678ac2998f6980ada8843c102\"",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T10:59:27Z",
+          "text": "drive stop: handed out the reviewer (session) for the start of 2026-12-29T09:27:55Z over round {\"at\":\"2026-12-29T10:59:06Z\",\"round\":2}",
+          "origin": "drive"
+        },
+        {
+          "at": "2026-12-29T11:01:20Z",
+          "text": "reviewer session 2403c06f-09cd-45f2-84b5-3959777f80bb round 0: total_cost_usd=0.4997872 (from its own result; stream P231.18.reviewer.20261229T105931Z.8013.jsonl, runner exit 0); declared skill(s) never invoked through the Skill tool: writing-python, before-you-claim, no-silent-pass",
+          "origin": "drive"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P231.18.20261229T092755Z.0.jsonl",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-12-29T09:28:45Z"
+          },
+          {
+            "basis": "durationMs in session record P231.18.20261229T092755Z.0.jsonl",
+            "kind": "writer",
+            "ms": 1222873,
+            "round": 1,
+            "startedAt": "2026-12-29T09:28:45Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-29T09:57:33Z",
+            "ms": 42664,
+            "basis": "selectionMs in run 2026-12-29T10:09:04Z.b6a73f's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-29T10:09:04Z.b6a73f"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-29T09:58:16Z",
+            "ms": 648343,
+            "basis": "durationMs in run 2026-12-29T10:09:04Z.b6a73f's record (run-test-gate --record)",
+            "runId": "2026-12-29T10:09:04Z.b6a73f"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 463.02 s, task 462.02 s, fix not run (the proof stopped before it was made: the run timed out after 462 s and its process group was torn down) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 481021,
+            "startedAt": "2026-12-29T09:49:25Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-29T10:09:04Z.b6a73f",
+            "kind": "wait",
+            "ms": 2000,
+            "startedAt": "2026-12-29T09:57:31Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P231.18.20261229T092755Z.reviewer.0.jsonl",
+            "kind": "wait",
+            "ms": 0,
+            "startedAt": "2026-12-29T10:10:25Z"
+          },
+          {
+            "basis": "durationMs in session record P231.18.20261229T092755Z.reviewer.0.jsonl",
+            "kind": "reviewer",
+            "ms": 53954,
+            "round": 1,
+            "startedAt": "2026-12-29T10:10:25Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P231.18.20261229T092755Z.1.jsonl",
+            "kind": "wait",
+            "ms": 5000,
+            "startedAt": "2026-12-29T10:12:34Z"
+          },
+          {
+            "basis": "durationMs in session record P231.18.20261229T092755Z.1.jsonl",
+            "kind": "writer",
+            "ms": 1432539,
+            "round": 1,
+            "startedAt": "2026-12-29T10:12:39Z"
+          },
+          {
+            "kind": "selection",
+            "startedAt": "2026-12-29T10:45:30Z",
+            "ms": 48804,
+            "basis": "selectionMs in run 2026-12-29T10:58:14Z.e14532's record (run-test-gate --record), ending at its startedAt",
+            "runId": "2026-12-29T10:58:14Z.e14532"
+          },
+          {
+            "kind": "gate",
+            "startedAt": "2026-12-29T10:46:19Z",
+            "ms": 715142,
+            "basis": "durationMs in run 2026-12-29T10:58:14Z.e14532's record (run-test-gate --record)",
+            "runId": "2026-12-29T10:58:14Z.e14532"
+          },
+          {
+            "basis": "stamp-verification red, timed by the drive around its one run; legs: baseline 461.03 s, task 460.03 s, fix not run (the proof stopped before it was made: the run timed out after 460 s and its process group was torn down) (the helper's own seconds)",
+            "kind": "proof",
+            "ms": 482099,
+            "startedAt": "2026-12-29T10:36:50Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-29T10:58:14Z.e14532",
+            "kind": "wait",
+            "ms": 3000,
+            "startedAt": "2026-12-29T10:45:27Z"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> startedAt in session record P231.18.20261229T092755Z.reviewer.1.jsonl",
+            "kind": "wait",
+            "ms": 1000,
+            "startedAt": "2026-12-29T10:59:30Z"
+          },
+          {
+            "basis": "durationMs in session record P231.18.20261229T092755Z.reviewer.1.jsonl",
+            "kind": "reviewer",
+            "ms": 93094,
+            "round": 2,
+            "startedAt": "2026-12-29T10:59:31Z"
+          }
+        ],
+        "firstStartedAt": "2026-12-29T09:27:55Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-29T09:27:55Z",
+        "dirtyPaths": 7,
+        "record": "1d3781a9d19a5aed19187208c5761e77"
+      },
+      "sessions": [
+        {
+          "role": "writer",
+          "start": "20261229T092755Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "759b40fd-4396-487d-8f79-b000bf945ac3",
+          "record": ".claude/state/sessions/drive/P231.18.20261229T092755Z.0.jsonl",
+          "model": "claude-opus-5-5",
+          "modelAlias": "opus",
+          "cost": 2.2361794,
+          "stream": ".claude/state/sessions/P231.18.writer.20261229T092845Z.14199.jsonl",
+          "head": "6fe6c89d78373a7ac9c50b05a167e13171bd8532",
+          "startedAt": "2026-12-29T09:28:45Z",
+          "ms": 1222873
+        },
+        {
+          "role": "reviewer",
+          "start": "20261229T092755Z",
+          "seq": 0,
+          "round": 0,
+          "sessionId": "a5a084c8-4e5c-43bc-ad13-527632bf5267",
+          "record": ".claude/state/sessions/drive/P231.18.20261229T092755Z.reviewer.0.jsonl",
+          "model": "claude-sonnet-5-5",
+          "modelAlias": "sonnet",
+          "cost": 0.37678399999999995,
+          "stream": ".claude/state/sessions/P231.18.reviewer.20261229T101025Z.40033.jsonl",
+          "head": "6fe6c89d78373a7ac9c50b05a167e13171bd8532",
+          "startedAt": "2026-12-29T10:10:25Z",
+          "ms": 53954
+        },
+        {
+          "role": "writer",
+          "start": "20261229T092755Z",
+          "seq": 1,
+          "round": 0,
+          "sessionId": "759b40fd-4396-487d-8f79-b000bf945ac3",
+          "record": ".claude/state/sessions/drive/P231.18.20261229T092755Z.1.jsonl",
+          "model": "claude-opus-5-5",
+          "modelAlias": "opus",
+          "cost": 3.4678750000000007,
+          "stream": ".claude/state/sessions/P231.18.writer.20261229T101239Z.41262.jsonl",
+          "head": "6fe6c89d78373a7ac9c50b05a167e13171bd8532",
+          "startedAt": "2026-12-29T10:12:39Z",
+          "ms": 1432539
+        },
+        {
+          "role": "reviewer",
+          "start": "20261229T092755Z",
+          "seq": 1,
+          "round": 0,
+          "sessionId": "2403c06f-09cd-45f2-84b5-3959777f80bb",
+          "record": ".claude/state/sessions/drive/P231.18.20261229T092755Z.reviewer.1.jsonl",
+          "model": "claude-sonnet-5-5",
+          "modelAlias": "sonnet",
+          "cost": 0.4997872,
+          "stream": ".claude/state/sessions/P231.18.reviewer.20261229T105931Z.8013.jsonl",
+          "head": "6fe6c89d78373a7ac9c50b05a167e13171bd8532",
+          "startedAt": "2026-12-29T10:59:31Z",
+          "ms": 93094
+        }
+      ],
+      "lastRun": {
+        "runId": "2026-12-29T10:58:37Z.67e883",
+        "status": "passed",
+        "durationMs": 1739,
+        "failed": [],
+        "observations": {
+          "ranTotal": null,
+          "countsBasis": "no command ran, so nothing here counted a check",
+          "treeMutated": null,
+          "treeBasis": "no command ran, so the tree was not bracketed",
+          "coverage": null,
+          "coverageBasis": "no command ran, so no runner named a path here; the run named above is where that question was asked"
+        },
+        "banners": [],
+        "gateReach": {
+          "gaps": []
+        },
+        "gateSource": "task",
+        "gateDigest": "sha256:3174b3f547bea0463f9f6513c463e7d9ca2918c7cb839dfe74e87b57acee12fe",
+        "reuseKey": "1:sha256:8f72894e5aa01b33d54afcaf38f06ecae7fbf78d737c37a33c41a96d34eb8315",
+        "verdictSource": "reused",
+        "reusedFrom": {
+          "runId": "2026-12-29T10:58:14Z.e14532",
+          "ts": "2026-12-29T10:58:14Z",
+          "status": "passed"
+        },
+        "attempt": 1,
+        "via": "cli",
+        "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
+        "selectionMs": 159,
+        "at": "2026-12-29T10:58:37Z",
+        "machine": "this run had the machine to itself",
+        "repeatedRun": {
+          "runId": "2026-12-29T10:58:14Z.e14532",
+          "startedAt": "2026-12-29T10:46:19Z",
+          "durationMs": 715142,
+          "selectionMs": 48804,
+          "status": "passed",
+          "failed": [],
+          "reuseKey": "1:sha256:8f72894e5aa01b33d54afcaf38f06ecae7fbf78d737c37a33c41a96d34eb8315",
+          "gateDigest": "sha256:3174b3f547bea0463f9f6513c463e7d9ca2918c7cb839dfe74e87b57acee12fe",
+          "gateSource": "task",
+          "deferred": [
+            ".claude/hooks/arm-release-bypass.py",
+            ".claude/hooks/guard-release.py",
+            "tests/test__affected_tests.py",
+            "tests/test__clause_coverage.py",
+            "tests/test__config.py",
+            "tests/test__config_rules.py",
+            "tests/test__deps.py",
+            "tests/test__filed_returns.py",
+            "tests/test__gate_derive.py",
+            "tests/test__help.py",
+            "tests/test__help_lints.py",
+            "tests/test__impact.py",
+            "tests/test__invariants.py",
+            "tests/test__journal_io.py",
+            "tests/test__loader.py",
+            "tests/test__locks.py",
+            "tests/test__manifest_io.py",
+            "tests/test__manifest_merge.py",
+            "tests/test__manifest_phases.py",
+            "tests/test__manifest_vocab.py",
+            "tests/test__merge_bytes.py",
+            "tests/test__output.py",
+            "tests/test__output_lints.py",
+            "tests/test__panel_composition.py",
+            "tests/test__panel_settings.py",
+            "tests/test__proc_group.py",
+            "tests/test__report_usage.py",
+            "tests/test__scoped_commit.py",
+            "tests/test__suite_command.py",
+            "tests/test__worktrees.py",
+            "tests/test_audit_lookup.py",
+            "tests/test_audit_status.py",
+            "tests/test_audit_task.py",
+            "tests/test_close_phase.py",
+            "tests/test_commit_task_work.py",
+            "tests/test_derive_phase_gate.py",
+            "tests/test_detect_plan_skip.py",
+            "tests/test_drive_without_model.py",
+            "tests/test_full_gate.py",
+            "tests/test_gen_demo_manifest.py",
+            "tests/test_gen_demo_usage.py",
+            "tests/test_panel_server.py",
+            "tests/test_render_report.py",
+            "tests/test_run_agent_session.py",
+            "tests/test_run_test_gate.py",
+            "tests/test_stamp_verification.py",
+            "tests/test_validate_manifest.py",
+            "tools/_suite.py",
+            "tools/affected.py",
+            "tools/check-committed-pii.py",
+            "tools/check-example-ledgers.py",
+            "tools/check-example-pins.py",
+            "tools/gate-parity.py",
+            "tools/measure-affected-miss.py",
+            "tools/measure-context.py",
+            "tools/release.py",
+            "tools/stream-cost.py",
+            "tools/suite-reads.py",
+            "tools/count-ui-pins.py",
+            "tools/sweep-selftests.py"
+          ],
+          "banners": [],
+          "machine": "this run had the machine to itself",
+          "launch": "2026-12-29T10:45:27Z-3dd9c5ad",
+          "gateReach": {
+            "gaps": []
+          },
+          "observations": {
+            "ranTotal": null,
+            "countsBasis": "no step printed a summary this reader can count (pre-gate/preGate and 1 more), so the size of this gate is not knowable from its output",
+            "treeMutated": [],
+            "treeBasis": "git described the tree before and after",
+            "coverage": [
+              "tests/test__evidence_io.py",
+              "tests/test__refs.py",
+              "tests/test_drive_phase.py"
+            ],
+            "coverageBasis": "the runner named 23 path(s); the work under test declares 6 file(s); among them: .claude/hooks/arm-release-bypass.py, .claude/hooks/guard-release.py, .claude/hooks/guard-uncommitted.py, .claude/hooks/require-claim-block.py and 19 more; declared but not named by the run: changelog.d/P231.18.fixed.md, plugins/audit/scripts/governance/drive-phase.py, tools/affected.py; breadth: the run named 15 suite path(s) and this task declares 6 file(s), and 10 of them are suites the task neither declares nor is named after (test__deps.py, tests/_harness.py, tests/test__config.py, tests/test__deps.py, tests/test__manifest_io.py, tests/test__manifest_merge.py and 4 more) - this gate asks more than the task changed; that is reported, not refused"
+          },
+          "recorderHeld": true,
+          "via": "cli",
+          "attempt": 1,
+          "sessionId": "9207ad91-de09-40c7-94cf-37b727513947",
+          "at": "2026-12-29T10:58:14Z",
+          "testedState": {
+            "head": "6fe6c89d7",
+            "headBasis": "repository HEAD at execution time; it does not identify the tested state, because a task gate runs before the task commit",
+            "scopeDigest": "sha256:c6dc46ae1f624ffece4a8409de1b6738699e64e1db838ad2181816757e48998b",
+            "scopeBasis": "6 declared file(s); 6 read, 0 missing",
+            "scopeListDigest": "sha256:6d345d470fda7a09010d23a783ad58d55ec4d1fb8f575ee6677b07c1176d9b0e",
+            "dirtyDigest": "sha256:5def289bf4e95d622be394f4fad4316e23824d93ba2405511452bb918eb8d2bb",
+            "dirtyBasis": "git described the tree before the run; 10 dirty path(s)"
+          },
+          "steps": [
+            {
+              "name": "pre-gate/preGate",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 24022,
+              "suiteReader": "none",
+              "command": "python3 tools/lints/_deps.py --register-citations && python3 tools/lints/_deps.py --prose-numbers"
+            },
+            {
+              "name": "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py + affected/walk: tests/test__config.py, tests/test__deps.py, tests/test__manifest_io.py, tests/test__manifest_merge.py, tests/test__output_lints.py, tests/test__refs.py, tests/test__worktrees.py, tests/test_gen_demo_manifest.py, tests/test_usage_ledger.py, tools/_suite.py, tools/gate-parity.py",
+              "exit": 0,
+              "ran": null,
+              "measured": "not-knowable",
+              "durationMs": 691060,
+              "suiteReader": "none",
+              "sweepCases": {
+                "total": 4969,
+                "files": [
+                  {
+                    "path": "tests/test_drive_phase.py",
+                    "cases": 1949,
+                    "seconds": 2403.4
+                  },
+                  {
+                    "path": "tests/test__config.py",
+                    "cases": 458,
+                    "seconds": 17.3
+                  },
+                  {
+                    "path": "tests/test__deps.py",
+                    "cases": 330,
+                    "seconds": 169.6
+                  },
+                  {
+                    "path": "tests/test__evidence_io.py",
+                    "cases": 688,
+                    "seconds": 152.5
+                  },
+                  {
+                    "path": "tests/test__manifest_io.py",
+                    "cases": 216,
+                    "seconds": 39.3
+                  },
+                  {
+                    "path": "tests/test__manifest_merge.py",
+                    "cases": 94,
+                    "seconds": 3.8
+                  },
+                  {
+                    "path": "tests/test__output_lints.py",
+                    "cases": 200,
+                    "seconds": 93.6
+                  },
+                  {
+                    "path": "tests/test__refs.py",
+                    "cases": 325,
+                    "seconds": 44.2
+                  },
+                  {
+                    "path": "tests/test__worktrees.py",
+                    "cases": 188,
+                    "seconds": 49.6
+                  },
+                  {
+                    "path": "tests/test_gen_demo_manifest.py",
+                    "cases": 148,
+                    "seconds": 2.0
+                  },
+                  {
+                    "path": "tests/test_usage_ledger.py",
+                    "cases": 157,
+                    "seconds": 1.7
+                  },
+                  {
+                    "path": "tools/_suite.py",
+                    "cases": 35,
+                    "seconds": 67.7
+                  },
+                  {
+                    "path": "tools/gate-parity.py",
+                    "cases": 181,
+                    "seconds": 68.6
+                  }
+                ]
+              },
+              "sweepBasis": "longest files by the seconds the sweep printed (13 timed); tests/test_drive_phase.py 2403.4s; tests/test__deps.py 169.6s; tests/test__evidence_io.py 152.5s",
+              "commandBytes": 353,
+              "commandSha256": "89e57e6f1f5dda534ecbca96613bfe5becf41f985f75f91e48c4a1376c001d9b",
+              "program": "python3"
+            }
+          ]
+        },
+        "sharedWithRepeated": [
+          "deferred",
+          "steps"
+        ],
+        "replacedLaunches": [
+          {
+            "runId": "2026-12-29T10:58:14Z.e14532",
+            "launch": "2026-12-29T10:45:27Z-3dd9c5ad",
+            "status": "passed",
+            "at": "2026-12-29T10:58:14Z"
+          },
+          {
+            "runId": "2026-12-29T10:09:04Z.b6a73f",
+            "launch": "2026-12-29T09:57:31Z-18a3a4fb",
+            "status": "passed",
+            "at": "2026-12-29T10:09:04Z"
+          }
+        ]
+      },
+      "testEvidence": {
+        "runId": "2026-12-29T10:58:37Z.67e883",
+        "status": "passed",
+        "at": "2026-12-29T10:58:37Z"
+      },
+      "writerClaim": {
+        "start": "2026-12-29T09:27:55Z",
+        "round": 2,
+        "at": "2026-12-29T10:59:06Z",
+        "scopeDigest": "sha256:c6dc46ae1f624ffece4a8409de1b6738699e64e1db838ad2181816757e48998b",
+        "scope": [
+          "plugins/audit/scripts/governance/drive-phase.py",
+          "tests/test_drive_phase.py",
+          "changelog.d/P231.18.fixed.md",
+          "tests/test__evidence_io.py",
+          "tools/affected.py",
+          "tests/test__refs.py"
+        ],
+        "outdatesRun": null,
+        "return": {
+          "gates": {},
+          "outcome": {
+            "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P231.18.fixed.md, plugins/audit/scripts/governance/drive-phase.py, tests/test_drive_phase.py; red-first could-not-prove. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+            "descriptive": "P231.18 written by a headless writer session and filed by the drive"
+          },
+          "testsAdded": [
+            "tests/test_drive_phase.py: a start holding a commit refusal, after which a commit carrying this attempt's row trailer lands, is closed on that commit by the next step instead of being offered commit-refused again; red at the phase head",
+            "tests/test_drive_phase.py: a commit step whose run printed no readable answer while its commit landed closes on it; red at the phase head",
+            "tests/test_drive_phase.py: a stored refusal with no landed commit is the same commit-refused decision as before (the twin)",
+            "tests/test_drive_phase.py: a commit landed by hand over a refused verdict is refused by `done --commit`'s verdict binding and the step raises commit-refused again, the task not closed; passes at the phase head if done already refuses - a regression pin"
+          ],
+          "redFirst": {
+            "at": "2026-12-29T10:44:49Z",
+            "basis": "`python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD: the run timed out after 460 s and its process group was torn down; could-not-prove branch `not-run` - the change that would make the proof possible: make the declared test command run in a throwaway tree at HEAD - declare the command that does (`/audit:task build-command test ...`) and what it needs installed; run without CLAUDE_PROJECT_DIR, OLDPWD, PWD; dependencies linked from the project root, entry by entry as symlinks: node_modules - .cache, .vite, .vite-temp are not linked and a new entry a runner makes beside the links stays in the throwaway, but a write into a linked entry lands in the project's own node_modules and is not watched; no .npmrc to carry or drop; ran the whole command: case rlc1 sits in _refusal_landed_cases, which no STAGES row names, so it could not be placed in one block (in tests/test_drive_phase.py); deadline: 480s, the default - .github/sweep-costs.json holds windows-2025's slot-seconds at 4 workers, not this host's (darwin): no ratio between the two is recorded, so none of its figures is read as this host's time; fix run: none made and no time held back for one - the fix leg is the task gate's (--fix-by-gate); task leg keyed on the declared tests' code without comments (sha256:fafeba410b93536a62e0704e1238e48f2fe0a5c5504406704aa75a9840a70269; a file that is not Python or does not tokenize by its bytes), which does not cover a test reading its own comments or line numbers",
+            "head": "6fe6c89d78373a7ac9c50b05a167e13171bd8532",
+            "implementationDigest": {
+              "files": [
+                {
+                  "path": "changelog.d/P231.18.fixed.md",
+                  "sha256": "sha256:66362b14c23a0bb0f993ffbcd2d18f20b10fd256d6102855a1132a4eba27a34c"
+                },
+                {
+                  "path": "plugins/audit/scripts/governance/drive-phase.py",
+                  "sha256": "sha256:df7a1321a8ea73bf986bc6896d85e4bb5ea1bfc42f2e2d95ce08301a5c0ca0af"
+                },
+                {
+                  "path": "tools/affected.py",
+                  "sha256": "sha256:d0320bc2b0bd0101971e3b80f0434013fd6682e735900ffc537451249fb9b7e7"
+                }
+              ],
+              "sha256": "sha256:62efff330f7c20476c38fc178c46dec331af605f78e7c6c4cac3296a9b438cf3"
+            },
+            "source": "red-first-helper",
+            "status": "could-not-prove",
+            "testDigest": {
+              "files": [
+                {
+                  "path": "tests/test__evidence_io.py",
+                  "sha256": "sha256:1e79be2d3ee075707dfbe740d24096447bc9fcd1f11697a26601b0d1f23cf910"
+                },
+                {
+                  "path": "tests/test__refs.py",
+                  "sha256": "sha256:eda726dbfb79b19554075b7c514b946a96bda4030f1fab372140a0ec58107e3d"
+                },
+                {
+                  "path": "tests/test_drive_phase.py",
+                  "sha256": "sha256:c5b4a167d7f33a51e29fd5b5e80f1ad05da3c0f14e31ad596e37f03827d67378"
+                }
+              ],
+              "sha256": "sha256:115cdea6fd55c1aad1a73f6c6999a1b371b25f89d3d9e635140d431a3924249a"
+            }
+          },
+          "stamp": "audit-stamp: {\"content\":\"sha256:5d724b1dfcd3188f9c24f100c99825b85ae00d5a23466ce3919dbe4c96db710e\",\"dirtyDigest\":\"sha256:b3ebfc9e70b1f6c2be4b50b269a03dae6466c9a598b7127a48850670a0b8ce1b\",\"dirtyPaths\":{\"changelog.d/P231.18.fixed.md\":\"66362b14c23a0bb0\",\"plugins/audit/scripts/governance/drive-phase.py\":\"df7a1321a8ea73bf\",\"tests/test_drive_phase.py\":\"c5b4a167d7f33a51\"},\"head\":\"6fe6c89d7\",\"manifest\":\"docs/audit/audit-plan.json\",\"scope\":[\"changelog.d/P231.18.fixed.md\",\"plugins/audit/scripts/governance/drive-phase.py\",\"tests/test__evidence_io.py\",\"tests/test__refs.py\",\"tests/test_drive_phase.py\",\"tools/affected.py\"],\"scopeDigest\":\"sha256:c6dc46ae1f624ffece4a8409de1b6738699e64e1db838ad2181816757e48998b\",\"v\":2}",
+          "writerClaim": "I fixed the dead-end `override`: the human's override reason now goes to the close as well as to the commit. The full `tests/test_drive_phase.py` sweep passes (1949 cases, exit 0), the pre-gate finds nothing, and ruff is clean. The changes are left uncommitted for the drive.\n\n**The fix.** I took your first option, carrying the override into `done`:\n- A new `override_args` (`drive-phase.py:13059`) is now the one place that builds `--override-verdict=<reason>`.\n- `commit_args` uses it, and so does the close in `close_task`: `extra = [\"--commit\", sha, \"--from-return\"] + override_args(override)` at `drive-phase.py:14984`.\n- So an `override` answered on the restored decision reaches `done --commit` with its own `--override-verdict`. The verdict binding then lets it through.\n\n**Wider than the finding.** By reading `_close_gate`, the ordinary override route was already a dead end, not just the restored decision. The commit verb committed with the override, and then `done` refused for lack of its own flag. This change fixes both. No test covered the ordinary case, because the rig's `done` always succeeded.\n\n**The pinning case is `rlc4`.**\n- `rlc3`'s setup now records a refusal over the gate verdict, so `override` is actually offered.\n- The rig's `done` refuses unless the close carries `--override-verdict=`.\n- `rlc4` answers `override` with a reason, runs the next step, and requires the task closed on the landed commit, with the reason in the `done` call exactly once.\n- With `override_args` removed from the close, `rlc4` goes red and `rlc1`–`rlc3` stay green.\n\n**A lint changed with it.** The suite's argv check refuses a built value after `--override-verdict`, except inside one exempted function. I moved that exemption from `commit_args` to `override_args` (`tests/test_drive_phase.py:41629`). I also moved its `mt4b`/`mt4c` fixtures and rewrote the comment beside it.\n\nThe reason goes on argv rather than stdin for two reasons:\n- **It is the human's own typing.** It is their `--reason` as typed, and `_verb_with_text`'s docstring says the verb's shell-mark check is the right test for a line a person typed.\n- **Stdin was already taken.** Stdin carries one flag per call, and the intent-basis close already uses it, so stdin could not hold both on that route.\n\nAll the lint cases (`mt2`–`mt4c`) pass. The changelog fragment now also mentions that the override is carried to the close.\n\n**Declared files left untouched.** `tests/test__evidence_io.py`, `tools/affected.py` and `tests/test__refs.py`: nothing they read or describe changed.\n\n**Dependants:** these answers are unchanged from my last round. One addition: the `cf*` override cases still pass, now with the reason also carried to `done`.\n\nclaims:\n- An override answer reaches `done --commit` on every close route: `drive-phase.py:14984`. Proven red by removing it (rlc4 fails).\n- The argv lint exempts only `override_args` for `--override-verdict`; `mt4b`/`mt4c` pass against that name.\n- No number is written into prose; the pre-gate scans find nothing.\n\n{\"1\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 37091}, \"2\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 37129}, \"3\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 37108}, \"4\": {\"delivered\": true, \"file\": \"tests/test_drive_phase.py\", \"line\": 37159}, \"5\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/drive-phase.py\", \"line\": 13254}, \"6\": {\"delivered\": true, \"file\": \"plugins/audit/scripts/governance/drive-phase.py\", \"line\": 14984}, \"7\": {\"delivered\": true, \"file\": \"changelog.d/P231.18.fixed.md\", \"line\": 1}, \"casesAdded\": [\"rlc1\", \"rlc2\", \"rlc1t\", [\"rlc3\", \"rlc4\"]], \"skillsInvoked\": [\"writing-python\", \"before-you-claim\", \"no-silent-pass\"]}",
+          "diffPaths": [
+            "changelog.d/P231.18.fixed.md",
+            "plugins/audit/scripts/governance/drive-phase.py",
+            "tests/test_drive_phase.py"
+          ],
+          "reproofs": [
+            {
+              "at": "2026-12-29T10:44:49Z",
+              "changed": [
+                "tests/test_drive_phase.py"
+              ],
+              "status": "could-not-prove",
+              "when": "resume round 0"
+            }
+          ],
+          "claims": "claims:\n- An override answer reaches `done --commit` on every close route: `drive-phase.py:14984`. Proven red by removing it (rlc4 fails).\n- The argv lint exempts only `override_args` for `--override-verdict`; `mt4b`/`mt4c` pass against that name.\n- No number is written into prose; the pre-gate scans find nothing.",
+          "skillsInvoked": [
+            "writing-python",
+            "before-you-claim",
+            "no-silent-pass"
+          ],
+          "casesAdded": [
+            "rlc1",
+            "rlc2",
+            "rlc1t",
+            [
+              "rlc3",
+              "rlc4"
+            ]
+          ],
+          "testsAddGaps": [],
+          "testsAddUnchecked": [],
+          "casesAddedBasis": "the writer's answer named the case ids of `casesAdded`, one item per tests.add entry; the drive grades each id against the labels the gate printed, and an entry with no item or an id the gate did not print is listed among the gaps"
+        }
+      },
+      "reviewerRecord": {
+        "start": "2026-12-29T09:27:55Z",
+        "at": "2026-12-29T11:01:23Z",
+        "return": {
+          "findings": [
+            {
+              "id": 1,
+              "severity": "med",
+              "file": "plugins/audit/scripts/governance/drive-phase.py:15024-15036 (refusal_restored), called at 14989-14990",
+              "issue": "refusal_restored turns every stop from close_carrying into the commit-refused decision, but the task only asked for this when `done --commit`'s verdict binding refuses the close. close_carrying also returns relay_refusal stops (index-lock exit 3, a missing return, any other verb refusal). Each of those is now hidden behind the old commit refusal's words. Its answers are fixed by the stored refusal: if that refusal was not at the verdict check, `override` is not offered and only `block` is left. The real stop text survives only as a first sentence in a did-line. Only the verdict-binding case is pinned (rlc3, with a stub `done`).",
+              "resolution": "Restore the decision only when the stop is the verdict-binding refusal. Test the stop text, or have close_carrying return a marker for it. Return every other stop unchanged. Add a quiet twin: a landed commit whose close fails for another reason keeps its own stop and is not turned into commit-refused."
+            },
+            {
+              "id": 2,
+              "severity": "low",
+              "file": "plugins/audit/scripts/governance/drive-phase.py:13392-13437 (refused_or_landed), 13255-13273 (refusal_decision)",
+              "issue": "The case where the verb's answer names a commit S and `own_commit` names a different commit O used to stop at commit-refused carrying `landed`/`landedWhy` (the 'the commit of this attempt is O, not this one' branch). commit_refused now reaches refusal_decision, which asks own_commit again, finds O and closes on O silently. That `landedWhy` branch is effectively dead, and the docstring ('the SHA and why it is not confirmed') no longer describes the code. The task says P230.4's `landed` handling is kept, and no test covers own != sha. ldc2 covers only own None.",
+              "resolution": "Either keep the stop when own differs from the verb's landed SHA, or delete that branch and fix the docstring. Add a case for own != sha that states the intended outcome."
+            },
+            {
+              "id": 3,
+              "severity": "low",
+              "file": "tests/test_drive_phase.py:37129-37156 (rlc2), 37176-37215 (rlc3)",
+              "issue": "rlc2 has no quiet twin for the no-readable-answer route. The same cut run with no landed commit is not shown to stay commit-refused; rlc1t uses a parsed refusal, not a cut run. rlc3 is meant to confirm and pin that `done --commit` refuses over the verdict binding, but the pin uses a stub `done` that returns a hard-coded refusal. It shows only that the drive reacts to such a refusal, not that the real verb refuses (that is only read from audit-task.py `_close_gate`).",
+              "resolution": "Add the cut-run case where own_commit stays None and the result is commit-refused. For the binding, add or point to a case that runs the real `audit-task.py done` over a verdict that does not hold."
+            }
+          ],
+          "preExisting": [],
+          "intent": {
+            "answer": "matches",
+            "note": "Title: 'A commit refusal recomputed on a later step, or one with no answer read, first asks whether this attempt's commit landed'. The diff does this. refusal_decision (the function both the fresh and the recomputed path reach) now asks own_commit. When it names a commit, it spends COMMIT_REFUSAL and prints the stored refusal's first sentence as a did-line (first_sentence). It returns (sha, None), so close_task skips the commit step and closes on the sha through close_carrying, with stage timing queued as on the commit path. The no-answer commit step goes through refused_or_landed to commit_refused to refusal_decision, which is the route rlc2 exercises. commit_refused, refused_commit and refused_or_landed now return (sha, decision), and all callers are updated: close_task, settle_aside, and the tests at test_drive_phase.py 10645, 10674, 10683 and 37297. own_commit's identity rule is untouched. The 'ALSO' clause is met by refusal_restored, which raises commit-refused again when `done --commit` refuses over the verdict. Scope beyond the text: `override_args` carries the human's override reason to `done --commit`. audit-task.py `_close_gate`'s docstring confirms `done` needs its own `--override-verdict`. The changelog fragment says so and rlc4 pins it. The test lint's exemption moved from commit_args to override_args, and mt4b/mt4c follow. The claim ('An override answer reaches done --commit on every close route', drive-phase.py:14984) matches the diff. The claim that rlc4 goes red without the change was not seen by me.\n\nUnchanged names:\n- `close_carrying`: kept and used as the close route, itself unchanged. It is the source of the stops finding 1 concerns.\n- `block`: apply_answer's `block` is untouched, and the restored decision still offers it.\n- `cr*`: no case with that prefix exists in the diff. The commit-refused cases are `cf*`, and only the cf4 assertion changed, to the tuple shape.\n- `_vb.task_binding` and `_fr.record_verdict_binding`: untouched. They are reached through `done --commit` and confirmed only by reading `_close_gate`.\n- `_stopped` and `_decide.STOP_KINDS`: no `_stopped` call is added or changed. refusal_restored returns either note_mark's stop or the decision. The stop kinds `environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed` and `owed-decision` are untouched.\n- Contracts kept: P230.4's `landed` and the `rerun` close on it (when own is None; see finding 2), `rerun`/`override`/`block` over commit-refused, and the `override` default (spent by note_mark before the close).\n\nComments added carry no ids or history.",
+            "missing": [],
+            "redFirst": "could-not-prove",
+            "redFirstBasis": "The helper's own status is could-not-prove: `python3 tools/sweep-selftests.py tests/test_drive_phase.py` in a throwaway tree at HEAD timed out after 460 s, branch `not-run`; 'case rlc1 sits in _refusal_landed_cases, which no STAGES row names, so it could not be placed in one block'. No red was seen for rlc1 to rlc4. The writer's claim that rlc4 goes red without the carry is not backed by a recorded run.",
+            "inheritedTests": "not-asked",
+            "inheritedTestsBasis": "The gate command `python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py` selects whole suites. tests/test_drive_phase.py is tens of thousands of lines and I did not read all of it. I can name no inherited test that would still pass with the behaviour deleted."
+          },
+          "verdict": "findings",
+          "reviewedRecord": {
+            "start": "2026-12-29T09:27:55Z",
+            "round": 2,
+            "tag": "2026-12-29T09:27:55Z round 2 sha256:dbf71c33bf5884e8c1e60ab63ca0830fcffd768d5e66169215bfb0d7e7e82781",
+            "returnDigest": "sha256:4d32eeba3730de56e79b675af5dc63fd192c7ffa46af2099d1172a2ea8116216"
+          }
+        }
+      }
     },
     {
       "id": "P231.19",
@@ -26469,7 +27230,8 @@
         "P231.10": "2026-12-29T03:17:53Z.0170dd",
         "P231.13": "2026-12-29T05:05:53Z.aa952a",
         "P231.14": "2026-12-29T05:43:12Z.a590a0",
-        "P231.15": "2026-12-29T07:09:54Z.ea151c"
+        "P231.15": "2026-12-29T07:09:54Z.ea151c",
+        "P231.17": "2026-12-29T09:15:21Z.9f569e"
       }
     }
   },
@@ -26804,12 +27566,28 @@
       "endedAt": "2026-12-29T08:06:05Z",
       "seconds": 34,
       "basis": "journal drive.stop ts -> drive.answer ts"
+    },
+    {
+      "kind": "ciWait",
+      "startedAt": "2026-12-29T07:23:37Z",
+      "endedAt": "2026-12-29T09:18:47Z",
+      "seconds": 6910,
+      "basis": "the CI mark's dispatch at -> run 52472367238 read completed",
+      "head": "1d1c3ea951f83f4a77f961428c18058acbe22eef"
+    },
+    {
+      "kind": "deferred",
+      "startedAt": "2026-12-29T09:18:51Z",
+      "endedAt": "2026-12-29T09:27:28Z",
+      "seconds": 517,
+      "basis": "drive.deferredRun.launch.at -> the result's write",
+      "head": "6fe6c89d78373a7ac9c50b05a167e13171bd8532"
     }
   ],
   "ci": {
-    "runId": "52459505554",
-    "sha": "e6cfa4e78285b5e9fe887e1dd9b73ac7753f8b0d",
-    "at": "2026-12-29T07:12:21Z",
+    "runId": "52472367238",
+    "sha": "1d1c3ea951f83f4a77f961428c18058acbe22eef",
+    "at": "2026-12-29T09:18:41Z",
     "conclusion": "failure",
     "failing": [
       {
@@ -26819,7 +27597,7 @@
         ]
       }
     ],
-    "supersedes": "52455198972",
+    "supersedes": "52459505554",
     "history": [
       {
         "runId": "52364969193",
@@ -26934,13 +27712,27 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "52472367238",
+        "sha": "1d1c3ea951f83f4a77f961428c18058acbe22eef",
+        "conclusion": "failure",
+        "at": "2026-12-29T09:18:41Z",
+        "failing": [
+          {
+            "job": "browser (report)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "52459505554",
-      "sha": "e6cfa4e78285b5e9fe887e1dd9b73ac7753f8b0d",
+      "runId": "52472367238",
+      "sha": "1d1c3ea951f83f4a77f961428c18058acbe22eef",
       "conclusion": "failure",
-      "at": "2026-12-29T07:12:21Z",
+      "at": "2026-12-29T09:18:41Z",
       "failing": [
         {
           "job": "browser (report)",

@@ -10642,7 +10642,7 @@ def _stale_refusal_units(check):
         task["notes"] += [{"at": "z", "text": _fr.mark_note_text(None, task, k, v)}
                           for k, v in later]
         M.current_task = lambda ctx, t: (task, None)
-        return M.refused_commit(_step_ctx(), task)
+        return M.refused_commit(_step_ctx(), task)[1]
     standing = refused_over("R1")
     replaced = refused_over("R2")
     answered = refused_over("R1", (M.COMMIT_REFUSAL, False))
@@ -10671,7 +10671,7 @@ def _mark_record_units(check, M, asked):
         return "the verb refused the note"
     M.note_task = refusing
     del asked[:]
-    stopped = M.commit_refused(_step_ctx(), task, 1, "refused over", True)
+    _sha, stopped = M.commit_refused(_step_ctx(), task, 1, "refused over", True)
     check("mn5 a commit refusal whose record is refused is a stop naming the "
           "mark and the refusal, and no commit-refused question is put in its "
           "place: %r" % ((stopped, asked),),
@@ -10680,7 +10680,7 @@ def _mark_record_units(check, M, asked):
           and len(notes) == 1)
     M.note_task = lambda ctx, t, text, stages=(): notes.append(text)
     del asked[:]
-    decided = M.commit_refused(_step_ctx(), task, 1, "refused over", True)
+    _sha, decided = M.commit_refused(_step_ctx(), task, 1, "refused over", True)
     check("mn6 THE TWIN: recorded, the refusal is the decision at once, decided "
           "from the refusal just given while the plan read back holds no note "
           "of it: %r" % ((decided, asked),),
@@ -37023,6 +37023,165 @@ def _landed_commit_cases(check):
           sha_w == _LC_SHA[:12] and stop_w is None and len(settled) == 1
           and len(_commit_calls(calls)) == 2
           and all("--json" in a for a in _commit_calls(calls)))
+    _refusal_landed_cases(check)
+
+
+_LR_WHY = "the commit is refused over the attempt. A second sentence follows"
+
+
+def _lr_refuse():
+    return _commit_verb_answer("refused", why=_LR_WHY, kind="attempt")
+
+
+def _lr_refused_start(label, answers=None, refusal=_lr_refuse):
+    """A fresh driver whose task's start holds a commit refusal, recorded by
+    one refused executor commit while no commit of the attempt is found;
+    `(M, phase, task, calls, ctx)`, or `(None, why)` when it does not load."""
+    M, why = _unit_driver(label)
+    if M is None:
+        return None, why
+    task_u = _step_task()
+    phase = _step_phase([task_u], key="phase")
+    said = {"commit-task-work.py": lambda args: (
+        _commit_verb_answer("state-nothing-uncommitted") if "--state" in args
+        else refusal())}
+    said.update(answers or {})
+    calls = _step_rig(M, phase, answers=said)
+    M.own_commit = lambda ctx, task: None
+    # The refusal's words as a clone keeps them off the plan.
+    kept = {}
+    M.keep_words = lambda ctx, task, kind, words: kept.update(
+        {kind: words}) or None
+    M.kept_words = lambda ctx, task, kind, digest: (kept.get(kind), "unkept")
+    ctx = _step_ctx()
+    _sha, stop = M.executor_commit(ctx, task_u)
+    if not _text_of(stop).startswith("decide commit-refused P1.1"):
+        return None, "the refusal was not recorded: %r" % (stop,)
+    return M, phase, task_u, calls, ctx
+
+
+def _cut_commit_run():
+    """A commit run killed at the drive's bound: the verb's exit and stderr,
+    with its stdout - the JSON answer - cut off."""
+    code, _out, err = _commit_verb_answer("refused", why="killed at the bound",
+                                          kind="attempt")
+    return code, "", err
+
+
+def _done_calls(calls):
+    return [a for s, a, _i in calls if s == "audit-task.py" and a[:1] == ["done"]]
+
+
+def _refusal_landed_cases(check):
+    """A commit refusal is never offered over this attempt's commit once it has
+    landed: the refusal recomputed on a later step, and one decided over a run
+    that printed no answer, close on that commit, the refusal's first sentence
+    a did-line. A refusal with no landed commit is the same decision as
+    before, and a close the verdict binding refuses raises it again."""
+    got = _lr_refused_start("drive_phase_lr1")
+    if got[0] is None:
+        check("rlc1 the refused start is set up", False, got[1])
+        return
+    M, phase, task_u, calls, ctx = got
+    asks = len(_commit_calls(calls))
+    M.own_commit = lambda ctx, task: _LC_SHA
+    ctx2 = dict(ctx, did=[])
+    closed = _caught(M.close_task, ctx2, phase, task_u)
+    did = " | ".join(ctx2["did"])
+    check("rlc1 a start holding a commit refusal, after which this attempt's "
+          "commit lands, is closed on that commit by the next step - no "
+          "commit-refused, no commit asked again, the refusal's first "
+          "sentence a did-line: %r" % ((closed, _done_calls(calls), did),),
+          closed is None
+          and [_LC_SHA in a for a in _done_calls(calls)] == [True]
+          and len(_commit_calls(calls)) == asks
+          and did.count("%s of this attempt landed over the refusal: [commit-task-"
+                        "work] REFUSED: the commit is refused over the attempt" % (_LC_SHA[:12],)) == 1
+          and "A second sentence follows" not in did)
+    got = _lr_refused_start("drive_phase_lr1t")
+    if got[0] is None:
+        check("rlc1t the refused start is set up", False, got[1])
+        return
+    M, phase, task_u, calls, ctx = got
+    asks = len(_commit_calls(calls))
+    again = _caught(M.close_task, dict(ctx, did=[]), phase, task_u)
+    check("rlc1t THE TWIN: a stored refusal with no landed commit is the same "
+          "commit-refused decision, its words printed, with no close and no "
+          "commit asked: %r" % ((_text_of(again)[:300], _done_calls(calls)),),
+          _text_of(again).startswith("decide commit-refused P1.1")
+          and "the commit is refused over the attempt" in _text_of(again)
+          and _done_calls(calls) == [] and len(_commit_calls(calls)) == asks)
+    M, why = _unit_driver("drive_phase_lr2")
+    if M is None:
+        check("rlc2 the driver loads", False, why)
+        return
+    task_u = _step_task()
+    phase = _step_phase([task_u], key="phase")
+    calls = _step_rig(M, phase, answers={"commit-task-work.py": lambda args: (
+        _cut_commit_run())})
+    # The commit lands while the run is being weighed: absent at the first
+    # ask, present at the next.
+    seen = []
+    M.own_commit = lambda ctx, task: seen.append(1) or (
+        _LC_SHA if len(seen) > 1 else None)
+    ctx = _step_ctx()
+    sha, stop = M.executor_commit(ctx, task_u)
+    check("rlc2 a commit step whose run printed no readable answer, its commit "
+          "landed by the time the refusal is decided, closes on that commit - "
+          "no commit-refused, the refusal spent: %r" % ((sha, stop),),
+          sha == _LC_SHA and stop is None
+          and M.refused_commit(ctx, task_u) == (None, None))
+    refused_done = (1, "", "[audit-task] refused: the recorded verdict does "
+                    "not hold for the tree this commit holds\n")
+    gate_red = {"state": "refused", "sentence": "the recorded gate is red",
+                "row": None, "notes": []}
+
+    def over_verdict():
+        return _commit_verb_answer("refused", why="the recorded gate is red",
+                                   kind="verdict", verdict=gate_red)
+
+    def done(args):
+        # `done --commit` refuses the verdict that does not hold unless the
+        # close carries its own override.
+        return ((0, "[audit-task] P1.1 done\n", "") if any(
+            a.startswith("--override-verdict=") for a in args) else refused_done)
+    got = _lr_refused_start("drive_phase_lr3", {("audit-task.py", "done"): done},
+                            over_verdict)
+    if got[0] is None:
+        check("rlc3 the refused start is set up", False, got[1])
+        return
+    M, phase, task_u, calls, ctx = got
+    M.own_commit = lambda ctx, task: _LC_SHA
+    ctx3 = dict(ctx, did=[])
+    said = _caught(M.close_task, ctx3, phase, task_u)
+    M.own_commit = lambda ctx, task: None
+    held = M.refused_commit(ctx3, task_u)
+    check("rlc3 a commit landed by hand over a refused verdict, whose close "
+          "`done --commit`'s verdict binding refuses, raises commit-refused "
+          "again with the task not closed, and the refusal stays recorded: %r"
+          % ((_text_of(said)[:300], ctx3["did"], held),),
+          _text_of(said).startswith("decide commit-refused P1.1")
+          and not any(d.startswith(M.CLOSED) for d in ctx3["did"])
+          and _text_of(held[1]).startswith("decide commit-refused P1.1"))
+    M.own_commit = lambda ctx, task: _LC_SHA
+    pending = _computed(M)
+    manifest, phase_now = M.load_phase(ctx3)
+    answered = _caught(M.apply_answer, ctx3, manifest, phase_now, pending,
+                       "override", "reviewed by hand")
+    ctx4 = dict(ctx3, did=[])
+    closed = _caught(M.close_task, ctx4, phase, task_u)
+    carried = [a for a in _done_calls(calls)
+               if "--override-verdict=reviewed by hand" in a]
+    check("rlc4 `override` answered on that restored decision closes the task "
+          "on the landed commit, the human's reason carried to `done` as its "
+          "own --override-verdict: %r"
+          % ((answered, _text_of(closed)[:300], _done_calls(calls)[-1:],
+              ctx4["did"]),),
+          "override" not in M._decide.withheld(pending)
+          and pending.get("verdict") is True
+          and answered is None and closed is None
+          and len(carried) == 1 and _LC_SHA in carried[0]
+          and any(d.startswith(M.CLOSED) for d in ctx4["did"]))
 
 
 def _commit_refused_cases(check):
@@ -37135,7 +37294,7 @@ def _commit_refused_cases(check):
           "task is then closed on the commit it made: %r"
           % ((stop, redone, len(ran), [a for a in ran[1:]],
               _scripts(calls)[-2:]),),
-          stop is None and M.refused_commit(ctx, task_u) is None
+          stop is None and M.refused_commit(ctx, task_u) == (None, None)
           and redone is None
           and len(ran) == 2
           and not [a for a in ran[1] if a.startswith("--override-verdict")]
@@ -41460,14 +41619,14 @@ MACHINE_TEXT_CLAUSE = ("a scope widening whose note text holds a run of spaces a
 # what the drive builds into the other is a hex head prefix, which holds none
 # of those marks.
 ARGV_PROSE_EXEMPT = ("review_outcome",)
-# A flag read by NAME cannot tell which verb takes it, and `--override-verdict`
-# is also `commit-task-work.py`'s - a verb that reads its reason for emptiness
-# and a line break only, never for the marks of a shell - which the drive passes
-# in `commit_args`, from the human's own `--reason` as they typed it, not from
-# text it built. That one function is spared that one flag; the same flag built
-# into an argv anywhere else is still reported, and `audit-task.py`'s own is
-# the one the list above exists for.
-ARGV_PROSE_FUNCTION_EXEMPT = {"commit_args": ("--override-verdict",)}
+# `--override-verdict` carries the human's own `--reason` as they typed it, not
+# text the drive built, to both verbs that take it: `commit-task-work.py`,
+# which reads it for emptiness and a line break only, and `audit-task.py done`,
+# whose reading of the marks a shell leaves is the right test for a line a
+# person typed. `override_args` is the one function that spells it, and it is
+# spared that one flag; the same flag built into an argv anywhere else is
+# still reported.
+ARGV_PROSE_FUNCTION_EXEMPT = {"override_args": ("--override-verdict",)}
 STDIN_TEXT_HELPER = "_verb_with_text"
 
 
@@ -41744,25 +41903,25 @@ def _machine_text_cases(check):
                  "and a non-prose flag beside a built value are not reported; "
                  "got %r" % (argv_prose_violations(fine),)),
           argv_prose_violations(fine) == [])
-    spared = ('def commit_args(ctx, task, override=None):\n'
+    spared = ('def override_args(override):\n'
               '    return ["--override-verdict", override]\n'
               '\n\n'
               'def elsewhere(ctx, built):\n'
               '    return ["--override-verdict", built]\n'
               '\n\n'
-              'def commit_args_too(ctx, built):\n'
+              'def override_args_too(ctx, built):\n'
               '    return ["--text", built]\n')
     reported = argv_prose_violations(spared)
     check(clause("mt4b", "THE SPARED FLAG IS SPARED IN ONE FUNCTION: a built "
-                 "value after `--override-verdict` inside `commit_args` is not "
+                 "value after `--override-verdict` inside `override_args` is not "
                  "reported, the same flag in another function is, and so is "
                  "another flag in a function that only starts with the spared "
                  "name; got %r" % (reported,)),
           sorted(reported) == sorted(["line 6: --override-verdict",
                                       "line 10: --text"]))
     # The same spare in the joined spelling (`flag=value`, one argument), which
-    # `commit_args` uses so a reason with a leading dash stays a value.
-    joined = ('def commit_args(ctx, task, override=None):\n'
+    # `override_args` uses so a reason with a leading dash stays a value.
+    joined = ('def override_args(override):\n'
               '    return ["--override-verdict=%s" % (override,)]\n'
               '\n\n'
               'def elsewhere(ctx, built):\n'
@@ -41773,7 +41932,7 @@ def _machine_text_cases(check):
     reported_joined = argv_prose_violations(joined)
     check(clause("mt4c", "THE SPARE HOLDS FOR THE JOINED SPELLING TOO, in the "
                  "one function and for the one flag: `--override-verdict=<built>` "
-                 "inside `commit_args` is not reported, the same joined flag "
+                 "inside `override_args` is not reported, the same joined flag "
                  "in another function is, and so is another joined flag; got "
                  "%r" % (reported_joined,)),
           sorted(reported_joined) == sorted(["line 6: --override-verdict",
