@@ -3569,6 +3569,7 @@ def _list_item(text, number):
 _SKILL_LEVELS = (
     ("default", r"defaultSkills"),
     ("area", r"areas\[tag\]\.skills|area's `skills`|areas' `skills`"),
+    ("fileroot", r"area whose `root` holds"),
     ("task", r"task\.skills"),
 )
 
@@ -3656,13 +3657,18 @@ def _document_statement_cases(check):
           bypass[:200])
 
     # --- 4. defaultSkills is the first level of the executor skills ---------------
-    labels = {"default": "d-skill", "area": "a-skill", "task": "t-skill"}
+    labels = {"default": "d-skill", "area": "a-skill", "fileroot": "f-skill",
+              "task": "t-skill"}
     plan = {"meta": {"defaultSkills": ["d-skill"],
-                     "areas": {"x": {"root": "r", "skills": ["a-skill"]}}}}
-    resolved = _areas.resolve_skills(plan, {"area": "x"}, {"skills": ["t-skill"]})
+                     "areas": {"x": {"root": "r", "skills": ["a-skill"]},
+                               "y": {"root": "src", "skills": ["f-skill"]}}}}
+    resolved = _areas.resolve_skills(plan, {"area": "x"},
+                                     {"files": ["src/m.py"], "skills": ["t-skill"]})
     truth = [k for name in resolved for k, v in labels.items() if v == name]
-    check("ds10 resolve_skills puts the plan default first, then the area's, then "
-          "the task's: %r" % (resolved,), truth == ["default", "area", "task"])
+    check("ds10 resolve_skills puts the plan default first, then the tagged area's, "
+          "then the skills of an area whose root holds a declared file, then the "
+          "task's: %r" % (resolved,),
+          truth == ["default", "area", "fileroot", "task"])
     orch = _product_doc("reference/orchestrator.md")
     orch_item = _bullet_block(orch, "**Executor skills**")
     readme_item = _bullet_block(readme, "**Executor skills**")
@@ -3671,8 +3677,9 @@ def _document_statement_cases(check):
         guide_para = _paragraph_with(fh.read(), "Registration stays optional")
     guide_at = [guide_para.find(t) for t in
                 ("defaultSkills", "area skills", "task skills")]
-    check("ds11 the orchestrator reference and the README each list the executor "
-          "skills in resolve_skills' order, plan default first: %r / %r"
+    check("ds11 the orchestrator reference and the README each list all four "
+          "executor skill levels in resolve_skills' order, plan default first: "
+          "%r / %r"
           % (_skill_order_in(orch_item), _skill_order_in(readme_item)),
           _skill_order_in(orch_item) == truth
           and _skill_order_in(readme_item) == truth)
@@ -3683,7 +3690,8 @@ def _document_statement_cases(check):
           "order it names, a level it omits is absent, and the wrong-order and "
           "area-first wording are not the truth",
           _skill_order_in("`meta.defaultSkills` first, then each tag's "
-                          "`meta.areas[tag].skills`, then `task.skills`") == truth
+                          "`meta.areas[tag].skills`, then `task.skills`")
+          == ["default", "area", "task"]
           and _skill_order_in("the area's `skills` first, then `task.skills`")
           == ["area", "task"]
           and _skill_order_in("`task.skills`, then `meta.defaultSkills`")
@@ -3693,11 +3701,11 @@ def _document_statement_cases(check):
                       "the task's declared files, then `task.skills`")
     check("ds13 the wording `the phase's areas' `skills`` is read as the area "
           "level, and a `skills` of every area whose `root` holds a declared file "
-          "is not read as one: %r" % (_skill_order_in(readme_wording),),
+          "is read as the file-root level, not the area level: %r" % (_skill_order_in(readme_wording),),
           _skill_order_in(readme_wording) == truth
           and _skill_order_in("then the `skills` of every area whose `root` "
                               "holds a declared file, then `task.skills`")
-          == ["task"])
+          == ["fileroot", "task"])
 
 
 # --- a placeholder the script answers itself -------------------------------------

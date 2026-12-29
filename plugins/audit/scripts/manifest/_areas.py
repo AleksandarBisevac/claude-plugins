@@ -142,11 +142,17 @@ def entry_of(manifest, tag):
 
 
 def root_of(entry):
-    """An area's root as a clean relative path, or "" when it declares none."""
+    """An area's root as a clean relative path, or "" when it declares none.
+
+    A leading `./` is dropped and the repository root, written `/`, `.` or
+    `./`, is `"."`."""
     root = (entry or {}).get("root")
     if not isinstance(root, str) or not root.strip():
         return ""
-    return root.strip().replace("\\", "/").rstrip("/") or "."
+    root = root.strip().replace("\\", "/")
+    while root.startswith("./"):
+        root = root[2:]
+    return root.rstrip("/") or "."
 
 
 # --- review skill resolution --------------------------------------------------
@@ -255,7 +261,7 @@ def plan_default_skills(manifest):
     return _skill_names(src.get("defaultSkills"))
 
 
-_GLOB_CHARS = ("*", "?", "[")
+_GLOB_CHARS = ("*", "?")
 
 
 def _fixed_prefix(path):
@@ -270,6 +276,14 @@ def _fixed_prefix(path):
     return "/".join(fixed)
 
 
+def _holds_any(root, paths):
+    """True iff `root` holds one of `paths`: the repository root `.` holds any
+    path at all, which `_task_outputs.covers` does not say of it."""
+    if root == ".":
+        return bool(paths)
+    return any(_task_outputs.covers(root, p) for p in paths)
+
+
 def file_root_areas(manifest, task):
     """The tags, in registry order, of every registered area whose `root`
     holds one of the task's declared files.
@@ -278,16 +292,19 @@ def file_root_areas(manifest, task):
     `_task_outputs.covers`, the rule the plan gate and the commit scope read,
     so a root `api` does not hold `api-v2/x.py`. A glob entry is held only
     when its fixed prefix lies under the root: `services/api/**/*.py` is
-    under `services/api`, `services/*.py` is not. An area with no root, and a
-    `files` value that is not a list, contribute nothing."""
+    under `services/api`, `services/*.py` is not. A root of `.` holds every
+    declared file. Only `*` and `?` make a segment a glob: `[` is an ordinary
+    character, so a root `app/[id]` holds `app/[id]/page.tsx` as one literal
+    path, and a character-class glob such as `app/[ab].py` is read as the
+    literal name it spells. An area with no root, and a `files` value that is
+    not a list, contribute nothing."""
     files = (task or {}).get("files")
     if not isinstance(files, list):
         return []
     paths = [_fixed_prefix(_task_outputs.strip_line_suffix(f))
              for f in files if isinstance(f, str) and f.strip()]
     return [tag for tag, entry in registry(manifest).items()
-            if root_of(entry)
-            and any(_task_outputs.covers(root_of(entry), p) for p in paths)]
+            if root_of(entry) and _holds_any(root_of(entry), paths)]
 
 
 # The levels `resolve_skills` reads, in its order, as a display names them

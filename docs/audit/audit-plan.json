@@ -22237,6 +22237,9 @@
     ],
     "changelog.d/P237.1.fixed.md": [
       "P237.1"
+    ],
+    "changelog.d/P237.2.fixed.md": [
+      "P237.2"
     ]
   },
   "bugs": [
@@ -25886,7 +25889,7 @@
     {
       "id": "BUG-175-5a4",
       "title": "gate_in_background ignores the base setup's cost",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-27T18:28:08Z",
       "reportedBy": null,
@@ -25896,7 +25899,7 @@
       "actual": null,
       "files": [],
       "taskId": "P237.1",
-      "fixedIn": null,
+      "fixedIn": "4d3b964ca2e8",
       "notes": null
     },
     {
