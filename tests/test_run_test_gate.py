@@ -13351,8 +13351,10 @@ def _base_of_answer(root, mpath, run_id):
     _harness.git(root, "worktree", "add", "--detach", "--quiet", tree, "HEAD",
                  prefix=_PLAIN_GIT)
     lines = []
-    code = M.main([mpath, "P1", "--base-of", run_id, "--record", "--json",
-                   "--project-dir", root, "--tree", tree], out=lines.append)
+    with _harness.python3_on_path():
+        code = M.main([mpath, "P1", "--base-of", run_id, "--record", "--json",
+                       "--project-dir", root, "--tree", tree],
+                      out=lines.append)
     try:
         answer = json.loads(lines[-1]) if lines else None
     except ValueError:
@@ -17378,7 +17380,9 @@ def _recorder_repo(prefix, declared=("src/f1.txt",), plan_edit=False):
     for sub in (("docs", "audit", "phases"), (".claude",), ("src",),
                 ("gate-out",)):
         os.makedirs(os.path.join(root, *sub))
-    gate = '"%s" gate.py' % (sys.executable.replace("\\", "/"),)
+    # `python3`, resolved through `_harness.python3_on_path()` by the runs below:
+    # the interpreter's own path is redacted to a token wherever a plan records it.
+    gate = "python3 gate.py"
     mpath = os.path.join(root, "docs", "audit", "audit-plan.json")
     files = (
         (".claude/audit.config.json",
@@ -17423,8 +17427,9 @@ def _recorder_task_run(root, mpath, task_fails):
     with open(os.path.join(root, "gate-out", "task.json"), "w",
               newline="\n") as fh:
         fh.write(json.dumps(task_fails))
-    M.main([mpath, "P1", "--task", "P1.1", "--project-dir", root, "--record"],
-           out=lambda _line: None)
+    with _harness.python3_on_path():
+        M.main([mpath, "P1", "--task", "P1.1", "--project-dir", root,
+                "--record"], out=lambda _line: None)
     rows = [r for r in _ev_io.read_rows(root, manifest_path=mpath)["rows"]
             if r.get("taskId") == "P1.1"
             and r.get("scope") != _ev_io.BASE_SCOPE]

@@ -971,13 +971,17 @@ def _auto_base_cases(check):
 
     M.launch_base = _then_record
     try:
-        root, mpath, log, _l, _b = dp._base_measure_repo(
-            M, "dwm-base-rec", k02, k02, play_gate=False, seed_ms=10 * 60 * 1000)
-        world.update(root=root, mpath=mpath)
-        # The task's red-first is not `proved`, so its reviewer runs beside
-        # the gate under `auto`: a session of its own, through the stub.
-        with dp._review_stub_env(log, mpath):
-            code, text, ran = _auto_of(M, dp, root, mpath)
+        # The base is measured by a child that reads the gate back from the
+        # record, so the gate names `python3` and the child's PATH resolves it.
+        with _harness.python3_on_path():
+            root, mpath, log, _l, _b = dp._base_measure_repo(
+                M, "dwm-base-rec", k02, k02, play_gate=False,
+                seed_ms=10 * 60 * 1000)
+            world.update(root=root, mpath=mpath)
+            # The task's red-first is not `proved`, so its reviewer runs beside
+            # the gate under `auto`: a session of its own, through the stub.
+            with dp._review_stub_env(log, mpath):
+                code, text, ran = _auto_of(M, dp, root, mpath)
     finally:
         M.launch_base = real_launch
     _t, base_rows = dp._ledger_of(root)
