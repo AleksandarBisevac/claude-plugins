@@ -22264,6 +22264,9 @@
     ],
     "changelog.d/P237.21-lrc.fixed.md": [
       "P237.21-lrc"
+    ],
+    "changelog.d/P237.6.fixed.md": [
+      "P237.6"
     ]
   },
   "bugs": [

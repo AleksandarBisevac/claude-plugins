@@ -803,14 +803,16 @@ def reach_graph():
 # harness and the tools' one. Every suite imports the harness and the harness runs
 # the sweep, which imports the whole-tree lints, so following a run edge into one
 # of these made every `.py` a lint names select every suite.
-TEST_RUNNERS = frozenset(("tools/sweep-selftests.py", "tests/_harness.py",
-                          "tools/_suite.py"))
+HARNESS = TESTS + "/_harness.py"
+TEST_RUNNERS = frozenset(("tools/sweep-selftests.py", HARNESS, "tools/_suite.py"))
 
 
 def _is_runner(rel):
-    """A file whose own cases the sweep runs: a suite, a tool carrying them, or one
-    of the repository's own hooks - `SWEEP_DIRS` in the runner holds all three."""
-    return (_is_suite(rel) or (rel.startswith("tools/") and rel not in MIGRATED)
+    """A file whose own cases the sweep runs: a suite, a tool carrying them, one of
+    the repository's own hooks, or the suites' harness, which sits beside the
+    suites but answers `--selftest` - `SWEEP_DIRS` in the runner holds all four."""
+    return (_is_suite(rel) or rel == HARNESS
+            or (rel.startswith("tools/") and rel not in MIGRATED)
             or rel.startswith(REPO_HOOKS))
 
 
@@ -825,9 +827,10 @@ def reach_chains(graph, rel):
     goes red with it - so from a suite only the importers are followed.
 
     A TEST RUNNER STOPS A RUN EDGE (`TEST_RUNNERS`): a runner names a file to run
-    its cases, not to read it as code, so what it runs reaches the runner and its
-    own cases but not the suites importing the runner. Reached by an import, a
-    runner is followed like any module."""
+    its cases, not to read it as code, so what it runs reaches the runner - a
+    runnable target, since `_is_runner` holds each of them - but not the suites
+    importing the runner. Reached by an import, a runner is followed like any
+    module."""
     chains = {rel: [("changed", rel)]}
     queue = [rel]
     queued = set(queue)
@@ -983,11 +986,11 @@ def _suite_path(name):
 def _all_suite_paths():
     """Every file the runner would collect the cases of, one per line and never
     executed -- the FULL listing `meta.phaseGate.derived.listing.all` records:
-    each suite under `tests`, and each tool and repository hook whose own cases
-    the sweep runs (`_is_runner`). Read off `_output.py_files` (the same
-    recursive walk `sweep-selftests.py` trusts) rather than a second, hand-kept
-    glob, and narrowed to `test*` under `tests` so a helper beside the suites
-    (`_harness.py`) is never printed as one.
+    each suite under `tests`, and each tool, repository hook and the harness
+    whose own cases the sweep runs (`_is_runner`). Read off `_output.py_files`
+    (the same recursive walk `sweep-selftests.py` trusts) rather than a second,
+    hand-kept glob; a helper beside the suites is listed only when `_is_runner`
+    holds it, and the harness is the one that does.
 
     THE RELATED LISTING IS A SUBSET OF THIS ONE: it names the tools and hooks a
     change reaches, and the phase gate narrows only to a related listing that is
@@ -997,11 +1000,11 @@ def _all_suite_paths():
                    _output.py_files(os.path.join(REPO, TESTS))
                    if os.path.basename(relname).startswith("test"))
     runners = []
-    for top in ("tools", REPO_HOOKS.rstrip("/")):
+    for top in (TESTS, "tools", REPO_HOOKS.rstrip("/")):
         runners.extend(rel for rel in (
             "%s/%s" % (top, relname.replace(os.sep, "/")) for relname, _path in
             _output.py_files(os.path.join(REPO, *top.split("/"))))
-            if _is_runner(rel))
+            if _is_runner(rel) and not _is_suite(rel))
     return sorted([_suite_path(name) for name in names] + runners)
 
 
@@ -2597,6 +2600,20 @@ def _cases(check):
     check("a22c no suite listed for a plugin module is reached by a run edge into "
           "a test runner: %r" % (dict((k, v[:3]) for k, v in through.items()),),
           len(through) == 3 and not any(through.values()))
+
+    sweep_listed = set(_related_suite_paths(["tools/sweep-selftests.py"], graph))
+    sweep_chain = reach_chains(graph, "tools/sweep-selftests.py").get(HARNESS)
+    apart = "tools/count-ui-pins.py"
+    apart_listed = _related_suite_paths([apart], graph)
+    check("a22e a change to the sweep lists the harness's own selftest among the "
+          "runnable targets, and `reach_chains` reaches it by the run edge into the "
+          "runner; a tool the sweep neither imports nor runs lists neither: sweep "
+          "listed %r, chain %r, %s listed %r"
+          % (HARNESS in sweep_listed, sweep_chain, apart, HARNESS in apart_listed),
+          _is_runner(HARNESS) and HARNESS in sweep_listed
+          and sweep_chain is not None and sweep_chain[-1] == ("run by", HARNESS)
+          and HARNESS not in apart_listed
+          and HARNESS not in reach_chains(graph, apart))
 
     harness_listed = set(_related_suite_paths(["tests/_harness.py"], graph))
     check("a22d a change to the harness every suite imports still lists every "

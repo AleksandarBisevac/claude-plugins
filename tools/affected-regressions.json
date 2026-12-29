@@ -1526,7 +1526,8 @@
    ],
    "commit": "16652990e685",
    "red": "tests/test__utc_stamp.py",
-   "source": "ci-red"
+   "source": "ci-red",
+   "evidence": "The red case is us3, on the linux floor-interpreter cell only (CI run 48903023080); the same suite passed on the plain, stress and windows cells of that run. The case stamps the clock through time.gmtime() and requires the stamp to lie between utc_stamp(int(time.time())) taken before and after it, so a one-second disagreement between the two clock reads fails it. The suite imports only the timestamp module and reads no changed path (the change is tools/gate-parity.py). It passes at this commit and at its parent when run alone: a clock-boundary flake in the suite's own case, not this change's."
   },
   {
    "changed": [
@@ -1534,7 +1535,8 @@
    ],
    "commit": "6cd8992d0b1f",
    "red": "tests/test_run_test_gate.py",
-   "source": "ci-red"
+   "source": "ci-red",
+   "evidence": "The red case is bsb2, on the linux floor 1 cell only (CI run 49577868455): two stages drawing on the machine's one pool of slots, asserted never to run more than four jobs at once, and that cell measured a higher peak; the same suite passed on the plain cell of the run. The change is tests/test_render_report.py, which the suite neither imports nor runs. The suite passes at this commit and at its parent when run alone: a concurrency measurement under the runner's load, not this change's."
   },
   {
    "changed": [
@@ -1544,7 +1546,8 @@
    ],
    "commit": "2a88ca859678",
    "red": "tests/test_stamp_verification.py",
-   "source": "ci-red"
+   "source": "ci-red",
+   "evidence": "The red cases are nb9, nb11, nm14 and nm15 (CI run 49250953522), which read the tally merged over a command running two suites. They are red at this commit's parent de5cc1b0c and green at that commit's own parent, run alone, so the red began at de5cc1b0c, whose code change is _house_tally in plugins/audit/scripts/governance/_runner_output.py. This commit changed only tests/test__affected_tests.py, tests/test__output_lints.py and tests/test__suite_command.py, which the suite does not read. The selector lists tests/test_stamp_verification.py for a change to that module, so it has no hole here: the red belongs to another commit on the run's head."
   },
   {
    "changed": [
@@ -1558,7 +1561,8 @@
    ],
    "commit": "6cc7d23c446f",
    "red": "tests/test_usage_ledger.py",
-   "source": "ci-red"
+   "source": "ci-red",
+   "evidence": "The red cases are rx1, rx2 and rx3 (CI run 48768447619): `stamp_problem` is missing from the names usage_ledger re-exports. The suite is red at this commit and green at its parent, run alone, and this commit's own diff adds `stamp_problem` to plugins/audit/scripts/usage/_usage_core.py without re-exporting it. The changed paths recorded here are the declared files of the task closed before the run, none of them that module. The selector lists tests/test_usage_ledger.py for a change to _usage_core.py, so it has no hole here: the red belongs to another commit on the run's head."
   },
   {
    "changed": [
