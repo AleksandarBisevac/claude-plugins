@@ -318,9 +318,109 @@ def _session_cost_cases(check):
 
 
 # --- cases --------------------------------------------------------------------
+# --- the scan's pricing options, one builder for every caller (sp) -------------
+def _sp_opts_of(call):
+    """The `scan_transcripts` options the caller handed in, with the scan itself
+    replaced by a recorder that finds nothing."""
+    seen = []
+    spy = type(M)("usage_ledger_spy")
+    spy.__dict__.update(M.__dict__)
+
+    def scan(transcript, session_id, cursor, manifest, opts):
+        seen.append(dict(opts))
+        return [], dict(cursor or {})
+    spy.scan_transcripts = scan
+    call(spy)
+    return seen[0] if seen else None
+
+
+def _scan_pricing_opts_cases(check):
+    import shutil
+    import pathlib
+    import tempfile
+    import types
+    import _config
+    import _loader
+    import _harness
+    resolved = {"table": {"claude-opus-5-6": {"in": 1}}, "asOf": "2026-10-10",
+                "rowAsOf": {"claude-opus-5-6": "2026-12-23"},
+                "source": "https://example.invalid/pricing", "basis": "shipped"}
+    got = M.scan_pricing_opts(resolved)
+    check("sp1 the helper carries the resolved table, its date, its row dates, "
+          "its source and its basis under the keys the scan reads: %r" % (got,),
+          got == {"pricing": resolved["table"], "pricingAsOf": "2026-10-10",
+                  "pricingRowAsOf": {"claude-opus-5-6": "2026-12-23"},
+                  "pricingSource": "https://example.invalid/pricing",
+                  "pricingBasis": "shipped"})
+    quiet = {"pricing": None, "pricingAsOf": None, "pricingRowAsOf": None,
+             "pricingSource": None, "pricingBasis": None}
+    check("sp2 ...and its twin: nothing resolved, or a pricing naming only a "
+          "table, stamps None for every key it lacks - no date or basis is "
+          "filled in: %r / %r" % (M.scan_pricing_opts(None),
+                                  M.scan_pricing_opts({"table": {}})),
+          M.scan_pricing_opts(None) == quiet
+          and M.scan_pricing_opts({"table": {}}) == dict(quiet, pricing={}))
+
+    hook = _loader.load(os.path.join(_harness.HOOKS_DIR, "meter-usage.py"),
+                        modname="meter_usage_sp")
+    cli = _loader.load_script("audit-usage.py", modname="audit_usage_sp")
+    root = tempfile.mkdtemp(prefix="sp-")
+    try:
+        transcripts = os.path.join(root, "transcripts")
+        os.makedirs(transcripts)
+        transcript = os.path.join(transcripts, "S-SP.jsonl")
+        with open(transcript, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({
+                "type": "assistant", "timestamp": "2026-12-24T10:00:00Z",
+                "message": {"id": "m1", "model": "claude-opus-5-6",
+                            "usage": {"input_tokens": 1, "output_tokens": 1,
+                                      "cache_creation_input_tokens": 0,
+                                      "cache_read_input_tokens": 0}}}) + "\n")
+        same = M.project_pricing(None, None, root)
+        cfg = _config.load(root)
+        payload = {"session_id": "S-SP", "cwd": root,
+                   "transcript_path": transcript, "hook_event_name": "Stop"}
+        from_hook = _sp_opts_of(lambda spy: hook.meter(
+            payload, ul=spy, cfg=cfg, root=pathlib.Path(root)))
+        args = types.SimpleNamespace(transcript_dir=transcripts,
+                                     author_mode="none")
+        real_ul = cli.ul
+
+        def run_backfill(spy):
+            cli.ul = spy
+            try:
+                cli.backfill(args, root, os.path.join(root, "usage"), None, same)
+            finally:
+                cli.ul = real_ul
+        from_backfill = _sp_opts_of(run_backfill)
+        keys = sorted(M.scan_pricing_opts(None))
+        def pick(opts):
+            return dict((k, (opts or {}).get(k, "<absent>")) for k in keys)
+
+        def dates(opts):
+            return dict((k, v) for k, v in pick(opts).items() if k != "pricing")
+        check("sp3 the metering hook and --backfill hand the scan equal pricing "
+              "options for one resolution, and that resolution carries a row "
+              "date to lose: hook=%r backfill=%r"
+              % (dates(from_hook), dates(from_backfill)),
+              pick(from_hook) == pick(from_backfill)
+              and pick(from_hook) == M.scan_pricing_opts(same)
+              and bool(same.get("rowAsOf")))
+        check("sp4 ...and each carries the row dates under pricingRowAsOf: "
+              "hook=%r backfill=%r"
+              % (pick(from_hook)["pricingRowAsOf"],
+                 pick(from_backfill)["pricingRowAsOf"]),
+              pick(from_hook)["pricingRowAsOf"] == same["rowAsOf"]
+              and pick(from_backfill)["pricingRowAsOf"] == same["rowAsOf"])
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def _cases(check):
     import shutil
     import tempfile
+
+    _scan_pricing_opts_cases(check)
 
     # --- is_model_id: ids that name no model --------------------------------
     check("is_model_id: a real model id is one, the synthetic turn, an empty "

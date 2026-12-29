@@ -22289,6 +22289,9 @@
     ],
     "changelog.d/P237.12.fixed.md": [
       "P237.12"
+    ],
+    "changelog.d/P237.17.fixed.md": [
+      "P237.17"
     ]
   },
   "bugs": [
@@ -25874,7 +25877,7 @@
     {
       "id": "BUG-171-5a4",
       "title": "tests/test_audit_doctor.py sx1, sx1b, sx1c red at HEAD run directly",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-27T01:27:22Z",
       "reportedBy": null,
@@ -25884,7 +25887,7 @@
       "actual": null,
       "files": [],
       "taskId": "P237.12",
-      "fixedIn": null,
+      "fixedIn": "37f803c8d76b",
       "notes": null
     },
     {

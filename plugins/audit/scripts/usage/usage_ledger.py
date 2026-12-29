@@ -1575,6 +1575,25 @@ def project_pricing(manifest, manifest_path=None, project_dir=None):
     return resolve_pricing(manifest, config if isinstance(config, dict) else None)
 
 
+def scan_pricing_opts(resolved):
+    """The pricing half of `scan_transcripts`' options, from ONE resolved
+    pricing (`project_pricing`'s or `resolve_pricing`'s answer).
+
+    Every caller that scans a transcript takes its table, the table's date,
+    the dates of rows dated apart from it, its source and its basis from
+    here, so a row stamps the same `rateAsOf` whichever path wrote it. None,
+    or a pricing missing a key, yields None for that key - the stamps a row
+    writes for a table that declared nothing."""
+    resolved = resolved if isinstance(resolved, dict) else {}
+    return {
+        "pricing": resolved.get("table"),
+        "pricingAsOf": resolved.get("asOf"),
+        "pricingRowAsOf": resolved.get("rowAsOf"),
+        "pricingSource": resolved.get("source"),
+        "pricingBasis": resolved.get("basis"),
+    }
+
+
 def read_ledger(ledger_dir, since=None, until=None):
     """All rows in `ledgerDir`, optionally bounded by `since`/`until` (YYYY-MM-DD).
 
