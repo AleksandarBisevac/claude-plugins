@@ -7105,7 +7105,7 @@ def _say_who_else_was_running(project, res, row, manifest_path, out=print):
     # Another worktree of this repository gates on the same machine and keeps
     # its runs in a ledger of its own, so the line reads those too; one that
     # could not be read is named in the line, never taken as having been quiet.
-    trees = _ev.other_tree_runs(project)
+    trees = _ev.other_tree_runs(project, window=_ev.window_of(row)[:2])
     foreign = trees["rows"]
     unread = _ev.unknown_trees_sentence(trees["unknown"])
     others, basis = _ev.shared_the_machine(rows, row, seams, foreign)

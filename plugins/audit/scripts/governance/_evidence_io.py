@@ -6323,10 +6323,75 @@ def _list_runner(root, args):
     return _worktrees._git(root, args, timeout=WORKTREE_LIST_TIMEOUT)
 
 
-def _tree_rows(tree_project):
-    """`(rows, why)` - every row in the ledger of one worktree's project
-    directory, or `([], why)` naming what could not be read. A tree whose
-    evidence directory does not exist holds no run, which is an answer."""
+_MONTH_FILE = re.compile(r"^(\d{4}-\d{2})\.")
+_DAY_SECONDS = 86400
+
+
+def _month_stems(window):
+    """The `YYYY-MM` stems of every month the window touches, a day of margin
+    either side so a stamp written in another zone's spelling of the same
+    instant still lands in a listed month - or None when the window names no
+    span, or one `time.gmtime` cannot spell, which reads as no filter."""
+    if not window or window[0] is None or window[1] is None:
+        return None
+    try:
+        first = time.gmtime(min(window) - _DAY_SECONDS)
+        last = time.gmtime(max(window) + _DAY_SECONDS)
+    except (OverflowError, OSError, ValueError):
+        return None
+    year, month = first.tm_year, first.tm_mon
+    stems = []
+    while (year, month) <= (last.tm_year, last.tm_mon):
+        stems.append("%04d-%02d" % (year, month))
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return stems
+
+
+def _digest_of(path):
+    """`(size, sha256 hex)` of one file's bytes, or None when it cannot be read."""
+    try:
+        with open(path, "rb") as fh:
+            raw = fh.read()
+    except OSError:
+        return None
+    return (len(raw), hashlib.sha256(raw).hexdigest())
+
+
+def _same_bytes_as_own(path, own_path, own_digests):
+    """Whether the file at `path` holds exactly the bytes of `own_path`. Sizes
+    are compared first and only an equal pair is read; `own_digests` keeps the
+    digest of each own file read, so a file every worktree shares is read once
+    on this side. A file either side cannot be read is not the same."""
+    try:
+        size = os.path.getsize(path)
+        own_size = os.path.getsize(own_path)
+    except OSError:
+        return False
+    if size != own_size:
+        return False
+    if own_path not in own_digests:
+        own_digests[own_path] = _digest_of(own_path)
+    mine = own_digests[own_path]
+    return mine is not None and mine == _digest_of(path)
+
+
+def _tree_rows(tree_project, window=None, own_directory=None, own_digests=None):
+    """`(rows, why)` - the rows in the ledger of one worktree's project
+    directory that can matter to a run in `window`, or `([], why)` naming what
+    could not be read. A tree whose evidence directory does not exist holds no
+    run, which is an answer.
+
+    `window` is the run's `(start, end)` in epoch seconds, or None for every
+    row. With one, a file named `<YYYY-MM>.…` for a month the window does not
+    touch is not opened, and a row whose own window ended before the run's start
+    is dropped: it cannot share it. A file whose name carries no month, and a row with no
+    window (`window_of`), are kept.
+
+    A file byte-identical to the same-named file in `own_directory` holds only
+    rows - and only unreadable lines - that tree's own ledger already
+    reports, so it is not parsed again; worktrees share the history they were
+    cut from, which is most of what a foreign directory holds.
+    """
     directory = evidence_dir(tree_project, _journal_io.load_config(tree_project))
     if not os.path.isdir(directory):
         return [], ""
@@ -6334,22 +6399,45 @@ def _tree_rows(tree_project):
         names = sorted(n for n in os.listdir(directory) if n.endswith(".jsonl"))
     except Exception as exc:
         return [], "its evidence directory cannot be listed (%s)" % (exc,)
+    stems = _month_stems(window)
+    began = window[0] if stems is not None else None
+    digests = {} if own_digests is None else own_digests
     rows, lost = [], []
     for name in names:
+        month = _MONTH_FILE.match(name)
+        if stems is not None and month and month.group(1) not in stems:
+            continue
+        path = os.path.join(directory, name)
+        if own_directory and _same_bytes_as_own(
+                path, os.path.join(own_directory, name), digests):
+            continue
         try:
-            text = ledger_text(os.path.join(directory, name))
+            text = ledger_text(path)
         except Exception as exc:
             lost.append("%s cannot be read (%s)" % (name, exc))
             continue
         parsed, torn = _journal_io.rows_from_text(text)
         bad = sum(1 for obj in parsed if obj.get("_unparseable")) + (1 if torn else 0)
-        rows.extend(obj for obj in parsed if not obj.get("_unparseable"))
+        rows.extend(obj for obj in parsed if not obj.get("_unparseable")
+                    and not _ended_before(obj, began))
         if bad:
             lost.append("%s holds %d line(s) that do not read" % (name, bad))
     return rows, "; ".join(lost)
 
 
-def other_tree_runs(project, run=None):
+def _ended_before(row, moment):
+    """Whether `row` has a definite window that ended before `moment`; False
+    when there is no moment. A row that reads a `ts` but places itself nowhere
+    (`window_of` has no start) stays: the comparison reports such a run as one
+    it cannot place either side of the window, and dropping it would turn that
+    into silence."""
+    if moment is None:
+        return False
+    start, end, _why = window_of(row)
+    return start is not None and end < moment
+
+
+def other_tree_runs(project, run=None, window=None):
     """`{"rows", "unknown"}` - the runs the repository's OTHER worktrees hold,
     each a copy tagged with its tree (`TREE_KEY`), and `unknown`, one
     `{"tree", "why"}` for every worktree whose runs could not be read. A tree
@@ -6366,6 +6454,10 @@ def other_tree_runs(project, run=None):
     question. A run is looked for in the same project-relative place the
     caller's own ledger is in, so a project below the repository root finds
     its siblings' ledgers below theirs.
+
+    `window` is the run's `(start, end)` in epoch seconds (`window_of(row)[:2]`),
+    and with it only the rows that can share it are read (`_tree_rows`). Without
+    one every row is, which is the reading a caller with no run to ask about gets.
     """
     if not _worktrees.in_a_repository(project):
         return {"rows": [], "unknown": []}
@@ -6382,6 +6474,8 @@ def other_tree_runs(project, run=None):
             "why": "its worktree list does not name the tree holding %s" % (project,)}]}
     rel = _output.posix_rel(os.path.realpath(project), os.path.realpath(mine["path"]))
     rows, unknown = [], []
+    own_directory = evidence_dir(project, _journal_io.load_config(project))
+    own_digests = {}
     for tree in trees:
         if tree["bare"] or tree["prunable"] or _worktrees.same_tree(
                 tree["path"], mine["path"]):
@@ -6392,7 +6486,7 @@ def other_tree_runs(project, run=None):
             unknown.append({"tree": named,
                             "why": "its directory %s is not there" % (where,)})
             continue
-        found, why = _tree_rows(where)
+        found, why = _tree_rows(where, window, own_directory, own_digests)
         rows.extend(dict(r, **{TREE_KEY: named}) for r in found)
         if why:
             unknown.append({"tree": named, "why": why})

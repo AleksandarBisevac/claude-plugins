@@ -6869,7 +6869,8 @@
       "P238.6",
       "P237.4",
       "P237.19",
-      "P237.22-lrc"
+      "P237.22-lrc",
+      "P237.24-lrc"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
