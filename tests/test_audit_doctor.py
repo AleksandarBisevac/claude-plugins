@@ -1686,20 +1686,39 @@ def _standing_rows_of(project):
     return [r for r in rep.rows if r["check"] == "standing approval"]
 
 
+def _owner_env(environ, project):
+    """`environ` as the owner's own prompt hook sees it: none of the variables
+    that say a session, a writer or a drive is typing, then the project pinned.
+    The names come from the constants that read them; `CLAUDECODE` and
+    `AUDIT_LOCK_TOKENS` have no constant."""
+    import _journal_io
+    cfg = _loader.load_hooks_config(modname="audit__config_doctor_env", cache=False)
+    session = (cfg.WRITER_SESSION_ENV, cfg.SESSION_SUBJECT_ENV,
+               _journal_io.DRIVE_ORIGIN_ENV, "CLAUDECODE", "AUDIT_LOCK_TOKENS")
+    env = dict((k, v) for k, v in environ.items()
+               if k not in session and not k.startswith("CLAUDE_"))
+    env["CLAUDE_PROJECT_DIR"] = project
+    return env
+
+
+def _prompt_hook(project, env, prompt):
+    """Run the prompt hook as `env` types `prompt` in `project`."""
+    subprocess.run(
+        [sys.executable, os.path.join(_harness.HOOKS_DIR, "detect-plan-skip.py")],
+        input=json.dumps({"hook_event_name": "UserPromptSubmit",
+                          "session_id": "owner", "prompt": prompt}),
+        cwd=project, env=env, capture_output=True, text=True, timeout=120)
+
+
 def _standing_cases(check):
     """Doctor names whether a standing approval is armed, since when, and how
     many commits went through it."""
     import _journal_io
     project = _harness.fixture_root("doctor-standing-")
-    env = dict(os.environ)
-    env["CLAUDE_PROJECT_DIR"] = project
+    env = _owner_env(os.environ, project)
 
     def owner_types(prompt):
-        subprocess.run(
-            [sys.executable, os.path.join(_harness.HOOKS_DIR, "detect-plan-skip.py")],
-            input=json.dumps({"hook_event_name": "UserPromptSubmit",
-                              "session_id": "owner", "prompt": prompt}),
-            cwd=project, env=env, capture_output=True, text=True, timeout=120)
+        _prompt_hook(project, env, prompt)
 
     cfg_mod = _loader.load_hooks_config(modname="audit__config_doctor_rows",
                                         cache=False)
@@ -1753,9 +1772,42 @@ def _standing_cases(check):
           and "2 commit(s)" in detail and len(wired) == 1)
 
 
+def _standing_in_writer_session_cases(check):
+    """The standing-approval cases hold when the suite itself runs inside a
+    writer session, and the hook still refuses to arm from one."""
+    cfg = _loader.load_hooks_config(modname="audit__config_doctor_writer",
+                                    cache=False)
+    held = os.environ.get(cfg.WRITER_SESSION_ENV)
+    os.environ[cfg.WRITER_SESSION_ENV] = "writer"
+    seen = []
+    try:
+        _standing_cases(lambda label, ok: seen.append((label.split()[0], bool(ok))))
+        project = _harness.fixture_root("doctor-standing-writer-")
+        _prompt_hook(project, dict(os.environ, CLAUDE_PROJECT_DIR=project),
+                     "#approve-high-risk")
+        raw = _standing_rows_of(project)
+    finally:
+        if held is None:
+            os.environ.pop(cfg.WRITER_SESSION_ENV, None)
+        else:
+            os.environ[cfg.WRITER_SESSION_ENV] = held
+    wanted = ("sx1a", "sx1b", "sx1c", "sx1")
+    by_id = dict(seen)
+    check("sx1d with the writer-session marker in the suite's own environment "
+          "sx1b, sx1c and sx1 hold: %r" % (seen,),
+          [i for i, _ in seen] == list(wanted)
+          and all(by_id[i] for i in wanted))
+    check("sx1e a writer session's own environment never arms the approval, so "
+          "the owner's environment is what the cases above depend on: %r"
+          % (raw,),
+          len(raw) == 1 and "not armed" in raw[0]["detail"]
+          and "ARMED" not in raw[0]["detail"])
+
+
 def _all_cases(check):
     _cases(check)
     _standing_cases(check)
+    _standing_in_writer_session_cases(check)
 
 
 def _selftest():
