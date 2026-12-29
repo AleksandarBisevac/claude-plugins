@@ -6201,7 +6201,8 @@
       "P236.10",
       "P237.19",
       "P237.22-lrc",
-      "P237.23-lrc"
+      "P237.23-lrc",
+      "P237.24-lrc"
     ],
     "plugins/audit/scripts/governance/_invariants.py": [
       "P22.5",
@@ -14737,7 +14738,8 @@
       "P237.14",
       "P237.16",
       "P237.20-lrc",
-      "P237.21-lrc"
+      "P237.21-lrc",
+      "P237.25-lrc"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -16905,7 +16907,8 @@
       "P237.20-lrc",
       "P237.21-lrc",
       "P237.22-lrc",
-      "P237.23-lrc"
+      "P237.23-lrc",
+      "P237.24-lrc"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -18932,7 +18935,8 @@
       "P237.15",
       "P237.2",
       "P237.16",
-      "P237.21-lrc"
+      "P237.21-lrc",
+      "P237.25-lrc"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -26121,6 +26125,22 @@
       "reportedAt": "2026-12-29T01:59:17Z",
       "reportedBy": null,
       "description": "tests/test__affected_tests.py case af28 fails on a clean export of HEAD: every phase still to sign off must run the unscoped 'python3 tools/sweep-selftests.py', and phases P236, P238 and P237 do not. Found while running the suite for an unrelated documentation task; the plan, not the code under test, is what is short.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-185-lrc",
+      "title": "P237 review lows: findings the task reviews of the pre-4.1 low batch left open",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-29T21:21:01Z",
+      "reportedBy": null,
+      "description": "The low findings of P237's task reviews, carried at sign-off; each finding names its file and line in the phase record. Fixed in the last low batch before 4.1.",
       "repro": null,
       "expected": null,
       "actual": null,

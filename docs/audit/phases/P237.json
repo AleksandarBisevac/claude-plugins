@@ -14607,7 +14607,7 @@
     {
       "id": "P237.23-lrc",
       "title": "Another worktree's runs are named with the tree's native path, so the machine line matches the tree on Windows",
-      "status": "in_progress",
+      "status": "done",
       "description": "CI run 52600513868 (windows legs) fails ot1/ot4 in tests/test__evidence_io.py and ot1/ot3/ot4 in tests/test_run_test_gate.py; other legs pass. The cases build the other worktree with tempfile (native Windows path) and expect each foreign run's tree (TREE_KEY) and run_label to name it; _evidence_io.other_tree_runs takes the tree from git's worktree listing, spelled with forward slashes, so they differ on Windows only. Fix the code: record each tree as os.path.normpath of git's spelling, so one spelling reaches every reader; check no reader of TREE_KEY compares it with a git-spelled path. No Windows-only branch. The red is proven by that CI run only (POSIX passes before and after); say so in the return.",
       "files": [
         "plugins/audit/scripts/governance/_evidence_io.py",
@@ -14630,13 +14630,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "1803c1664528",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches plugins/audit/scripts/governance/_evidence_io.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P237.23-lrc written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-29T20:33:13Z",
-      "completedAt": null,
+      "completedAt": "2026-12-29T20:53:59Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -14724,17 +14724,17 @@
             "ms": 30418,
             "round": 1,
             "startedAt": "2026-12-29T20:52:55Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 1803c1664528",
+            "kind": "commit",
+            "ms": 4020,
+            "startedAt": "2026-12-29T20:53:49Z"
           }
         ],
         "firstStartedAt": "2026-12-29T20:33:13Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-29T20:33:13Z",
-        "dirtyPaths": 3,
-        "record": "bbe070b12c091b6dc6966bcbfd4ed246"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -15151,26 +15151,148 @@
             "returnDigest": "sha256:31fdeb1d26e2a94aa04eaeb2d7485d435af8a518def151bc0942b09fadb86fdc"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "1803c1664528",
+        "at": "2026-12-29T20:53:59Z",
+        "return": "P237.23-lrc `reviewerRecord` (start 2026-12-29T20:33:13Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-29T20:40:57Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "f17a316b694c530f2b367c87b8f0fead4052a982",
+        "status": "not-attempted"
       }
+    },
+    {
+      "id": "P237.24-lrc",
+      "title": "The machine line reads only the other worktrees' runs whose window can overlap this run, not every ledger row of every tree",
+      "status": "in_progress",
+      "description": "_evidence_io.other_tree_runs/_tree_rows (around 6326-6400), called on every recorded gate run from run-test-gate.py _say_who_else_was_running, runs git worktree list and parses every .jsonl in every other worktree's evidence directory. Measured on a checkout with 76 worktrees and 20 MB of evidence per tree: 4.3 s per call returning 125,927 foreign rows, nearly all copies of rows this ledger already holds (worktrees share committed history) and discarded by runId. Every task gate, base run and full run pays that fixed cost, growing with worktrees. Required: read only the month files (YYYY-MM.*.jsonl) whose month covers the run's window; skip a foreign file whose bytes equal this tree's own file of the same name (size then content hash) before parsing; drop foreign rows stamped before the window before tagging. The answer the machine line prints must not change: the existing ot cases stay green. Measure the call before and after on this checkout and state both numbers in the return (with the worktree count).",
+      "files": [
+        "plugins/audit/scripts/governance/_evidence_io.py",
+        "tests/test__evidence_io.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__evidence_io.py: a foreign ledger file whose month cannot overlap the run's window is not parsed, and a foreign file identical to this tree's own copy contributes no row"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__evidence_io.py tests/test_run_test_gate.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-29T21:22:17Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/_evidence_io.py",
+          "at": "2026-12-29T21:21:47Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/_evidence_io.py - its own suite",
+          "origin": "tool"
+        }
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-29T21:22:17Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-29T21:22:17Z",
+        "dirtyPaths": 3,
+        "record": "4236923cb1ac93acc81f54392de4917a"
+      }
+    },
+    {
+      "id": "P237.25-lrc",
+      "title": "A base tree the drive builds gets the .worktreeinclude files even when no worktree setup is declared",
+      "status": "pending",
+      "description": "commands/worktree.md (99-102) says a tree built at a commit gets the .worktreeinclude files with no setup declared, so it holds the same ignored inputs (an .env) as the tree it is compared with. The verb does (manage-worktrees.py do_phase_setup copies the includes before ensure_tree_setup), but the drive builds base trees itself: drive-phase.py base_tree_setup (7044-7046) returns None when worktree_setup_command is empty, so _base_in (around 6973) builds the detached base tree without the include files, and a red is measured at base without .env. Fix the code to keep the documented promise: base_tree_setup calls phase-setup --tree even when no setup is declared (the verb copies the includes and runs nothing). Do not reword the doc instead. Red first: the case fails with base_tree_setup returning None for an empty setup.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: with no executor.worktreeSetup and a .worktreeinclude naming an ignored .env, the detached base tree the drive builds holds .env"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-29T21:21:55Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        }
+      ]
     }
   ],
   "drive": {
-    "waves": 5,
+    "waves": 6,
     "stop": {
-      "at": "2026-12-29T20:19:30Z",
-      "decision": "undeclared-change",
-      "subject": "P237.16",
-      "basis": "changelog.d/P237.16.fixed.md (changed during the attempt in the tree its green gate measured; the commit would carry its declared files alone)",
+      "at": "2026-12-29T21:21:40Z",
+      "decision": "triage",
+      "subject": "P237",
+      "basis": "no phase review is due; no finding open",
       "options": [
-        "widen",
-        "discard",
-        "block"
-      ]
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
+      ],
+      "parked": {
+        "decision": "triage",
+        "task": null,
+        "start": null
+      }
     },
     "answer": {
-      "word": "widen",
+      "word": "carry",
       "reason": "",
-      "at": "2026-12-29T20:19:50Z"
+      "at": "2026-12-29T21:21:24Z"
     },
     "deferredRun": {
       "checked": {
@@ -15191,6 +15313,39 @@
         "P237.19": "2026-12-29T18:48:34Z.c51157",
         "P237.22-lrc": "2026-12-29T19:37:27Z.d6f9ba"
       }
+    },
+    "signOff": {
+      "carried": {
+        "P237-R1": "BUG-185-lrc",
+        "P237-R2": "BUG-185-lrc",
+        "P237-R3": "BUG-185-lrc",
+        "P237-R4": "BUG-185-lrc",
+        "P237-R5": "BUG-185-lrc",
+        "P237-R6": "BUG-185-lrc",
+        "P237-R8": "BUG-185-lrc",
+        "P237-R9": "BUG-185-lrc",
+        "P237-R10": "BUG-185-lrc",
+        "P237-R11": "BUG-185-lrc",
+        "P237-R12": "BUG-185-lrc",
+        "P237-R13": "BUG-185-lrc",
+        "P237-R14": "BUG-185-lrc",
+        "P237-R15": "BUG-185-lrc",
+        "P237-R16": "BUG-185-lrc",
+        "P237-R17": "BUG-185-lrc",
+        "P237-R19": "BUG-185-lrc",
+        "P237-R20": "BUG-185-lrc"
+      }
+    },
+    "wave": {
+      "id": "P237-w6",
+      "base": "1803c1664528e112c962556d9b07df7d4c3272e3",
+      "tasks": [
+        "P237.24-lrc",
+        "P237.25-lrc"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -15566,28 +15721,37 @@
       "seconds": 2466,
       "basis": "the CI mark's dispatch at -> run 52600513868 read completed",
       "head": "be783c03cd2bf46eeca82bdf92cbe19cbfeceeac"
+    },
+    {
+      "kind": "ciWait",
+      "startedAt": "2026-12-29T20:31:51Z",
+      "endedAt": "2026-12-29T20:54:07Z",
+      "seconds": 1336,
+      "basis": "the CI mark's dispatch at -> run 52607823004 read completed",
+      "head": "f17a316b694c530f2b367c87b8f0fead4052a982"
+    },
+    {
+      "kind": "ciWait",
+      "startedAt": "2026-12-29T20:54:19Z",
+      "endedAt": "2026-12-29T21:11:46Z",
+      "seconds": 1047,
+      "basis": "the CI mark's dispatch at -> run 52611728826 read completed",
+      "head": "1803c1664528e112c962556d9b07df7d4c3272e3"
+    },
+    {
+      "kind": "decisionOpen",
+      "startedAt": "2026-12-29T21:11:54Z",
+      "endedAt": "2026-12-29T21:21:28Z",
+      "seconds": 574,
+      "basis": "journal drive.stop ts -> drive.answer ts"
     }
   ],
   "ci": {
-    "runId": "52600513868",
-    "sha": "be783c03cd2bf46eeca82bdf92cbe19cbfeceeac",
-    "at": "2026-12-29T20:31:33Z",
-    "conclusion": "failure",
-    "failing": [
-      {
-        "job": "selftests (windows, plain 5)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, cp1252 1)",
-        "steps": [
-          "verify slice"
-        ]
-      }
-    ],
-    "supersedes": "52588211409",
+    "runId": "52611728826",
+    "sha": "1803c1664528e112c962556d9b07df7d4c3272e3",
+    "at": "2026-12-29T21:11:42Z",
+    "conclusion": "success",
+    "supersedes": "52607823004",
     "history": [
       {
         "runId": "52473273318",
@@ -15650,28 +15814,57 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "52607823004",
+        "sha": "f17a316b694c530f2b367c87b8f0fead4052a982",
+        "conclusion": "failure",
+        "at": "2026-12-29T20:54:02Z",
+        "failing": [
+          {
+            "job": "selftests (windows, cp1252 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 5)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
+      },
+      {
+        "runId": "52611728826",
+        "sha": "1803c1664528e112c962556d9b07df7d4c3272e3",
+        "conclusion": "success",
+        "at": "2026-12-29T21:11:42Z"
       }
     ],
     "red": {
-      "runId": "52600513868",
-      "sha": "be783c03cd2bf46eeca82bdf92cbe19cbfeceeac",
+      "runId": "52607823004",
+      "sha": "f17a316b694c530f2b367c87b8f0fead4052a982",
       "conclusion": "failure",
-      "at": "2026-12-29T20:31:33Z",
+      "at": "2026-12-29T20:54:02Z",
       "failing": [
-        {
-          "job": "selftests (windows, plain 5)",
-          "steps": [
-            "verify slice"
-          ]
-        },
         {
           "job": "selftests (windows, cp1252 1)",
           "steps": [
             "verify slice"
           ]
+        },
+        {
+          "job": "selftests (windows, plain 5)",
+          "steps": [
+            "verify slice"
+          ]
         }
       ],
-      "openedBy": "52600513868"
+      "openedBy": "52600513868",
+      "closedBy": "52611728826",
+      "closedSha": "1803c1664528e112c962556d9b07df7d4c3272e3",
+      "closedAt": "2026-12-29T21:11:42Z"
     }
   }
 }
