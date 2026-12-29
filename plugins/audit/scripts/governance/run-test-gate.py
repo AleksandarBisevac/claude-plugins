@@ -7102,30 +7102,40 @@ def _say_who_else_was_running(project, res, row, manifest_path, out=print):
     # Where a merge re-chained the ledger, its chain records no writer's order;
     # not knowing whether one did is said beside the undecided runs below.
     seams, seam_why = _ev.merge_seams(project)
-    others, basis = _ev.shared_the_machine(rows, row, seams)
+    # Another worktree of this repository gates on the same machine and keeps
+    # its runs in a ledger of its own, so the line reads those too; one that
+    # could not be read is named in the line, never taken as having been quiet.
+    trees = _ev.other_tree_runs(project)
+    foreign = trees["rows"]
+    unread = _ev.unknown_trees_sentence(trees["unknown"])
+    others, basis = _ev.shared_the_machine(rows, row, seams, foreign)
     if others is None:
-        out("  machine:  not knowable - %s" % (basis,))
+        said = "not knowable - %s" % (basis,)
     elif others:
-        out("  machine:  %d other gate run(s) shared this window (%s). A full "
-            "suite takes the cores, the ports and the scratch directories, so a "
-            "red here may be the crowd rather than the work"
-            % (len(others), ", ".join(str(o.get("runId") or "?")
-                                      for o in others)))
+        said = ("%d other gate run(s) shared this window (%s). A full "
+                "suite takes the cores, the ports and the scratch directories, "
+                "so a red here may be the crowd rather than the work"
+                % (len(others), ", ".join(_ev.run_label(o) for o in others)))
     else:
         # A run whose whole-second stamps cannot be placed either side of this
         # one is said as that, never counted as the crowd nor as solitude.
-        unsure = _ev.undecided_neighbours(rows, row, _ev.RUNNER_GATE, seams)
+        unsure = _ev.undecided_neighbours(rows, row, _ev.RUNNER_GATE, seams,
+                                          foreign)
         if unsure:
-            out("  machine:  whether %s ran alongside this run is not knowable - "
-                "their whole-second stamps meet this run's in one second, in an "
-                "order no writer's chain records, or they carry no window at "
-                "all%s"
-                % (", ".join(str(o.get("runId") or "?") for o in unsure),
-                   "" if seams is not None else
-                   " (%s, so no chain was read as one writer's order)"
-                   % (seam_why,)))
+            said = ("whether %s ran alongside this run is not knowable - "
+                    "their whole-second stamps meet this run's in one second, "
+                    "in an order no writer's chain records, or they carry no "
+                    "window at all%s"
+                    % (", ".join(_ev.run_label(o) for o in unsure),
+                       "" if seams is not None else
+                       " (%s, so no chain was read as one writer's order)"
+                       % (seam_why,)))
+        elif unread:
+            said = None
         else:
-            out("  machine:  this run had the machine to itself")
+            said = "this run had the machine to itself"
+    # ONE LINE: the record keeps the last machine line printed.
+    out("  machine:  %s" % ("; ".join(x for x in (said, unread) if x),))
     # An EMPTY gate measured nothing, so there is no verdict to attribute.
     if res.get("status") in ("passed", EMPTY_GATE):
         return

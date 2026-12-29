@@ -6150,7 +6150,7 @@ def _overlaps(one, other):
     return overlap_state(one, other) == OVERLAP_YES
 
 
-def overlapping_runs(rows, row, runner, seams=None):
+def overlapping_runs(rows, row, runner, seams=None, foreign=()):
     """`(overlapping, basis)` — the OTHER runs made by `runner` whose window
     overlaps `row`'s.
 
@@ -6175,15 +6175,24 @@ def overlapping_runs(rows, row, runner, seams=None):
     `seams` is `merge_seams(project)[0]`: where the ledger was re-chained by a
     merge, or None when that is not known - `chain_ordered` says what each
     answer lets a chain decide.
+
+    `foreign` is the runs another worktree's ledger holds (`other_tree_runs`),
+    each tagged with its tree. They are compared by their windows alone: their
+    chains are not this ledger's, so no chain decides a pair they leave open.
     """
-    found, _undecided, basis = _classified(rows, row, runner, seams)
+    found, _undecided, basis = _classified(rows, row, runner, seams, foreign)
     return (found, basis)
 
 
-def _classified(rows, row, runner, seams=None):
+def _classified(rows, row, runner, seams=None, foreign=()):
     """`(overlapping, undecided, basis)` for `row` against every OTHER run by
     `runner` - one pass, so a reader of either list reads one answer. Both are
     None when `row` has no window.
+
+    A `foreign` run whose `runId` this ledger already holds is that same run
+    read twice (worktrees share the history they were cut from), and is left
+    to the copy `rows` carries; the first copy of a `runId` among the foreign
+    runs stands for the rest.
 
     THE WINDOWS DECIDE FIRST and the chain is asked only about a pair they leave
     undecided, with its lookups built once for the pass: a reader runs on every
@@ -6196,7 +6205,16 @@ def _classified(rows, row, runner, seams=None):
         return (None, None, basis)
     mine = str((row or {}).get("runId") or "")
     found, unsure, index = [], [], None
-    for other in (rows or []):
+    seen = set(str(r.get("runId") or "") for r in (rows or [])
+               if isinstance(r, dict))
+    extra = []
+    for r in (foreign or ()):
+        rid = str(r.get("runId") or "") if isinstance(r, dict) else ""
+        if rid and rid in seen:
+            continue
+        seen.add(rid)
+        extra.append(r)
+    for other in list(rows or []) + extra:
         # A ROW STANDING FOR A RECORD THAT WOULD NOT READ is no run: it has
         # no window and no runner, and the run its record held is the ledger
         # row of that run where the ledger has one.
@@ -6226,13 +6244,13 @@ def _classified(rows, row, runner, seams=None):
     return (found, unsure, basis)
 
 
-def undecided_neighbours(rows, row, runner, seams=None):
+def undecided_neighbours(rows, row, runner, seams=None, foreign=()):
     """The OTHER runs by `runner` that cannot be placed either side of `row`'s
     window - whole-second stamps meeting in one second (`OVERLAP_UNDECIDED`),
     or a run with no window at all - reported apart from the runs that did
     overlap, so a surface says it cannot tell rather than that the window was
     shared, or that nobody else ran. `[]` when `row` has no window."""
-    return _classified(rows, row, runner, seams)[1] or []
+    return _classified(rows, row, runner, seams, foreign)[1] or []
 
 
 def _undecided_basis(basis, unsure):
@@ -6266,7 +6284,7 @@ def contested_by(rows, row):
     return ([], basis)
 
 
-def shared_the_machine(rows, row, seams=None):
+def shared_the_machine(rows, row, seams=None, foreign=()):
     """`(others, basis)` — the other GATE runs whose window overlaps `row`'s.
 
     THE RULE THE PARALLEL-SAFETY RULE DID NOT HAVE. That rule is about the file
@@ -6280,8 +6298,108 @@ def shared_the_machine(rows, row, seams=None):
     gets an empty list and must be told it was alone -- a rule that refused a
     solo run would be refusing the ordinary case, which is how a rule gets routed
     around instead of read.
+
+    `rows` is one ledger; `foreign` is what the repository's other worktrees
+    hold (`other_tree_runs`), because two phases gating in two trees of one
+    checkout share the machine and no ledger of either tree shows the other.
     """
-    return overlapping_runs(rows, row, RUNNER_GATE, seams)
+    return overlapping_runs(rows, row, RUNNER_GATE, seams, foreign)
+
+
+# --- the other worktrees' ledgers ------------------------------------------------
+
+TREE_KEY = "_tree"  # on a foreign run: the worktree whose ledger held it
+WORKTREE_LIST_TIMEOUT = 20  # seconds: git asked for the repository's worktrees
+
+
+def run_label(run):
+    """`runId`, or `runId (in <tree>)` for a run another worktree's ledger held."""
+    name = str(run.get("runId") or "?")
+    tree = run.get(TREE_KEY)
+    return "%s (in %s)" % (name, tree) if tree else name
+
+
+def _list_runner(root, args):
+    return _worktrees._git(root, args, timeout=WORKTREE_LIST_TIMEOUT)
+
+
+def _tree_rows(tree_project):
+    """`(rows, why)` - every row in the ledger of one worktree's project
+    directory, or `([], why)` naming what could not be read. A tree whose
+    evidence directory does not exist holds no run, which is an answer."""
+    directory = evidence_dir(tree_project, _journal_io.load_config(tree_project))
+    if not os.path.isdir(directory):
+        return [], ""
+    try:
+        names = sorted(n for n in os.listdir(directory) if n.endswith(".jsonl"))
+    except Exception as exc:
+        return [], "its evidence directory cannot be listed (%s)" % (exc,)
+    rows, lost = [], []
+    for name in names:
+        try:
+            text = ledger_text(os.path.join(directory, name))
+        except Exception as exc:
+            lost.append("%s cannot be read (%s)" % (name, exc))
+            continue
+        parsed, torn = _journal_io.rows_from_text(text)
+        bad = sum(1 for obj in parsed if obj.get("_unparseable")) + (1 if torn else 0)
+        rows.extend(obj for obj in parsed if not obj.get("_unparseable"))
+        if bad:
+            lost.append("%s holds %d line(s) that do not read" % (name, bad))
+    return rows, "; ".join(lost)
+
+
+def other_tree_runs(project, run=None):
+    """`{"rows", "unknown"}` - the runs the repository's OTHER worktrees hold,
+    each a copy tagged with its tree (`TREE_KEY`), and `unknown`, one
+    `{"tree", "why"}` for every worktree whose runs could not be read.
+
+    A project in no repository, or in a repository with one worktree, has no
+    other tree: both lists are empty, which is the answer. A repository git
+    cannot list is not that - `unknown` then names the repository, because
+    "no other tree" would be a claim nobody measured.
+
+    `git worktree list` is asked from the project and names every worktree
+    of the repository it belongs to, so the common directory needs no second
+    question. A run is looked for in the same project-relative place the
+    caller's own ledger is in, so a project below the repository root finds
+    its siblings' ledgers below theirs.
+    """
+    if not _worktrees.in_a_repository(project):
+        return {"rows": [], "unknown": []}
+    listing = _worktrees.list_worktrees(project, run=run or _list_runner)
+    if listing["error"]:
+        return {"rows": [], "unknown": [{
+            "tree": "the repository",
+            "why": "its worktrees could not be listed (%s)" % (listing["error"],)}]}
+    trees = listing["trees"]
+    mine = _worktrees.standing_in(trees, project)
+    if mine is None:
+        return {"rows": [], "unknown": [{
+            "tree": "the repository",
+            "why": "its worktree list does not name the tree holding %s" % (project,)}]}
+    rel = os.path.relpath(os.path.realpath(project), os.path.realpath(mine["path"]))
+    rows, unknown = [], []
+    for tree in trees:
+        if tree["bare"] or tree["prunable"] or _worktrees.same_tree(
+                tree["path"], mine["path"]):
+            continue
+        where = os.path.normpath(os.path.join(tree["path"], rel))
+        if not os.path.isdir(where):
+            unknown.append({"tree": tree["path"],
+                            "why": "its directory %s is not there" % (where,)})
+            continue
+        found, why = _tree_rows(where)
+        rows.extend(dict(r, **{TREE_KEY: tree["path"]}) for r in found)
+        if why:
+            unknown.append({"tree": tree["path"], "why": why})
+    return {"rows": rows, "unknown": unknown}
+
+
+def unknown_trees_sentence(unknown):
+    """One sentence naming every worktree whose runs could not be read, or ""."""
+    return "; ".join("whether runs in %s overlapped is not knowable: %s"
+                     % (u["tree"], u["why"]) for u in unknown)
 
 
 def attribution_of(row, rows):

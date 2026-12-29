@@ -13721,6 +13721,107 @@ def _sweep_timed_text(rows, newline="\n"):
     return newline.join(out) + newline
 
 
+def _two_tree_repo(prefix):
+    """`(base, root, other)` - a git repository with one commit at `root` and a
+    second worktree of it at `other`, both paths as git lists them."""
+    base = os.path.realpath(_harness.fixture_root(prefix))
+    root = os.path.join(base, "main")
+    other = os.path.join(base, "other")
+    git = ("git", "-C", root)
+    _harness.git(None, "init", "-q", root, prefix=("git",))
+    _harness.git(None, "-c", "user.email=fixture@example.com",
+                 "-c", "user.name=Fixture", "-c", "commit.gpgsign=false",
+                 "commit", "-q", "--allow-empty", "-m", "fixture", prefix=git)
+    _harness.git(None, "worktree", "add", "-q", "-b", "other", other, prefix=git)
+    return base, root, other
+
+
+def _write_ledger(project, rows, name="2026-09.t.jsonl"):
+    directory = M.evidence_dir(project)
+    os.makedirs(directory, exist_ok=True)
+    with open(os.path.join(directory, name), "w", encoding="utf-8") as fh:
+        for r in M.chain_file(rows, name):
+            fh.write(json.dumps(r) + "\n")
+
+
+def _other_tree_cases(check):
+    """(ot) The runs another worktree of the repository holds are read beside
+    this tree's own, each named with its tree, and a tree whose ledger cannot
+    be read is reported instead of being taken as quiet."""
+    base, root, other = _two_tree_repo("evidence-io-other-tree-")
+    try:
+        mine = {"runId": "MINE", "ts": "2026-09-01T10:10:00Z",
+                M.STARTED_KEY: "2026-09-01T10:00:00Z", "status": "passed"}
+        beside = {"runId": "BESIDE", "ts": "2026-09-01T10:06:00Z",
+                  M.STARTED_KEY: "2026-09-01T10:02:00Z", "status": "passed"}
+        later = dict(beside, runId="LATER", ts="2026-09-01T10:30:00Z")
+        later[M.STARTED_KEY] = "2026-09-01T10:20:00Z"
+        _write_ledger(root, [mine])
+        _write_ledger(other, [beside])
+        got = M.other_tree_runs(root)
+        found, _basis = M.shared_the_machine([mine], mine, foreign=got["rows"])
+        check("ot1 A GATE RUN WHOSE WINDOW OVERLAPS A RUN HELD IN ANOTHER "
+              "WORKTREE'S LEDGER shares the machine with it, and the run is "
+              "named with the tree that held it: %r"
+              % ([(r.get("runId"), r.get(M.TREE_KEY)) for r in found],),
+              [(r.get("runId"), r.get(M.TREE_KEY)) for r in found]
+              == [("BESIDE", other)]
+              and [M.run_label(r) for r in found] == ["BESIDE (in %s)" % (other,)]
+              and got["unknown"] == [])
+        _write_ledger(other, [later])
+        found, _basis = M.shared_the_machine(
+            [mine], mine, foreign=M.other_tree_runs(root)["rows"])
+        check("ot2 ...and a run the other tree held AFTER this one finished is "
+              "not a crowd, so the reading is not 'every foreign run shares': %r"
+              % (found,),
+              found == [])
+        # X overlaps MINE and both ledgers hold it: it is one run, counted once.
+        both = {"runId": "X", "ts": "2026-09-01T10:15:00Z",
+                M.STARTED_KEY: "2026-09-01T10:05:00Z", "status": "passed"}
+        _write_ledger(other, [both])
+        foreign = M.other_tree_runs(root)["rows"]
+        found, _basis = M.shared_the_machine([both, mine], mine, foreign=foreign)
+        check("ot3 A RUN THE OTHER TREE HOLDS UNDER A `runId` THIS LEDGER HOLDS "
+              "is that run read twice: it is counted once, not once per copy: %r"
+              % ([r.get("runId") for r in found],),
+              [r["runId"] for r in foreign] == ["X"]
+              and [r.get("runId") for r in found] == ["X"])
+        directory = M.evidence_dir(other)
+        for name in os.listdir(directory):
+            os.remove(os.path.join(directory, name))
+        with open(os.path.join(directory, "2026-09.bad.jsonl"), "wb") as fh:
+            fh.write(b"\xff\xfe not utf-8\n")
+        got = M.other_tree_runs(root)
+        check("ot4 A TREE WHOSE LEDGER CANNOT BE READ is named with why, and "
+              "contributes no run - the caller says it is not knowable: %r"
+              % (got,),
+              got["rows"] == [] and len(got["unknown"]) == 1
+              and got["unknown"][0]["tree"] == other
+              and "2026-09.bad.jsonl" in got["unknown"][0]["why"]
+              and M.unknown_trees_sentence(got["unknown"]).startswith(
+                  "whether runs in %s overlapped is not knowable: " % (other,)))
+        refused = M.other_tree_runs(
+            root, run=lambda cwd, args: (1, "", "fatal: refused"))
+        check("ot5 A REPOSITORY GIT CANNOT LIST is unknown, never 'no other "
+              "tree': %r" % (refused,),
+              refused["rows"] == [] and len(refused["unknown"]) == 1
+              and "refused" in refused["unknown"][0]["why"])
+        _harness.git(None, "worktree", "remove", "--force", other,
+                     prefix=("git", "-C", root))
+        alone = M.other_tree_runs(root)
+        check("ot6 A REPOSITORY WITH ONE WORKTREE has no other tree - nothing "
+              "read and nothing unknown, the behaviour without this reader: %r"
+              % (alone,),
+              alone == {"rows": [], "unknown": []})
+        bare = os.path.join(base, "nowhere")
+        os.makedirs(bare)
+        check("ot7 ...and so does a project in no repository: %r"
+              % (M.other_tree_runs(bare),),
+              M.other_tree_runs(bare) == {"rows": [], "unknown": []})
+    finally:
+        _harness.remove_tree(base)
+
+
 def _sweep_time_cases(check):
     """(swt) A sweep's printed seconds - and the slots a file held - ride on
     each file's entry beside its count, absent (never zero) when the row printed
@@ -14049,7 +14150,8 @@ STAGES = (("rd-block", "_record_digest_cases"),
           ("swr-block", "_sweep_row_cases"),
           ("swk-block", "_sweep_keep_cases"),
           ("swt-block", "_sweep_time_cases"),
-          ("fid-block", "_full_identity_cases"))
+          ("fid-block", "_full_identity_cases"),
+          ("ot-block", "_other_tree_cases"))
 # The prefix of the directory a full run's blocks report into.
 _STAGE_PREFIX = "evidence-io-stages-"
 

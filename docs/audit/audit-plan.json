@@ -22304,6 +22304,9 @@
     ],
     "changelog.d/P237.15.fixed.md": [
       "P237.15"
+    ],
+    "changelog.d/P237.19.fixed.md": [
+      "P237.19"
     ]
   },
   "bugs": [
@@ -25937,7 +25940,7 @@
     {
       "id": "BUG-174-5a4",
       "title": "Low findings of the second field report's phase, carried for the next low batch",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-27T16:29:35Z",
       "reportedBy": null,
@@ -25947,7 +25950,7 @@
       "actual": null,
       "files": [],
       "taskId": "P237.15",
-      "fixedIn": null,
+      "fixedIn": "0708be76b1ec",
       "notes": null
     },
     {

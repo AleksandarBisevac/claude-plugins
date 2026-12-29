@@ -10614,6 +10614,84 @@ def _crowd_cases(check):
         _harness.remove_tree(root)
 
 
+def _other_tree_machine_cases(check):
+    """The machine line reads the gate runs of every worktree of the repository,
+    names the tree of one that overlapped, and says so - instead of claiming
+    solitude - for a worktree whose ledger cannot be read."""
+    base = os.path.realpath(_harness.fixture_root("run-test-gate-trees-"))
+    try:
+        root = os.path.join(base, "main")
+        other = os.path.join(base, "other")
+        git = ("git", "-C", root)
+        _harness.git(None, "init", "-q", root, prefix=("git",))
+        _harness.git(None, "-c", "user.email=fixture@example.com",
+                     "-c", "user.name=Fixture", "-c", "commit.gpgsign=false",
+                     "commit", "-q", "--allow-empty", "-m", "fixture", prefix=git)
+        _harness.git(None, "worktree", "add", "-q", "-b", "other", other,
+                     prefix=git)
+        os.makedirs(os.path.join(root, ".claude"))
+        with open(os.path.join(root, ".claude", "audit.config.json"), "w") as fh:
+            json.dump({"manifestPath": "docs/audit/audit-plan.json"}, fh)
+        mine = {"runId": "B", _ev_io.STARTED_KEY: "2026-09-26T15:49:37Z",
+                "ts": "2026-09-26T15:50:39Z", "scope": "task", "status": "passed"}
+        beside = {"runId": "A", _ev_io.STARTED_KEY: "2026-09-26T15:49:00Z",
+                  "ts": "2026-09-26T15:50:00Z", "scope": "task",
+                  "status": "passed"}
+        apart = dict(beside, ts="2026-09-26T15:40:30Z")
+        apart[_ev_io.STARTED_KEY] = "2026-09-26T15:40:00Z"
+
+        def put(project, rows, raw=None):
+            directory = _ev_io.evidence_dir(project)
+            if os.path.isdir(directory):
+                shutil.rmtree(directory)
+            os.makedirs(directory)
+            name = "2026-09.t.jsonl"
+            with open(os.path.join(directory, name), "wb") as fh:
+                if raw is not None:
+                    fh.write(raw)
+                for r in _ev_io.chain_file(rows, name):
+                    fh.write((json.dumps(r) + "\n").encode("utf-8"))
+
+        def line():
+            lines = []
+            M._say_who_else_was_running(root, {"status": "passed"}, mine,
+                                        _ev_io.plan_file_of(root),
+                                        out=lines.append)
+            return [ln for ln in lines if "machine:" in ln]
+        put(root, [mine])
+        put(other, [beside])
+        got = line()
+        check("ot1 a gate run in ANOTHER WORKTREE whose window overlaps this "
+              "one is named with its tree, not passed over as solitude: %r"
+              % (got,),
+              len(got) == 1 and "1 other gate run(s) shared this window "
+              "(A (in %s))" % (other,) in got[0] and "to itself" not in got[0])
+        put(other, [apart])
+        got = line()
+        check("ot2 ...and the same tree holding only a run that ended before "
+              "this one began leaves the solitude sentence standing: %r" % (got,),
+              len(got) == 1 and "this run had the machine to itself" in got[0])
+        put(other, [], raw=b"\xff\xfe not utf-8\n")
+        got = line()
+        check("ot3 a worktree whose ledger CANNOT BE READ is named in the "
+              "machine line and the line does not say this run had the machine "
+              "to itself: %r" % (got,),
+              len(got) == 1 and "whether runs in %s overlapped is not knowable"
+              % (other,) in got[0] and "to itself" not in got[0])
+        put(other, [beside])
+        with open(os.path.join(_ev_io.evidence_dir(other), "2026-09.bad.jsonl"),
+                  "wb") as fh:
+            fh.write(b"\xff\xfe not utf-8\n")
+        got = line()
+        check("ot4 an unreadable file beside a readable overlapping run keeps "
+              "ONE machine line carrying both, since the record keeps the last "
+              "one printed: %r" % (got,),
+              len(got) == 1 and "shared this window (A (in %s))" % (other,)
+              in got[0] and "not knowable" in got[0])
+    finally:
+        _harness.remove_tree(base)
+
+
 def _full_repo(name, fullgate=("ok",), buildcommands=None, mergedhead=None,
               extra_phases=(), preamble=None):
     """A committed git repository whose plan declares `meta.fullGate`.
@@ -20830,6 +20908,7 @@ STAGES = (("grl-block", "_gate_resource_cases"),
           ("rs-block", "_shared_records_cases"),
           ("grp-block", "_group_cases"),
           ("crd-block", "_crowd_cases"),
+          ("otm-block", "_other_tree_machine_cases"),
           ("fsc-block", "_full_scope_cases"),
           ("lay-block", "_layout_project_cases"),
           ("fro-block", "_full_review_only_cases"),
