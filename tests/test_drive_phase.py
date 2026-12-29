@@ -1387,9 +1387,9 @@ def _explain_of(M, root, mpath, subject):
 
 
 def _below_explain_head(text):
-    """`text` without the lines `--explain` opens with - the read-only line and,
-    over a `run:` line, the one saying what it starts - which `ro1` reads, so a
-    case about the step's own text reads that text."""
+    """`text` without the lines `--explain` opens with - the read-only head
+    line and, over a `run:` line, the one saying what it starts - so a case
+    about the step's own text reads that text."""
     lines = text.split("\n")
     if lines and lines[0].startswith("read-only: --explain "):
         lines = lines[1:]
@@ -3383,6 +3383,12 @@ def _background_gate_cases(check):
           == os.path.realpath(root)
           and isinstance(rule, str) and block.count(rule) == 1
           and _attempts(mpath, "P1.1") == attempts)
+    check("bg1d the first gate dispatch's did field leads with the writer "
+          "round it noted - the step's own change, which the hand-out clause "
+          "stands behind - and does not say changed nothing: %r" % (line,),
+          _did_field(line).startswith("writer session ")
+          and "round 0 noted" in _did_field(line)
+          and "changed nothing" not in _did_field(line))
     code, line = _signal_raw(M, root, mpath)
     _c, wait_block = _explain_of(M, root, mpath, "P1.1")
     check("bg2 a next while the launched gate has recorded no row is a wait that "
@@ -4270,6 +4276,18 @@ def _readback_phase_cases(check, M):
                   and re.search(re.escape(_RB_VALIDATE) + _RB_SECONDS, said[0])
                   and "did not repeat" not in prints
                   and run["steps"][-1:] == [DONE])
+            root, mpath = _rb_repo("rd5d-phase", ("true",),
+                                   phase_gate=(_RB_SWEEP, _RB_VALIDATE))
+            _seed_gate_ms(root, mpath, ["true"], _GC_FAST_MS)
+            drive(M, root, mpath, cap=16, answer=lambda _kind, _text: False)
+            code, line = _signal_raw(M, root, mpath, "--answer", "sign-off",
+                                     "--reason", SUMMARY)
+            check("rd5d the phase gate's own dispatch says its hand-out was "
+                  "written in the did field, and not changed nothing: %r"
+                  % (line,),
+                  code == 0 and _signal_head(line) == ("dispatch", PHASE)
+                  and "run-test-gate.py" in line
+                  and _did_field(line).startswith("dispatch file written"))
         else:
             check("rd7 a phase gate whose background run came back red is the "
                   "red stop, naming the red step, with no phase gate measured "
@@ -5962,6 +5980,21 @@ def _date_notes(M, mpath, task_id, handout_at, note_text, note_at):
         json.dump(plan, fh, indent=2)
 
 
+def _restamp_note(mpath, task_id, note_text, note_at):
+    """Set the `at` of `task_id`'s note reading `note_text` to `note_at`, and
+    nothing else in the plan."""
+    with open(mpath, encoding="utf-8") as fh:
+        plan = json.load(fh)
+    for phase in plan["phases"]:
+        for task in phase["tasks"]:
+            if task.get("id") == task_id:
+                for note in task.get("notes") or []:
+                    if note.get("text") == note_text:
+                        note["at"] = note_at
+    with open(mpath, "w", encoding="utf-8") as fh:
+        json.dump(plan, fh, indent=2)
+
+
 def _writer_scope_request_cases(check):
     """A writer that needs a file its task does not declare asks for it in its
     return, and the drive turns the ask into the `scope-gap` decision; `widen`
@@ -6040,16 +6073,20 @@ def _writer_scope_request_cases(check):
     # prompt, so a later resume of it does not quote the same note again.
     # A stamp in the same second as the session's newest prompt is quoted
     # again by rule, so the case reads which side of it the note fell.
-    after_widen = tasks_of(mpath).get("P1.1") or {}
-    since = M.session_prompted_at(_drive_ctx(root, mpath), after_widen,
+    since = M.session_prompted_at(_drive_ctx(root, mpath),
+                                  tasks_of(mpath).get("P1.1") or {},
                                   WRITER_SESSION)
-    shown = "\n".join(M.correction_lines(None, after_widen, since))
-    check("wsr3c the widen's resume is the session's newest prompt, and a "
-          "later resume quotes the note it carried only when stamped in that "
-          "same second: %r" % ((round_at, since, shown),),
+    shown = {}
+    for label, stamp in (("same", since), ("before", "2000-01-01T00:00:00Z")):
+        _restamp_note(mpath, "P1.1", _WSR_CORRECTION, stamp)
+        shown[label] = "\n".join(M.correction_lines(
+            None, tasks_of(mpath).get("P1.1") or {}, since))
+    check("wsr3c the widen's resume is the session's newest prompt: a note "
+          "stamped in its own second is quoted once, and one stamped before it "
+          "is not quoted: %r" % ((round_at, since, shown),),
           bool(since) and since >= round_at
-          and (shown.count(_WSR_CORRECTION) == 1 if since == round_at
-               else shown == ""))
+          and shown["same"].count(_WSR_CORRECTION) == 1
+          and shown["before"] == "")
 
     _code_f, line_f = _writer_round(M, root, mpath, bindir, log, "0.42",
                                     edit={_XS_ASIDE: _WSR_GUIDE},
@@ -11904,8 +11941,8 @@ def _next(M, root, mpath, *extra):
 
 
 def _above_change_line(text):
-    """`text` without the line a plain `next` ends on - `changed nothing` or
-    `changed: ...`, which `ro2b` reads - so a case about the instruction above
+    """`text` without the trailing change line a plain `next` ends on -
+    `changed nothing` or `changed: ...` - so a case about the instruction above
     it reads the print as it stood. A print ending on neither is left whole."""
     head, _sep, last = text.rpartition("\n")
     return head if _sep and (last == "changed nothing"
@@ -19788,7 +19825,7 @@ def _explain_cases(check):
         bad = [r for r in results if r[1] != 0 or r[2] > EXPLAIN_BYTES or r[3]
                or not r[4]]
         check("sn3 --explain for the decision the phase's stop records prints "
-              "at most 2048 bytes and names the options it offered: %r"
+              "at most EXPLAIN_BYTES bytes and names the options it offered: %r"
               % (bad or results,),
               len(results) == len(cases) and not bad
               and any(r[0] == "triage" for r in results))
@@ -19835,7 +19872,7 @@ def _read_only_cases(check):
         labels = [i for i, ln in enumerate(lines) if ln.startswith("starts: ")]
         check("ro1 --explain opens with the read-only line and labels the run: "
               "line as the step that starts a writer session and what it "
-              "writes, inside 2048 bytes, and the plan and the drive's state "
+              "writes, inside EXPLAIN_BYTES, and the plan and the drive's state "
               "are byte-identical after it: %r" % (lines[:3],),
               code == 0 and ecode == 0 and before == after and bool(before)
               and lines[0] == "read-only: --explain changed nothing and "
@@ -27492,10 +27529,15 @@ def _review_beside_skill_claim(check, ctx):
                                          (("R1", "passed"), None), claim)
         got[case] = (out, len(bodies), gated,
                      bodies[0].get("skillsInvoked", "absent") if bodies else None)
+    # A filing that stops or raises returns a signal or a `("raised", ...)`
+    # pair, so both halves must hold the plain None a filing that goes on
+    # returns - equal to each other is not enough when both fail alike.
     check("rbs9 a filed writer answer claiming writing-python against a record "
           "of none: one return filed carrying the claim, and the filing's "
-          "outcome, filings and gate steps are the twin's: %r" % (got,),
+          "outcome (None: it neither stops nor fails), filings and gate steps "
+          "are the twin's: %r" % (got,),
           got["rbs9"][3] == ["writing-python"] and got["rbs9"][1] == 1
+          and got["rbs9"][0] is None and got["rbs9b"][0] is None
           and got["rbs9"][:3] == got["rbs9b"][:3])
     check("rbs9b THE TWIN: the answer naming no skills files no such field: %r"
           % (got["rbs9b"],), got["rbs9b"][3] == "absent" and got["rbs9b"][1] == 1)
