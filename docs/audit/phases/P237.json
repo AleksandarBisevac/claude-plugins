@@ -362,6 +362,11 @@
           "at": "2026-12-29T01:44:45Z",
           "text": "declared to answer a reading: tools/check-example-ledgers.py reads plugins/audit/scripts/governance/run-test-gate.py - quotes its text beside its path: 'the work under test declares no files'",
           "origin": "tool"
+        },
+        {
+          "at": "2026-12-29T01:50:36Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-29T01:49:41Z over scope 269ac40fedc5",
+          "origin": "drive"
         }
       ],
       "bugId": "BUG-177-kll",
@@ -380,7 +385,7 @@
     {
       "id": "P237.5",
       "title": "suite-reads runs every suite as isolated as the sweep runs it, tells a failed run from a seen one, and reads tool gates through the selector's own parse",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Four carried findings in tools/suite-reads.py (the gate-coverage phase review), all still present at main 25b6d1f12. The tool carries its own cases (sr1-sr10); add to them.\n\n1. affected_selector (~276-292) is the glue to the real reach graph and no case runs it: sr4/sr5 use a stub, so a change in affected.TOOL_SELFTEST's format would turn every tool suite into unknown with every case green. REQUIRED: the second tests.add case. RED FIRST: change the parse to expect 4 words and the case goes red.\n\n2. select() (~285-292) re-parses `python3 tools/<x> --selftest` with `len(words) == 3 and words[2] == \"--selftest\"`; tools/affected.py already owns that shape in _selftest_path (~1008), which splits the TOOL_SELFTEST template. REQUIRED: use affected._selftest_path(g) and delete the local parse. (Case 1 then covers it.)\n\n3. A suite that exits non-zero or is cut short still gets status `seen` (parse_logs ~213, record_suite ~222); its reads are a partial record and only the `exit` field says so. REQUIRED: a non-zero exit or a timeout gets its own status word (for example `failed run`), defined beside SEEN (~81), and the report says it. Also: the clause's known case (docs/audit/audit-plan.json read by both tests/test__deps.py and tests/test__refs.py) was reproduced for one suite only - run the tool on both (`python3 tools/suite-reads.py tests/test__deps.py tests/test__refs.py`, or its spelling) and say in the return which reads it records and why one is missing if it is; if the cause is in the tool, fix it. RED FIRST: map a non-zero exit back to SEEN and the first case goes red.\n\n4. child_env (~160-171) drops only CLAUDE* and AUDIT_* and sets HOME and TMPDIR: it leaves out the refusing claude/gh/az PATH shadows, the GIT_AUTHOR_*/GIT_COMMITTER_*/EMAIL strip, GIT_CONFIG_NOSYSTEM and GIT_CONFIG_GLOBAL that tools/sweep-selftests.py applies, and the default --jobs (~478) is cpu_count - 2 outside the sweep's shared slot pool. REQUIRED: reuse the sweep's environment filtering (shadow_env and the identity/config filtering in tools/sweep-selftests.py) by importing it - do not copy it; if a piece cannot be imported without starting the sweep, state that in the module docstring and default --jobs conservatively (for example 2) with the reason. Do not edit tools/sweep-selftests.py. RED FIRST: drop the reuse and the third case goes red.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
       "files": [
         "tools/suite-reads.py"
@@ -403,17 +408,28 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-29T01:50:41Z",
       "completedAt": null,
       "verifiedBy": [],
-      "notes": []
+      "notes": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-29T01:50:41Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-29T01:50:41Z",
+        "dirtyPaths": 2,
+        "record": "80f645744fae2585372137d85229df29"
+      }
     },
     {
       "id": "P237.6",
@@ -1426,7 +1442,8 @@
       "held": [
         "P237.1",
         "P237.2",
-        "P237.3"
+        "P237.3",
+        "P237.4"
       ],
       "records": [
         "docs/audit/audit-plan.json",
