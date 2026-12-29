@@ -6378,7 +6378,7 @@ def other_tree_runs(project, run=None):
         return {"rows": [], "unknown": [{
             "tree": "the repository",
             "why": "its worktree list does not name the tree holding %s" % (project,)}]}
-    rel = os.path.relpath(os.path.realpath(project), os.path.realpath(mine["path"]))
+    rel = _output.posix_rel(os.path.realpath(project), os.path.realpath(mine["path"]))
     rows, unknown = [], []
     for tree in trees:
         if tree["bare"] or tree["prunable"] or _worktrees.same_tree(

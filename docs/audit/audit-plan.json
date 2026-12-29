@@ -6199,7 +6199,8 @@
       "P236.4",
       "P236.8",
       "P236.10",
-      "P237.19"
+      "P237.19",
+      "P237.22-lrc"
     ],
     "plugins/audit/scripts/governance/_invariants.py": [
       "P22.5",
@@ -6865,7 +6866,8 @@
       "P238.5",
       "P238.6",
       "P237.4",
-      "P237.19"
+      "P237.19",
+      "P237.22-lrc"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -11241,7 +11243,8 @@
       "P229.16",
       "P229.22-kll",
       "P237.4",
-      "P237.19"
+      "P237.19",
+      "P237.22-lrc"
     ],
     "tools/check-example-ledgers.py: a committed row whose status is not a schema enum member is a finding, and so is a passed verdict carrying a mutated tree": [
       "P32.10"
@@ -16899,7 +16902,8 @@
       "P237.14",
       "P237.16",
       "P237.20-lrc",
-      "P237.21-lrc"
+      "P237.21-lrc",
+      "P237.22-lrc"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -17241,7 +17245,8 @@
       "P161.9-toy",
       "P195.5-fj9",
       "P209.2-9dw",
-      "P230.26-5a4"
+      "P230.26-5a4",
+      "P237.22-lrc"
     ],
     "tests/test__panel_composition.py": [
       "P131.1",
@@ -18966,7 +18971,8 @@
       "P199.9",
       "P209.18-9dw",
       "P215.40-8u5",
-      "P224.16-m69"
+      "P224.16-m69",
+      "P237.22-lrc"
     ],
     "tests/test_gen_demo_usage.py": [
       "P131.1",
@@ -19354,7 +19360,8 @@
       "P238.6",
       "P237.4",
       "P237.14",
-      "P237.19"
+      "P237.19",
+      "P237.22-lrc"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -22307,6 +22314,9 @@
     ],
     "changelog.d/P237.19.fixed.md": [
       "P237.19"
+    ],
+    "changelog.d/P237.22-lrc.fixed.md": [
+      "P237.22-lrc"
     ]
   },
   "bugs": [
