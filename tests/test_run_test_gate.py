@@ -3369,6 +3369,18 @@ def _cases(check):
           "task owns. This is the case the second report says stopped it reading "
           "green as verified: %r" % (_miss,),
           _miss == [])
+    _dir_hit, _dir_b = M.coverage(["docs"], set(["docs/x.md"]))
+    _dir_miss, _dir_b2 = M.coverage(["docs"], set(["doc/x.md"]))
+    check("cvdir1 A DECLARED DIRECTORY IS NAMED BY A RUN NAMING A FILE UNDER IT, "
+          "by `_task_outputs.covers`, the one rule for what a declared path "
+          "holds: `docs` is in the overlap and the complement does not list "
+          "it; THE TWIN, a run naming `doc/x.md`, a sibling sharing only a "
+          "prefix, still lists it (the arm that answers true for any named "
+          "path reads red there): %r / %r"
+          % ((_dir_hit, _dir_b), (_dir_miss, _dir_b2)),
+          _dir_hit == ["docs"]
+          and "declared but not named by the run: docs" not in _dir_b
+          and "declared but not named by the run: docs" in _dir_b2)
     _cross, _b3 = M.coverage(["src/parser.ts"], set(["tests/lexer.spec.ts"]))
     check("cv5d ...and a test named after a DIFFERENT file is not a match. The "
           "match only widens onto test-shaped paths and only onto the exact stem "
@@ -15257,6 +15269,50 @@ def _silent_base_step_cases(check):
           no_verdict == ([], [], ["tests/test_a.py (no step of the base run "
                                   "ran it)"])
           and "no step of the base run ran it" not in repr(with_verdict))
+    _ran_no_check_base_cases(check)
+
+
+def _ran_no_check_base_cases(check):
+    """A base step that answered but measured nothing is said to have run no
+    check - for a declared step by the step's name, for a derived step's suite
+    by the suite - and a base step that named a case still measures."""
+    word = _ev_io.BASE_RAN_NO_CHECK
+    named = "the 1 suite file(s) the sweep %s" % (_ev_io.NAMED_FAILING,)
+    red = {"name": "sweep", "exit": 1, "failingSuites": ["tests/test_a.py"],
+           "failingSuitesBasis": named,
+           "failing": ["tests/test_a.py: FAIL a1 the case"]}
+    nothing = {"name": "sweep", "exit": 1, "ran": None}
+    measured = dict(nothing, failing=["tests/test_a.py: FAIL a1 the case"],
+                    failingBasis=named, failingSuites=["tests/test_a.py"],
+                    failingSuitesBasis=named)
+    silent = M._charge_step(red, [nothing])
+    seen = M._charge_step(red, [measured])
+    check("rn1 A DECLARED STEP WHOSE BASE STEP OF ITS NAME ANSWERED BUT RAN NO "
+          "CHECK reads so, with the exit: %r; THE TWIN, the base step naming "
+          "a case, is measured and never reads so (an arm skipped, or one "
+          "that fires for any answered step, reads red here): %r"
+          % (silent, seen),
+          silent == ([], [], ["sweep (%s (exit 1, nothing counted or named))"
+                              % (word,)])
+          and word not in repr(seen))
+
+    derived = dict(red, name="%srelated: tests/test_a.py"
+                   % (_ev_io.DERIVED_STEP_PREFIX,))
+    ran = dict(nothing, name="%srun: tests/test_a.py"
+               % (_ev_io.DERIVED_STEP_PREFIX,))
+    green = dict(ran, exit=0)
+    quiet = M._charge_step(derived, [ran])
+    clean = M._charge_step(derived, [green])
+    check("rn2 A DERIVED STEP'S SUITE answered by a base step that ran it and "
+          "measured nothing carries the ran-no-check word, not `no step of "
+          "the base run ran it`, so the drive reads the base as having run "
+          "nothing: %r; THE TWIN, the base step that exited 0, answers and "
+          "carries neither: %r" % (quiet, clean),
+          quiet == ([], [], ["tests/test_a.py (%s (exit 1, nothing counted "
+                             "or named))" % (word,)])
+          and "no step of the base run ran it" not in repr(quiet)
+          and word not in repr(clean)
+          and "no step of the base run ran it" not in repr(clean))
 
 
 def _shared_tree_declared_cases(check):

@@ -602,6 +602,14 @@ def _base_step(base_steps, step):
     return _ev.base_step(base_steps, step)
 
 
+def _ran_no_check_why(step):
+    """The one wording for a base step that exited having counted and named no
+    check: `BASE_RAN_NO_CHECK`, the phrase the drive looks for in the unknown
+    words."""
+    return ("%s (exit %s, nothing counted or named)"
+            % (_ev.BASE_RAN_NO_CHECK, step.get("exit")))
+
+
 def _unmatched_base_why(same_named):
     """Why the base steps `same_named` - the base run's steps of a red step's
     name - answer for nothing: one exited having counted and named no check
@@ -609,8 +617,7 @@ def _unmatched_base_why(same_named):
     ran_none = [st for st in same_named
                 if _ev.step_answered(st) and not _ev.step_measured(st)]
     if ran_none:
-        return ("%s (exit %s, nothing counted or named)"
-                % (_ev.BASE_RAN_NO_CHECK, ran_none[0].get("exit")))
+        return _ran_no_check_why(ran_none[0])
     if same_named:
         return "the base run's step of that name reached no verdict"
     return "the base run has no such step"
@@ -839,9 +846,14 @@ def _charge_words(step, base_steps, per_suite=None):
             entry = _base_step(base_steps, {"name": declared})
             answering = [] if entry is None else [entry]
         else:
-            answering = [st for st in base_steps or []
-                         if _ev.step_measured(st)
-                         and _ev.step_runs_suite(st, suite)]
+            ran = [st for st in base_steps or []
+                   if _ev.step_runs_suite(st, suite)]
+            answering = [st for st in ran if _ev.step_measured(st)]
+            silent = [st for st in ran if _ev.step_answered(st)
+                      and not _ev.step_measured(st)]
+            if silent and not answering:
+                unknown.append("%s (%s)" % (suite, _ran_no_check_why(silent[0])))
+                continue
         word = (_suite_at_base(suite, step, answering) if answering
                 else "%s (no step of the base run ran it)" % (suite,))
         if word == "at-base":
@@ -2797,9 +2809,17 @@ def _names_declared(f, named, subjects):
     comparing the raw entry against `named` would silently drop every
     suffixed declaration into the complement, which reads as "declared but
     not named by the run" about a file the run named exactly.
+
+    A declared DIRECTORY is named by a run that names a file under it
+    (`_task_outputs.covers`, the one rule for what a declared path holds). A
+    derived step's listing is suite files, which `covers` answers by equality
+    alone - already `listed_by`'s answer - so `derived_step_gap`, which asks
+    this same predicate, is unchanged for a listing of files and right for a
+    directory entry should one appear in it.
     """
     path = _vocab._strip_line_suffix(f)
-    return _ev.listed_by(path, named) or _declared_stem(f) in subjects
+    return (_ev.listed_by(path, named) or _declared_stem(f) in subjects
+            or any(_touts.covers(f, n) for n in named or ()))
 
 
 def derived_step_gap(step, listed):
