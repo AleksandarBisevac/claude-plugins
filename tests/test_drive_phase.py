@@ -42765,7 +42765,9 @@ def _base_claims(M, root):
 
 def _run_base_until_measuring(M, root, argv, holding=None):
     """Start the printed base measurement and wait until its mark names its
-    tree and both pids - and, given `holding`, until that file exists: the
+    tree and all three pids - the run's own, the `phase-setup` verb's (asked
+    of every base tree, a setup declared or not) and the gate's - and, given
+    `holding`, until that file exists: the
     gate's pid is named as soon as the gate runner starts, before it has read
     the plan and the drive's state and started the gate, so only the gate's
     own marker says nothing the run reads can change under it any more.
@@ -42775,7 +42777,7 @@ def _run_base_until_measuring(M, root, argv, holding=None):
     while proc is not None and proc.poll() is None \
             and time.monotonic() < deadline:
         mark = _base_mark(root, M)
-        if mark.get("tree") and len(mark.get("pids") or []) >= 2 \
+        if mark.get("tree") and len(mark.get("pids") or []) >= 3 \
                 and (holding is None or os.path.exists(holding)):
             break
         time.sleep(0.1)
@@ -47887,10 +47889,18 @@ def _base_tree_setup_cases(check):
           and isinstance(got[0], dict) and "base measured at" in got[1]
           and (got[4] or {}).get("status") == "ran")
     got, calls = _bts_base_in(M, "", (0, {}))
-    check("bts2 THE QUIET TWIN: no setup declared, no setup verb runs and the "
-          "step runs in the bare tree: %r" % ((got, calls),),
-          calls == [("step", False)] and isinstance(got[0], dict)
-          and got[4] is None)
+    check("bts2 no setup declared: the verb is still asked of the base tree "
+          "(it copies the include files and runs nothing), then the step runs, "
+          "and the setup outcome is None: %r" % ((got, calls),),
+          [c[0] for c in calls] == ["setup", "step"]
+          and isinstance(got[0], dict) and got[4] is None)
+    got, calls = _bts_base_in(M, "", (6, {"error": "config unreadable"}))
+    check("bts2b ...but a verb that refuses with no setup declared leaves the "
+          "base unmeasured with the refusal, no step run: %r" % ((got, calls),),
+          [c[0] for c in calls] == ["setup"] and got[0] is None
+          and "its setup did not complete" in got[1]
+          and "config unreadable" in got[1] and got[3] is True
+          and (got[4] or {}).get("status") == "refused")
     got, calls = _bts_base_in(M, "pnpm install", (6, {
         "error": "setup `pnpm install` exited 1: pnpm not found",
         "setup": {"status": "failed"}}))
@@ -47974,6 +47984,60 @@ def _base_tree_setup_cases(check):
           and "environment" not in why)
     _bts_bound_cases(check, M)
     _bts_choice_cases(check)
+    _bts_include_cases(check)
+
+
+def _bts_include_cases(check):
+    """(bti1-bti2) With no `executor.worktreeSetup`, the detached base tree
+    the drive builds holds the ignored files `.worktreeinclude` lists - read
+    off a real repository through the real `phase-setup` verb - and no file
+    it does not list."""
+    M, why = _unit_driver("drive_phase_bts_include")
+    if M is None:
+        check("bti0 the driver loads: %s" % (why,), False)
+        return
+    root = tempfile.mkdtemp(prefix="bts-include-")
+    holder = tempfile.mkdtemp(prefix="bts-include-holder-")
+    try:
+        _harness.git(root, "init", "-q")
+        with open(os.path.join(root, ".git", "config"), "a", encoding="utf-8",
+                  newline="\n") as fh:
+            fh.write(_FIXTURE_IDENTITY)
+        files = {".gitignore": ".env\nother.key\n",
+                 ".worktreeinclude": ".env\n", "plan.json": "{}\n"}
+        for name, text in files.items():
+            with open(os.path.join(root, name), "w", encoding="utf-8",
+                      newline="\n") as fh:
+                fh.write(text)
+        for argv in (("add", "-A"), ("commit", "-qm", "base")):
+            _harness.git(root, *argv)
+        for name, text in ((".env", "TOKEN=abc\n"), ("other.key", "k\n")):
+            with open(os.path.join(root, name), "w", encoding="utf-8",
+                      newline="\n") as fh:
+                fh.write(text)
+        tree = os.path.join(holder, "tree")
+        _harness.git(root, "worktree", "add", "--detach", "--quiet", tree,
+                     "HEAD")
+        ctx = {"gitRoot": root, "project": root, "config": {}, "log": [],
+               "manifest": os.path.join(root, "plan.json")}
+        try:
+            got = M.base_tree_setup(ctx, tree)
+        except Exception as exc:
+            got = "raised %s: %s" % (type(exc).__name__, exc)
+        env_file = os.path.join(tree, ".env")
+        held = open(env_file, encoding="utf-8").read() \
+            if os.path.isfile(env_file) else None
+        check("bti1 no setup declared: the base tree holds the listed ignored "
+              ".env and the setup outcome is None: %r" % ((got, held),),
+              got is None and held == "TOKEN=abc\n")
+        check("bti2 THE QUIET TWIN: an ignored file `.worktreeinclude` does "
+              "not list stays out of the base tree: %r" % (got,),
+              got is None
+              and not os.path.exists(os.path.join(tree, "other.key")))
+        _harness.git(root, "worktree", "remove", "--force", tree)
+    finally:
+        _harness.remove_tree(holder)
+        _harness.remove_tree(root)
 
 
 def _bts_bound_cases(check, M):

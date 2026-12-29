@@ -6957,7 +6957,8 @@ def _base_in(ctx, phase, row, head, holder, started=None,
     (`base_unrunnable`). `red_tree` is the member tree the red ran in, None
     for the project: the base carries the recorder's writes of the tree the
     red read (`--recorder-from`). `setup` is `base_tree_setup`'s outcome in
-    the tree, None when no setup is declared or no tree was built."""
+    the tree, None when no setup is declared (the include files are still
+    copied) or no tree was built."""
     path = os.path.join(holder, "tree")
     if _worktrees.within_tree(ctx["gitRoot"], holder):
         return None, ("%s's base not measured: the temp directory %s is inside "
@@ -7031,8 +7032,10 @@ def base_tree_setup(ctx, path, bound=None, started=None):
     """`executor.worktreeSetup` run in the base tree `path` through
     `manage-worktrees.py phase-setup` - the same verb that provisions the phase
     checkout, so the setup and the `.worktreeinclude` copy are one reading of the
-    key - as `{status, error, command, cut}`; None when no setup is declared.
-    `status` is the setup's own (`ran`, `kept`, `failed`, `timeout`), or
+    key - as `{status, error, command, cut}`; None when no setup is declared and
+    the verb answered. With no setup declared the verb is still asked: it copies
+    the `.worktreeinclude` files into the tree and runs nothing, so a base tree
+    holds the same ignored inputs as the tree the red ran in. `status` is the setup's own (`ran`, `kept`, `failed`, `timeout`), or
     `refused` when the verb answered no setup record at all, or `cut` when the
     verb was held to `bound` seconds (None holds it to none) and stopped there:
     `cut` is then why, else None. `seconds` is how long a setup that `ran`
@@ -7040,11 +7043,11 @@ def base_tree_setup(ctx, path, bound=None, started=None):
     plan the next one by. `started(pid)` is called once the verb's
     process exists, as `run_verb_bounded` calls it."""
     command = _doctor_setup.worktree_setup_command(ctx.get("config"))
-    if not command:
-        return None
     code, out, err, cut = run_verb_bounded(ctx, "manage-worktrees.py", [
         "phase-setup", ctx["manifest"], "--project", ctx["project"],
         "--tree", path, "--json"], bound, started)
+    if not command and cut is None and code == 0:
+        return None
     if cut is not None:
         return {"status": "cut", "error": cut, "command": command,
                 "cut": cut, "seconds": None}
