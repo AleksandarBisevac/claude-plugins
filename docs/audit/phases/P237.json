@@ -3871,6 +3871,11 @@
           "at": "2026-12-29T01:39:53Z",
           "text": "declared to answer a reading: tests/test_full_gate.py reads plugins/audit/scripts/governance/full-gate.py - its own suite",
           "origin": "tool"
+        },
+        {
+          "at": "2026-12-29T07:34:25Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-29T07:33:32Z over scope 0155cfd08dd7",
+          "origin": "drive"
         }
       ],
       "bugId": "BUG-183-kll",
@@ -3961,7 +3966,7 @@
     {
       "id": "P237.11",
       "title": "phase-setup into a tree other than the checkout is pinned by cases, its document says when it copies, and the commit-bound case says what its end marker can show",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Two carried findings (one reported twice), still present at main 25b6d1f12.\n\n1. plugins/audit/scripts/git/manage-worktrees.py do_phase_setup (~794-803) copies the .worktreeinclude files into a --tree other than the git root, then asks ensure_tree_setup; tests/test_manage_worktrees.py has no case for it (the drive's bts cases stub run_verb). The copy also runs when no setup is declared, while plugins/audit/commands/worktree.md (~99-100) says \"With no setup declared there is nothing to run and no record is read or written\". REQUIRED: the two tests.add cases. Then decide the no-setup case: the structurally right answer is that the copy still happens (a base tree needs the included files - for example an .env - even with no setup command, so the base measures what the task tree measured); make worktree.md say so in the sentence that is now false. If reading the drive shows the base tree must NOT get them without a setup, skip the copy when setup is falsy instead, and say why. RED FIRST: remove the copy and the first case goes red.\n\n2. tests/test_close_phase.py cb1 (~2902-2945): the hook writes hook.end only after `sleep 60`, and the case reads it at roughly 8-12 s, so its absence cannot tell a killed hook from one still running; on Windows, where the TERM check is dropped, it is the only evidence the hook stopped. REQUIRED (the structurally stronger option): the hook writes a heartbeat line each second for a few seconds (for example `i=0; while [ $i -lt 5 ]; do i=$((i+1)); echo $i >> hook.beat; sleep 1; done` before its sleep); after the verb returns, the case reads hook.beat twice a little more than a second apart and requires the line count not to grow. Keep took < ceiling. RED FIRST: make the verb wait without killing the hook (stub the kill) and the heartbeat check goes red.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
       "files": [
         "plugins/audit/scripts/git/manage-worktrees.py",
@@ -3986,14 +3991,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-29T07:34:31Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -4004,7 +4009,18 @@
           "text": "declared to answer a reading: tests/test_manage_worktrees.py reads plugins/audit/scripts/git/manage-worktrees.py - its own suite",
           "origin": "tool"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-29T07:34:31Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-29T07:34:31Z",
+        "dirtyPaths": 2,
+        "record": "d03c23713e92d3349ac248636e8cbe62"
+      }
     },
     {
       "id": "P237.12",
@@ -5375,7 +5391,8 @@
       "held": [
         "P237.6",
         "P237.7",
-        "P237.8"
+        "P237.8",
+        "P237.9"
       ],
       "records": [
         "docs/audit/audit-plan.json",
