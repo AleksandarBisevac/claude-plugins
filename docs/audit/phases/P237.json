@@ -6556,7 +6556,13 @@
       "startedAt": "2026-12-29T10:14:42Z",
       "completedAt": null,
       "verifiedBy": [],
-      "notes": [],
+      "notes": [
+        {
+          "at": "2026-12-29T10:15:37Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-29T10:14:42Z over scope 51e62616be3f",
+          "origin": "drive"
+        }
+      ],
       "bugId": "BUG-171-5a4",
       "timing": {
         "stages": [],
@@ -7015,7 +7021,7 @@
     {
       "id": "P237.17",
       "title": "A backfilled usage row is stamped with its price row's own date, through the one pricing basis the metering hook uses",
-      "status": "pending",
+      "status": "in_progress",
       "description": "DEFECT. scripts/usage/audit-usage.py backfill builds its scan options by hand (~1129-1135: \"pricing\", \"pricingAsOf\", \"pricingSource\", \"pricingBasis\") and never passes \"pricingRowAsOf\"; main (~1542-1544) passes backfill only resolved asOf/source/basis. The metering hook passes it (hooks/meter-usage.py ~489, `\"pricingRowAsOf\": resolved_pricing.get(\"rowAsOf\")`). usage_ledger.py (~1022) stamps rateAsOf through rate_as_of(model, {\"table\", \"asOf\", \"rowAsOf\"}), which falls back to the table's date when rowAsOf is None. Probe at main: the hook path stamps a 5.6 row 2026-12-23 (its row's date); the backfill path stamps 2026-10-10 (the shipped table date, whose fixture holds no 5.6 row). With a project price overlay above the published table, the per-row published dates are lost the same way.\nSCENARIO. The doctor (status/_doctor_trail.py ~266-277) tells the user to run /audit:usage --backfill; every rewritten row of a newer model then cites a price date and fixture that never priced it.\n\nREQUIRED. One helper in usage_ledger.py builds the scan's pricing options from one resolved pricing (the dict project_pricing / resolve_pricing returns): table, asOf, rowAsOf, source, basis. The hook (which loads usage_ledger.py by path) and the backfill both call it; the hand-built dicts are deleted. Existing ledger rows are not rewritten by this task (the backfill rewrites what it rescans).\n\nEFFECT ON OTHER FEATURES. Cost surfaces that print a row's price date read rateAsOf unchanged; only the value a backfilled row carries becomes the right one.\n\nRULES FOR THIS TASK. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint the code keeps. No register ids anywhere. Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks may not import scripts (they load a script by path through hooks/_config.find_script, as meter-usage.py loads usage_ledger.py). Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py, so not one sentence may be added there; document in the reference file this description names. Line numbers are read at main 25b6d1f12 and marked ~: re-read each at your base. Prove every new case red first by the mutation named in its entry, and restore in the same command. Write the changelog fragment changelog.d/<this task id>.fixed.md (the drive widens the task to it).",
       "files": [
         "plugins/audit/scripts/usage/audit-usage.py",
@@ -7044,14 +7050,14 @@
       "risk": "med",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-29T10:15:44Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -7076,7 +7082,18 @@
           "text": "declared to answer a reading: tests/test_meter_usage.py reads plugins/audit/hooks/meter-usage.py - its own suite",
           "origin": "tool"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-29T10:15:44Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-29T10:15:44Z",
+        "dirtyPaths": 2,
+        "record": "1ee2aea1353a25b06a0310ddcc9df2e7"
+      }
     },
     {
       "id": "P237.18",
@@ -7906,7 +7923,8 @@
       "held": [
         "P237.3",
         "P237.4",
-        "P237.10"
+        "P237.10",
+        "P237.12"
       ],
       "records": [
         "docs/audit/audit-plan.json",
