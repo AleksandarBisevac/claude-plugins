@@ -1878,6 +1878,129 @@ def runner_line_end_violations(dirs=None, home=RUNNER_TEXT_HOME, pending=None):
     return sorted(violations)
 
 
+# --- a git path listing is read NUL-separated -----------------------------------
+# Without `-z` git quotes a path holding a non-ASCII byte, a quote, a backslash, a
+# tab or a newline, and a caller splitting by line compares that spelling with a
+# real path and finds them different. `-c core.quotepath=off` still quotes all but
+# the non-ASCII byte, so it does not quiet the rule.
+import _git_paths  # noqa: E402  (LISTING_WORDS: the argv words that make a call a listing)
+
+# Functions that still build a listing argv with no `-z`:
+# {(basename, function): why}. A row naming a function that no longer builds
+# one is reported, so the table only shrinks. Audited by
+# `unquoted_git_listing_violations()`, which reports a stale or blank row.
+_LISTING_FOLLOW_UP = "converted by the follow-up task"
+_LISTING_NO_GIT_FLOOR = "-z needs git 2.36 and no git floor is stated"
+_LISTING_VIA_NAMED = "the argv goes to `_scoped_commit.named()`, which appends `-z`"
+GIT_LISTING_EXEMPT = {
+    ("_worktrees.py", "dirtiness"): _LISTING_FOLLOW_UP,
+    ("_worktrees.py", "list_worktrees"): _LISTING_NO_GIT_FLOOR,
+    ("close-phase.py", "_conflict_refusal"): _LISTING_FOLLOW_UP,
+    ("_invariants.py", "commit_scope"): _LISTING_FOLLOW_UP,
+    ("_invariants.py", "audit_state_scope"): _LISTING_FOLLOW_UP,
+    ("_invariants.py", "index_scope"): _LISTING_FOLLOW_UP,
+    ("_invariants.py", "_committed_run_ids"): _LISTING_FOLLOW_UP,
+    ("_journal_io.py", "_git_anchor_finding"): _LISTING_FOLLOW_UP,
+    ("_scoped_commit.py", "in_head"): _LISTING_VIA_NAMED,
+    ("_scoped_commit.py", "classify"): _LISTING_VIA_NAMED,
+    ("_scoped_commit.py", "stage"): _LISTING_VIA_NAMED,
+    ("_scoped_commit.py", "restore"): _LISTING_VIA_NAMED,
+    ("_tree_stamp.py", "porcelain"): _LISTING_FOLLOW_UP,
+    ("drive-phase.py", "head_move"): _LISTING_FOLLOW_UP,
+    ("drive-phase.py", "head_test_texts"): _LISTING_FOLLOW_UP,
+    ("drive-phase.py", "restore_carry"): _LISTING_FOLLOW_UP,
+    ("drive-phase.py", "repo_has_path"): _LISTING_FOLLOW_UP,
+    ("stamp-verification.py", "_npmrc_state"): _LISTING_FOLLOW_UP,
+    ("stamp-verification.py", "leftover_throwaways"): _LISTING_NO_GIT_FLOOR,
+    ("stamp-verification.py", "_remove_throwaway"): _LISTING_NO_GIT_FLOOR,
+    ("_panel_viewer.py", "_git_config_origins"): _LISTING_FOLLOW_UP,
+    ("_doctor_completions.py", "check_completions"): _LISTING_FOLLOW_UP,
+    ("_doctor_hygiene.py", "check_local_artifacts"): _LISTING_FOLLOW_UP,
+    ("_doctor_setup.py", "plugin_integrity"): _LISTING_FOLLOW_UP,
+    ("_doctor_setup.py", "check_worktree_env"): _LISTING_FOLLOW_UP,
+    ("audit-lookup.py", "_phase_diff_paths"): _LISTING_FOLLOW_UP,
+    ("audit-lookup.py", "existing_test_lines"): _LISTING_FOLLOW_UP,
+    ("guard-bash-writes.py", "<module>"): _LISTING_FOLLOW_UP,
+}
+_GIT_LISTING_DIRS = (SCRIPTS_DIR, HOOKS_DIR)
+_GIT_LISTING_WHAT = ("a git path listing without `-z` - git quotes a non-ASCII, "
+                     "quote, backslash, tab or newline path and a line reader "
+                     "takes the quoted spelling for the path; pass \"-z\" and "
+                     "read it through `_git_paths`")
+
+
+def _listing_word(word):
+    return any(word == w or word.startswith(w + "=")
+               for w in _git_paths.LISTING_WORDS)
+
+
+def _argv_words(node):
+    return [e.value for e in node.elts
+            if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+
+
+def _git_listing_hits(tree):
+    """`[(function, line)]` for each list literal holding a listing word and no
+    `-z`, where no other list literal joined to it by `+` holds `-z` either."""
+    hits, quiet = [], set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            parts = [n for n in ast.walk(node) if isinstance(n, ast.List)]
+            if any("-z" in _argv_words(n) for n in parts):
+                quiet.update(id(n) for n in parts)
+
+    def visit(node, func):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                visit(child, child.name)
+                continue
+            if isinstance(child, ast.List) and id(child) not in quiet:
+                words = _argv_words(child)
+                if "-z" not in words and any(_listing_word(w) for w in words):
+                    hits.append((func, child.lineno))
+            visit(child, func)
+    visit(tree, "<module>")
+    return hits
+
+
+def unquoted_git_listing_violations(dirs=None, exempt=None):
+    """(file, line, what) for a git path listing built without `-z`.
+
+    THE SHAPE: a list literal holding a word of `_git_paths.LISTING_WORDS`
+    (or `--porcelain=v2`-style, the word with a value) and no `"-z"` element,
+    unless a list literal joined to it by `+` holds `-z`. The site is named
+    `<basename>:<function>`; a row in `GIT_LISTING_EXEMPT` (`exempt` in a
+    fixture) with a reason silences it, and a blank-reason or stale row is
+    itself reported.
+
+    WHAT IT CANNOT SEE: an argv grown by `.append`/`.extend`, a tuple literal, a
+    `-z` added by a helper the literal is passed to, and anything outside `dirs`
+    (scripts/ and hooks/ by default). So a clean result means "no literal of
+    this shape here", not "every listing is read NUL-separated".
+    """
+    dirs = dirs if dirs is not None else _GIT_LISTING_DIRS
+    table = GIT_LISTING_EXEMPT if exempt is None else exempt
+    violations, holding = [], set()
+    for d in dirs:
+        for name, path in lint_py_files(d):
+            try:
+                _src, tree = parsed_source(path, name)
+            except (OSError, SyntaxError):
+                continue
+            base = os.path.basename(name)
+            for func, line in _git_listing_hits(tree):
+                holding.add((base, func))
+                why = table.get((base, func))
+                if why is None or not why.strip():
+                    violations.append((name, line, _GIT_LISTING_WHAT))
+    violations.extend(
+        ("%s:%s" % key, 0, "GIT_LISTING_EXEMPT row with a blank reason"
+         if not table[key].strip() else "GIT_LISTING_EXEMPT names a function "
+         "that builds no listing without -z any more - delete the row")
+        for key in sorted(table) if key not in holding or not table[key].strip())
+    return sorted(violations)
+
+
 # --- text-mode writes name their newline ---------------------------------------
 # A text-mode handle opened for writing translates "\n" to the platform's line
 # ending, so on Windows a committed file comes out CRLF and differs byte for byte

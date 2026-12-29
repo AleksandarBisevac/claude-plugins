@@ -2026,6 +2026,38 @@ def _staging_cases(check, tmp, outside):
           and _git(repo, "status", "--porcelain=v2", "--",
                    "keep/ita.txt") == found_status)
     _refusal_kind_cases(check, tmp)
+    _non_ascii_name_cases(check, tmp)
+
+
+def _non_ascii_name_cases(check, tmp):
+    """A declared path git would quote in line output is committed under its
+    own name, and an undeclared one is reported foreign under its own name."""
+    rels = ["caf\u00e9.py", "locales/\u00fcber.json"]
+
+    def declared(name):
+        repo = _repo(tmp, name)
+        for rel in rels:
+            _write(os.path.join(repo, *rel.split("/")), "x\n")
+        return repo, M.classify(repo, [(rel, True) for rel in rels])
+
+    repo, kinds = declared("na-declared")
+    done = M.stage_and_commit(repo, rels, kinds, ["x"], lambda f: "foreign")
+    shown = _git(repo, "-c", "core.quotepath=off", "show", "--name-only",
+                 "--format=", "HEAD").split()
+    check("na1 a task declaring caf\u00e9.py and locales/\u00fcber.json commits "
+          "both - nothing reads as foreign under a quoted name: %r %r"
+          % (done, shown),
+          done["committed"] and done["foreign"] == []
+          and sorted(done["staged"]) == sorted(rels)
+          and sorted(shown) == sorted(rels))
+
+    repo, kinds = declared("na-foreign")
+    _write(os.path.join(repo, "na\u00efve.py"), "y\n")
+    _git(repo, "add", "--", "na\u00efve.py")
+    done = M.stage_and_commit(repo, rels, kinds, ["x"], lambda f: "foreign")
+    check("na2 ...and an undeclared na\u00efve.py staged beside them is "
+          "refused as foreign under its real name: %r" % (done,),
+          not done["committed"] and done["foreign"] == ["na\u00efve.py"])
 
 
 def _refusal_kind_cases(check, tmp):

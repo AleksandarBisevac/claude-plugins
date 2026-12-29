@@ -282,6 +282,11 @@ LAYERS = (
      # `hooks/_config.py` loads it too - a hook may not import scripts/, so the
      # SMALLER the module it resolves by path on every tool call, the better.
      "_locks",
+     # `_git_paths` reads git's NUL-separated path listings and names the argv
+     # words that make a call one. It runs no git and reaches nothing but
+     # `_output`; `_scoped_commit` and `commit-task-work` read through it, and the
+     # listing lint in `_output_lints` reads its word set.
+     "_git_paths",
      # `_journal_io` is `audit-journal.py`'s trail: the row shape, the chain, where
      # a journal lives, and what `verify` checks. Same reasoning as `_locks`, and
      # the same hook argument - `hooks/_config.py` asks it for `journal_dir` on
@@ -2017,6 +2022,9 @@ _SAME_CHECKOUT = ("paths a tree lists are read back as bytes from that same "
 _DOCTOR = ("a doctor check names repository files in its finding; nothing it "
            "lists is compared with a plan entry")
 GIT_PATH_BASE_EXEMPT = (
+    ("_git_paths.py", "<module>",
+     "`LISTING_WORDS` is the word set the listing lint reads, not a git call; "
+     "the module runs no git and its readers return git's own spelling"),
     ("audit-lookup.py", "_numstat",
      "the generated-file split's own listings: git spells the paths from the "
      "checkout's top and so did the pathspecs `_git_specs` built them from; "

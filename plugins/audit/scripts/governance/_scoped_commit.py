@@ -79,6 +79,7 @@ import _output  # noqa: E402  (the anchor: install_path, py_files, safe_stdio)
 _output.install_path()
 
 import _excerpt  # noqa: E402  (the one way a tool's output is quoted in a refusal)
+import _git_paths  # noqa: E402  (the readers of git's NUL-separated path listings)
 import _invariants  # noqa: E402  (`_under`: the one answer to "is this inside"; the trailer)
 import _task_outputs  # noqa: E402  (`covers`: the one rule for whether a declared path holds a file)
 import _loader  # noqa: E402  (load_hooks_config: `plan_to_git`, the one door from a plan entry to git's pathspec)
@@ -448,13 +449,13 @@ def foreign_staged(git_root, allowed):
     committed.
     """
     code, out, err = run_git(git_root, ["diff", "--cached", "--name-only",
-                                        "--no-renames"])
+                                        "--no-renames", "-z"])
     if code is None:
         return [], err
     if code != 0:
         return [], ("git would not list the staged paths (%s)"
                     % (_excerpt.reason_of(err, out),))
-    return [p for p in lines(out) if not under_any(p, allowed)], ""
+    return [p for p in _git_paths.names(out) if not under_any(p, allowed)], ""
 
 
 def uncommitted(git_root, allowed):
@@ -533,7 +534,7 @@ def named(git_root, args, paths, nul=True):
         return None
     if not nul:
         return lines(out)
-    return [f.replace("\\", "/") for f in out.split("\0") if f]
+    return _git_paths.names(out)
 
 
 def covering(listed, paths):
@@ -936,7 +937,7 @@ def stage_blobs(git_root, blobs, head):
         oid, why = write_blob(git_root, rel, data)
         if why:
             return why
-        code, out, _err = run_git(git_root, ["ls-files", "-s", "--", rel])
+        code, out, _err = run_git(git_root, ["ls-files", "-s", "-z", "--", rel])
         mode = out.split()[0] if code == 0 and out.split() else "100644"
         code, out, err = run_git(git_root, [
             "update-index", "--add", "--cacheinfo",
@@ -993,14 +994,15 @@ def stage_and_commit(git_root, paths, kinds, paragraphs, refuse_foreign,
         return out
     # `--no-renames` so the report names BOTH halves of a staged rename.
     code, staged_out, staged_err = run_git(
-        git_root, ["diff", "--cached", "--name-only", "--no-renames"])
+        git_root, ["diff", "--cached", "--name-only", "--no-renames", "-z"])
     if code is None or code != 0:
         out["refused"] = restored(git_root, snap, paths,
                                   "git would not list the staged paths (%s)"
                                   % (_excerpt.reason_of(staged_err, staged_out),))
         out["refusedKind"] = "unreadable-status"
         return out
-    out["staged"] = [p for p in lines(staged_out) if under_any(p, paths)]
+    out["staged"] = [p for p in _git_paths.names(staged_out)
+                     if under_any(p, paths)]
     if blobs or any(kinds.get(p) == DELETED_ON_DISK for p in paths):
         sha, why, kind = commit_from_index(git_root, paths, paragraphs, head,
                                            commit_timeout)
@@ -2009,19 +2011,17 @@ def span_reading(git_root, project, plan, task, names, start_head, end="HEAD",
     others = recorded_commits(plan, phase, task)
     # A declared directory lists the files under it, so a commit line is told
     # apart by its own marker rather than by not being a declared path.
-    code, out, err = run_git(git_root, ["log", "--format=@%H", "--name-only"]
+    code, out, err = run_git(git_root, ["log", "--format=@%H", "--name-only", "-z"]
                              + since + [span, "--"] + rels)
     if code != 0:
         return None, _git_failure("log %s" % (span,), code, err), None
-    touched, landed, commit = [], [], None
-    for line in [ln.strip() for ln in out.splitlines() if ln.strip()]:
-        if line.startswith("@"):
-            commit = line[1:]
-        elif commit and commit in others:
-            landed.append((hc.git_to_plan(line, git_root, project), commit,
+    touched, landed = [], []
+    for commit, name in _git_paths.log_names(out, "@"):
+        if commit in others:
+            landed.append((hc.git_to_plan(name, git_root, project), commit,
                            others[commit]))
-        elif commit:
-            touched.append((hc.git_to_plan(line, git_root, project), commit))
+        else:
+            touched.append((hc.git_to_plan(name, git_root, project), commit))
     return touched, "", landed
 
 

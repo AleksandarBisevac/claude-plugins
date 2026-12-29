@@ -226,6 +226,7 @@ import _config_rules  # noqa: E402  (MODEL_ALIASES: a session entry naming an al
 import _commit_trail  # noqa: E402  (the verdict trailers a task commit carries, written as they are read)
 import _evidence_io  # noqa: E402  (where the evidence directory and its returns' folder live)
 import _filed_returns  # noqa: E402  (the executor's filed return, for its `claims`)
+import _git_paths  # noqa: E402  (status_paths: the shard paths git reports, read NUL-separated)
 import _held_reading  # noqa: E402  (held_reading: the declared dirt `start --adopt` refuses)
 import _invariants  # noqa: E402  (the git root, the manifest file pair, the under-test)
 import _journal_io  # noqa: E402  (where the trail lives, and the append)
@@ -1900,11 +1901,11 @@ def _changed_shards(git_root, rels):
     if not rels:
         return set()
     code, out, _err = _scoped_commit.run_git(
-        git_root, ["status", "--porcelain", "--untracked-files=all", "--"] + rels)
+        git_root, ["status", "--porcelain", "-z", "--untracked-files=all", "--"]
+        + rels)
     if code != 0:
         return None
-    return set(line[3:].strip().strip('"') for line in out.splitlines()
-               if len(line) > 3)
+    return set(_git_paths.status_paths(out))
 
 
 def _task_ids(doc):

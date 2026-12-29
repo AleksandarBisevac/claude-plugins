@@ -1774,6 +1774,10 @@ AUDITED_EXEMPTIONS = {
     # a listing call, and a row with a blank reason; whether a reason is true it does
     # not judge.
     "GIT_PATH_BASE_EXEMPT": ("live", "git_path_base_violations"),
+    # `unquoted_git_listing_violations()` reports a row whose function builds no
+    # listing without `-z` any more, and a blank reason; the sentence itself is
+    # not compared against anything.
+    "GIT_LISTING_EXEMPT": ("live", "unquoted_git_listing_violations"),
     # ...and the two whose instrument is a CASE rather than a function. This tree's
     # suites lint other files' source, so an auditor living in one is not a lesser
     # auditor - `r2` is the strongest row in this table, refusing a NEW debt and a

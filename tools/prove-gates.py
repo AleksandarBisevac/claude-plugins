@@ -619,6 +619,14 @@ TABLE = (
   "def text_write_newline_violations(dirs=None, pending=None):\n"
   "    return []",
   OUTL, "nw1"),
+ # The git listing rule, crippled. It is what keeps a path listing read
+ # NUL-separated, and a version reporting nothing reads exactly like a tree whose
+ # every listing passes -z.
+ ("unquoted_git_listing_violations", L + "_output_lints.py", "replace",
+  "def unquoted_git_listing_violations(dirs=None, exempt=None):",
+  "def unquoted_git_listing_violations(dirs=None, exempt=None):\n"
+  "    return []",
+  OUTL, "gl1"),
  # The encoding rule, crippled. It is what keeps a text handle or a text-mode
  # subprocess from decoding in the locale's encoding, and a version reporting
  # nothing reads exactly like a tree whose every text I/O names UTF-8.
@@ -1577,6 +1585,12 @@ ALLOW = (
   "                if True:\n"
   "                    violations.append((name, node.lineno, _NEWLINE_WRITE))",
   OUTL, "nw3"),
+ # The git listing rule, widened past -z: an argv that already reads NUL output
+ # would be convicted, and the rule would be routed around.
+ ("unquoted_git_listing_violations", L + "_output_lints.py", "replace",
+  "                if \"-z\" not in words and any(_listing_word(w) for w in words):",
+  "                if any(_listing_word(w) for w in words):",
+  OUTL, "gl2"),
  # The encoding rule, widened to binary handles: a `rb` handle decodes nothing,
  # and convicting it would teach authors to name an encoding on bytes.
  ("text_encoding_violations", L + "_output_lints.py", "replace",

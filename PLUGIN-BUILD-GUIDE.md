@@ -179,6 +179,7 @@ claude-plugins/                           # this repo (personal, public)
         governance/                       # the governance domain: the policy, the lock, the audit trail
           _policy.py                      # capability policy: shape, validation, required -> deny -> allow -> default
           _locks.py                       # the lock library: where one lives, is it live, acquire/release
+          _git_paths.py                   # the readers of git's NUL-separated path listings (names, status entries, log names) and the argv words that make a call a listing
           audit-lock.py                   # the CLI over it: acquire/release/status as exit codes
           _journal_io.py                  # the audit trail: row shape, hash chain, read/append/verify
           _evidence_io.py                 # the test-evidence record: where it lives, what a row may say, and the chain over it
@@ -4289,6 +4290,19 @@ cut at `CAP` with `shown` and `total` beside it, a failed git call is `error` on
 and an empty result carries a `note` naming the terms and files it searched. `text_names`
 lives here rather than in `audit-lookup.py`, which imports it, because an entry point is not a
 library. Its cases are `tests/test__reuse.py`.
+
+### `plugins/audit/scripts/governance/_git_paths.py`
+The readers of git's path listings taken with `-z`: `names` for `--name-only`, `ls-files`
+and `ls-tree --name-only`, `status_entries` / `status_paths` for `status --porcelain -z`
+(a rename or copy record carries its source as a second field), and `log_names` for
+`log --format=<marker>%H --name-only -z`. Without `-z` git quotes a path holding a
+non-ASCII byte, a quote, a backslash, a tab or a newline, and a line reader takes that
+spelling for a different path - a declared `café.py` then read as foreign to its own task.
+`-c core.quotepath=off` lifts only the non-ASCII half, so it is no substitute. The module
+runs no git; each caller keeps its runner. `LISTING_WORDS` is the argv word set
+`_output_lints.unquoted_git_listing_violations()` reads: an argv literal under `scripts/`
+or `hooks/` holding one and no `-z` is reported unless `GIT_LISTING_EXEMPT` holds its
+`file:function` with a reason.
 
 ### `plugins/audit/scripts/governance/_locks.py`
 The lock library: where a lock lives (`lock_dir`), what it may be called
