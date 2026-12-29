@@ -71,6 +71,7 @@ import _output                                     # noqa: E402  (PLUGIN_ROOT)
 import _output_lints  # noqa: E402  (the lint half, development code)
 from _output import safe_stdio                     # noqa: E402
 import _loader                                     # noqa: E402  (script_path, load_script)
+import _branch                                     # noqa: E402  (phase_entry: the branch a fixture stands on)
 import _manifest_io as _mio                        # noqa: E402  (load_manifest, tasks_by_id)
 import _manifest_vocab as _vocab                   # noqa: E402  (LINT_PROBE_KEY: the key the driver and the default gate share)
 import _evidence_io as _evio                       # noqa: E402  (read_rows, project_config_for)
@@ -2865,6 +2866,8 @@ def _start_steps_once_cases(check):
         return
     root, mpath = _repo("start-once", task_ids=TASKS[:1],
                         executor=dict(WRITER_EXECUTOR, waveWidth=3))
+    with open(mpath, encoding="utf-8") as fh:
+        _stand_on_phase_branch(root, json.load(fh))
     reads, verbs = [], {}
     real_reads, real_verb = M.recorded_runs, M.run_verb
 
@@ -13465,7 +13468,17 @@ def _wave_repo(prefix, width, red=(), per_task="phase", setup=None,
         json.dump(plan, fh, indent=2)
     for argv in (["add", "-A"], ["commit", "-qm", "wave fixture"]):
         _harness.git(root, *argv)
+    _stand_on_phase_branch(root, plan)
     return root, mpath
+
+
+def _stand_on_phase_branch(root, plan):
+    """Switch `root` to the branch the plan composes for its phase - what
+    `/audit:worktree add` checks out - since a drive of waves or rooted task
+    trees refuses to cut the phase branch in place unasked."""
+    entry = _branch.phase_entry(root, plan["meta"], plan["phases"][0])
+    if entry.get("state") == "cut":
+        _harness.git(root, "switch", "-q", "-c", entry["branch"])
 
 
 def _dispatched(text, role="executor"):
@@ -40759,6 +40772,100 @@ def _undeclared_excerpt_cases(check):
           in missing[1])
 
 
+def _phase_tree_cases(check):
+    """`next` from a checkout on the parent while a linked worktree holds the
+    phase's recorded branch is the `phase-tree` decision naming that worktree,
+    and writes neither the plan nor the drive's state; the same `next` from
+    the worktree holding the branch walks, with no such decision."""
+    M = _load("drive_phase_tree")[0]
+    # A wave of two, so a drive that walks from the parent plans the wave and
+    # writes state; unchanged bytes below then show nothing was written.
+    root, mpath = _repo("ptree", task_ids=TASKS[:2],
+                        executor=dict(WRITER_EXECUTOR, waveWidth=2))
+    tree = os.path.realpath(_harness.fixture_root("drive-ptree-wt-"))
+    shutil.rmtree(tree, ignore_errors=True)
+    try:
+        with open(mpath, encoding="utf-8") as fh:
+            plan = json.load(fh)
+        plan["phases"][0]["branch"] = "audit/p1-one"
+        with open(mpath, "w", encoding="utf-8") as fh:
+            json.dump(plan, fh, indent=2)
+        _harness.git(root, "commit", "-qam", "phase branch recorded")
+        _harness.git(root, "worktree", "add", "-q", "-b", "audit/p1-one", tree)
+        before = (_plan_bytes(root), _drive_dir(root))
+        code, text = _next_plain(M, root, mpath)
+        after = (_plan_bytes(root), _drive_dir(root))
+        check("ptr1 next from the parent while a worktree holds the phase branch "
+              "is the phase-tree decision naming that worktree, offering "
+              "go-there|block: %r" % ((code, text),),
+              text.count("decide phase-tree %s: " % (PHASE,)) == 1
+              and ("which the worktree %s holds" % (tree,)) in text
+              and "--answer go-there|block" in text)
+        check("ptr2 ...and the plan bytes and the drive state are as they were: "
+              "%r" % ((before[1:], after[1:]),),
+              before == after)
+        tmpath = os.path.join(tree, "docs", "audit", "audit-plan.json")
+        code_t, text_t = _next_plain(M, tree, tmpath)
+        check("ptr3 the same next from the worktree holding the phase branch "
+              "walks, with no phase-tree decision: %r" % ((code_t, text_t),),
+              "phase-tree" not in text_t and code_t != M.E_USAGE
+              and text_t.strip() != "")
+    finally:
+        # The walk from the phase tree cuts task trees beside it: every linked
+        # worktree of the fixture goes, not only the one this case made.
+        listed = _harness.git(root, "worktree", "list", "--porcelain")
+        for linked in [line[len("worktree "):] for line in listed.splitlines()
+                       if line.startswith("worktree ")][1:]:
+            _harness.git(root, "worktree", "remove", "--force", linked)
+            _harness.remove_tree(linked)
+        _harness.remove_tree(tree)
+        _harness.remove_tree(root)
+
+
+def _phase_tree_make_cases(check):
+    """A phase of waves with no branch, driven from its parent, is the
+    `phase-tree` decision offering make-tree|here; `--answer make-tree` makes
+    the phase's worktree through `manage-worktrees.py add` and prints the chain
+    line into it, writing no plan byte here; `--answer here` walks from this
+    checkout."""
+    M = _load("drive_phase_tree_make")[0]
+    root, mpath = _repo("ptmk", task_ids=TASKS[:1],
+                        executor=dict(WRITER_EXECUTOR, waveWidth=2))
+    made = []
+    try:
+        code, text = _next_plain(M, root, mpath)
+        check("ptr4 a phase of waves with no branch, driven from its parent, is "
+              "the phase-tree decision offering make-tree|here: %r" % ((code, text),),
+              text.count("decide phase-tree %s: " % (PHASE,)) == 1
+              and "--answer make-tree|here" in text)
+        before = _plan_bytes(root)
+        code_m, text_m = _next_plain(M, root, mpath, "--answer", "make-tree")
+        listed = _harness.git(root, "worktree", "list", "--porcelain")
+        made = [line[len("worktree "):] for line in listed.splitlines()
+                if line.startswith("worktree ")][1:]
+        check("ptr5 --answer make-tree makes the phase's worktree on its branch "
+              "and prints the chain line into it, writing no plan byte here: %r"
+              % ((code_m, text_m, listed),),
+              len(made) == 1 and "branch refs/heads/audit/" in listed
+              and text_m.count("chain: run `next %s` from %s" % (PHASE, made[0])) == 1
+              and _plan_bytes(root) == before)
+        root_h, mpath_h = _repo("pthere", task_ids=TASKS[:1],
+                                executor=dict(WRITER_EXECUTOR, waveWidth=2))
+        try:
+            code_h, text_h = _next_plain(M, root_h, mpath_h, "--answer", "here")
+            check("ptr6 --answer here walks from this checkout: the task starts "
+                  "and no phase-tree decision is printed: %r" % ((code_h, text_h),),
+                  "decide phase-tree" not in text_h
+                  and "started P1.1" in text_h)
+        finally:
+            _harness.remove_tree(root_h)
+    finally:
+        for tree in made:
+            _harness.git(root, "worktree", "remove", "--force", tree)
+            _harness.remove_tree(tree)
+        _harness.remove_tree(root)
+
+
 def _resource_wait_cases(check):
     """A launched gate whose run waits for a machine resource is read as
     waiting, past the launch bound, and never as cancelled - for a launch
@@ -40820,6 +40927,8 @@ def _resource_wait_cases(check):
 
 
 STAGES = (("rwt-block", "_resource_wait_cases"),
+          ("pt-block", "_phase_tree_cases"),
+          ("ptm-block", "_phase_tree_make_cases"),
           ("e2e-steps", "_e2e_steps_cases"),
           ("skc-block", "_skill_claim_cases"),
           ("lwx-block", "_launch_brief_submit_cases"),

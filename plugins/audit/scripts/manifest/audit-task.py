@@ -6649,73 +6649,9 @@ def _parent_branch_refusal(project, config, value):
     return None
 
 
-def _phase_entry(git_root, meta, phase):
-    """What starting work in `phase` does to its branch, decided before any write.
-
-    {"state": "none"|"on-branch"|"cut"|"adopt", "refusal": str|None,
-     "branch", "parent", "baseRef"}. "none" is a directory git does not hold: the
-    phase runs with no branch and the caller says so. "adopt" is standing on
-    EXACTLY the name the plan composes for this phase, which is what
-    `/audit:worktree add` checks out: its fork point is recorded rather than the
-    worktree refused for not standing on the parent, where it cannot stand.
-    """
-    pid = phase.get("id")
-    hc = _loader.load_hooks_config(modname="audit__config")
-    if hc.git_place(git_root, ["--show-toplevel"])[0] is None:
-        return {"state": "none", "refusal": None}
-    here = _id_shape.current_branch(git_root)
-    recorded = phase.get("branch")
-    if recorded:
-        if here == recorded:
-            return {"state": "on-branch", "refusal": None, "branch": recorded}
-        return {"state": "refused", "refusal": (
-            "[audit-task] phase %s runs on branch %s, and HEAD here is %s -- a "
-            "phase's edits and commits happen on its own branch (reference/"
-            "orchestrator.md, Phase entry). `git switch %s` (or start it from the "
-            "worktree that has it checked out), then start again."
-            % (pid, recorded, here or "detached", recorded))}
-    answer = _branch.phase_answer(meta, phase, _worktrees.git_user_name(git_root))
-    name, parent = answer["branch"], answer["parent"]
-    if answer["violations"]:
-        return {"state": "refused", "refusal": (
-            "[audit-task] phase %s's branch would be %r, which git refuses as a ref "
-            "(%s) -- fix the naming convention (%s) first"
-            % (pid, name, "; ".join(answer["violations"]), answer["branchBasis"]))}
-    if here is None:
-        return {"state": "refused", "refusal": (
-            "[audit-task] HEAD is detached, so there is no branch for phase %s to "
-            "fork from -- `git switch %s`, then start again" % (pid, parent))}
-    head = _scoped_commit.head_sha(git_root)
-    if not head:
-        return {"state": "refused", "refusal": (
-            "[audit-task] %s has no commit yet, so phase %s has no base to fork "
-            "from -- commit first, then start again" % (here, pid))}
-    if here == name:
-        code, fork = _git_answer(git_root, "merge-base", parent, "HEAD")
-        if code != 0 or not fork:
-            return {"state": "refused", "refusal": (
-                "[audit-task] HEAD is on %s, the branch the plan names for phase %s, "
-                "but git cannot find where it forked from %s (%s) -- the fork point "
-                "is what baseRef records, so it is not guessed"
-                % (name, pid, parent, answer["parentBasis"]))}
-        return {"state": "adopt", "refusal": None, "branch": name,
-                "parent": parent, "baseRef": fork}
-    if here != parent:
-        return {"state": "refused", "refusal": (
-            "[audit-task] phase %s forks from %s (%s), and HEAD is on %s -- a phase "
-            "branch is cut from its parent. `git switch %s`, or `audit-task.py "
-            "retarget %s --parent-branch <branch>` to set the phase's parentBranch, "
-            "then start again" % (pid, parent, answer["parentBasis"], here, parent,
-                                  pid))}
-    code, _sha = _git_answer(git_root, "rev-parse", "--verify", "-q",
-                             "refs/heads/" + name)
-    if code == 0:
-        return {"state": "refused", "refusal": (
-            "[audit-task] branch %s already exists, and phase %s does not record it "
-            "-- nothing says that branch is this phase's. Delete or rename it, or "
-            "check it out and start from there, then start again" % (name, pid))}
-    return {"state": "cut", "refusal": None, "branch": name, "parent": parent,
-            "baseRef": head}
+# The phase-entry question is `_branch.phase_entry`'s: the drive asks it too,
+# before its first write, and an entry point may not import another.
+_phase_entry = _branch.phase_entry
 
 
 def _entry_line(entry, phase_id):

@@ -246,6 +246,12 @@ DECISIONS = {
     "runtime-boot": (("booted", "not-reachable", "decline"),
                      ("booted", "not-reachable", "decline")),
     "not-fast-forward": (("no-ff", "leave"), ("leave",)),
+    # The checkout `next` runs in does not hold the phase's branch: `go-there`
+    # and `block` when another worktree holds it, `make-tree` and `here` when
+    # the branch would be cut here for a phase of waves or rooted task trees.
+    # The drive offers only the pair its reading opens and writes nothing
+    # while it is asked.
+    "phase-tree": (("go-there", "block", "make-tree", "here"), ("block",)),
 }
 # The decisions sign-off owns, answered by `apply_phase_answer`.
 # What a drive stop is, by whether its condition holds again on the next
@@ -318,7 +324,7 @@ SIGNAL_VERBS = {
     "decide-review-high": "judge",
     "decide-stalled": "ask", "decide-round-cap": "ask",
     "decide-invariant-breach": "ask", "decide-not-fast-forward": "ask",
-    "decide-gate-coverage": "ask",
+    "decide-gate-coverage": "ask", "decide-phase-tree": "ask",
     "decide-triage": "review",
     "follow-browser": "wait", "stop-index-lock": "wait",
     "done": "done", "done-chain-next": "done", "done-task": "done",

@@ -743,6 +743,13 @@ STEPS = {
         "rule": ("redo recuts its tree at the phase HEAD with the work carried "
                  "over and spends no attempt; block keeps the tree and tells "
                  "the human.",)},
+    "decide-phase-tree": {
+        "line": "decide phase-tree %(phase)s: %(why)s",
+        "rule": ("go-there drives the phase from the worktree holding its "
+                 "branch; block stops on the human's reason; make-tree makes "
+                 "the phase's worktree with manage-worktrees.py add; here cuts "
+                 "the branch in this checkout, as a task start does. Nothing is "
+                 "written until it is answered.",)},
     "decide-tree-behind": {
         "line": "decide tree-behind %(task)s: no gate runs at the base the phase "
                 "has left - %(why)s",
@@ -6078,7 +6085,8 @@ SPENDS_ROUND = "a session round"
 ANSWER_SPENDS = {
     "accept": None, "block": None, "booted": None, "carry": None,
     "close": None, "confirm": None, "continue": None, "decline": None,
-    "discard": None, "file": None, "fix": None, "leave": None,
+    "discard": None, "file": None, "fix": None, "go-there": None,
+    "here": None, "leave": None, "make-tree": None,
     "measure-base": None, "no-change": None, "no-ff": None, "not-asked": None,
     "not-reachable": None, "one-more-round": None, "override": None,
     "queued": None, "re-review": None,
@@ -23958,6 +23966,12 @@ def drive(ctx, answer=None, reason=None, fixes=()):
     if stop is not None:
         return stop
     try:
+        asked = phase_tree_question(ctx, answer, reason)
+        if asked is not None:
+            refused = release_lock(ctx) if lock_held(ctx) else None
+            return asked if refused is None else refused
+        if ctx.pop(PHASE_TREE_MET, None):
+            answer, reason = None, None
         sweep_base_trees(ctx)
         code, said = drive_locked(ctx, answer, reason, fixes)
         settle_redo_pins(ctx)
@@ -23977,6 +23991,114 @@ def drive(ctx, answer=None, reason=None, fixes=()):
     if refused is not None:
         return code, "%s\n%s" % (said, refused[1])
     return code, said
+
+
+# --- the checkout a phase is driven from -------------------------------------------
+# A drive writes the plan, its state and its trees from the checkout it runs in,
+# so it asks `_branch.phase_entry` - the question `audit-task start` asks before
+# it records a branch - before its first write. A checkout that does not hold the
+# phase's branch while another worktree does, or one where a phase of waves or
+# rooted task trees would be cut in place, is the `phase-tree` decision; while
+# it is asked nothing is written, so no answer is recorded and none is carried:
+# the decision is computed again on the next `next` and its answer met there.
+PHASE_TREE = "phase-tree"
+PHASE_TREE_MET = "phaseTreeMet"
+PHASE_TREE_CHAIN = ("chain: run `next %(phase)s` from %(tree)s, the checkout "
+                    "holding %(branch)s")
+
+
+def phase_tree_ask(ctx, manifest, phase):
+    """`(options, why, tree, entry)` when the drive may not walk from this
+    checkout, else None. A phase already finished is not asked: its landing is
+    read from the parent on purpose (`landing_open_why`)."""
+    if phase.get("status") not in ("pending", "in_progress"):
+        return None
+    entry = _branch.phase_entry(ctx["gitRoot"], manifest.get("meta") or {}, phase)
+    state = entry.get("state")
+    if state == "refused":
+        branch = phase.get("branch")
+        listed = _worktrees.list_worktrees(ctx["gitRoot"]).get("trees") or []
+        held = (_worktrees.holder_of(listed, branch)["tree"] or {}) if branch \
+            else {}
+        if not held.get("path"):
+            return None
+        return (("go-there", "block"), "phase %s runs on %s, which the worktree "
+                "%s holds; this checkout is not it, and nothing is written here"
+                % (ctx["phase"], branch, held["path"]), held["path"],
+                dict(entry, branch=branch))
+    if state != "cut":
+        return None
+    width = wave_width(ctx["config"])[0] or 1
+    rooted = _worktrees.configured_tree_path(ctx["gitRoot"], ctx["config"],
+                                             ctx["phase"]) is not None
+    if width <= 1 and not rooted:
+        return None
+    return (("make-tree", "here"), "phase %s has no branch yet, and %s would be "
+            "cut from %s in this checkout while %s; nothing is written here"
+            % (ctx["phase"], entry["branch"], entry["parent"],
+               "executor.waveWidth is %d" % (width,) if width > 1
+               else "executor.worktreeRoot roots its task trees elsewhere"),
+            None, entry)
+
+
+def phase_tree_question(ctx, answer, reason):
+    """`(code, said)` of the `phase-tree` decision or of the answer given to
+    it, or None when the drive walks from here - `here` noting under
+    `PHASE_TREE_MET` that the answer was taken. Writes nothing but the tree
+    `make-tree` asks `manage-worktrees.py add` for."""
+    manifest, phase = load_phase(ctx)
+    asked = phase_tree_ask(ctx, manifest, phase)
+    if asked is None:
+        return None
+    options, why, tree, entry = asked
+    _every, needs = DECISIONS[PHASE_TREE]
+    needs = tuple(n for n in needs if n in options)
+    if answer == "here" and "here" in options:
+        ctx[PHASE_TREE_MET] = True
+        ctx["did"].append("phase-tree answered here: %s is cut in this checkout"
+                          % (entry["branch"],))
+        return None
+    if answer == "block" and "block" in options:
+        if not (reason or "").strip():
+            return E_USAGE, "%s %s: --answer block needs --reason" % (
+                PREFIX, ctx["phase"])
+        return _stopped(ctx, "terminal", "blocked on the human's reason (%s): %s"
+                        % (reason.strip(), why))
+    chain = {"phase": ctx["phase"], "tree": tree, "branch": entry.get("branch")}
+    if answer == "make-tree" and "make-tree" in options:
+        _out, stop = _verb_or_stop(ctx, "manage-worktrees.py", [
+            "add", ctx["manifest"], ctx["phase"], "--project", ctx["project"]])
+        if stop is not None:
+            return stop
+        listed = _worktrees.list_worktrees(ctx["gitRoot"]).get("trees") or []
+        made = _worktrees.holder_of(listed, entry["branch"])["tree"] or {}
+        if not made.get("path"):
+            return _stopped(ctx, "environment", "manage-worktrees.py add answered, "
+                            "and git lists no worktree holding %s"
+                            % (entry["branch"],))
+        chain["tree"] = made["path"]
+        return E_OK, instruction("done", [
+            "phase-tree answered make-tree: %s holds %s" % (made["path"],
+                                                           entry["branch"]),
+            PHASE_TREE_CHAIN % chain], signal_of(
+                "done-chain-next", ctx["phase"], "the phase tree %s was made"
+                % (made["path"],), "cd %s && next %s" % (made["path"],
+                                                        drive_target(ctx))))
+    if answer == "go-there" and "go-there" in options:
+        return E_OK, instruction("done", [PHASE_TREE_CHAIN % chain], signal_of(
+            "done-chain-next", ctx["phase"], why,
+            "cd %s && next %s" % (tree, drive_target(ctx))))
+    lines = step_text("decide-%s" % (PHASE_TREE,), phase=ctx["phase"], why=why)
+    if tree:
+        lines.append(PHASE_TREE_CHAIN % chain)
+    if answer is not None:
+        lines.append("--answer %s is not an answer to this decision" % (answer,))
+    lines.append(ANSWER_LINE % {
+        "phase": ctx["phase"], "options": "|".join(options),
+        "reason": (" (%s needs --reason)" % ("/".join(needs),)) if needs else ""})
+    return E_OK, instruction("decide", lines, signal_of(
+        "decide-%s" % (PHASE_TREE,), ctx["phase"], "%s: %s" % (PHASE_TREE, why),
+        answer_command(ctx, options, needs)))
 
 
 def lock_to_give_back(code, ctx):

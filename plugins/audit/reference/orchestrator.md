@@ -425,8 +425,7 @@ absent `{initials}` has to collapse **together with the separator behind it**, o
 report, because `git switch -c` is about to fail anyway.
 
 **Phase entry is `audit-task start`'s**, on every path that starts work — `phase`, `next`,
-`run`, and a task started by hand. It was prose the orchestrator ran before the verb, so a phase
-driven through the verbs never got a branch; the verb performs it now, before it writes anything:
+`run`, and a task started by hand, before it writes anything:
 - **`phase.branch` is null** (first task of the phase): it resolves the parent and the name through
   the same answer `resolve-branch.py` prints, and — **HEAD on that resolved parent** — writes
   `phase.branch` and `phase.baseRef`, revalidates, then `git switch -c <branch>` (the write is
@@ -439,6 +438,8 @@ driven through the verbs never got a branch; the verb performs it now, before it
   not record. On a refusal, **STOP and ask the human** — do not branch by hand to get past it.
 - Outside a git repository the phase runs with no branch, and the verb says so. `/audit:doctor`
   names any running phase that has no branch.
+- **`next` asks it first**, writing nothing while it prints `phase-tree`: the branch is in
+  another worktree, or task trees would cut it here.
 - **The same write also claims the phase (sharded layout) and checks readiness, and both refusals
   are `start`'s**: relay either the way `reference/manifest-conventions.md` → *The operator's
   words go in unchanged* states.
