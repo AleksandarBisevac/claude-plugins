@@ -208,6 +208,11 @@
           "at": "2026-12-29T01:44:45Z",
           "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/reference/orchestrator.md - quotes its text beside its path: '## Reporting'",
           "origin": "tool"
+        },
+        {
+          "at": "2026-12-29T01:48:29Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-29T01:47:40Z over scope c69906589cbc",
+          "origin": "drive"
         }
       ],
       "bugId": "BUG-173-5a4",
@@ -226,7 +231,7 @@
     {
       "id": "P237.3",
       "title": "Comments and documents say what the code does: the coverage helper's layer, the own-red rule, a changelog line, and a ceiling looked up by name",
-      "status": "pending",
+      "status": "in_progress",
       "description": "Five findings, all still present at main 25b6d1f12.\n\n1. (closes the bug linked to this task) plugins/audit/scripts/status/_impact.py _declared_covers docstring (~931-934): \"spelled here because this module sits below `_task_outputs` and may not import it\". tools/lints/_deps.py LAYERS now puts _task_outputs in the same floor row as _impact (~181-197), so the reason is a same-layer edge, which the layer lint refuses as it refuses a downward one; the conclusion holds. REQUIRED: reword the reason to that.\n\n2. Carried finding: tests/test__affected_tests.py:31, the import comment `(MAX_PATHS: the bound a list once was cut at)` narrates history. REQUIRED: say what the case uses it for (the bound a fixture list is built past), or drop the parenthesis.\n\n3. Carried finding: plugins/audit/reference/execute-task.md ~280-284 says no base run starts \"for a red whose every failing suite is a file the task's `tests.add` created\". The code also exempts a red whose failing flows and cases sit in tests.add files. REQUIRED: find the predicate in drive-phase.py (read only; grep for the tests.add own-red check near the base-need logic) and make the sentence name exactly what it exempts (failing suites, flows and cases in files the task's tests.add created), no longer than needed.\n\n4. Carried finding: changelog.d/P230.14.changed.md lists the did-field change but omits that a step recording a stop now says `stop recorded`. REQUIRED: add it to the fragment's list (one clause). If that path was dropped from --files, leave it and say so in the return.\n\n5. Carried finding: tests/test_audit_task.py ~17687 `doc_ceiling = mc.DOC_CEILINGS[0][1] if ceiling else 1` picks the orchestrator.md ceiling by position and falls back to a pad of 1 that proves nothing. REQUIRED: `dict(mc.DOC_CEILINGS)[\"reference/orchestrator.md\"]`, and no fallback (the case already fails when mc is absent). RED FIRST: put a second entry ahead of orchestrator.md in a local copy of DOC_CEILINGS inside the case's setup and show the old line picks the wrong figure (state it in the return; do not commit that copy).\n\nDEPENDANTS: the layer lint (tests/test__deps.py) and the doc pins in tests/test__refs.py stay green.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (run `python3 tools/measure-context.py --gate` to see it), so no edit may make it longer; the reviewer brief is close to its ceiling too, so add nothing to agents/ or the brief composition. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). A finding this brief says is already fixed is closed by stating the evidence in your return, not by editing code. This phase runs beside a phase that is rewriting plugins/audit/scripts/governance/drive-phase.py, _decide.py, _scoped_commit.py, commit-task-work.py, audit-task.py and tests/test_drive_phase.py: keep every edit to drive-phase.py and tests/test_drive_phase.py local to the functions and cases named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
       "files": [
         "plugins/audit/scripts/status/_impact.py",
@@ -254,14 +259,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-29T01:48:36Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -287,7 +292,18 @@
           "origin": "tool"
         }
       ],
-      "bugId": "BUG-172-5a4"
+      "bugId": "BUG-172-5a4",
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-29T01:48:36Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-29T01:48:36Z",
+        "dirtyPaths": 2,
+        "record": "745872192c57db075ed79d867ab125aa"
+      }
     },
     {
       "id": "P237.4",
@@ -1392,7 +1408,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P237.1"
+        "P237.1",
+        "P237.2"
       ],
       "records": [
         "docs/audit/audit-plan.json",
