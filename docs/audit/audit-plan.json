@@ -22267,6 +22267,9 @@
     ],
     "changelog.d/P237.6.fixed.md": [
       "P237.6"
+    ],
+    "changelog.d/P237.7.fixed.md": [
+      "P237.7"
     ]
   },
   "bugs": [
@@ -25932,7 +25935,7 @@
     {
       "id": "BUG-176-kll",
       "title": "Four recorded CI reds are not reached by the current selector from their task's declared files",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-27T21:44:33Z",
       "reportedBy": null,
@@ -25942,7 +25945,7 @@
       "actual": null,
       "files": [],
       "taskId": "P237.6",
-      "fixedIn": null,
+      "fixedIn": "a288fd6a255f",
       "notes": null
     },
     {

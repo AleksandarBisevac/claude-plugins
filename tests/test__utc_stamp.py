@@ -14,6 +14,7 @@ WHAT IS PINNED, and why each one is here rather than trusted:
 
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
+import calendar
 import datetime
 import re
 import sys
@@ -22,6 +23,16 @@ import time
 import _harness                                    # sets sys.path for scripts/ + hooks/
 from _output import safe_stdio                     # noqa: E402
 import _utc_stamp as M                             # noqa: E402
+
+
+def _bracketed_stamp():
+    """`(low, stamp, high)`: a no-epoch stamp between two readings of the clock it reads."""
+    # Both bounds come from the argument-less gmtime() the helper reads, not from
+    # time.time(): the two clocks can sit on either side of a second boundary.
+    low = calendar.timegm(time.gmtime())
+    got = M.utc_stamp()
+    high = calendar.timegm(time.gmtime())
+    return low, got, high
 
 
 def _cases(check):
@@ -34,13 +45,33 @@ def _cases(check):
           % (M.utc_stamp(0),),
           M.utc_stamp(0) == "1970-01-01T00:00:00Z")
 
-    before = int(time.time())
-    got = M.utc_stamp()
-    after = int(time.time())
+    before, got, after = _bracketed_stamp()
     shaped = re.match(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$", got) is not None
     check("us3 no epoch reads the clock: the stamp lies between two readings of "
           "it, and has the shape: %r" % (got,),
           shaped and M.utc_stamp(before) <= got <= M.utc_stamp(after))
+
+    # time.time() one second ahead of the argument-less gmtime(), as across a
+    # second boundary: the bounds must follow gmtime().
+    instant = 1700000000
+    real_time = time.time
+    real_gmtime = time.gmtime
+    time.gmtime = lambda *args: real_gmtime(*(args or (instant,)))
+    time.time = lambda: float(instant + 1)
+    try:
+        low, stubbed, high = _bracketed_stamp()
+        wall_clock_bound = int(time.time())
+    finally:
+        time.time = real_time
+        time.gmtime = real_gmtime
+    check("us6 a clock one second ahead of the one the helper reads cannot fail "
+          "the bracket: low %r, stamp %r, high %r" % (low, stubbed, high),
+          low == high == instant and stubbed == "2023-11-14T22:13:20Z"
+          and M.utc_stamp(low) <= stubbed <= M.utc_stamp(high))
+    check("us6b the fixture tells the clocks apart: a bound read from time.time() "
+          "would be %r, past the stamp" % (wall_clock_bound,),
+          wall_clock_bound == instant + 1
+          and M.utc_stamp(wall_clock_bound) > stubbed)
 
     instant = 1234567890
     aware = (datetime.datetime.fromtimestamp(instant, datetime.timezone.utc)
