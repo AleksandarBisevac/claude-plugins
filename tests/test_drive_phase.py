@@ -48076,6 +48076,29 @@ def _bts_bound_cases(check, M):
           "setup and its step to none either: %r" % ((got, seen),),
           [(n, t) for n, t, _s in seen] == [("setup", None), ("step", None)]
           and isinstance(got[0], dict))
+    seen, pids = [], []
+    got, calls = _bts_base_in(M, "", (0, {}), cut=cut, seen=seen,
+                              started=pids.append, bound=120)
+    check("bts16b no setup declared and the verb stopped at the bound: the "
+          "base is unmeasured, carries the stop as the run's cut, runs no "
+          "step and records a `cut` outcome: %r" % ((got, calls),),
+          [c[0] for c in calls] == ["setup"] and got[0] is None
+          and got[2] == cut and "inside next" in got[1] and cut in got[1]
+          and got[3] is True and (got[4] or {}).get("status") == "cut"
+          and (got[4] or {}).get("cut") == cut)
+    got, calls = _bts_base_in(M, "", (0, {}), seen=[], bound=120)
+    check("bts16c THE QUIET TWIN: no setup declared and the verb finishing "
+          "inside the bound is measured, with no cut and no setup outcome: %r"
+          % ((got, calls),),
+          [c[0] for c in calls] == ["setup", "step"]
+          and isinstance(got[0], dict) and got[2] is None and got[4] is None)
+    got, calls = _bts_base_in(M, "", (0, {"include": {
+        "copied": [], "skipped": [], "error": "cannot read .worktreeinclude"}}))
+    check("bts16d no setup declared and the include copy reporting an error "
+          "while the verb exits 0: the base is still measured, with no cut "
+          "and no setup outcome: %r" % ((got, calls),),
+          [c[0] for c in calls] == ["setup", "step"]
+          and isinstance(got[0], dict) and got[2] is None and got[4] is None)
     _bts_hand_off_case(check, M, cut)
 
 

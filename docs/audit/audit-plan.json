@@ -13557,7 +13557,8 @@
       "P237.15",
       "P237.16",
       "P237.21-lrc",
-      "P237.25-lrc"
+      "P237.25-lrc",
+      "P237.26-lrc"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -14741,7 +14742,8 @@
       "P237.16",
       "P237.20-lrc",
       "P237.21-lrc",
-      "P237.25-lrc"
+      "P237.25-lrc",
+      "P237.26-lrc"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -16911,7 +16913,8 @@
       "P237.22-lrc",
       "P237.23-lrc",
       "P237.24-lrc",
-      "P237.25-lrc"
+      "P237.25-lrc",
+      "P237.26-lrc"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -17556,7 +17559,8 @@
       "P237.15",
       "P237.16",
       "P237.21-lrc",
-      "P237.25-lrc"
+      "P237.25-lrc",
+      "P237.26-lrc"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -18940,7 +18944,8 @@
       "P237.2",
       "P237.16",
       "P237.21-lrc",
-      "P237.25-lrc"
+      "P237.25-lrc",
+      "P237.26-lrc"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -22331,6 +22336,9 @@
     ],
     "changelog.d/P237.16.fixed.md": [
       "P237.16"
+    ],
+    "changelog.d/P237.26-lrc.fixed.md": [
+      "P237.26-lrc"
     ]
   },
   "bugs": [
