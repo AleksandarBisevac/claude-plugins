@@ -4908,7 +4908,8 @@ def _standing_rows(root, rows):
 
 def _standing_row(action, ts, digest, reason=""):
     return {"ts": ts, "action": action, "hash": digest,
-            "actor": {"via": "owner-prompt"}, "details": {"reason": reason}}
+            "actor": {"via": "owner-prompt", "kind": "owner"},
+            "details": {"reason": reason}}
 
 
 def _standing_approval_cases(check):
@@ -4957,6 +4958,14 @@ def _standing_approval_cases(check):
     check("sa5 revoked: --json says armed false with revokedAt: %r" % (rblob,),
           isinstance(rblob, dict) and rblob.get("armed") is False
           and rblob.get("revokedAt") == rev_ts)
+
+    forged = _standing_row("risk.standing.armed", arm_ts, digest)
+    forged["actor"] = {"via": "owner-prompt"}
+    _standing_rows(root, [forged])
+    ftext = _cli([mpath], root)[1]
+    check("sa5b THE TWIN: an arming row whose actor is not kind owner is not "
+          "read, so status prints no approval: %r" % (ftext[-200:],),
+          "armed since" not in ftext)
 
     # The facts are the reader's answer, not a second parse: a reader returning
     # values no journal could produce changes what status returns.

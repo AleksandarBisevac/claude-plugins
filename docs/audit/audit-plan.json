@@ -3235,7 +3235,9 @@
       "P231.126-t0r",
       "P231.127-t0r",
       "P231.128-t0r",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.140-t0r",
+      "P231.142-t0r"
     ],
     "docs/audit/audit-plan.json": [
       "P2.7",
@@ -4578,7 +4580,9 @@
       "P231.131-t0r",
       "P231.132-t0r",
       "P231.138-t0r",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.140-t0r",
+      "P231.142-t0r"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -4608,7 +4612,8 @@
       "P231.126-t0r",
       "P231.127-t0r",
       "P231.128-t0r",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.142-t0r"
     ],
     "plugins/audit/hooks/guard-bash-writes.py": [
       "P4.2",
@@ -6344,7 +6349,8 @@
       "P211.3",
       "P215.9",
       "P225.1",
-      "P234.7"
+      "P234.7",
+      "P231.140-t0r"
     ],
     "plugins/audit/scripts/governance/_locks.py": [
       "P22.11",
@@ -6514,7 +6520,9 @@
       "P169.37-6l3",
       "P199.1",
       "P209.17-9dw",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.140-t0r",
+      "P231.142-t0r"
     ],
     "plugins/audit/scripts/governance/audit-lock.py": [
       "P34.2",
@@ -8841,7 +8849,8 @@
       "P231.122-t0r",
       "P231.123-t0r",
       "P231.124-t0r",
-      "P231.125-t0r"
+      "P231.125-t0r",
+      "P231.141-t0r"
     ],
     "plugins/audit/scripts/status/audit-version.py": [
       "P67.1",
@@ -11230,7 +11239,8 @@
       "P231.126-t0r",
       "P231.127-t0r",
       "P231.128-t0r",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.142-t0r"
     ],
     "tools/check-example-ledgers.py": [
       "P32.10",
@@ -11326,7 +11336,8 @@
       "P231.126-t0r",
       "P231.127-t0r",
       "P231.128-t0r",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.142-t0r"
     ],
     "tools/check-prohibitions.py": [
       "P32.8",
@@ -11513,7 +11524,8 @@
       "P231.126-t0r",
       "P231.127-t0r",
       "P231.128-t0r",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.142-t0r"
     ],
     "tools/harvest-worktree.py": [
       "P43.3"
@@ -11817,7 +11829,8 @@
       "P231.127-t0r",
       "P231.128-t0r",
       "P231.137-t0r",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.142-t0r"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -11958,7 +11971,8 @@
       "P231.131-t0r",
       "P231.132-t0r",
       "P231.138-t0r",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.142-t0r"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -13687,7 +13701,8 @@
       "P231.134-t0r",
       "P231.135-t0r",
       "P231.136-t0r",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.142-t0r"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -13949,7 +13964,8 @@
       "P231.126-t0r",
       "P231.127-t0r",
       "P231.128-t0r",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.142-t0r"
     ],
     ".github/pull_request_template.md": [
       "P103.11",
@@ -14890,7 +14906,8 @@
       "P231.134-t0r",
       "P231.135-t0r",
       "P231.136-t0r",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.142-t0r"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -16596,7 +16613,9 @@
       "P231.131-t0r",
       "P231.132-t0r",
       "P231.138-t0r",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.140-t0r",
+      "P231.142-t0r"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -17112,7 +17131,8 @@
       "P231.134-t0r",
       "P231.135-t0r",
       "P231.136-t0r",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.142-t0r"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -17271,7 +17291,8 @@
       "P211.3",
       "P215.9",
       "P234.7",
-      "P231.46-t0r"
+      "P231.46-t0r",
+      "P231.140-t0r"
     ],
     "tests/test__json_schema.py": [
       "P131.1",
@@ -17502,7 +17523,8 @@
       "P231.126-t0r",
       "P231.127-t0r",
       "P231.128-t0r",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.142-t0r"
     ],
     "tests/test__panel_paths.py": [
       "P131.1",
@@ -17821,7 +17843,8 @@
       "P231.135-t0r",
       "P231.136-t0r",
       "P231.138-t0r",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.142-t0r"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -18162,7 +18185,9 @@
       "P199.1",
       "P199.3",
       "P209.17-9dw",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.140-t0r",
+      "P231.142-t0r"
     ],
     "tests/test_audit_lock.py": [
       "P131.1",
@@ -18335,7 +18360,9 @@
       "P231.123-t0r",
       "P231.124-t0r",
       "P231.125-t0r",
-      "P231.126-t0r"
+      "P231.126-t0r",
+      "P231.141-t0r",
+      "P231.142-t0r"
     ],
     "tests/test_audit_task.py": [
       "P131.1",
@@ -18687,7 +18714,8 @@
       "P231.126-t0r",
       "P231.127-t0r",
       "P231.128-t0r",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.142-t0r"
     ],
     "tests/test_drive_phase.py": [
       "P131.1",
@@ -19239,7 +19267,8 @@
       "P231.134-t0r",
       "P231.135-t0r",
       "P231.136-t0r",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.142-t0r"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -19374,7 +19403,8 @@
       "P231.126-t0r",
       "P231.127-t0r",
       "P231.128-t0r",
-      "P231.139-t0r"
+      "P231.139-t0r",
+      "P231.142-t0r"
     ],
     "tests/test_import_evidence.py": [
       "P131.1",
@@ -23034,6 +23064,9 @@
     ],
     "changelog.d/P231.139-t0r.security.md": [
       "P231.139-t0r"
+    ],
+    "changelog.d/P231.142-t0r.fixed.md": [
+      "P231.142-t0r"
     ]
   },
   "bugs": [
@@ -26923,7 +26956,7 @@
     {
       "id": "BUG-190-t0r",
       "title": "A writer can arm the owner's standing grants from its own task tree, and a future-stamped arming outlives a revocation",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-30T15:24:25Z",
       "reportedBy": null,
@@ -26933,6 +26966,22 @@
       "actual": null,
       "files": [],
       "taskId": "P231.139-t0r",
+      "fixedIn": "2bccf441c710",
+      "notes": null
+    },
+    {
+      "id": "BUG-191-t0r",
+      "title": "The standing grants can still be forged through the journal merge verb, a matured future stamp, or a tree's own .git file",
+      "status": "in_progress",
+      "severity": "high",
+      "reportedAt": "2026-12-30T16:11:54Z",
+      "reportedBy": null,
+      "description": "An adversarial check of the standing-grant fix found three remaining paths (each reproduced in a scratch repo):\n1. audit-journal.py merge --ours/--theirs writes an honoured owner-prompt arming through the sanctioned CLI: a theirs copy carrying one standing_entry(\"arm\") row chained onto the file's last hash merges cleanly (\"1 only in theirs\"), verify reports a clean chain, standing_approval_across reads armed, and record_plugin_write keeps guard-bash-writes silent. This contradicts SECURITY.md's \"the sanctioned command line cannot write one\".\n2. A future-stamped arming outlives an earlier revocation once it matures: ignored only while its stamp is ahead of now + STANDING_SKEW_SECONDS; a day later, with no owner act, it is the newest word and arms (and +290s beats a revocation typed at +60s).\n3. _admin_of_tree trusts the tree's own .git file (gitdir: line), so a tree that rewrites it, or switches to a branch and deletes its admin marker, is read as writer-free.\nRequired - one invariant, not three patches: a standing-grant row is honoured only when the hook wrote it and its moment cannot be chosen by its writer.\n- Every journal-writing verb refuses a row it did not itself compose that carries via owner-prompt or a standing armed/revoked action: merge (either side, for any row in neither the target nor the other side), append (compare action.strip(), and any normalised spelling), a",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P231.140-t0r",
       "fixedIn": null,
       "notes": null
     }
