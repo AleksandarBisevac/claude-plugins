@@ -42988,6 +42988,11 @@
           "at": "2026-12-30T12:36:09Z",
           "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/reference/execute-task.md - quotes its text beside its path: '`jest`, `vitest` and `maestro`. The output decides'",
           "origin": "tool"
+        },
+        {
+          "at": "2026-12-30T12:38:12Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-30T12:37:45Z over scope 0b539d58b23d",
+          "origin": "drive"
         }
       ],
       "fixes": [
@@ -43008,7 +43013,7 @@
     {
       "id": "P231.138-t0r",
       "title": "fix P231-R139: `repository_trees` runs `git worktree list --porcelain -z` wit...",
-      "status": "pending",
+      "status": "in_progress",
       "description": "`repository_trees` runs `git worktree list --porcelain -z` with no fallback. `-z` only exists from git 2.36. On git 2.34 (Ubuntu 22.04) or 2.30 (Debian 11), git exits non-zero, and because `_inside_a_repository` is true the function returns `([], \"git worktree list refused ...\")`. `standing_approval_across` then reads that as `unread`, so the approval reads as not armed in every tree, including the one it was armed in. Before this change the drive read its own journal with no git call, so the approval worked on those hosts. The repo already knows this: `scripts/git/_worktrees.py` `list_worktrees` (line 790) retries without `-z` and parses the plain form. The failure direction is safe (it asks), but the feature is lost on an old git.\n\nAcceptance:\n(1) In `repository_trees`, retry `git worktree list --porcelain` without `-z` when the `-z` run is rejected. Parse the newline form the same way, since a hook cannot import `_worktrees`. Add a case that forces the `-z` refusal and shows the approval is still honoured.",
       "files": [
         "plugins/audit/hooks/_config.py",
@@ -43037,14 +43042,14 @@
       "risk": "low",
       "blockedBy": [],
       "dependsOn": [],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-30T12:38:18Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -43092,7 +43097,18 @@
       ],
       "fixes": [
         "P231-R139"
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-30T12:38:18Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-30T12:38:18Z",
+        "dirtyPaths": 7,
+        "record": "7c6e9b900a787aa5e0e17a80d0657451"
+      }
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md - the mechanism audit of 2026-12-26, its wave9 studies integrated in wave9/INTEGRATION.md",
@@ -43269,7 +43285,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P231.134-t0r"
+        "P231.134-t0r",
+        "P231.137-t0r"
       ],
       "records": [
         "docs/audit/audit-plan.json",
