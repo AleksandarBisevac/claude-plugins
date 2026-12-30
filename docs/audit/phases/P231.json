@@ -1133,8 +1133,7 @@
         "severity": "high",
         "file": "tools/measure-context.py, plugins/audit/hooks/detect-plan-skip.py, plugins/audit/hooks/_config.py, plugins/audit/scripts/governance/drive-phase.py, plugins/audit/scripts/status/_doctor_trail.py, tests/test_detect_plan_skip.py, tests/test__config.py, tests/test_drive_phase.py, SECURITY.md, plugins/audit/commands/phase.md, plugins/audit/reference/execute-task.md, tests/test__evidence_io.py, tools/affected.py, tests/test__refs.py, tools/prove-gates.py, tools/sweep-selftests.py, tests/test__doctor_trail.py, .github/ISSUE_TEMPLATE/config.yml, tests/test__panel_page.py, tests/test_hooks.py, tools/check-committed-pii.py, tools/check-git-pipeline.py, tools/gate-parity.py",
         "issue": "tools/measure-context.py is red at 06a63aa; the task gate of P231.121-t0r deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tools/measure-context.py names a path at a line; the run reported failing tools/measure-context.py, cases tools/measure-context.py: FAIL mc24 the shipped tree holds the ceilings the pipeline-cos...; tools/measure-context.py: FAIL mc34 the run form of /audit:phase and orchestrator.md are...; tools/measure-context.py: FAIL mc36 the /audit:phase run form holds no flag reference an...",
-        "resolution": "make tools/measure-context.py pass at the phase head; the cause is in what P231.121-t0r changed",
-        "fixTask": "P231.128-t0r"
+        "resolution": "make tools/measure-context.py pass at the phase head; the cause is in what P231.121-t0r changed"
       },
       {
         "id": "P231-R155",
@@ -38915,7 +38914,7 @@
     {
       "id": "P231.128-t0r",
       "title": "fix P231-R154: tools/measure-context.py is red at 06a63aa; the task gate of P...",
-      "status": "blocked",
+      "status": "cancelled",
       "description": "tools/measure-context.py is red at 06a63aa; the task gate of P231.121-t0r deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tools/measure-context.py names a path at a line; the run reported failing tools/measure-context.py, cases tools/measure-context.py: FAIL mc24 the shipped tree holds the ceilings the pipeline-cos...; tools/measure-context.py: FAIL mc34 the run form of /audit:phase and orchestrator.md are...; tools/measure-context.py: FAIL mc36 the /audit:phase run form holds no flag reference an...\n\nAcceptance:\n(1) make tools/measure-context.py pass at the phase head; the cause is in what P231.121-t0r changed",
       "files": [
         "tools/measure-context.py",
@@ -38968,10 +38967,10 @@
       "commit": null,
       "outcome": {
         "technical": null,
-        "descriptive": null
+        "descriptive": "Cancelled: tools/measure-context.py is already green at the phase head (sweep: 1/1 files ok, 41 cases; --gate OK, orchestrator.md 61997/62000) - an earlier fix task of this phase repaired it, so this task has nothing to change; its tdd target names an unrelated suite, so no red-first proof can hold"
       },
       "startedAt": "2026-12-30T07:26:03Z",
-      "completedAt": null,
+      "completedAt": "2026-12-30T07:32:37Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -39246,12 +39245,6 @@
         "firstStartedAt": "2026-12-30T07:26:03Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-30T07:26:03Z",
-        "dirtyPaths": 7,
-        "record": "3dbc8612540e0ea485671ac1f2ebc9e9"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -39300,12 +39293,210 @@
         }
       ],
       "blockedReason": "tools/measure-context.py is already green at the phase head (sweep: 1/1 files ok, 41 cases; --gate OK, orchestrator.md 61997/62000) - an earlier fix task of this phase repaired it, so this task has nothing to change; its tdd target names an unrelated suite, so no red-first proof can hold"
+    },
+    {
+      "id": "P231.129-t0r",
+      "title": "The cross-tree revocation case counts the use rows the revocation adds, not a fixed total, since a journal cannot be made unreadable on Windows",
+      "status": "in_progress",
+      "description": "CI run 52700380400 (windows legs) fails tests/test_drive_phase.py sx2c with (0, ('decision', None), 2): the revocation does stop tree B (decision), but the case asserts B holds exactly one use row. On Windows os.chmod(jdir, 0) does not make the journal unreadable, so the preceding sx2b drive goes through the standing approval and writes a second use row (sx2b already skips its own assertion off POSIX). Fix the case, not the product: count B's use rows immediately before the revocation and assert the revocation's drive adds none (len after == len before). Keep sx2c's assertion as strong on POSIX (prove it red there by making the revoked drive write a use row). Never write phase/task/finding/bug ids into code, comments, docs or the changelog fragment; state the constraint about the code. Python: stdlib, 3.8, no typing/annotations/walrus/f-strings, %-formatting. Prove the change red first where it can be proven locally; where the red is Windows-only, say in the return that CI run 52700380400 is the proof. Write changelog.d/<task id>.<kind>.md.",
+      "files": [
+        "tests/test_drive_phase.py",
+        "tests/test__refs.py",
+        "tools/affected.py"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-30T07:35:28Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-30T07:35:07Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-30T07:35:07Z",
+          "text": "declared to answer a reading: tools/affected.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        }
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-30T07:35:28Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-30T07:35:28Z",
+        "dirtyPaths": 7,
+        "record": "d202654e85d125a66fdae67234894c47"
+      }
+    },
+    {
+      "id": "P231.130-t0r",
+      "title": "The report's pinned stack fits the phone budget on a landscape phone with a status chip on or a search typed",
+      "status": "pending",
+      "description": "CI's browser (report) job fails lm4 in the rendered-plan legs on every P231 run since 52398468359: at 844x390 with View=active and one phase-status chip on, or a search for a phase id, the pinned stack is 180px against a 175px budget (0.45 of 390; strip 48.4 + filter bar 131.1). Find which change of this phase grew the filter bar (git log of plugins/audit/scripts/ui and the report renderer since the phase base) and fix the layout so the bar fits the budget at landscape-phone height (wrap, compact chips, or collapse the secondary row below a height breakpoint) without lowering the budget or touching the check. Read the refactoring-the-assembled-ui and writing-css skills first; print the pins with python3 tools/count-ui-pins.py. Verify with the rendered-plan legs locally (sh tools/verify.sh --only report, or the rendered_plan_legs step it runs) and the acme report check; if the file the cause lives in is not report.css, ask for it through the scope request. Never write phase/task/finding/bug ids into code, comments, docs or the changelog fragment; state the constraint about the code. Python: stdlib, 3.8, no typing/annotations/walrus/f-strings, %-formatting. Prove the change red first where it can be proven locally; where the red is Windows-only, say in the return that CI run 52700380400 is the proof. Write changelog.d/<task id>.<kind>.md.",
+      "files": [
+        "plugins/audit/scripts/ui/report/report.css"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "node tools/check-report-interactive.mjs examples/acme-store/acme-store-audit.html"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": []
+    },
+    {
+      "id": "P231.131-t0r",
+      "title": "Every reader of git's worktree listing names a tree by its native path, so a drive on Windows names the worktree the way the caller spells it",
+      "status": "pending",
+      "description": "CI run 52700380400 (windows legs) fails tests/test_drive_phase.py ptr1: the phase-tree decision names the worktree holding the phase branch as git spells it (forward slashes, C:/<home>/...), while the case expects the tree as it was created (native backslashes). Same class as the gate machine line fixed earlier in _evidence_io (os.path.normpath of git's spelling). Fix the class at the parsers, not per caller: _worktrees.py's porcelain reader and hooks/_config.py's (hooks may not import scripts, so each normalizes on its own) return every worktree path as os.path.normpath of git's spelling; stamp-verification.py's two raw listings (around 3297 and 3434) go through _worktrees' reader or normalize the same way; check every caller comparing a listed path against a native one still matches (normpath is a no-op for git's absolute POSIX paths). Add a POSIX-runnable case per parser feeding a forward-slash Windows-style listing through the parse function with os.path patched to ntpath, asserting backslashed output, proven red first. Never write phase/task/finding/bug ids into code, comments, docs or the changelog fragment; state the constraint about the code. Python: stdlib, 3.8, no typing/annotations/walrus/f-strings, %-formatting. Where the red is Windows-only, say in the return that CI run 52700380400 is the proof. Write changelog.d/<task id>.<kind>.md.",
+      "files": [
+        "plugins/audit/scripts/git/_worktrees.py",
+        "plugins/audit/hooks/_config.py",
+        "plugins/audit/scripts/governance/stamp-verification.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test__worktrees.py",
+        "tests/test__config.py",
+        "tests/test_stamp_verification.py",
+        "tests/test_drive_phase.py",
+        "tests/test__refs.py",
+        "tools/affected.py",
+        "tools/sweep-selftests.py",
+        "tests/test__evidence_io.py"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__worktrees.py tests/test__config.py tests/test_stamp_verification.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test__worktrees.py",
+          "reads": "plugins/audit/scripts/git/_worktrees.py",
+          "at": "2026-12-30T07:34:34Z",
+          "text": "declared to answer a reading: tests/test__worktrees.py reads plugins/audit/scripts/git/_worktrees.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__config.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "at": "2026-12-30T07:34:34Z",
+          "text": "declared to answer a reading: tests/test__config.py reads plugins/audit/hooks/_config.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_stamp_verification.py",
+          "reads": "plugins/audit/scripts/governance/stamp-verification.py",
+          "at": "2026-12-30T07:34:34Z",
+          "text": "declared to answer a reading: tests/test_stamp_verification.py reads plugins/audit/scripts/governance/stamp-verification.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-30T07:34:34Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "at": "2026-12-30T07:35:07Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads plugins/audit/hooks/_config.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/sweep-selftests.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "at": "2026-12-30T07:35:07Z",
+          "text": "declared to answer a reading: tools/sweep-selftests.py reads plugins/audit/hooks/_config.py - names its path and parses source in `_claude_watch_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-30T07:35:07Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-30T07:35:07Z",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        }
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md - the mechanism audit of 2026-12-26, its wave9 studies integrated in wave9/INTEGRATION.md",
   "openChoices": [],
   "drive": {
-    "waves": 6,
+    "waves": 7,
     "stop": {
       "at": "2026-12-30T07:31:25Z",
       "decision": "red-refused",
@@ -39366,6 +39557,17 @@
         "P231.20 intent diverges: Nastavi - tri med nalaza se popravljaju fix taskovima u P231 pre sign-off-a",
         "P231.21 intent diverges: Nastavi - dva med nalaza se popravljaju fix taskovima u P231 pre sign-off-a, lowovi idu u low batch"
       ]
+    },
+    "wave": {
+      "id": "P231-w7",
+      "base": "ce217a01878b73d8d2cfebf38bd618f3291362b5",
+      "tasks": [
+        "P231.129-t0r",
+        "P231.130-t0r"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -40032,16 +40234,30 @@
       "endedAt": "2026-12-30T07:32:22Z",
       "seconds": 54,
       "basis": "journal drive.stop ts -> drive.answer ts"
+    },
+    {
+      "kind": "ciWait",
+      "startedAt": "2026-12-30T07:08:23Z",
+      "endedAt": "2026-12-30T07:32:57Z",
+      "seconds": 1474,
+      "basis": "the CI mark's dispatch at -> run 52700380400 read completed",
+      "head": "cd562ce820568a03b48ef9f2984f572a2c467818"
     }
   ],
   "ci": {
-    "runId": "52697041253",
-    "sha": "bc5cf53293f4f6141de403f366558a5450a9d36c",
-    "at": "2026-12-30T07:07:29Z",
+    "runId": "52700380400",
+    "sha": "cd562ce820568a03b48ef9f2984f572a2c467818",
+    "at": "2026-12-30T07:32:51Z",
     "conclusion": "failure",
     "failing": [
       {
         "job": "browser (report)",
+        "steps": [
+          "verify slice"
+        ]
+      },
+      {
+        "job": "selftests (windows, cp1252 3)",
         "steps": [
           "verify slice"
         ]
@@ -40053,31 +40269,19 @@
         ]
       },
       {
-        "job": "selftests (windows, cp1252 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, floor 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
         "job": "selftests (windows, plain 3)",
         "steps": [
           "verify slice"
         ]
       },
       {
-        "job": "selftests (windows, cp1252 3)",
+        "job": "selftests (windows, cp1252 2)",
         "steps": [
           "verify slice"
         ]
       }
     ],
-    "supersedes": "52691986411",
+    "supersedes": "52697041253",
     "history": [
       {
         "runId": "52364969193",
@@ -40490,16 +40694,60 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "52700380400",
+        "sha": "cd562ce820568a03b48ef9f2984f572a2c467818",
+        "conclusion": "failure",
+        "at": "2026-12-30T07:32:51Z",
+        "failing": [
+          {
+            "job": "browser (report)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, cp1252 3)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 5)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 3)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, cp1252 2)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "52697041253",
-      "sha": "bc5cf53293f4f6141de403f366558a5450a9d36c",
+      "runId": "52700380400",
+      "sha": "cd562ce820568a03b48ef9f2984f572a2c467818",
       "conclusion": "failure",
-      "at": "2026-12-30T07:07:29Z",
+      "at": "2026-12-30T07:32:51Z",
       "failing": [
         {
           "job": "browser (report)",
+          "steps": [
+            "verify slice"
+          ]
+        },
+        {
+          "job": "selftests (windows, cp1252 3)",
           "steps": [
             "verify slice"
           ]
@@ -40511,25 +40759,13 @@
           ]
         },
         {
-          "job": "selftests (windows, cp1252 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, floor 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
           "job": "selftests (windows, plain 3)",
           "steps": [
             "verify slice"
           ]
         },
         {
-          "job": "selftests (windows, cp1252 3)",
+          "job": "selftests (windows, cp1252 2)",
           "steps": [
             "verify slice"
           ]

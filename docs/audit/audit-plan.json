@@ -4567,7 +4567,8 @@
       "P231.125-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.131-t0r"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -5935,7 +5936,8 @@
       "P195.4-fj9",
       "P195.14-fj9",
       "P230.21-5a4",
-      "P234.9"
+      "P234.9",
+      "P231.131-t0r"
     ],
     "plugins/audit/scripts/git/close-phase.py": [
       "P18.3",
@@ -7005,7 +7007,8 @@
       "P234.7",
       "P229.8",
       "P229.15",
-      "P231.117-t0r"
+      "P231.117-t0r",
+      "P231.131-t0r"
     ],
     "plugins/audit/scripts/governance/verify-invariants.py": [
       "P55.4",
@@ -11930,7 +11933,8 @@
       "P231.121-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.131-t0r"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -13643,7 +13647,9 @@
       "P231.121-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.129-t0r",
+      "P231.131-t0r"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -14839,7 +14845,8 @@
       "P231.125-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.131-t0r"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -16541,7 +16548,8 @@
       "P231.125-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.131-t0r"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -17051,7 +17059,8 @@
       "P231.121-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.131-t0r"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -17750,7 +17759,9 @@
       "P231.121-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.129-t0r",
+      "P231.131-t0r"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -18067,7 +18078,8 @@
       "P202.4-4cu",
       "P230.21-5a4",
       "P234.9",
-      "P231.71-t0r"
+      "P231.71-t0r",
+      "P231.131-t0r"
     ],
     "tests/test_ado_connect.py": [
       "P131.1",
@@ -19155,7 +19167,9 @@
       "P231.125-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.129-t0r",
+      "P231.131-t0r"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -19786,7 +19800,8 @@
       "P231.96-t0r",
       "P231.117-t0r",
       "P231.123-t0r",
-      "P231.125-t0r"
+      "P231.125-t0r",
+      "P231.131-t0r"
     ],
     "tests/test_usage_ledger.py": [
       "P131.1",
@@ -22908,6 +22923,9 @@
     ],
     "changelog.d/P231.128-t0r.fixed.md": [
       "P231.128-t0r"
+    ],
+    "plugins/audit/scripts/ui/report/report.css": [
+      "P231.130-t0r"
     ]
   },
   "bugs": [
