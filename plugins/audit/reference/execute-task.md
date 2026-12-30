@@ -459,7 +459,12 @@ verb writes and refuses, and what the run commands leave behind, is
      the close refuses with `tests-moved`, naming the files, while a test file differs
      from the locked digest - the filing and its review cover other bytes, so `retry`
      (a new start) is the way on. A file added under a declared test directory after
-     the lock is not among the locked paths and is not compared.
+     the lock is not among the locked paths and is not compared. A test file the
+     drive's own act moved - the recut of a member's tree at the phase head, or an
+     integration carrying a sibling's bytes into it - is re-proved at the act and
+     does not raise `tests-moved`: a red re-proof replaces the lock and records the
+     act, its head and the previous digest beside it (`relock_moved_proof`), and a
+     re-proof that is not red asks `red-refused` naming the act.
    - **After the subagent returns, YOU run the task's gate through the script and record it:**
 
      ```

@@ -19100,6 +19100,9 @@ def rebind_owed(ctx, task, tree, act):
     stop = rebind_claim(ctx, task, tree, head, act)
     if stop is not None:
         return stop
+    stop = relock_moved_proof(ctx, task, tree, head, act)
+    if stop is not None:
+        return stop
     return note_mark(ctx, task, REBIND_OWED, False)
 
 
@@ -19144,6 +19147,52 @@ def rebind_claim(ctx, task, tree, head, act):
                       "%s%s" % (task["id"], act.split(":", 1)[0], recorded_round(out),
                                 "" if digest is not None else
                                 " - with no declared-work digest (%s)" % (basis,)))
+    return None
+
+
+# The writer state's key for the record of a red-proof lock the drive moved:
+# the act, the head it stood at, and the digest the lock held before it.
+LOCK_REBOUND_FIELD = "lockRebound"
+
+
+def relock_moved_proof(ctx, task, tree, head, act):
+    """None, or the decision: after an act of the drive's that moved `task`'s
+    tree, the red proof's lock moved forward over the bytes the act left there.
+
+    A LOCKED TEST FILE THE ACT CHANGED IS PROVED AGAIN, not trusted: the helper
+    runs over the derived test command in `tree`, one job as the proof beside
+    the gate runs, and only a red replaces the lock, with `LOCK_REBOUND_FIELD`
+    beside it naming the act, the head and the digest it held. A re-proof that
+    is not red is `red_refused` naming the act, and the lock stays as it was.
+    A lock no act moved is left alone, so `tests-moved` still answers a test
+    file changed by anything other than the drive's own act."""
+    held = writer_state(ctx, task)
+    lock = held.get("lock")
+    if not isinstance(lock, dict):
+        return None
+    moved = changed_tests(lock, locked_paths_now(ctx, lock, tree))
+    if not moved:
+        return None
+    manifest, phase = load_phase(ctx)
+    block, payload, why = writer_prove(ctx, manifest, phase, task, tree,
+                                       capped=True)
+    digest = (block or {}).get("testDigest")
+    if why is None and (block or {}).get("status") != "proved":
+        why = "the re-proof gave %s" % ((block or {}).get("status") or "no status",)
+    elif why is None and not isinstance(digest, dict):
+        why = "the re-proof named no test digest"
+    if why is not None:
+        return red_refused(ctx, task, "a locked test file moved by the drive's "
+                           "act (%s: %s) did not prove red again: %s" % (
+                               act.split(":", 1)[0], ", ".join(moved), why))
+    held = writer_state(ctx, task)
+    held["lock"] = dict(digest, at=block.get("at"))
+    held[LOCK_REBOUND_FIELD] = {"act": act, "head": head, "from": lock,
+                                "moved": moved, "at": _utc_stamp()}
+    keep_writer(ctx, task, "writer", held)
+    ctx["did"].append("%s red proof re-proved and re-locked after the drive's "
+                      "act (%s): %s" % (task["id"], act.split(":", 1)[0],
+                                        ", ".join(moved)))
     return None
 
 
@@ -19441,12 +19490,28 @@ def integration_explains(ctx, task, own, scope):
     return True, ""
 
 
+def relock_integrated(ctx, task):
+    """None, or the decision of `relock_moved_proof` for a task whose tree an
+    integration carried into the phase tree this start (`claim_moved_by`'s
+    act), asked over the phase tree the commit stands on."""
+    fresh, why = current_task(ctx, task)
+    record = _fr.writer_record(fresh) if why is None else None
+    if record is None:
+        return None
+    act, _added, integrated = claim_moved_by(ctx, fresh, record)
+    if not integrated or act is None:
+        return None
+    return relock_moved_proof(ctx, task, None, git_head(ctx), act)
+
+
 def rebind_moved_step(ctx, task):
     """None, or the decision or stop of `rebind_moved_claim`. A decision there
     hands the task to a writer's new answer, so an override answered for an
     earlier refused commit is spent with it: the commit a later close asks is
     over code the human who answered never saw."""
-    asked = rebind_moved_claim(ctx, task)
+    asked = relock_integrated(ctx, task)
+    if asked is None:
+        asked = rebind_moved_claim(ctx, task)
     if asked is None:
         return None
     if _fr.start_mark(plan_task(ctx, task), COMMIT_OVERRIDE):

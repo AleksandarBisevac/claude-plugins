@@ -22284,6 +22284,119 @@ def _pending_turn_cases(check):
           got == (("answer", None), ("advance", None)))
 
 
+def _relock_world(M, store, now, proof):
+    """Stub `M` so the re-lock at a drive's act runs over `store` (the writer
+    state), `now` (the locked paths' hashes in the tree) and `proof` (what the
+    red helper gives), with every outward verb recorded rather than run."""
+    import types
+    asked = []
+    M.writer_state = lambda ctx, task, key="writer": dict(store)
+    M.keep_writer = lambda ctx, task, key, held: store.update(held)
+    M.locked_paths_now = lambda ctx, lock, tree=None: now
+    M.load_phase = lambda ctx: ({}, {"id": "P1"})
+    M.writer_prove = lambda ctx, m, ph, t, tree=None, by_gate=True, \
+        capped=False: (asked.append(("prove", tree, capped)) or proof)
+    M.red_refused = lambda ctx, task, why: (asked.append(("refused", why))
+                                            or ("red-refused", why))
+    M.rebind_claim = lambda ctx, task, tree, head, act: None
+    M.task_mark = lambda ctx, task, name: "h1" if name == M.REBIND_OWED else None
+    M.note_mark = lambda ctx, task, name, value: (asked.append(("note", value))
+                                                  and None)
+    M.current_task = lambda ctx, task: (dict(task), None)
+    M._fr = types.SimpleNamespace(writer_record=lambda t: {"scopeDigest": "d"})
+    M.git_head = lambda ctx: "h2"
+    return asked
+
+
+def _relock_cases(check):
+    """`relock_moved_proof`: a locked test file the drive's own act moved -
+    the recut at the phase head, an integration merging a sibling's bytes - is
+    proved red again and re-locked with the act recorded, so the close asks no
+    `tests-moved`; one no act explains still asks it, and a re-proof that is
+    not red is `red-refused` naming the act."""
+    lock = {"files": [{"path": "tests/test_x.py", "sha256": "a0"}], "at": "t0"}
+    moved = {"files": [{"path": "tests/test_x.py", "sha256": "b1"}]}
+    red = ({"status": "proved", "at": "t1", "head": "h1", "testDigest": moved},
+           {}, None)
+    task = {"id": "P1.2"}
+    ctx = {"did": [], "gitRoot": "/nowhere", "manifest": "/nowhere/plan.json"}
+
+    M, why = _load("drive_phase_relock_recut")
+    if M is None:
+        check("rl1 the driver loads", False, why)
+        return
+    store = {"lock": dict(lock)}
+    asked = _relock_world(M, store, moved, red)
+    got = M.rebind_owed(ctx, task, "/tree-b", M.RECUT_ACT)
+    rec = store.get("lockRebound") or {}
+    left = M._close_plan("lock", {"changed": M.lock_moved(ctx, task, "/tree-b")})
+    check("rl1 a recut that carried another task's edit into a locked test "
+          "file re-proves it over the recut tree at one job, re-locks it with "
+          "the act, head and previous digest beside it, and the close goes on "
+          "without tests-moved: %r %r %r %r" % (got, asked, rec, left),
+          got is None and ("prove", "/tree-b", True) in asked
+          and store["lock"]["files"] == moved["files"]
+          and rec.get("act") == M.RECUT_ACT and rec.get("head") == "h1"
+          and rec.get("from") == lock and left == ("go-on", None))
+    M, why = _load("drive_phase_relock_still")
+    store = {"lock": dict(lock)}
+    asked = _relock_world(M, store, {"files": lock["files"]}, red)
+    got = M.rebind_owed(ctx, task, "/tree-b", M.RECUT_ACT)
+    check("rl2 twin: a recut that left every locked test file as it was "
+          "proves nothing and records no re-lock: %r %r" % (asked, store),
+          got is None and not [a for a in asked if a[0] == "prove"]
+          and "lockRebound" not in store and store["lock"] == lock)
+
+    M, why = _load("drive_phase_relock_integrated")
+    store = {"lock": dict(lock)}
+    asked = _relock_world(M, store, moved, red)
+    M.claim_moved_by = lambda ctx, fresh, record: ("integration: merged", [], True)
+    got = M.relock_integrated(ctx, task)
+    rec = store.get("lockRebound") or {}
+    left = M._close_plan("lock", {"changed": M.lock_moved(ctx, task)})
+    check("rl3 an integration that merged a sibling's bytes into a locked "
+          "test file re-proves it over the phase tree and re-locks it naming "
+          "the act; the close goes on: %r %r %r" % (got, rec, left),
+          got is None and ("prove", None, True) in asked
+          and store["lock"]["files"] == moved["files"]
+          and rec.get("act") == "integration: merged" and rec.get("head") == "h2"
+          and left == ("go-on", None))
+
+    M, why = _load("drive_phase_relock_own_edit")
+    store = {"lock": dict(lock)}
+    asked = _relock_world(M, store, moved, red)
+    M.claim_moved_by = lambda ctx, fresh, record: (None, [], False)
+    got = M.relock_integrated(ctx, task)
+    left = M._close_plan("lock", {"changed": M.lock_moved(ctx, task)})
+    check("rl4 a locked test file the writer itself edited after filing, no "
+          "act of the drive's noted, is never re-proved or re-locked, and the "
+          "close still asks tests-moved naming it: %r %r %r" % (got, asked, left),
+          got is None and not asked and store["lock"] == lock
+          and left == ("tests-moved", ["tests/test_x.py"]))
+
+    M, why = _load("drive_phase_relock_green")
+    store = {"lock": dict(lock)}
+    asked = _relock_world(M, store, moved, (None, None, "the helper gave no "
+                                            "block (exit 1): passes"))
+    got = M.rebind_owed(ctx, task, "/tree-b", M.RECUT_ACT)
+    refused = [a for a in asked if a[0] == "refused"]
+    check("rl5 a re-proof at the act that is not red is red-refused naming the "
+          "act and the moved file, the lock left as it was and the re-binding "
+          "still owed: %r %r %r" % (got, asked, store),
+          got is not None and got[0] == "red-refused" and len(refused) == 1
+          and "redo" in refused[0][1] and "tests/test_x.py" in refused[0][1]
+          and store["lock"] == lock and "lockRebound" not in store
+          and ("note", False) not in asked)
+    M, why = _load("drive_phase_relock_unproved")
+    store = {"lock": dict(lock)}
+    asked = _relock_world(M, store, moved, ({"status": "could-not-prove",
+                                             "at": "t1"}, None, None))
+    got = M.rebind_owed(ctx, task, "/tree-b", M.RECUT_ACT)
+    check("rl6 a re-proof that could not prove is no red either: red-refused, "
+          "the lock unmoved: %r %r" % (got, store),
+          got is not None and got[0] == "red-refused" and store["lock"] == lock)
+
+
 def _close_plan_cases(check):
     """`_close_plan(point, facts)`: the close of a task whose returns are
     filed - findings to file, a moved test digest, the commit route, the
@@ -41145,6 +41258,7 @@ STAGES = (("rwt-block", "_resource_wait_cases"),
           ("ut-block", "_triage_plan_cases"),
           ("uq-block", "_pending_turn_cases"),
           ("uc-block", "_close_plan_cases"),
+          ("rl-block", "_relock_cases"),
           ("us-block", "_signoff_unit_cases"),
           ("uv-block", "_signoff_verb_cases"),
           ("ux-block", "_steps_unit_cases"),

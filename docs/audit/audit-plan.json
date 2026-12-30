@@ -22827,6 +22827,9 @@
     ],
     "changelog.d/P231.119-t0r.fixed.md": [
       "P231.119-t0r"
+    ],
+    "changelog.d/P231.120-t0r.fixed.md": [
+      "P231.120-t0r"
     ]
   },
   "bugs": [
@@ -26673,6 +26676,22 @@
       "reportedAt": "2026-12-29T01:38:58Z",
       "reportedBy": null,
       "description": "plugins/audit/scripts/manifest/read-ado-links.py, in the bug rows of the status map (about line 246-250): whenever effective_bug_status differs from the stored status the basis is worded 'bug.status is X and fix task T is done'. A stored in_progress bug whose task is cancelled now derives triaged, so the basis names a done fix task that is cancelled. It should take its wording from _manifest_io.bug_basis.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-188-t0r",
+      "title": "An integrated task's red-proof lock is re-proved over any moved locked test, including a writer's edit after integration",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-30T03:39:22Z",
+      "reportedBy": null,
+      "description": "drive-phase.py relock_integrated asks relock_moved_proof whenever the task carries the integration mark this start, so a locked test file changed by the writer's own resume round after the integration is re-proved and re-locked at the step rather than answered by tests-moved. The re-proof must still be red, so no unproved lock is kept, but the move is attributed to the integration. The integration act could record the locked-test hashes it wrote and re-lock only when the phase tree holds exactly those (as integration_explains does for the claim).",
       "repro": null,
       "expected": null,
       "actual": null,
