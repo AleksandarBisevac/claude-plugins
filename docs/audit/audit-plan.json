@@ -3234,7 +3234,8 @@
       "P231.125-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.139-t0r"
     ],
     "docs/audit/audit-plan.json": [
       "P2.7",
@@ -4576,7 +4577,8 @@
       "P231.128-t0r",
       "P231.131-t0r",
       "P231.132-t0r",
-      "P231.138-t0r"
+      "P231.138-t0r",
+      "P231.139-t0r"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -4605,7 +4607,8 @@
       "P231.125-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.139-t0r"
     ],
     "plugins/audit/hooks/guard-bash-writes.py": [
       "P4.2",
@@ -6510,7 +6513,8 @@
       "P131.2",
       "P169.37-6l3",
       "P199.1",
-      "P209.17-9dw"
+      "P209.17-9dw",
+      "P231.139-t0r"
     ],
     "plugins/audit/scripts/governance/audit-lock.py": [
       "P34.2",
@@ -11225,7 +11229,8 @@
       "P231.121-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.139-t0r"
     ],
     "tools/check-example-ledgers.py": [
       "P32.10",
@@ -11320,7 +11325,8 @@
       "P231.121-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.139-t0r"
     ],
     "tools/check-prohibitions.py": [
       "P32.8",
@@ -11506,7 +11512,8 @@
       "P231.121-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.139-t0r"
     ],
     "tools/harvest-worktree.py": [
       "P43.3"
@@ -11809,7 +11816,8 @@
       "P231.126-t0r",
       "P231.127-t0r",
       "P231.128-t0r",
-      "P231.137-t0r"
+      "P231.137-t0r",
+      "P231.139-t0r"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -11949,7 +11957,8 @@
       "P231.128-t0r",
       "P231.131-t0r",
       "P231.132-t0r",
-      "P231.138-t0r"
+      "P231.138-t0r",
+      "P231.139-t0r"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -13677,7 +13686,8 @@
       "P231.133-t0r",
       "P231.134-t0r",
       "P231.135-t0r",
-      "P231.136-t0r"
+      "P231.136-t0r",
+      "P231.139-t0r"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -13938,7 +13948,8 @@
       "P231.121-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.139-t0r"
     ],
     ".github/pull_request_template.md": [
       "P103.11",
@@ -14878,7 +14889,8 @@
       "P231.132-t0r",
       "P231.134-t0r",
       "P231.135-t0r",
-      "P231.136-t0r"
+      "P231.136-t0r",
+      "P231.139-t0r"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -16583,7 +16595,8 @@
       "P231.128-t0r",
       "P231.131-t0r",
       "P231.132-t0r",
-      "P231.138-t0r"
+      "P231.138-t0r",
+      "P231.139-t0r"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -17098,7 +17111,8 @@
       "P231.132-t0r",
       "P231.134-t0r",
       "P231.135-t0r",
-      "P231.136-t0r"
+      "P231.136-t0r",
+      "P231.139-t0r"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -17487,7 +17501,8 @@
       "P231.121-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.139-t0r"
     ],
     "tests/test__panel_paths.py": [
       "P131.1",
@@ -17805,7 +17820,8 @@
       "P231.134-t0r",
       "P231.135-t0r",
       "P231.136-t0r",
-      "P231.138-t0r"
+      "P231.138-t0r",
+      "P231.139-t0r"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -18145,7 +18161,8 @@
       "P131.1",
       "P199.1",
       "P199.3",
-      "P209.17-9dw"
+      "P209.17-9dw",
+      "P231.139-t0r"
     ],
     "tests/test_audit_lock.py": [
       "P131.1",
@@ -18669,7 +18686,8 @@
       "P231.125-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.139-t0r"
     ],
     "tests/test_drive_phase.py": [
       "P131.1",
@@ -19220,7 +19238,8 @@
       "P231.133-t0r",
       "P231.134-t0r",
       "P231.135-t0r",
-      "P231.136-t0r"
+      "P231.136-t0r",
+      "P231.139-t0r"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -19354,7 +19373,8 @@
       "P231.121-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.139-t0r"
     ],
     "tests/test_import_evidence.py": [
       "P131.1",
@@ -23011,6 +23031,9 @@
     ],
     "changelog.d/P231.138-t0r.fixed.md": [
       "P231.138-t0r"
+    ],
+    "changelog.d/P231.139-t0r.security.md": [
+      "P231.139-t0r"
     ]
   },
   "bugs": [
@@ -26894,6 +26917,22 @@
       "actual": null,
       "files": [],
       "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-190-t0r",
+      "title": "A writer can arm the owner's standing grants from its own task tree, and a future-stamped arming outlives a revocation",
+      "status": "in_progress",
+      "severity": "high",
+      "reportedAt": "2026-12-30T15:24:25Z",
+      "reportedBy": null,
+      "description": "The cross-tree reading of the owner's standing grants (hooks/_config.py repository_trees ~5175-5213, standing_approval_across ~5222-5270, _owner_written ~5067; callers drive-phase.py standing_use ~16643 and diverges_grant ~15149) lets a wave writer arm either grant and outlive a revocation:\n- repository_trees returns every non-bare worktree, including the detached task trees manage-worktrees.py task-add cuts for wave members, where writer sessions run and write;\n- _owner_written checks only actor.via == the owner-prompt marker, and audit-journal.py append takes --via as free text, so a writer in its task tree appends a risk.standing.armed (or review.diverges.armed) row the drive in the phase tree then honours: its high-risk commit goes through unasked, its diverges review is answered continue;\n- last_words orders by the row's own ts, which the writer chose, so a future-stamped arming outlives every later revocation the owner types;\n- each tree is read under its own .claude config, also writer-controlled.\nBefore this phase the drive read only its own tree, so this is new attack surface.\n\nRequired (structural, not a patch of one path):\n1. The trees read are the ones no writer session is given: the main worktree and the trees holding a phase branch of this plan (or the repository's main branch); never a task tree (task-add's detached trees, any tree carrying the task marker), never a detached tree. Derive this from the plugin's own record of which trees it cut for tasks, not fro",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": "P231.139-t0r",
       "fixedIn": null,
       "notes": null
     }

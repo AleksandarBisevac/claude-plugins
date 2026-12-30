@@ -6121,10 +6121,96 @@ def _repository_trees_old_git_cases(check):
         _harness.remove_tree(str(root))
 
 
+def _standing_boundary_cases(check):
+    """Which trees the standing grants are read from, and what a row's own
+    stamp may do: an owner-prompt arming in a task tree (the marker
+    `task-add` writes) or a detached tree does not arm a reading from the main
+    tree, the same row in a phase tree on a branch does, and an arming stamped
+    in the future does not outlive a revocation."""
+    root = Path(os.path.realpath(_harness.fixture_root("cfg-standing-trees-")))
+
+    def git(cwd, *argv):
+        return _harness.git(str(cwd) if cwd is not None else None, *argv)
+
+    def plant(tree, ts, n, kind="arm"):
+        row = M.standing_entry(kind, "owner said so", "s%d" % n, None)
+        row.update({"ts": ts, "hash": "%064x" % (n,)})
+        journal = tree / "docs" / "audit" / "journal"
+        journal.mkdir(parents=True, exist_ok=True)
+        with open(str(journal / ("2026-11.s%d.jsonl" % n)), "a",
+                  encoding="utf-8") as fh:
+            fh.write(json.dumps(row) + "\n")
+    try:
+        repo = root / "repo"
+        git(None, "init", "-q", str(repo))
+        git(repo, "commit", "-q", "--allow-empty", "-m", "base")
+        task = root / "task"
+        git(repo, "worktree", "add", "-q", "--detach", str(task))
+        admin = Path(M._admin_of_tree(str(task)))
+        (admin / M.TASK_MARKER_FILE).write_text(json.dumps(
+            {"createdBy": "audit", "taskId": "X1.1", "phaseTree": str(repo)}),
+            encoding="utf-8")
+        plant(task, "2026-11-02T08:00:00Z", 11)
+        state = M.standing_approval_across(str(repo))
+        check("sb1 an owner-prompt arming planted in a task tree's journal does "
+              "not arm, and the task tree is not read: %r" % (state,),
+              state["armed"] is False and len(state["trees"]) == 1)
+        loose = root / "loose"
+        git(repo, "worktree", "add", "-q", "--detach", str(loose))
+        plant(loose, "2026-11-02T08:00:00Z", 12)
+        state = M.standing_approval_across(str(repo))
+        check("sb2 an arming in a detached tree with no marker does not arm: %r"
+              % (state,), state["armed"] is False and len(state["trees"]) == 1)
+        phase = root / "phase"
+        git(repo, "worktree", "add", "-q", "-b", "phase-x", str(phase))
+        plant(phase, "2026-11-02T08:00:00Z", 13)
+        state = M.standing_approval_across(str(repo))
+        check("sb3 THE TWIN OF sb1: the same row in a tree on a branch arms, "
+              "read from the main tree: %r" % (state,),
+              state["armed"] is True and state["tree"] == "phase-x"
+              and len(state["trees"]) == 2)
+        state = M.standing_approval_across(str(task))
+        check("sb4 a reading from a task tree reads the main and phase trees, "
+              "never itself: %r" % (state,),
+              state["armed"] is True and "task" not in state["trees"]
+              and len(state["trees"]) == 2)
+    finally:
+        _harness.remove_tree(str(root))
+
+    def stamped(kind, ts, n):
+        row = M.standing_entry(kind, "owner said so", "s%d" % n, None)
+        row.update({"ts": ts, "hash": ("%02d" % n) * 32, "_file": "f%d" % n})
+        return row
+    now = 1798761600                       # 2027-01-01T00:00:00Z
+    revoke = stamped("revoke", "2026-12-31T09:00:00Z", 21)
+    future = stamped("arm", "2099-01-01T00:00:00Z", 22)
+    state = M.standing_approval([revoke, future], now=now)
+    check("sb5 a future-stamped arming does not override a revocation, and is "
+          "named: %r" % (state,),
+          state["armed"] is False and state["future"] == [("22" * 32)[:12]]
+          and state["revokedAt"] == "2026-12-31T09:00:00Z")
+    later = stamped("arm", "2026-12-31T23:58:00Z", 23)
+    state = M.standing_approval([revoke, later], now=now)
+    check("sb6 THE TWIN OF sb5: an arming after the revocation and before "
+          "now arms: %r" % (state,),
+          state["armed"] is True and state["future"] == [])
+    older = stamped("arm", "2026-12-31T08:00:00Z", 24)
+    older["_file"] = "g24"
+    state = M.standing_approval([revoke, older], now=now)
+    check("sb7 an arming older than a revocation another writer made stays "
+          "revoked: %r" % (state,), state["armed"] is False)
+    forged = stamped("arm", "2026-12-31T10:00:00Z", 25)
+    forged["actor"] = dict(forged["actor"], kind="agent")
+    state = M.standing_approval([revoke, forged], now=now)
+    check("sb8 an owner-prompt via without kind owner does not arm: %r"
+          % (state,), state["armed"] is False)
+
+
 def _all_cases(check):
     _cases(check)
     _worktree_entry_cases(check)
     _repository_trees_old_git_cases(check)
+    _standing_boundary_cases(check)
     _documented_key_cases(check)
     _unreadable_plan_state_cases(check)
     _resave_shard_cases(check)

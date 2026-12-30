@@ -194,8 +194,40 @@ _git_anchor_finding = _journal_io._git_anchor_finding
 
 
 # --- commands -----------------------------------------------------------------
+def _owner_only_refusal(action, via):
+    """None when `append` may write a row with `action` and `via`, else why not.
+
+    The standing grants arm only on a row the prompt hook writes: via
+    `STANDING_VIA` and a STANDING_GRANTS armed or revoked action. Any session
+    can run this command, so it writes neither; the hook's own path does not
+    go through it. The names are read off `hooks/_config.py`, and when that
+    cannot be loaded the append is refused rather than judged blind."""
+    import _loader
+    try:
+        hooks = _loader.load_hooks_config()
+        grants = hooks.STANDING_GRANTS
+        owner_via = hooks.STANDING_VIA
+    except Exception as exc:                                   # noqa: BLE001
+        return ("hooks/_config.py could not be loaded to name the owner-only "
+                "rows (%s: %s)" % (type(exc).__name__, exc))
+    reserved = set()
+    for _arm, _revoke, armed, revoked, _used, _name in grants.values():
+        reserved.update((armed, revoked))
+    if via == owner_via:
+        return ("via %r is written only by the prompt hook, from the owner's "
+                "own prompt" % (owner_via,))
+    if action in reserved:
+        return ("%r arms or revokes a standing grant, which only the prompt "
+                "hook writes, from the owner's own prompt" % (action,))
+    return None
+
+
 def cmd_append(args, out):
     project = os.path.abspath(args.project)
+    refusal = _owner_only_refusal(args.action, args.via)
+    if refusal:
+        out("[audit-journal] refused: %s -- nothing written" % (refusal,))
+        return 1
     config = load_config(project)
     if not enabled(config):
         out("[audit-journal] journal disabled (journal.enabled false) -- "

@@ -677,6 +677,28 @@ def _cases(check):
         check("j11b a non-object --details is a usage error too", code == 2, txt)
         check("j11c neither wrote anything",
               M.verify(c2proj)["rows"] == 1, repr(M.verify(c2proj)))
+        # Rows only the prompt hook writes: the owner-prompt via and the
+        # standing grants' arm and revoke actions are refused from the CLI, while
+        # a near row - another via, the grant's `used` action - still lands.
+        c3proj = os.path.join(tmp, "cli3")
+        os.makedirs(c3proj)
+        owner_only = [
+            ("oa1", ["--action", "task.move", "--via", "owner-prompt"]),
+            ("oa2", ["--action", "risk.standing.armed", "--via", "cli"]),
+            ("oa3", ["--action", "risk.standing.revoked"]),
+            ("oa4", ["--action", "review.diverges.armed", "--via", "owner-prompt"]),
+            ("oa5", ["--action", "review.diverges.revoked"]),
+        ]
+        for cid, argv in owner_only:
+            code, txt = run(["append"] + argv, c3proj)
+            check("%s append refuses %s (exit 1, says refused)" % (cid, argv[1:]),
+                  code == 1 and "refused" in txt, txt)
+        check("oa6 none of the refused appends wrote a row",
+              M.verify(c3proj)["rows"] == 0, repr(M.verify(c3proj)))
+        code, txt = run(["append", "--action", "risk.standing.used",
+                         "--via", "owner-typed"], c3proj)
+        check("oa7 THE TWIN: a near via and the grant's used action still append",
+              code == 0 and M.verify(c3proj)["rows"] == 1, txt)
         M.append(c2proj, {"action": "x", "summary": "s", "details": "a string",
                         "actor": {"sessionId": "s"}})
         check("j12 a non-dict details via the API is ignored, the row stays v1",

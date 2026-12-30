@@ -1151,20 +1151,37 @@ point:
   prompt. The `drive.answer` row cites the owner row in its own `parent`, or
   carries `parent: null` and a `basis` saying no owner prompt named the word, so
   the answer came from the session. What this does not hold: the row is
-  forgeable the way the standing-approval rows are — a same-user process can
-  append one through the journal's own command line — a word typed for another
+  forgeable the way the standing-approval rows are — `audit-journal.py append`
+  refuses its `owner-prompt` via, but a same-user process can still write its
+  bytes into a journal file directly — a word typed for another
   reason (`carry` in a sentence) is recorded as named, and a stop whose
   `drive.stop` row was never appended cannot be cited at all.
 - **A standing grant is the owner's typed prompt, journaled.** `#approve-high-risk` lets a
   high-risk commit through unasked and `#approve-diverges` answers a task review whose only
   open item is the intent answer `diverges` with `continue`, the grant's words as the reason;
   `#revoke-high-risk` / `#revoke-diverges` disarm each. Both are read by
-  `_config.standing_approval_across` over every tree of the repository, and only rows via
-  `owner-prompt` count. A diverges answered this way writes a `review.diverges.used` row naming
-  the task and the arming row, and closes none of the review's findings: they stay open for
-  sign-off triage, where a med or high one gets a fix task. What this does not hold: the rows
-  are forgeable the way every owner row is — a same-user process can append one through the
-  journal's own command line.
+  `_config.standing_approval_across`, and the reading has a boundary:
+  - **Which trees.** Only the trees no writer session is given: the main worktree and linked
+    trees on a branch (the phase trees). A detached tree is not read, and neither is a tree
+    whose git admin directory holds the task marker `manage-worktrees.py task-add` writes —
+    the reading tree's own included. Every tree is read under the reading tree's config, never
+    the config a tree holds.
+  - **Which rows.** Only rows whose actor is kind `owner` and via `owner-prompt`, and
+    `audit-journal.py append` refuses that via and the four arm/revoke actions, so the
+    sanctioned command line cannot write one; the prompt hook writes them through the journal
+    library directly.
+  - **Which order.** A row stamped more than `_config.STANDING_SKEW_SECONDS` past the reading
+    clock is not read, and the reading names it under `future`. A revocation from another
+    writer beats every arming not strictly older than it, in whichever tree either sits.
+
+  A diverges answered this way writes a `review.diverges.used` row naming the task and the
+  arming row, and closes none of the review's findings: they stay open for sign-off triage,
+  where a med or high one gets a fix task. What this does not hold: a same-user process can
+  still write the bytes of an arming row into the main or a phase tree's journal file directly.
+  The hash chain proves a row was not edited after the next row was chained to it, and that the
+  committed file is the one verified; it does not prove which process wrote a row, so it cannot
+  tell such a row from the hook's own. `guard-edits.py` refuses an Edit-tool write into the
+  journal, and a committed row stays attributed in git.
 - **A row's free text is redacted; a caller's is refused before it is ever
   written.** Every writer that appends a row — the hooks, the panel, and the
   argument-taking scripts behind `commit-task-work` (both its commits),

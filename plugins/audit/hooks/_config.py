@@ -5064,12 +5064,27 @@ def standing_entry(act, words, session_id, agent, grant="high-risk"):
                       "kind": "owner", "agent": agent}}
 
 
+# How far ahead of this clock a standing row's own `ts` may sit before it is
+# read as stamped in the future, and ignored: the row's writer chose the stamp.
+STANDING_SKEW_SECONDS = 300
+
+
 def _owner_written(row):
+    """Whether `row` carries the actor the prompt hook writes: kind `owner` and
+    via STANDING_VIA. `audit-journal.py append` refuses that via, so the
+    sanctioned CLI cannot produce one; a raw file write by the same user can,
+    and SECURITY.md states that boundary."""
     actor = row.get("actor") if isinstance(row.get("actor"), dict) else {}
-    return actor.get("via") == STANDING_VIA
+    return actor.get("via") == STANDING_VIA and actor.get("kind") == "owner"
 
 
-def standing_approval(rows, grant="high-risk"):
+def _stamped_ahead(moment, now):
+    """Whether the epoch `moment` (`_journal_io.row_moment`) is later than
+    `now` plus STANDING_SKEW_SECONDS. A row naming no moment is not ahead."""
+    return moment is not None and moment > now + STANDING_SKEW_SECONDS
+
+
+def standing_approval(rows, grant="high-risk", now=None):
     """What the trail says about the standing approval, over rows in
     `_journal_io.read_all`'s order: `{"armed", "since", "row", "words", "uses",
     "revokedAt"}`.
@@ -5084,7 +5099,13 @@ def standing_approval(rows, grant="high-risk"):
     different approval. A revocation leaves `revokedAt` set until the next
     arming. `tree` is the arming row's `_tree` tag, which only
     `standing_approval_across` sets. `grant` names the STANDING_GRANTS entry
-    read; a `diverges` use row cites the arming row the same way. Raises RuntimeError when the journal
+    read; a `diverges` use row cites the arming row the same way.
+
+    A row stamped later than `now` (default: this clock) plus
+    STANDING_SKEW_SECONDS is not read, and `future` names it by hash prefix. A
+    revoking row from another writer (another `_file`, so another session or
+    tree) then beats every arming row not strictly older than it; one writer's
+    own rows keep the order it wrote them. Raises RuntimeError when the journal
     reader cannot be loaded:
     "not armed" is a claim that case does not support."""
     journal = journal_lib()
@@ -5097,19 +5118,36 @@ def standing_approval(rows, grant="high-risk"):
     _arm, _revoke, armed_action, revoked_action, used_action, _name = (
         STANDING_GRANTS[grant])
 
+    clock = time.time() if now is None else now
+    standing = [r for r in rows if _owner_written(r)
+                and r.get("action") in (armed_action, revoked_action)]
+    moment = dict((id(r), journal.row_moment(r)) for r in standing)
+    future = sorted(str(r.get("hash") or "")[:STANDING_REF_CHARS]
+                    for r in standing if _stamped_ahead(moment[id(r)], clock))
+    standing = [r for r in standing
+                if not _stamped_ahead(moment[id(r)], clock)]
+    readable = set(id(r) for r in standing)
+
     def words_of(row):
-        if _owner_written(row) and row.get("action") in (armed_action,
-                                                         revoked_action):
+        if id(row) in readable:
             return [("standing", position[id(row)])]
         return []
     last = sorted(journal.last_words(rows, words_of).get("standing", ()))
     said = [rows[i] for i in last]
     revoked = [r for r in said if r.get("action") == revoked_action]
     current = None if revoked or not said else said[-1]
+    armed_at = moment[id(current)] if current is not None else None
+    if armed_at is not None:
+        beaten = [r for r in standing if r.get("action") == revoked_action
+                  and r.get("_file") != current.get("_file")
+                  and moment[id(r)] is not None and moment[id(r)] >= armed_at]
+        if beaten:
+            revoked, current = beaten, None
     revoked_at = revoked[-1].get("ts") if revoked else None
     if current is None:
         return {"armed": False, "since": None, "row": None, "words": None,
-                "uses": 0, "revokedAt": revoked_at, "tree": None}
+                "uses": 0, "revokedAt": revoked_at, "tree": None,
+                "future": future}
     ref = str(current.get("hash") or "")[:STANDING_REF_CHARS]
     since = current.get("ts")
     head = STANDING_USE_REASON % (ref, since)
@@ -5117,7 +5155,8 @@ def standing_approval(rows, grant="high-risk"):
             and str((r.get("details") or {}).get("reason") or "") == head]
     return {"armed": bool(ref), "since": since, "row": ref,
             "words": (current.get("details") or {}).get("reason"),
-            "uses": len(uses), "revokedAt": None, "tree": current.get("_tree")}
+            "uses": len(uses), "revokedAt": None, "tree": current.get("_tree"),
+            "future": future}
 
 
 def _inside_a_repository(path):
@@ -5178,7 +5217,13 @@ def repository_trees(project):
     directory's name when it has none - never its absolute path, which a
     committed row would carry off the machine. A `project` in no repository
     at all is its own only tree. A git that does not know `-z` is asked again
-    for the plain form, whose records are newline-separated."""
+    for the plain form, whose records are newline-separated.
+
+    Only the trees no writer session is given are listed: the main worktree
+    (git's first record) and linked trees on a branch. A detached tree is left
+    out, and so is any tree whose admin directory holds the task marker
+    `manage-worktrees.py task-add` writes (TASK_MARKER_FILE) - this tree's own
+    included, so a reading from a task tree reads no tree it writes."""
     import subprocess
     here = os.path.abspath(project)
     sep = "\0"
@@ -5202,7 +5247,8 @@ def repository_trees(project):
         return [], ("git worktree list refused: %s"
                     % ((done.stderr or top.stderr or "").strip() or "no reason given"))
     rel = os.path.relpath(os.path.realpath(here), os.path.realpath(top.stdout.strip()))
-    entries = worktree_entries(done.stdout, sep)
+    entries = [e for i, e in enumerate(worktree_entries(done.stdout, sep))
+               if i == 0 or _writer_free_tree(e)]
     mine = os.path.realpath(here)
 
     def label_of(e):
@@ -5216,7 +5262,20 @@ def repository_trees(project):
     own = [label for path, label in listed if os.path.realpath(path) == mine]
     others = [(path, label) for path, label in listed
               if os.path.realpath(path) != mine]
-    return [(here, own[0] if own else os.path.basename(here))] + others, None
+    return [(here, own[0])] + others if own else others, None
+
+
+def _writer_free_tree(entry):
+    """Whether the linked worktree `entry` (a `worktree_entries` record) is one
+    no writer session is given: on a branch, and carrying no task marker - a
+    marker that cannot be read counts as one."""
+    if "detached" in entry or not entry.get("branch"):
+        return False
+    admin = _admin_of_tree(entry["worktree"])
+    if not admin:
+        return True
+    record, why = _task_marker_at(admin)
+    return record is None and not why
 
 
 def standing_approval_across(project, config=None, grant="high-risk"):
@@ -5233,15 +5292,17 @@ def standing_approval_across(project, config=None, grant="high-risk"):
     for `journal.last_words`, so the newest second's ordering rule holds
     across trees as within one. A tree whose journal cannot be read, or trees
     that cannot be listed, read as NOT armed: a revocation could be in the
-    journal nobody read, and not armed is the reading that asks. `config`,
-    when given, places the journal in every tree - its paths are relative to
-    the project, so they name the same place in each checkout; None reads each
-    tree under the config it holds.
+    journal nobody read, and not armed is the reading that asks. `config`
+    places the journal in every tree - its paths are relative to the project,
+    so they name the same place in each checkout; None loads `project`'s own
+    config, so no tree is read under a config that tree holds.
     Raises RuntimeError as `standing_approval` does."""
     journal = journal_lib()
     if journal is None:
         raise RuntimeError("the journal reader (_journal_io.py) could not be "
                            "loaded, so the order of the trail cannot be read")
+    if config is None:
+        config = load(project)
     trees, why = repository_trees(project)
     unread = [why] if why else []
     pooled, seen = [], set()
