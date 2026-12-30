@@ -24681,14 +24681,19 @@ def _standing_across_trees_cases(check, M):
               "tree's journal it could not read: %r" % ((turn_u, did_u),),
               os.name != "posix" or (turn_u == ("decision", None) and any(
                   "standing approval not read" in d and branch_a in d for d in did_u)))
+        # A journal directory chmod'ed to 0 stays readable off POSIX, so the
+        # unreadable-journal drive above may have written a use row there; the
+        # revocation is judged by the rows it adds, not by a fixed total.
+        uses_before = len(uses_in(root_b))
         time.sleep(1.1)
         revoked = _owner_types(root_a, "#revoke-high-risk")
         turn_r, _did_r = drive_in(root_b, mpath_b)
+        uses_after = len(uses_in(root_b))
         check("sx2c a revocation typed in tree A after the arming stops tree B at "
               "its next high-risk commit, and writes no further use row: %r"
-              % ((revoked, turn_r, len(uses_in(root_b))),),
+              % ((revoked, turn_r, uses_before, uses_after),),
               revoked == 0 and turn_r == ("decision", None)
-              and len(uses_in(root_b)) == 1)
+              and uses_before >= 1 and uses_after == uses_before)
     finally:
         git(root_a, "worktree", "remove", "--force", root_b)
         _harness.remove_tree(root_b)

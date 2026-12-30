@@ -22926,6 +22926,9 @@
     ],
     "plugins/audit/scripts/ui/report/report.css": [
       "P231.130-t0r"
+    ],
+    "changelog.d/P231.129-t0r.fixed.md": [
+      "P231.129-t0r"
     ]
   },
   "bugs": [
