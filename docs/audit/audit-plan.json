@@ -1506,6 +1506,12 @@
       "title": "A task can create the files it needs and survive the repository's commit hooks",
       "status": "pending",
       "shard": "phases/P239.json"
+    },
+    {
+      "id": "P240",
+      "title": "A writer session can write only inside its own task tree, enforced by the platform",
+      "status": "pending",
+      "shard": "phases/P240.json"
     }
   ],
   "fileIndex": {
@@ -2099,7 +2105,8 @@
       "P234.5",
       "P235.4",
       "P230.19-5a4",
-      "P236.2"
+      "P236.2",
+      "P240.10"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -3107,7 +3114,8 @@
       "P235.4",
       "P236.2",
       "P236.7",
-      "P237.9"
+      "P237.9",
+      "P240.1"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -3246,7 +3254,8 @@
       "P235.4",
       "P235.8",
       "P231.22",
-      "P239.4"
+      "P239.4",
+      "P240.10"
     ],
     "docs/audit/audit-plan.json": [
       "P2.7",
@@ -3789,7 +3798,8 @@
       "P233.13",
       "P235.1",
       "P235.7",
-      "P235.9"
+      "P235.9",
+      "P240.2"
     ],
     "plugins/audit/SECURITY.md": [
       "P72.1"
@@ -4563,7 +4573,8 @@
       "P230.3",
       "P229.16",
       "P231.22",
-      "P238.9"
+      "P238.9",
+      "P240.8"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -5067,7 +5078,12 @@
       "P238.8",
       "P237.3",
       "P239.4",
-      "P239.6"
+      "P239.6",
+      "P240.3",
+      "P240.4",
+      "P240.5",
+      "P240.6",
+      "P240.10"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -5398,7 +5414,8 @@
       "P230.3",
       "P229.16",
       "P235.4",
-      "P238.9"
+      "P238.9",
+      "P240.2"
     ],
     "plugins/audit/schema/audit-plan.schema.json": [
       "P1.5",
@@ -5784,7 +5801,8 @@
       "P229.14",
       "P229.16",
       "P235.4",
-      "P238.9"
+      "P238.9",
+      "P240.2"
     ],
     "plugins/audit/scripts/config/_help.py": [
       "P10.2",
@@ -6458,7 +6476,8 @@
       "P231.19",
       "P236.1",
       "P236.2",
-      "P239.5"
+      "P239.5",
+      "P240.7"
     ],
     "plugins/audit/scripts/governance/_tree_stamp.py": [
       "P43.4",
@@ -6886,7 +6905,8 @@
       "P237.4",
       "P237.19",
       "P237.22-lrc",
-      "P237.24-lrc"
+      "P237.24-lrc",
+      "P240.7"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -8430,7 +8450,8 @@
       "P210.6-meb",
       "P225.3",
       "P230.19-5a4",
-      "P234.8"
+      "P234.8",
+      "P240.9"
     ],
     "plugins/audit/scripts/status/_doctor_trail.py": [
       "P36.9",
@@ -8586,7 +8607,8 @@
       "P199.11",
       "P225.3",
       "P233.2",
-      "P236.10"
+      "P236.10",
+      "P240.9"
     ],
     "plugins/audit/scripts/status/audit-lookup.py": [
       "P56.3",
@@ -11316,7 +11338,8 @@
       "P219.4",
       "P219.6",
       "P219.11-hi8",
-      "P239.5"
+      "P239.5",
+      "P240.7"
     ],
     "tools/check-prohibitions.py": [
       "P32.8",
@@ -14769,7 +14792,12 @@
       "P237.26-lrc",
       "P239.2",
       "P239.4",
-      "P239.6"
+      "P239.6",
+      "P240.1",
+      "P240.3",
+      "P240.5",
+      "P240.6",
+      "P240.7"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15698,7 +15726,9 @@
       "P238.2",
       "P238.5",
       "P238.6",
-      "P238.9"
+      "P238.9",
+      "P240.2",
+      "P240.10"
     ],
     "plugins/audit/tests/test__usage_routing.py": [
       "P125.2",
@@ -16015,7 +16045,8 @@
       "P235.4",
       "P229.16",
       "P237.2",
-      "P237.21-lrc"
+      "P237.21-lrc",
+      "P240.1"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -16469,7 +16500,8 @@
       "P231.3",
       "P229.8",
       "P229.16",
-      "P238.9"
+      "P238.9",
+      "P240.8"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -16516,7 +16548,8 @@
       "P229.2",
       "P229.7",
       "P229.13",
-      "P238.9"
+      "P238.9",
+      "P240.2"
     ],
     "tests/test__demo_cast.py": [
       "P131.1",
@@ -16675,7 +16708,8 @@
       "P219.1",
       "P225.3",
       "P230.19-5a4",
-      "P234.8"
+      "P234.8",
+      "P240.9"
     ],
     "tests/test__doctor_trail.py": [
       "P131.1",
@@ -17735,7 +17769,8 @@
       "P231.12",
       "P231.19",
       "P236.1",
-      "P239.5"
+      "P239.5",
+      "P240.7"
     ],
     "tests/test__status_facts.py": [
       "P131.1",
@@ -17917,7 +17952,8 @@
       "P225.3",
       "P230.12",
       "P236.10",
-      "P237.12"
+      "P237.12",
+      "P240.9"
     ],
     "tests/test_audit_journal.py": [
       "P131.1",
@@ -18983,7 +19019,10 @@
       "P237.26-lrc",
       "P239.2",
       "P239.4",
-      "P239.6"
+      "P239.6",
+      "P240.3",
+      "P240.5",
+      "P240.6"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -19271,7 +19310,8 @@
       "P209.8-9dw",
       "P239.1",
       "P239.2",
-      "P239.3"
+      "P239.3",
+      "P240.8"
     ],
     "tests/test_resolve_ado_parent.py": [
       "P131.1"
@@ -19418,7 +19458,8 @@
       "P237.14",
       "P237.19",
       "P237.22-lrc",
-      "P237.23-lrc"
+      "P237.23-lrc",
+      "P240.7"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -19553,7 +19594,8 @@
       "P219.14-hi8",
       "P221.20",
       "P228.13-o5v",
-      "P230.3"
+      "P230.3",
+      "P240.2"
     ],
     "tests/test_validate_manifest.py": [
       "P131.1",
@@ -19675,7 +19717,12 @@
       "P215.10",
       "P220.7",
       "P225.1",
-      "P233.16"
+      "P233.16",
+      "P240.1",
+      "P240.2",
+      "P240.3",
+      "P240.5",
+      "P240.8"
     ],
     "tests/test_run_agent_session.py": [
       "P131.3",
@@ -19711,7 +19758,11 @@
       "P220.7",
       "P225.1",
       "P225.8-aqu",
-      "P233.16"
+      "P233.16",
+      "P240.1",
+      "P240.3",
+      "P240.5",
+      "P240.8"
     ],
     "plugins/audit/scripts/governance/_clause_coverage.py": [
       "P131.7",
@@ -19867,7 +19918,8 @@
       "P229.1",
       "P229.7",
       "P229.8",
-      "P235.4"
+      "P235.4",
+      "P240.2"
     ],
     "tests/": [
       "P137.3-3y3"
@@ -20367,7 +20419,10 @@
       "P235.10",
       "P236.7",
       "P236.11",
-      "P239.6"
+      "P239.6",
+      "P240.3",
+      "P240.5",
+      "P240.6"
     ],
     "tests/test__decide.py": [
       "P177.1",
@@ -20420,7 +20475,10 @@
       "P235.10",
       "P236.7",
       "P236.11",
-      "P239.6"
+      "P239.6",
+      "P240.3",
+      "P240.5",
+      "P240.6"
     ],
     "changelog.d/P177.1.changed.md": [
       "P177.1",
@@ -22386,6 +22444,26 @@
     ],
     "plugins/audit/scripts/manifest/_auto_scope.py": [
       "P239.4"
+    ],
+    "plugins/audit/scripts/governance/_session_sandbox.py": [
+      "P240.1",
+      "P240.2",
+      "P240.3",
+      "P240.4",
+      "P240.6",
+      "P240.7"
+    ],
+    "tests/test__session_sandbox.py": [
+      "P240.1",
+      "P240.2",
+      "P240.3",
+      "P240.4",
+      "P240.6",
+      "P240.7",
+      "P240.10"
+    ],
+    "tools/probe-session-sandbox.py": [
+      "P240.4"
     ]
   },
   "bugs": [
