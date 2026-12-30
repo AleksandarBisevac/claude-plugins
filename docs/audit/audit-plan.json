@@ -23093,6 +23093,9 @@
     ],
     "changelog.d/P231.141-t0r.fixed.md": [
       "P231.141-t0r"
+    ],
+    "changelog.d/P231.143-t0r.fixed.md": [
+      "P231.143-t0r"
     ]
   },
   "bugs": [
@@ -27019,6 +27022,22 @@
       "reportedAt": "2026-12-30T18:33:33Z",
       "reportedBy": null,
       "description": "hooks/_config.py standing_approval bounds an arming's moment by the rows chained after it in its own file (_first_seen_bounds). An arming stamped ahead and left as the last row of its file has no bound, so once the clock passes its stamp it is read and can beat a revocation in another tree stamped earlier. Closing it needs the first sight recorded: the reader writing a refusal row naming the arming the first time it sees it ahead of the clock.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-193-t0r",
+      "title": "The doctor's commit-trail check spawns a git process per recorded commit and is most of the doctor's runtime",
+      "status": "open",
+      "severity": "med",
+      "reportedAt": "2026-12-30T19:51:39Z",
+      "reportedBy": null,
+      "description": "audit-doctor.py --project . on this repository spends most of its wall time in _doctor_completions._check_commit_trail -> _commit_trail.dangling: a cProfile run counted thousands of git subprocesses from _commit_trail._git (about a third of the profiled run), one or more per task commit the plan names, beside _trail_audit.plan_trail -> _commit_trail.resolve doing the same per claim. The doctor therefore grows linearly with the plan and CI's lint job runs it twice. Batch the lookups (git cat-file --batch-check over every named sha, or one rev-list) instead of one process each. Also check_completions reads the journal through _journal_io.read_all(project) with no config, so it neither shares the doctor's one reading nor honours a relocated journal.",
       "repro": null,
       "expected": null,
       "actual": null,
