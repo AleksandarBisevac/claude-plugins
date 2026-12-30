@@ -17503,17 +17503,12 @@
       "options": [
         "no-ff",
         "leave"
-      ],
-      "parked": {
-        "decision": "not-fast-forward",
-        "task": null,
-        "start": null
-      }
+      ]
     },
     "answer": {
-      "word": "sign-off",
-      "reason": "Low batch before 4.1: every open low bug fixed; CI green at 1803c16 (all legs); phase code review found no correctness defect, its two medium findings fixed by P237.24 (machine-line read cost) and P237.25 (base tree gets .worktreeinclude files); review lows carried to BUG-185-lrc",
-      "at": "2026-12-30T00:33:07Z"
+      "word": "no-ff",
+      "reason": "",
+      "at": "2026-12-30T01:41:44Z"
     },
     "deferredRun": {
       "checked": {
@@ -17536,6 +17531,9 @@
         "P237.24-lrc": "2026-12-29T22:30:37Z.375bde",
         "P237.25-lrc": "2026-12-29T23:25:19Z.6205c4"
       }
+    },
+    "signOff": {
+      "noFf": true
     }
   },
   "reviewPerTask": "signals",
@@ -18019,6 +18017,13 @@
       "seconds": 2827,
       "basis": "lintProbe, exit 0",
       "head": "78029d3e008a0f4e9a50d865c39745ac4d1f9eb6"
+    },
+    {
+      "kind": "decisionOpen",
+      "startedAt": "2026-12-30T01:40:42Z",
+      "endedAt": "2026-12-30T01:41:49Z",
+      "seconds": 67,
+      "basis": "journal drive.stop ts -> drive.answer ts"
     }
   ],
   "ci": {
