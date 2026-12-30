@@ -16631,7 +16631,8 @@
       "P231.140-t0r",
       "P231.142-t0r",
       "P231.143-t0r",
-      "P231.144-t0r"
+      "P231.144-t0r",
+      "P231.145-t0r"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -23102,6 +23103,9 @@
     ],
     "changelog.d/P231.144-t0r.fixed.md": [
       "P231.144-t0r"
+    ],
+    "changelog.d/P231.145-t0r.fixed.md": [
+      "P231.145-t0r"
     ]
   },
   "bugs": [

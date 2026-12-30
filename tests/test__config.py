@@ -61,7 +61,6 @@ import glob
 import json
 import os
 import shlex
-import stat
 import sys
 import time
 from pathlib import Path
@@ -6182,11 +6181,11 @@ def _standing_boundary_cases(check):
               state["armed"] is True and "task" not in state["trees"]
               and len(state["trees"]) == 2)
         loose_admin = M._admin_of_tree(str(loose))
-        # git can leave a worktree's `.git` file read-only on Windows, where
-        # rewriting it in place is refused until the bit is cleared.
-        os.chmod(str(task / ".git"), stat.S_IWRITE | stat.S_IREAD)
-        (task / ".git").write_text("gitdir: %s\n" % (loose_admin,),
-                                   encoding="utf-8")
+        # Windows refuses to recreate a hidden file with mode 'w', and git
+        # marks a worktree's `.git` file hidden, so it is rewritten in place.
+        with open(str(task / ".git"), "r+", encoding="utf-8") as pointer:
+            pointer.write("gitdir: %s\n" % (loose_admin,))
+            pointer.truncate()
         got = M._admin_of_tree(str(task))
         check("sb9 a task tree whose .git file points at another tree's admin "
               "directory is still read through its own, so its marker holds: %r"
