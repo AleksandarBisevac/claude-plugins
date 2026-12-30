@@ -938,17 +938,23 @@ def priced_at_read(rows, table):
     state the mix: the table it names priced only the `readPriced` rows.
 
     A row carrying a `rate` STAMP (written by `usage_ledger.scan_transcripts`
-    once it priced the row) is priced from that stamp directly
+    only when a rate priced the row) is priced from that stamp directly
     (`_price_at_rate`) - never re-resolved against `table`, which is what
     keeps a rate change from rewriting history: re-pricing a stamped row
     after the table changes returns the SAME figure it was written with.
 
-    An UNSTAMPED row (written before the stamp existed, or carrying none) is
+    An UNSTAMPED row - written before the stamp existed, or carrying a `rate`
+    of None or no `rate` at all, as a row for a model the table did not price
+    when it was metered does - is
     priced against `table` at the rate in effect on the row's OWN hour bucket
     (`bucket_date(row["ts"])`), not at the moment this function runs - a
     project whose dated rate changed between when an old row was written and
     today must not have that old row silently repriced at the CURRENT rate
     rather than the one that was actually in effect when it was recorded.
+    A row priced this way carries `priceKind` "table" and `priceAt`, the date
+    its rate was looked up at; a stamped row carries `priceKind` "stamped".
+    A stored `unpriced` marker is dropped from a row that now prices, so a
+    renderer counting the marker leaves no tokens out of a figure that has them.
 
     The surfaces print a cost beside a phrase naming the resolved table, while
     a row's stored `costUSD` was priced when it was written, at a rate the
@@ -976,13 +982,14 @@ def priced_at_read(rows, table):
     for row in rows:
         copy = dict(row)
         stamped_rate = row.get("rate")
-        if "rate" in row:
+        if stamped_rate is not None:
             kind = "stamped"
             usd = _price_at_rate(row, stamped_rate) \
                 if isinstance(stamped_rate, dict) else None
         elif _priceable(row):
             kind = "readPriced"
-            usd = price(row, row.get("model"), table, at=bucket_date(row.get("ts")))
+            at = bucket_date(row.get("ts"))
+            usd = price(row, row.get("model"), table, at=at)
         else:
             kept += 1
             out.append(copy)
@@ -995,6 +1002,11 @@ def priced_at_read(rows, table):
             unpriced_models.add(row.get("model") or "unknown")
         else:
             copy["costUSD"] = round(usd, 6)
+            # A marker written beside a stored None cost no longer holds.
+            copy.pop("unpriced", None)
+            copy["priceKind"] = "stamped" if kind == "stamped" else "table"
+            if kind == "readPriced":
+                copy["priceAt"] = at
             counts[kind] += 1
             via = row.get("rateVia") if kind == "stamped" else _rate_via(
                 row.get("model"), table)

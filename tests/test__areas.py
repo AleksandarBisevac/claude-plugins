@@ -149,6 +149,12 @@ def _cases(check):
           and M.skills_opted_out({}) is False
           and M.skills_opted_out(None) is False
           and M.skills_opted_out({"skills": "x"}) is False)
+    check("e2b bare_skill drops the plugin qualifier and only that: audit:x and x "
+          "are one skill, a name with no qualifier is returned whole, and only "
+          "the last qualifier is dropped",
+          M.bare_skill("audit:writing-python") == "writing-python"
+          and M.bare_skill("writing-python") == "writing-python"
+          and M.bare_skill("a:b:c") == "c" and M.bare_skill("") == "")
     check("e3 [] and absent still take the area default - the two unconsidered "
           "shapes did not change meaning",
           M.resolve_skills(MAN, MAN["phases"][0], {"skills": []}) == ["python-conv"]
@@ -164,8 +170,7 @@ def _cases(check):
                                {"area": "a"}, None) == [])
 
     # --- (fr) areas reached by where a task's files sit --------------------------
-    # The plan's areas are registered with roots and the phase carries no tag, so
-    # before the file-root level every case here resolved only the task's own list.
+    # The plan's areas are registered with roots and the phase carries no tag.
     fr_man = {"meta": {"defaultSkills": ["house"],
                        "areas": {"web": {"root": "services/web", "skills": ["web-conv"]},
                                  "api": {"root": "services/api/",
@@ -210,6 +215,33 @@ def _cases(check):
           "contribute nothing at this level",
           M.file_root_areas(fr_man, {"files": ["docs/x.md"]}) == []
           and M.file_root_areas(fr_man, {"files": "services/api/x.py"}) == [])
+
+    def held(root, files):
+        return M.file_root_areas({"meta": {"areas": {"a": {"root": root}}}},
+                                 {"files": files})
+
+    check("fr8 a repository-root area holds every declared file, however the root "
+          "is spelled, and a root written ./services is the root services: %r"
+          % ([held(r, ["x.py", "services/a.py"]) for r in (".", "/", "./")],),
+          all(held(r, ["x.py", "services/a.py"]) == ["a"] for r in (".", "/", "./"))
+          and held("./services", ["services/a.py"]) == ["a"]
+          and M.root_of({"root": "./services/"}) == "services")
+    check("fr8b THE TWIN: a root services holds neither x.py nor an empty files "
+          "list, and a repository-root area holds nothing from an empty list: %r"
+          % (held("services", ["x.py"]),),
+          held("services", ["x.py"]) == [] and held("./services", ["x.py"]) == []
+          and held(".", []) == [] and held(".", [" "]) == [])
+    check("fr9 a bracketed directory is a literal path: root app/[id] holds "
+          "app/[id]/page.tsx and not app/[slug]/page.tsx: %r"
+          % (held("app/[id]", ["app/[id]/page.tsx"]),),
+          held("app/[id]", ["app/[id]/page.tsx"]) == ["a"]
+          and held("app/[id]", ["app/[slug]/page.tsx"]) == [])
+    check("fr9b THE TWIN: a glob entry is still held only by its fixed prefix - "
+          "services/*.py is not held by services/api, and services/api/**/*.py "
+          "is: %r" % (held("services/api", ["services/*.py"]),),
+          held("services/api", ["services/*.py"]) == []
+          and held("services/api", ["services/api/**/*.py"]) == ["a"]
+          and held("services/api", ["services/api/?.py"]) == ["a"])
 
     # --- (ds) the plan-wide default skill list -----------------------------------
     # `meta.defaultSkills` is the level ABOVE the areas: a plan whose phases carry

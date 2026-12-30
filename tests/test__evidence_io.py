@@ -23,6 +23,7 @@ Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 
 import argparse
 import ast
+import calendar
 import hashlib
 import io
 import json
@@ -12148,6 +12149,9 @@ _BB_DRIVE_SITES = {
                  "no subject's record holds",
     "gate_in_background": "a mean of gate durations (`gate_mean_ms`), a tally "
                           "naming no subject's verdict",
+    "base_setup_due": "a mean of gate durations (`gate_mean_ms`) beside the "
+                      "setup's recorded seconds, a tally naming no subject's "
+                      "verdict",
     "new_gate_row": "a launch's own run, by its token among the rows its "
                     "subject holds (`holder_key`; block bz of "
                     "tests/test_drive_phase.py)",
@@ -13718,6 +13722,199 @@ def _sweep_timed_text(rows, newline="\n"):
     return newline.join(out) + newline
 
 
+def _two_tree_repo(prefix):
+    """`(base, root, other)` - a git repository with one commit at `root` and a
+    second worktree of it at `other`, both paths as git lists them."""
+    base = os.path.realpath(_harness.fixture_root(prefix))
+    root = os.path.join(base, "main")
+    other = os.path.join(base, "other")
+    git = ("git", "-C", root)
+    _harness.git(None, "init", "-q", root, prefix=("git",))
+    _harness.git(None, "-c", "user.email=fixture@example.com",
+                 "-c", "user.name=Fixture", "-c", "commit.gpgsign=false",
+                 "commit", "-q", "--allow-empty", "-m", "fixture", prefix=git)
+    _harness.git(None, "worktree", "add", "-q", "-b", "other", other, prefix=git)
+    return base, root, other
+
+
+def _write_ledger(project, rows, name="2026-09.t.jsonl"):
+    directory = M.evidence_dir(project)
+    os.makedirs(directory, exist_ok=True)
+    with open(os.path.join(directory, name), "w", encoding="utf-8") as fh:
+        for r in M.chain_file(rows, name):
+            fh.write(json.dumps(r) + "\n")
+
+
+def _other_tree_cases(check):
+    """(ot) The runs another worktree of the repository holds are read beside
+    this tree's own, each named with its tree, and a tree whose ledger cannot
+    be read is reported instead of being taken as quiet."""
+    base, root, other = _two_tree_repo("evidence-io-other-tree-")
+    try:
+        mine = {"runId": "MINE", "ts": "2026-09-01T10:10:00Z",
+                M.STARTED_KEY: "2026-09-01T10:00:00Z", "status": "passed"}
+        beside = {"runId": "BESIDE", "ts": "2026-09-01T10:06:00Z",
+                  M.STARTED_KEY: "2026-09-01T10:02:00Z", "status": "passed"}
+        later = dict(beside, runId="LATER", ts="2026-09-01T10:30:00Z")
+        later[M.STARTED_KEY] = "2026-09-01T10:20:00Z"
+        _write_ledger(root, [mine])
+        _write_ledger(other, [beside])
+        got = M.other_tree_runs(root)
+        found, _basis = M.shared_the_machine([mine], mine, foreign=got["rows"])
+        check("ot1 A GATE RUN WHOSE WINDOW OVERLAPS A RUN HELD IN ANOTHER "
+              "WORKTREE'S LEDGER shares the machine with it, and the run is "
+              "named with the tree that held it: %r"
+              % ([(r.get("runId"), r.get(M.TREE_KEY)) for r in found],),
+              [(r.get("runId"), r.get(M.TREE_KEY)) for r in found]
+              == [("BESIDE", other)]
+              and [M.run_label(r) for r in found] == ["BESIDE (in %s)" % (other,)]
+              and got["unknown"] == [])
+        _write_ledger(other, [later])
+        found, _basis = M.shared_the_machine(
+            [mine], mine, foreign=M.other_tree_runs(root)["rows"])
+        check("ot2 ...and a run the other tree held AFTER this one finished is "
+              "not a crowd, so the reading is not 'every foreign run shares': %r"
+              % (found,),
+              found == [])
+        # X overlaps MINE and both ledgers hold it: it is one run, counted once.
+        both = {"runId": "X", "ts": "2026-09-01T10:15:00Z",
+                M.STARTED_KEY: "2026-09-01T10:05:00Z", "status": "passed"}
+        _write_ledger(other, [both])
+        foreign = M.other_tree_runs(root)["rows"]
+        found, _basis = M.shared_the_machine([both, mine], mine, foreign=foreign)
+        check("ot3 A RUN THE OTHER TREE HOLDS UNDER A `runId` THIS LEDGER HOLDS "
+              "is that run read twice: it is counted once, not once per copy: %r"
+              % ([r.get("runId") for r in found],),
+              [r["runId"] for r in foreign] == ["X"]
+              and [r.get("runId") for r in found] == ["X"])
+        directory = M.evidence_dir(other)
+        for name in os.listdir(directory):
+            os.remove(os.path.join(directory, name))
+        with open(os.path.join(directory, "2026-09.bad.jsonl"), "wb") as fh:
+            fh.write(b"\xff\xfe not utf-8\n")
+        got = M.other_tree_runs(root)
+        check("ot4 A TREE WHOSE LEDGER CANNOT BE READ is named with why, and "
+              "contributes no run - the caller says it is not knowable: %r"
+              % (got,),
+              got["rows"] == [] and len(got["unknown"]) == 1
+              and got["unknown"][0]["tree"] == other
+              and "2026-09.bad.jsonl" in got["unknown"][0]["why"]
+              and M.unknown_trees_sentence(got["unknown"]).startswith(
+                  "whether runs in %s overlapped is not knowable: " % (other,)))
+        refused = M.other_tree_runs(
+            root, run=lambda cwd, args: (1, "", "fatal: refused"))
+        check("ot5 A REPOSITORY GIT CANNOT LIST is unknown, never 'no other "
+              "tree': %r" % (refused,),
+              refused["rows"] == [] and len(refused["unknown"]) == 1
+              and "refused" in refused["unknown"][0]["why"])
+        _harness.git(None, "worktree", "remove", "--force", other,
+                     prefix=("git", "-C", root))
+        alone = M.other_tree_runs(root)
+        check("ot6 A REPOSITORY WITH ONE WORKTREE has no other tree - nothing "
+              "read and nothing unknown, the behaviour without this reader: %r"
+              % (alone,),
+              alone == {"rows": [], "unknown": []})
+        bare = os.path.join(base, "nowhere")
+        os.makedirs(bare)
+        check("ot7 ...and so does a project in no repository: %r"
+              % (M.other_tree_runs(bare),),
+              M.other_tree_runs(bare) == {"rows": [], "unknown": []})
+    finally:
+        _harness.remove_tree(base)
+
+
+def _other_tree_narrowing_cases(check):
+    """(otn) A foreign ledger is read only as far as it can bear on the run's
+    window: a month the window does not touch is not opened, a file that is
+    this tree's own bytes adds no row, and a row that ended before the window
+    began is not carried - while the same files read in full with no window."""
+    base, root, other = _two_tree_repo("evidence-io-other-tree-narrow-")
+    try:
+        mine = {"runId": "MINE", "ts": "2026-09-01T10:10:00Z",
+                M.STARTED_KEY: "2026-09-01T10:00:00Z", "status": "passed"}
+        window = M.window_of(mine)[:2]
+        directory = M.evidence_dir(other)
+        os.makedirs(directory, exist_ok=True)
+        with open(os.path.join(directory, "2026-03.far.jsonl"), "wb") as fh:
+            fh.write(b"\xff\xfe not utf-8\n")
+        far_window = M.other_tree_runs(root, window=window)
+        far_full = M.other_tree_runs(root)
+        # The twin: the same unreadable file for a month the window touches
+        # is named, so the skip above is the month and not a blind spot.
+        march = calendar.timegm((2026, 3, 10, 0, 0, 0))
+        near_window = M.other_tree_runs(root, window=(march, march + 600))
+        check("otn1 A FOREIGN FILE FOR A MONTH THE WINDOW DOES NOT TOUCH IS NOT "
+              "PARSED - an unreadable one raises no unknown tree: %r"
+              % (far_window,),
+              far_window == {"rows": [], "unknown": []})
+        check("otn2 ...and the same file is read when the window touches its "
+              "month, and when no window is given: %r / %r"
+              % (near_window["unknown"], far_full["unknown"]),
+              [u["tree"] for u in near_window["unknown"]] == [other]
+              and "2026-03.far.jsonl" in near_window["unknown"][0]["why"]
+              and [u["tree"] for u in far_full["unknown"]] == [other])
+        os.remove(os.path.join(directory, "2026-03.far.jsonl"))
+
+        _write_ledger(root, [mine], name="2026-09.same.jsonl")
+        _write_ledger(other, [mine], name="2026-09.same.jsonl")
+        own_bytes = os.path.join(M.evidence_dir(root), "2026-09.same.jsonl")
+        theirs = os.path.join(directory, "2026-09.same.jsonl")
+        with open(own_bytes, "rb") as a, open(theirs, "rb") as b:
+            identical = a.read() == b.read()
+        check("otn3 A FOREIGN FILE WHOSE BYTES ARE THIS TREE'S OWN contributes "
+              "no row: %r" % (M.other_tree_runs(root)["rows"],),
+              identical and M.other_tree_runs(root)["rows"] == []
+              and M.other_tree_runs(root, window=window)["rows"] == [])
+        # Twins: a file of the same name and size but other bytes, and one of
+        # another size, are both read.
+        _write_ledger(other, [dict(mine, runId="MINF")], name="2026-09.same.jsonl")
+        same_size = [r["runId"] for r in M.other_tree_runs(root)["rows"]]
+        beside = {"runId": "BESIDE", "ts": "2026-09-01T10:06:00Z",
+                  M.STARTED_KEY: "2026-09-01T10:02:00Z", "status": "passed"}
+        _write_ledger(other, [mine, beside], name="2026-09.same.jsonl")
+        longer = [r["runId"] for r in M.other_tree_runs(root)["rows"]]
+        check("otn4 ...but a file of the same name and size with other bytes, "
+              "or of another size, is read: %r / %r" % (same_size, longer),
+              same_size == ["MINF"] and longer == ["MINE", "BESIDE"])
+
+        os.remove(theirs)
+        before = {"runId": "BEFORE", "ts": "2026-09-01T09:59:00Z",
+                  M.STARTED_KEY: "2026-09-01T09:50:00Z", "status": "passed"}
+        nostamp = {"runId": "NOSTAMP", "status": "passed"}
+        # A `ts` before the window with no start and no duration places the
+        # run nowhere, so the comparison reports it as undecided; dropping it
+        # by `ts` would turn that sentence into silence.
+        unplaced = {"runId": "UNPLACED", "ts": "2026-09-01T09:58:00Z",
+                    "status": "passed"}
+        _write_ledger(other, [before, beside, nostamp, unplaced],
+                      name="2026-09.rows.jsonl")
+        narrowed = M.other_tree_runs(root, window=window)["rows"]
+        full = M.other_tree_runs(root)["rows"]
+        names = ("BEFORE", "BESIDE", "NOSTAMP", "UNPLACED")
+        pick = lambda got: sorted(r["runId"] for r in got
+                                  if r["runId"] in names)
+        said = lambda got: M.shared_the_machine(
+            [mine], mine, foreign=got)[0]
+        unsure = lambda got: sorted(
+            r["runId"] for r in M.undecided_neighbours(
+                [mine], mine, M.RUNNER_GATE, foreign=got))
+        check("otn5 A FOREIGN ROW WHOSE WINDOW ENDED BEFORE THE RUN BEGAN is not "
+              "carried, a row that ends inside it or carries no stamp is, and "
+              "the machine's answer is the same either way: %r / %r"
+              % (pick(narrowed), pick(full)),
+              pick(narrowed) == ["BESIDE", "NOSTAMP", "UNPLACED"]
+              and pick(full) == ["BEFORE", "BESIDE", "NOSTAMP", "UNPLACED"]
+              and [r["runId"] for r in said(narrowed)]
+              == [r["runId"] for r in said(full)] == ["BESIDE"])
+        check("otn6 ...and a row that reads a `ts` before the window but places "
+              "itself nowhere is carried, so the runs the machine line cannot "
+              "place are the same with and without the window: %r / %r"
+              % (unsure(narrowed), unsure(full)),
+              unsure(narrowed) == unsure(full) == ["NOSTAMP", "UNPLACED"])
+    finally:
+        _harness.remove_tree(base)
+
+
 def _sweep_time_cases(check):
     """(swt) A sweep's printed seconds - and the slots a file held - ride on
     each file's entry beside its count, absent (never zero) when the row printed
@@ -14046,7 +14243,9 @@ STAGES = (("rd-block", "_record_digest_cases"),
           ("swr-block", "_sweep_row_cases"),
           ("swk-block", "_sweep_keep_cases"),
           ("swt-block", "_sweep_time_cases"),
-          ("fid-block", "_full_identity_cases"))
+          ("fid-block", "_full_identity_cases"),
+          ("ot-block", "_other_tree_cases"),
+          ("otn-block", "_other_tree_narrowing_cases"))
 # The prefix of the directory a full run's blocks report into.
 _STAGE_PREFIX = "evidence-io-stages-"
 

@@ -300,7 +300,7 @@ def _cases(check):
         "#!/bin/sh\nprintf 'x\\n' >> '%s'\nexec '%s' \"$@\"\n"
         % (counter, sys.executable))
 
-    real_dir = os.path.dirname(sys.executable)
+    real_dir = _harness.python3_shim(root)
 
     # ------------------------------------------------- the allow cases, first
     ok = _drive(sh, fixture_launcher, "hook.py", "ask", real_dir)

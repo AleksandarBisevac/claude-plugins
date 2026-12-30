@@ -3369,6 +3369,18 @@ def _cases(check):
           "task owns. This is the case the second report says stopped it reading "
           "green as verified: %r" % (_miss,),
           _miss == [])
+    _dir_hit, _dir_b = M.coverage(["docs"], set(["docs/x.md"]))
+    _dir_miss, _dir_b2 = M.coverage(["docs"], set(["doc/x.md"]))
+    check("cvdir1 A DECLARED DIRECTORY IS NAMED BY A RUN NAMING A FILE UNDER IT, "
+          "by `_task_outputs.covers`, the one rule for what a declared path "
+          "holds: `docs` is in the overlap and the complement does not list "
+          "it; THE TWIN, a run naming `doc/x.md`, a sibling sharing only a "
+          "prefix, still lists it (the arm that answers true for any named "
+          "path reads red there): %r / %r"
+          % ((_dir_hit, _dir_b), (_dir_miss, _dir_b2)),
+          _dir_hit == ["docs"]
+          and "declared but not named by the run: docs" not in _dir_b
+          and "declared but not named by the run: docs" in _dir_b2)
     _cross, _b3 = M.coverage(["src/parser.ts"], set(["tests/lexer.spec.ts"]))
     check("cv5d ...and a test named after a DIFFERENT file is not a match. The "
           "match only widens onto test-shaped paths and only onto the exact stem "
@@ -10602,6 +10614,84 @@ def _crowd_cases(check):
         _harness.remove_tree(root)
 
 
+def _other_tree_machine_cases(check):
+    """The machine line reads the gate runs of every worktree of the repository,
+    names the tree of one that overlapped, and says so - instead of claiming
+    solitude - for a worktree whose ledger cannot be read."""
+    base = os.path.realpath(_harness.fixture_root("run-test-gate-trees-"))
+    try:
+        root = os.path.join(base, "main")
+        other = os.path.join(base, "other")
+        git = ("git", "-C", root)
+        _harness.git(None, "init", "-q", root, prefix=("git",))
+        _harness.git(None, "-c", "user.email=fixture@example.com",
+                     "-c", "user.name=Fixture", "-c", "commit.gpgsign=false",
+                     "commit", "-q", "--allow-empty", "-m", "fixture", prefix=git)
+        _harness.git(None, "worktree", "add", "-q", "-b", "other", other,
+                     prefix=git)
+        os.makedirs(os.path.join(root, ".claude"))
+        with open(os.path.join(root, ".claude", "audit.config.json"), "w") as fh:
+            json.dump({"manifestPath": "docs/audit/audit-plan.json"}, fh)
+        mine = {"runId": "B", _ev_io.STARTED_KEY: "2026-09-26T15:49:37Z",
+                "ts": "2026-09-26T15:50:39Z", "scope": "task", "status": "passed"}
+        beside = {"runId": "A", _ev_io.STARTED_KEY: "2026-09-26T15:49:00Z",
+                  "ts": "2026-09-26T15:50:00Z", "scope": "task",
+                  "status": "passed"}
+        apart = dict(beside, ts="2026-09-26T15:40:30Z")
+        apart[_ev_io.STARTED_KEY] = "2026-09-26T15:40:00Z"
+
+        def put(project, rows, raw=None):
+            directory = _ev_io.evidence_dir(project)
+            if os.path.isdir(directory):
+                shutil.rmtree(directory)
+            os.makedirs(directory)
+            name = "2026-09.t.jsonl"
+            with open(os.path.join(directory, name), "wb") as fh:
+                if raw is not None:
+                    fh.write(raw)
+                for r in _ev_io.chain_file(rows, name):
+                    fh.write((json.dumps(r) + "\n").encode("utf-8"))
+
+        def line():
+            lines = []
+            M._say_who_else_was_running(root, {"status": "passed"}, mine,
+                                        _ev_io.plan_file_of(root),
+                                        out=lines.append)
+            return [ln for ln in lines if "machine:" in ln]
+        put(root, [mine])
+        put(other, [beside])
+        got = line()
+        check("ot1 a gate run in ANOTHER WORKTREE whose window overlaps this "
+              "one is named with its tree, not passed over as solitude: %r"
+              % (got,),
+              len(got) == 1 and "1 other gate run(s) shared this window "
+              "(A (in %s))" % (other,) in got[0] and "to itself" not in got[0])
+        put(other, [apart])
+        got = line()
+        check("ot2 ...and the same tree holding only a run that ended before "
+              "this one began leaves the solitude sentence standing: %r" % (got,),
+              len(got) == 1 and "this run had the machine to itself" in got[0])
+        put(other, [], raw=b"\xff\xfe not utf-8\n")
+        got = line()
+        check("ot3 a worktree whose ledger CANNOT BE READ is named in the "
+              "machine line and the line does not say this run had the machine "
+              "to itself: %r" % (got,),
+              len(got) == 1 and "whether runs in %s overlapped is not knowable"
+              % (other,) in got[0] and "to itself" not in got[0])
+        put(other, [beside])
+        with open(os.path.join(_ev_io.evidence_dir(other), "2026-09.bad.jsonl"),
+                  "wb") as fh:
+            fh.write(b"\xff\xfe not utf-8\n")
+        got = line()
+        check("ot4 an unreadable file beside a readable overlapping run keeps "
+              "ONE machine line carrying both, since the record keeps the last "
+              "one printed: %r" % (got,),
+              len(got) == 1 and "shared this window (A (in %s))" % (other,)
+              in got[0] and "not knowable" in got[0])
+    finally:
+        _harness.remove_tree(base)
+
+
 def _full_repo(name, fullgate=("ok",), buildcommands=None, mergedhead=None,
               extra_phases=(), preamble=None):
     """A committed git repository whose plan declares `meta.fullGate`.
@@ -13339,8 +13429,10 @@ def _base_of_answer(root, mpath, run_id):
     _harness.git(root, "worktree", "add", "--detach", "--quiet", tree, "HEAD",
                  prefix=_PLAIN_GIT)
     lines = []
-    code = M.main([mpath, "P1", "--base-of", run_id, "--record", "--json",
-                   "--project-dir", root, "--tree", tree], out=lines.append)
+    with _harness.python3_on_path():
+        code = M.main([mpath, "P1", "--base-of", run_id, "--record", "--json",
+                       "--project-dir", root, "--tree", tree],
+                      out=lines.append)
     try:
         answer = json.loads(lines[-1]) if lines else None
     except ValueError:
@@ -15257,6 +15349,50 @@ def _silent_base_step_cases(check):
           no_verdict == ([], [], ["tests/test_a.py (no step of the base run "
                                   "ran it)"])
           and "no step of the base run ran it" not in repr(with_verdict))
+    _ran_no_check_base_cases(check)
+
+
+def _ran_no_check_base_cases(check):
+    """A base step that answered but measured nothing is said to have run no
+    check - for a declared step by the step's name, for a derived step's suite
+    by the suite - and a base step that named a case still measures."""
+    word = _ev_io.BASE_RAN_NO_CHECK
+    named = "the 1 suite file(s) the sweep %s" % (_ev_io.NAMED_FAILING,)
+    red = {"name": "sweep", "exit": 1, "failingSuites": ["tests/test_a.py"],
+           "failingSuitesBasis": named,
+           "failing": ["tests/test_a.py: FAIL a1 the case"]}
+    nothing = {"name": "sweep", "exit": 1, "ran": None}
+    measured = dict(nothing, failing=["tests/test_a.py: FAIL a1 the case"],
+                    failingBasis=named, failingSuites=["tests/test_a.py"],
+                    failingSuitesBasis=named)
+    silent = M._charge_step(red, [nothing])
+    seen = M._charge_step(red, [measured])
+    check("rn1 A DECLARED STEP WHOSE BASE STEP OF ITS NAME ANSWERED BUT RAN NO "
+          "CHECK reads so, with the exit: %r; THE TWIN, the base step naming "
+          "a case, is measured and never reads so (an arm skipped, or one "
+          "that fires for any answered step, reads red here): %r"
+          % (silent, seen),
+          silent == ([], [], ["sweep (%s (exit 1, nothing counted or named))"
+                              % (word,)])
+          and word not in repr(seen))
+
+    derived = dict(red, name="%srelated: tests/test_a.py"
+                   % (_ev_io.DERIVED_STEP_PREFIX,))
+    ran = dict(nothing, name="%srun: tests/test_a.py"
+               % (_ev_io.DERIVED_STEP_PREFIX,))
+    green = dict(ran, exit=0)
+    quiet = M._charge_step(derived, [ran])
+    clean = M._charge_step(derived, [green])
+    check("rn2 A DERIVED STEP'S SUITE answered by a base step that ran it and "
+          "measured nothing carries the ran-no-check word, not `no step of "
+          "the base run ran it`, so the drive reads the base as having run "
+          "nothing: %r; THE TWIN, the base step that exited 0, answers and "
+          "carries neither: %r" % (quiet, clean),
+          quiet == ([], [], ["tests/test_a.py (%s (exit 1, nothing counted "
+                             "or named))" % (word,)])
+          and "no step of the base run ran it" not in repr(quiet)
+          and word not in repr(clean)
+          and "no step of the base run ran it" not in repr(clean))
 
 
 def _shared_tree_declared_cases(check):
@@ -17322,7 +17458,9 @@ def _recorder_repo(prefix, declared=("src/f1.txt",), plan_edit=False):
     for sub in (("docs", "audit", "phases"), (".claude",), ("src",),
                 ("gate-out",)):
         os.makedirs(os.path.join(root, *sub))
-    gate = '"%s" gate.py' % (sys.executable.replace("\\", "/"),)
+    # `python3`, resolved through `_harness.python3_on_path()` by the runs below:
+    # the interpreter's own path is redacted to a token wherever a plan records it.
+    gate = "python3 gate.py"
     mpath = os.path.join(root, "docs", "audit", "audit-plan.json")
     files = (
         (".claude/audit.config.json",
@@ -17367,8 +17505,9 @@ def _recorder_task_run(root, mpath, task_fails):
     with open(os.path.join(root, "gate-out", "task.json"), "w",
               newline="\n") as fh:
         fh.write(json.dumps(task_fails))
-    M.main([mpath, "P1", "--task", "P1.1", "--project-dir", root, "--record"],
-           out=lambda _line: None)
+    with _harness.python3_on_path():
+        M.main([mpath, "P1", "--task", "P1.1", "--project-dir", root,
+                "--record"], out=lambda _line: None)
     rows = [r for r in _ev_io.read_rows(root, manifest_path=mpath)["rows"]
             if r.get("taskId") == "P1.1"
             and r.get("scope") != _ev_io.BASE_SCOPE]
@@ -20769,6 +20908,7 @@ STAGES = (("grl-block", "_gate_resource_cases"),
           ("rs-block", "_shared_records_cases"),
           ("grp-block", "_group_cases"),
           ("crd-block", "_crowd_cases"),
+          ("otm-block", "_other_tree_machine_cases"),
           ("fsc-block", "_full_scope_cases"),
           ("lay-block", "_layout_project_cases"),
           ("fro-block", "_full_review_only_cases"),

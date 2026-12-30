@@ -17684,7 +17684,7 @@ def _batch_stdin_cases(check, project, batch, tree_bytes, section, heredoc):
         for part in ("commands", "agents", "reference"):
             shutil.copytree(os.path.join(_output.PLUGIN_ROOT, part),
                             os.path.join(scratch, part))
-        doc_ceiling = mc.DOC_CEILINGS[0][1] if ceiling else 1
+        doc_ceiling = dict(mc.DOC_CEILINGS)["reference/orchestrator.md"]
         with open(os.path.join(scratch, "reference", "orchestrator.md"), "a",
                   encoding="utf-8") as fh:
             fh.write("R" * doc_ceiling)

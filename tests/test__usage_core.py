@@ -1087,17 +1087,62 @@ def _read_price_cases(check):
           "returns the figure its OWN stamp names (3.0/MTok input), never "
           "the new table's (999.0): %r" % (_rs_priced[0]["costUSD"],),
           abs(_rs_priced[0]["costUSD"] - 3.0) < 1e-9)
-    # The allow twin: a stamp of None (the row was unpriced when written)
-    # must not fall back to the table either - it stays unpriced.
-    _rs_unpriced_row = dict(_rb_row("2026-09-01T10"), rate=None,
-                            rateEffectiveFrom=None, rateAsOf=None,
-                            rateSource=None)
-    _rs_unpriced = M.priced_at_read([_rs_unpriced_row], _rb_table)["rows"]
-    check("rs2 a row stamped with NO rate (unpriced when written) stays "
-          "unpriced at read time too, rather than being guessed from "
-          "whatever table it is handed",
-          _rs_unpriced[0].get("costUSD") is None
-          and _rs_unpriced[0].get("unpriced") is True)
+    # A row stamped None (metered while its model had no price) records no
+    # price, so it is read-priced against the table in force. Fixture values:
+    # the table prices the model at 7.0/MTok input, which the old behaviour
+    # (costUSD None, kind stamped) cannot produce.
+    _rs_priced_table = {"claude-dated-9": {"in": 7.0, "out": 7.0,
+                                           "cacheW5m": 7.0, "cacheW1h": 7.0,
+                                           "cacheR": 7.0}}
+    _rs_none_row = dict(_rb_row("2026-09-01T10"), rate=None, unpriced=True,
+                        costUSD=None, rateEffectiveFrom=None, rateAsOf=None,
+                        rateSource=None)
+    _rs_absent_row = {k: v for k, v in _rs_none_row.items() if k != "rate"}
+    _rs_none = M.priced_at_read([_rs_none_row], _rs_priced_table)
+    _rs_absent = M.priced_at_read([_rs_absent_row], _rs_priced_table)
+    check("rs2 a row holding rate None, read against a table that now prices "
+          "its model, takes the table's cost (7.0), kind 'table', the row's "
+          "own date as the basis, and loses its stale unpriced marker: %r"
+          % (_rs_none["rows"][0],),
+          abs((_rs_none["rows"][0]["costUSD"] or -1.0) - 7.0) < 1e-9
+          and _rs_none["rows"][0].get("priceKind") == "table"
+          and _rs_none["rows"][0].get("priceAt") == "2026-09-01"
+          and "unpriced" not in _rs_none["rows"][0])
+    check("rs2b ...counted as read-priced, not stamped: %r"
+          % (_rs_none["mix"],),
+          _rs_none["mix"]["readPriced"] == 1 and _rs_none["mix"]["stamped"] == 0
+          and _rs_none["mix"]["unpriced"] == 0)
+    check("rs2c ...and a row with no rate key at all prices the same way: %r"
+          % (_rs_absent["rows"][0],),
+          abs((_rs_absent["rows"][0]["costUSD"] or -1.0) - 7.0) < 1e-9
+          and _rs_absent["rows"][0].get("priceKind") == "table")
+    # The twin: the table still lacks the model, so the row stays unpriced -
+    # a mutation pricing every None-rate row at some default goes red here.
+    _rs_still = M.priced_at_read(
+        [_rs_none_row], {"claude-other-1": _rs_priced_table["claude-dated-9"]})
+    check("rs2d the same row against a table that still lacks the model stays "
+          "unpriced, with its tokens counted: %r" % (_rs_still["rows"][0],),
+          _rs_still["rows"][0].get("costUSD") is None
+          and _rs_still["rows"][0].get("unpriced") is True
+          and _rs_still["mix"]["unpriced"] == 1
+          and _rs_still["mix"]["unpricedTokens"] == 1000000)
+    # A real stamp keeps its price when the table's price for the model moves
+    # (a mutation re-pricing every row from the table goes red here), and its
+    # kind says so; a row whose model the table never priced stamps nothing.
+    _rs_keep = M.priced_at_read([_rs_row], _rs_priced_table)["rows"][0]
+    check("rs3 a row with a real stamped rate keeps its stamped price (3.0) "
+          "when the table now prices its model at 7.0, kind 'stamped': %r"
+          % (_rs_keep,),
+          abs((_rs_keep["costUSD"] or -1.0) - 3.0) < 1e-9
+          and _rs_keep.get("priceKind") == "stamped"
+          and "priceAt" not in _rs_keep)
+    # A stamp that is neither None nor a rate dict is not a recorded absence of
+    # a price: it stays unpriced instead of being read-priced.
+    _rs_junk = M.priced_at_read([dict(_rs_none_row, rate="x")],
+                                _rs_priced_table)["rows"][0]
+    check("rs4 a rate that is neither None nor a rate row stays unpriced: %r"
+          % (_rs_junk,),
+          _rs_junk.get("costUSD") is None and _rs_junk.get("unpriced") is True)
 
 
 # --- rp: one price table per project, whichever surface asks -------------------

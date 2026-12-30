@@ -930,9 +930,10 @@ def _declared_covers(entry, path):
     """Whether a task's `files` entry covers `path`: the entry itself, or
     anything under it as a directory. THE SAME RULE AS `_task_outputs.covers`,
     which the plan gate and the commit scope read, and spelled here because
-    this module sits below `_task_outputs` and may not import it - the suite
-    holds the two to one answer. A `:line-range` suffix is dropped, and no
-    character of an entry is a pattern: `app/[id]/page.tsx` is one file."""
+    this module and `_task_outputs` share a layer and the layer lint refuses a
+    same-layer import as it refuses a downward one - the suite holds the two
+    to one answer. A `:line-range` suffix is dropped, and no character of an
+    entry is a pattern: `app/[id]/page.tsx` is one file."""
     if not entry or not path:
         return False
     e = re.sub(r":[0-9][0-9,-]*\Z", "", str(entry).replace("\\", "/")).rstrip("/")

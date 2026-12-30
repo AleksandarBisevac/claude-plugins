@@ -97,7 +97,9 @@ declared; the drive asks it, too, of the tree it builds at a red's base commit, 
 gives the `.worktreeinclude` files. It reads the record the setup leaves in the checkout's git directory and runs nothing
 while that record names the configured command as completed; an absent record, one naming another
 command, or one recording a failure runs the setup again. With no setup declared there is nothing
-to run and no record is read or written. The phase driver asks this before every gate it runs in
+to run and no setup record is read or written; a `--tree` other than the checkout still gets the
+`.worktreeinclude` files, so a tree built at a commit holds the same ignored inputs, an `.env`
+say, as the one it is compared with. The phase driver asks this before every gate it runs in
 the phase checkout — the re-gate after a wave member's integration and the phase gate at
 sign-off — so a gate there never measures a missing `node_modules` instead of the code.
 

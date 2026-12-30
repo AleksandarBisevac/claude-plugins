@@ -773,7 +773,6 @@ def _review_record_cases(check):
           len(r["conflicts"]) == 1 and "a" * 40 in r["conflicts"][0]["reason"])
 
 
-
 # The phase steps' timings: several entries share a head (the invariants and the
 # lint probe of one sign-off), so the union is keyed on kind, start and head.
 def _with_timing(entries):

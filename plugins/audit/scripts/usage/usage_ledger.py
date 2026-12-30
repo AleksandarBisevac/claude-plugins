@@ -969,8 +969,9 @@ def scan_transcripts(transcript_path, session_id, cursor, manifest, opts):
                             subject=opts.get("sessionSubject"))
     pricing = opts.get("pricing")
     # The table's OWN date and source - never a rate itself, so these travel
-    # with a row even when its model carries none (`rate` stamps None, these
-    # two still stamp what the table it was checked against claimed to be).
+    # with a row even when its model carries none (the row then has no `rate`
+    # key and `priced_at_read` prices it against whatever table it is handed;
+    # these still say what the table it was checked against claimed to be).
     pricing_as_of = opts.get("pricingAsOf")
     # The shipped rows dated apart from that table (`resolve_pricing`'s
     # `rowAsOf`): a row's stamp is ITS date, not the table's.
@@ -1015,9 +1016,12 @@ def scan_transcripts(transcript_path, session_id, cursor, manifest, opts):
             # and the table's own source/asOf/basis - so a later price change can
             # never rewrite this figure: `priced_at_read` prices a stamped
             # row from its own stamp, never from whatever table it is handed.
+            # A model the table does not price has no rate to stamp, so the
+            # row carries no `rate` key and `unpriced` says why.
             at_date = bucket_date(bucket)
             rate, effective_from = rate_for_stamp(model, pricing, at_date)
-            row["rate"] = rate
+            if rate is not None:
+                row["rate"] = rate
             row["rateEffectiveFrom"] = effective_from
             row["rateAsOf"] = rate_as_of(model, {
                 "table": pricing, "asOf": pricing_as_of,
@@ -1573,6 +1577,25 @@ def project_pricing(manifest, manifest_path=None, project_dir=None):
         except (OSError, ValueError):
             config = None
     return resolve_pricing(manifest, config if isinstance(config, dict) else None)
+
+
+def scan_pricing_opts(resolved):
+    """The pricing half of `scan_transcripts`' options, from ONE resolved
+    pricing (`project_pricing`'s or `resolve_pricing`'s answer).
+
+    Every caller that scans a transcript takes its table, the table's date,
+    the dates of rows dated apart from it, its source and its basis from
+    here, so a row stamps the same `rateAsOf` whichever path wrote it. None,
+    or a pricing missing a key, yields None for that key - the stamps a row
+    writes for a table that declared nothing."""
+    resolved = resolved if isinstance(resolved, dict) else {}
+    return {
+        "pricing": resolved.get("table"),
+        "pricingAsOf": resolved.get("asOf"),
+        "pricingRowAsOf": resolved.get("rowAsOf"),
+        "pricingSource": resolved.get("source"),
+        "pricingBasis": resolved.get("basis"),
+    }
 
 
 def read_ledger(ledger_dir, since=None, until=None):

@@ -2172,6 +2172,8 @@ def _wide_growth_cases(check):
           "step, and gives up on a clock that never moves within its wall budget, "
           "answering the step it saw (none)",
           abs(found - tick) < 1e-12 and frozen == 0.0, "%r / %r" % (found, frozen))
+
+
 def _cases(check):
     _harness.stage(check, "cp-read", _pointer_reading_cases)
     _harness.stage(check, "cp-door", _pointer_door_cases)

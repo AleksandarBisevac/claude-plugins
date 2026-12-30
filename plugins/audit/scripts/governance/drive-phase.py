@@ -1060,6 +1060,12 @@ STOP_RECORDED = "stop recorded"
 # written (`open_dispatch`), a stop recorded or changed on the phase (`park`).
 HANDED_OUT_KEY = "handedOut"
 STOP_RECORDED_KEY = "stopRecorded"
+# The ctx key `write_drive_record` lists, by what each was, the records it
+# changed, and the did-clause that names one: a record written leaves a change
+# even when its only did-clause is a lock it waited out. A stop `park` recorded
+# is named by `STOP_RECORDED_KEY` instead.
+RECORDS_WRITTEN_KEY = "recordsWritten"
+RECORD_WRITTEN = "record written: "
 # The first line `--explain` prints.
 EXPLAIN_READ_ONLY = ("read-only: --explain changed nothing and started nothing; "
                      "it prints what the last signal stood for")
@@ -3076,7 +3082,11 @@ def write_drive_record(ctx, change, what, task_id=None, phase_key=None):
     machine paths and revalidated; raise ValueError naming `what` when it was
     not written. A new stop or answer in the phase's record is appended to the
     journal as well (`_drive_rows`): the record keeps only the newest of each,
-    and every caller writes through here. Returns the record as written."""
+    and every caller writes through here. A record that came out different
+    from the one the lock found is listed under `RECORDS_WRITTEN_KEY` as
+    `what`, except a list under `phase_key` (the stage timings), which is a
+    measurement and no change to what the phase holds. Returns the record as
+    written."""
     try:
         path, sharded = _evio._phase_file(ctx["manifest"], ctx["phase"])
     except (OSError, ValueError) as exc:
@@ -3092,16 +3102,17 @@ def write_drive_record(ctx, change, what, task_id=None, phase_key=None):
     # The record as the lock found it, and whether `change` put an answer
     # there. The latter is read by identity, not equality: the same word and
     # reason given within one stamp compare equal to the answer before them.
-    seen = {"before": {}, "answered": False}
+    seen = {"before": {}, "answered": False, "changed": False}
 
     def scrubbed(held):
-        if drive:
-            seen["before"] = json.loads(json.dumps(held))
-            earlier = held.get("answer")
+        seen["before"] = json.loads(json.dumps(held))
+        earlier = held.get("answer") if drive else None
         made = change(held)
         if drive:
             seen["answered"] = made.get("answer") is not earlier
-        return _mio.scrubbed_plan(path, {key: made})[key]
+        made = _mio.scrubbed_plan(path, {key: made})[key]
+        seen["changed"] = made != seen["before"]
+        return made
 
     def checked(body):
         new, problem, record = _put_drive(body, sharded, ctx["phase"], scrubbed,
@@ -3140,6 +3151,8 @@ def write_drive_record(ctx, change, what, task_id=None, phase_key=None):
         ctx["did"].append("waited out the plan index lock (held by another "
                           "run) %d time%s before writing %s" % (
                               waited, "" if waited == 1 else "s", what))
+    if seen["changed"] and phase_key is None:
+        ctx.setdefault(RECORDS_WRITTEN_KEY, []).append(what)
     if got["releaseRefused"]:
         warn(ctx, "%s written on phase %s: %s" % (what, ctx["phase"],
                                                    got["releaseRefused"]))
@@ -3411,7 +3424,8 @@ def kept_whole_clause(clause):
     """Whether `signal_line` carries a did-clause whole, never cut to `+N`: an
     answer not applied, the hand-out a dispatch wrote, and `changed nothing`."""
     return unmet_answer_clause(clause) or _flat(clause) in (
-        DISPATCH_WRITTEN, STOP_RECORDED, CHANGED_NOTHING)
+        DISPATCH_WRITTEN, STOP_RECORDED, CHANGED_NOTHING) \
+        or _flat(clause).startswith(RECORD_WRITTEN)
 
 
 def park(ctx, pending):
@@ -3436,10 +3450,15 @@ def park(ctx, pending):
 
     def change(held):
         made = dict(held, stop=kept_stop(held.get("stop"), stop))
-        # The same decision computed again keeps its stop as it was: no write.
+        # The same decision computed again leaves its stop as it was, so the
+        # step does not report a stop recorded; the record is still rewritten.
         ctx[STOP_RECORDED_KEY] = made["stop"] != held.get("stop")
         return made
-    write_drive_record(ctx, change, "the %s stop" % (pending["decision"],))
+    what = "the %s stop" % (pending["decision"],)
+    write_drive_record(ctx, change, what)
+    # `STOP_RECORDED_KEY` already names this write.
+    ctx[RECORDS_WRITTEN_KEY] = [w for w in ctx.get(RECORDS_WRITTEN_KEY) or []
+                                if w != what]
     ctx[PRINTED_DECISION] = decision_identity(pending)
     return rendered
 
@@ -3850,7 +3869,8 @@ def writer_skill_reading(ctx, task):
         invoked = []
         for names in readings:
             invoked += [n for n in names if n not in invoked]
-    _missing, why = uninvoked_skills(dict(run, carried=invoked))
+    _missing, why = uninvoked_skills(dict(run, carried=invoked,
+                                          resumed=run.get("session")))
     return {"declared": run.get("declared") or [], "invoked": invoked,
             "why": why}
 
@@ -4383,12 +4403,6 @@ def read_sessions(path):
     return runs
 
 
-def _bare_skill(name):
-    """A skill name without its plugin qualifier: `audit:x` and `x` are one
-    skill to the Skill tool's caller, who may spell either."""
-    return name.rsplit(":", 1)[-1]
-
-
 def resumed_session(argv):
     """The session id a dispatch's command resumes (the word after `--resume`),
     or None for a dispatch that starts a fresh session."""
@@ -4472,8 +4486,8 @@ def uninvoked_skills(run):
                       "recorded: its record carries no skillsInvoked"
                       % (", ".join(declared),))
     invoked = run.get("carried", own)
-    called = set(_bare_skill(n) for n in (invoked if invoked is not None else own))
-    missing = [n for n in declared if _bare_skill(n) not in called]
+    called = set(_areas.bare_skill(n) for n in (invoked if invoked is not None else own))
+    missing = [n for n in declared if _areas.bare_skill(n) not in called]
     if invoked is None and missing:
         return None, ("whether its declared skills (%s) were invoked is not "
                       "recorded: it resumed session %s, and no reading of every "
@@ -5396,6 +5410,11 @@ CORRECTIONS_TITLE = "Operator corrections since your session started"
 CORRECTIONS_LEAD = ("These come from the operator and take precedence over the "
                     "task's description and over anything said earlier in this "
                     "session; where they disagree, the correction wins.")
+# The lead of the same section in a prompt to a fresh session, which has no
+# earlier session to speak of; it opens under the brief's own notes heading.
+FRESH_CORRECTIONS_LEAD = ("These come from the operator and take precedence "
+                          "over the task's description; where they disagree, "
+                          "the correction wins.")
 
 
 def session_prompted_at(ctx, task, session):
@@ -5415,7 +5434,7 @@ def session_prompted_at(ctx, task, session):
     return max(stamps) if stamps else None
 
 
-def correction_lines(reason=None, task=None, since=None):
+def correction_lines(reason=None, task=None, since=None, fresh=False):
     """The section a writer's prompt carries ABOVE the failing lines or
     findings: the operator's `--reason` given with the answer, then the
     operator notes on `task` the session has not been shown, each verbatim,
@@ -5424,7 +5443,11 @@ def correction_lines(reason=None, task=None, since=None):
     (`_filed_returns.unattributed_note_lines`) - or [] when there is none, so
     an uncorrected resume keeps its prompt's bytes. `since` is the session's
     newest prompt (`session_prompted_at`) for a resumed session; None for a
-    fresh one, which is given every note (`_filed_returns.prompt_notes`)."""
+    fresh one, which is given every note (`_filed_returns.prompt_notes`). A
+    `fresh` section (a prompt to a session that has no earlier one) opens
+    under the brief's own notes heading with `FRESH_CORRECTIONS_LEAD`, not
+    `CORRECTIONS_TITLE`: `since` None also reads a resumed session whose last
+    prompt is not on record, which keeps the correction title."""
     items = ["- Reason given with this answer: %s" % (reason,)] \
         if isinstance(reason, str) and reason.strip() else []
     operator, unattributed = _fr.prompt_notes(task or {}, since)
@@ -5432,7 +5455,9 @@ def correction_lines(reason=None, task=None, since=None):
     below = _fr.unattributed_note_lines(unattributed)
     if not items:
         return below
-    return ["%s:" % (CORRECTIONS_TITLE,), CORRECTIONS_LEAD] + items + [""] + below
+    head = ([BRIEF_NOTE_HEADINGS[0], FRESH_CORRECTIONS_LEAD] if fresh
+            else ["%s:" % (CORRECTIONS_TITLE,), CORRECTIONS_LEAD])
+    return head + items + [""] + below
 
 
 def resumed_corrections(ctx, task, session, reason=None):
@@ -6932,7 +6957,8 @@ def _base_in(ctx, phase, row, head, holder, started=None,
     (`base_unrunnable`). `red_tree` is the member tree the red ran in, None
     for the project: the base carries the recorder's writes of the tree the
     red read (`--recorder-from`). `setup` is `base_tree_setup`'s outcome in
-    the tree, None when no setup is declared or no tree was built."""
+    the tree, None when no setup is declared (the include files are still
+    copied) or no tree was built."""
     path = os.path.join(holder, "tree")
     if _worktrees.within_tree(ctx["gitRoot"], holder):
         return None, ("%s's base not measured: the temp directory %s is inside "
@@ -7006,21 +7032,25 @@ def base_tree_setup(ctx, path, bound=None, started=None):
     """`executor.worktreeSetup` run in the base tree `path` through
     `manage-worktrees.py phase-setup` - the same verb that provisions the phase
     checkout, so the setup and the `.worktreeinclude` copy are one reading of the
-    key - as `{status, error, command, cut}`; None when no setup is declared.
-    `status` is the setup's own (`ran`, `kept`, `failed`, `timeout`), or
+    key - as `{status, error, command, cut}`; None when no setup is declared and
+    the verb answered. With no setup declared the verb is still asked: it copies
+    the `.worktreeinclude` files into the tree and runs nothing, so a base tree
+    holds the same ignored inputs as the tree the red ran in. `status` is the setup's own (`ran`, `kept`, `failed`, `timeout`), or
     `refused` when the verb answered no setup record at all, or `cut` when the
     verb was held to `bound` seconds (None holds it to none) and stopped there:
-    `cut` is then why, else None. `started(pid)` is called once the verb's
+    `cut` is then why, else None. `seconds` is how long a setup that `ran`
+    took, None for any other outcome: only a completed run is a duration to
+    plan the next one by. `started(pid)` is called once the verb's
     process exists, as `run_verb_bounded` calls it."""
     command = _doctor_setup.worktree_setup_command(ctx.get("config"))
-    if not command:
-        return None
     code, out, err, cut = run_verb_bounded(ctx, "manage-worktrees.py", [
         "phase-setup", ctx["manifest"], "--project", ctx["project"],
         "--tree", path, "--json"], bound, started)
+    if not command and cut is None and code == 0:
+        return None
     if cut is not None:
         return {"status": "cut", "error": cut, "command": command,
-                "cut": cut}
+                "cut": cut, "seconds": None}
     try:
         made = json.loads(out)
     except ValueError:
@@ -7032,8 +7062,11 @@ def base_tree_setup(ctx, path, bound=None, started=None):
         else "refused")
     error = "" if status in BASE_SETUP_DONE else _clip(
         (made.get("error") or err or out or "exit %d" % (code,)).strip(), 400)
+    seconds = ran.get("seconds") if status == "ran" else None
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
+        seconds = None
     return {"status": status or "refused", "error": error,
-            "command": command, "cut": None}
+            "command": command, "cut": None, "seconds": seconds}
 
 
 def base_unrunnable(answer):
@@ -7534,6 +7567,104 @@ def base_reading_for(ctx, phase, task, text, tree=None):
     return step, use, unknown
 
 
+def recorded_setup_seconds(ctx, command):
+    """How long the newest recorded run of the setup `command` took, in
+    seconds - read off the base marks of the phase's tasks, of any start
+    (`BASE_SETUP_KEY`, newest by the moment the measurement ran) - or None
+    when none completed with a duration."""
+    newest = None
+    for _task_id, _start, mark in phase_base_marks(ctx):
+        setup = mark.get(BASE_SETUP_KEY) if isinstance(mark, dict) else None
+        if not (isinstance(setup, dict) and setup.get("status") == "ran"
+                and setup.get("command") == command):
+            continue
+        seconds = setup.get("seconds")
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
+            continue
+        stamp = str(mark.get(RAN_AT) or mark.get("at") or "")
+        if newest is None or stamp >= newest[0]:
+            newest = (stamp, seconds)
+    return None if newest is None else newest[1]
+
+
+def base_setup_due(ctx, names):
+    """`(due, why)` - whether a base measurement of the red steps `names` goes
+    to the background for the setup it builds its tree with
+    (`executor.worktreeSetup`), asked once the steps alone are known to fit
+    the foreground bound. The setup's recorded seconds join the steps' mean; a
+    declared setup with no recorded duration is a duration nobody can know
+    before it runs, so it goes to the background. `(False, None)` when no
+    setup is declared."""
+    command = _doctor_setup.worktree_setup_command(ctx.get("config"))
+    if not command or not names:
+        return False, None
+    seconds = recorded_setup_seconds(ctx, command)
+    if seconds is None:
+        return True, ("its setup, `%s`, has no recorded duration, so how long "
+                      "the base tree takes to build is unknown" % (
+                          _clip(command, 80),))
+    try:
+        rows = recorded_runs(ctx)["rows"]
+    except Exception as exc:                                   # noqa: BLE001
+        return True, ("the recorded runs could not be read (%s), so the steps' "
+                      "duration beside its setup is unknown"
+                      % (type(exc).__name__,))
+    reading = _evio.gate_mean_ms(rows, names)
+    if reading is None:
+        return True, "no recorded run has measured every step of it"
+    if not _evio.outlives_foreground(reading[0] + seconds * 1000.0):
+        return False, None
+    return True, ("its setup's recorded %.0f s and its steps' recorded mean, "
+                  "%.0f s over %d run(s), together are past the %.0f s the "
+                  "Bash tool keeps a command in the foreground"
+                  % (seconds, reading[0] / 1000.0, reading[1],
+                     _evio.FOREGROUND_BOUND_MS / 1000.0))
+
+
+HOLDER_PID = re.compile(r"\bpid (\d+)\b")
+
+
+def held_gate_resource(ctx, names):
+    """`(resource, holder)` of the first machine resource a step of `names`
+    declares under `executor.gateResources` that another run holds now, read
+    from the holder file the resource lock keeps (`_locks.resource_paths`); None
+    when each is free. A holder that names a pid no longer alive is a file a
+    crash left, not a holder; one naming no pid cannot be judged and is held."""
+    declared = _config_rules.gate_resources_setting(ctx.get("config"))[0]
+    wanted = sorted({r for n in names or () for r in declared.get(n, ())})
+    ld = _locks.lock_dir(ctx["project"]) if wanted else None
+    if ld is None:
+        return None
+    for resource in wanted:
+        try:
+            with open(_locks.resource_paths(ld, resource)[1],
+                      encoding="utf-8") as fh:
+                holder = fh.read().strip()
+        except OSError:
+            continue
+        pid = HOLDER_PID.search(holder)
+        if holder and not (pid and _locks.pid_alive(int(pid.group(1))) is False):
+            return resource, holder
+    return None
+
+
+def base_wait_due(ctx, names):
+    """`(due, why)` - whether an inline base measurement of the red steps
+    `names` has a wait in front of it nobody can bound: its setup
+    (`base_setup_due`) or a resource a step holds that another run holds now
+    (`held_gate_resource`). Either sends it to the background before it runs,
+    since a wait inside the inline bound is cut and measured again."""
+    due, why = base_setup_due(ctx, names)
+    if due:
+        return due, why
+    held = held_gate_resource(ctx, names)
+    if held is None:
+        return False, None
+    return True, ("the gate resource %s is held by %s, and a wait behind it "
+                  "inside the foreground bound would be cut"
+                  % (held[0], held[1]))
+
+
 def measured_reading(ctx, phase, task, row, reading, runs, tree=None,
                      elsewhere=None):
     """`base_reading_for`'s answer once no measurement already recorded for
@@ -7555,7 +7686,10 @@ def measured_reading(ctx, phase, task, row, reading, runs, tree=None,
         if running is not None:
             join_base(ctx, task, row, running)
         else:
-            due, why = gate_in_background(ctx, _evio.red_step_names(row))
+            names = _evio.red_step_names(row)
+            due, why = gate_in_background(ctx, names)
+            if not due:
+                due, why = base_wait_due(ctx, names)
             if due:
                 return launch_base(ctx, task, row, tree, why), None, None
             held = dict({"of": row.get("runId"), "verdict": None, "run": None,
@@ -22112,7 +22246,7 @@ def cold_prompt(brief_text, task, head, lines):
     on disk was written before any note added since, so replaying its notes
     would hand the session a stale set; its start's retry reason is not a
     note and stays where the brief put it."""
-    corrections = correction_lines(None, task)
+    corrections = correction_lines(None, task, fresh=True)
     brief = strip_note_lines(brief_text, task).rstrip("\n")
     if not corrections:
         return "%s\n\n%s\n\n%s\n" % (brief, head, "\n".join(lines))
@@ -25134,7 +25268,7 @@ def skipped_review_skill(manifest, phase, body):
         return None
     named = body.get(INVOKED_FIELD) if isinstance(body, dict) else None
     listed = [str(n) for n in named] if isinstance(named, list) else []
-    if _bare_skill(skill) in [_bare_skill(n) for n in listed]:
+    if _areas.bare_skill(skill) in [_areas.bare_skill(n) for n in listed]:
         return None
     if unavailable_reason(body):
         return None
@@ -26059,9 +26193,11 @@ def next_exit(ctx, code, said, outcome_exit=False):
 
 def written_clauses(ctx):
     """The changes this step made that no did-clause of its own says: the
-    hand-out a dispatch wrote and the stop a decision recorded or changed."""
+    hand-out a dispatch wrote, the stop a decision recorded or changed, and
+    each record `write_drive_record` changed."""
     return ([DISPATCH_WRITTEN] if ctx.get(HANDED_OUT_KEY) else []) + (
-        [STOP_RECORDED] if ctx.get(STOP_RECORDED_KEY) else [])
+        [STOP_RECORDED] if ctx.get(STOP_RECORDED_KEY) else []) + [
+        RECORD_WRITTEN + what for what in ctx.get(RECORDS_WRITTEN_KEY) or []]
 
 
 def changes_of(ctx):

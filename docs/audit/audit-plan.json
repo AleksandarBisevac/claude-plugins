@@ -1498,7 +1498,7 @@
     {
       "id": "P237",
       "title": "Every open low bug is fixed before 4.1",
-      "status": "pending",
+      "status": "in_progress",
       "shard": "phases/P237.json"
     },
     {
@@ -1539,7 +1539,9 @@
       "P230.4",
       "P230.14",
       "P230.21-5a4",
-      "P230.23-5a4"
+      "P230.23-5a4",
+      "P237.2",
+      "P237.21-lrc"
     ],
     ".claude/hooks/require-claim-block.py": [
       "P37.2",
@@ -3104,7 +3106,8 @@
       "P235.2",
       "P235.4",
       "P236.2",
-      "P236.7"
+      "P236.7",
+      "P237.9"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -5256,7 +5259,8 @@
       "P235.8",
       "P235.9",
       "P235.10",
-      "P237.2"
+      "P237.2",
+      "P237.21-lrc"
     ],
     "plugins/audit/reference/phase-signoff.md": [
       "P61.5",
@@ -6209,7 +6213,10 @@
       "P236.4",
       "P236.8",
       "P236.10",
-      "P237.19"
+      "P237.19",
+      "P237.22-lrc",
+      "P237.23-lrc",
+      "P237.24-lrc"
     ],
     "plugins/audit/scripts/governance/_invariants.py": [
       "P22.5",
@@ -6877,7 +6884,9 @@
       "P238.5",
       "P238.6",
       "P237.4",
-      "P237.19"
+      "P237.19",
+      "P237.22-lrc",
+      "P237.24-lrc"
     ],
     "plugins/audit/scripts/governance/stamp-verification.py": [
       "P43.4",
@@ -7019,7 +7028,9 @@
       "P233.4",
       "P234.7",
       "P229.8",
-      "P229.15"
+      "P229.15",
+      "P237.14",
+      "P237.16"
     ],
     "plugins/audit/scripts/governance/verify-invariants.py": [
       "P55.4",
@@ -7058,7 +7069,8 @@
       "P230.8",
       "P230.11",
       "P237.2",
-      "P237.13"
+      "P237.13",
+      "P237.21-lrc"
     ],
     "plugins/audit/scripts/manifest/_branch.py": [
       "P18.2",
@@ -7204,7 +7216,8 @@
       "P224.44-m69",
       "P229.2",
       "P230.5",
-      "P231.6"
+      "P231.6",
+      "P237.10"
     ],
     "plugins/audit/scripts/manifest/_manifest_phases.py": [
       "P22.4",
@@ -11252,7 +11265,10 @@
       "P229.12",
       "P229.14",
       "P229.16",
-      "P229.22-kll"
+      "P229.22-kll",
+      "P237.4",
+      "P237.19",
+      "P237.22-lrc"
     ],
     "tools/check-example-ledgers.py: a committed row whose status is not a schema enum member is a finding, and so is a passed verdict carrying a mutated tree": [
       "P32.10"
@@ -11741,7 +11757,12 @@
       "P229.11",
       "P229.13",
       "P229.15",
-      "P229.21-kll"
+      "P229.21-kll",
+      "P237.2",
+      "P237.3",
+      "P237.14",
+      "P237.16",
+      "P237.21-lrc"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -11867,7 +11888,10 @@
       "P229.8",
       "P229.15",
       "P229.16",
-      "P236.2"
+      "P236.2",
+      "P237.8",
+      "P237.14",
+      "P237.16"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -13547,7 +13571,17 @@
       "P229.15",
       "P229.16",
       "P229.19-kll",
-      "P237.6"
+      "P237.6",
+      "P237.1",
+      "P237.2",
+      "P237.10",
+      "P237.13",
+      "P237.14",
+      "P237.15",
+      "P237.16",
+      "P237.21-lrc",
+      "P237.25-lrc",
+      "P237.26-lrc"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -14727,6 +14761,12 @@
       "P238.9",
       "P237.1",
       "P237.13",
+      "P237.14",
+      "P237.16",
+      "P237.20-lrc",
+      "P237.21-lrc",
+      "P237.25-lrc",
+      "P237.26-lrc",
       "P239.2",
       "P239.4",
       "P239.6"
@@ -15093,6 +15133,7 @@
       "P238.4",
       "P238.7",
       "P237.2",
+      "P237.21-lrc",
       "P239.3"
     ],
     "docs/research/pipeline-cost-results.md": [
@@ -15973,7 +16014,8 @@
       "P232.23",
       "P235.4",
       "P229.16",
-      "P237.2"
+      "P237.2",
+      "P237.21-lrc"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -16302,7 +16344,8 @@
       "P236.1",
       "P236.5",
       "P238.6",
-      "P237.3"
+      "P237.3",
+      "P237.14"
     ],
     "tests/test__areas.py": [
       "P131.1",
@@ -16314,7 +16357,8 @@
       "P230.8",
       "P230.11",
       "P237.2",
-      "P237.13"
+      "P237.13",
+      "P237.21-lrc"
     ],
     "tests/test__branch.py": [
       "P131.1",
@@ -16576,7 +16620,9 @@
       "P224.30-m69",
       "P224.43-m69",
       "P228.12",
-      "P230.10"
+      "P230.10",
+      "P237.2",
+      "P237.21-lrc"
     ],
     "tests/test__doctor_ado.py": [
       "P131.1",
@@ -16885,7 +16931,18 @@
       "P236.4",
       "P236.8",
       "P236.10",
-      "P237.19"
+      "P237.19",
+      "P237.1",
+      "P237.13",
+      "P237.14",
+      "P237.16",
+      "P237.20-lrc",
+      "P237.21-lrc",
+      "P237.22-lrc",
+      "P237.23-lrc",
+      "P237.24-lrc",
+      "P237.25-lrc",
+      "P237.26-lrc"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -16967,7 +17024,8 @@
       "P225.9-aqu",
       "P229.6",
       "P229.15",
-      "P236.5"
+      "P236.5",
+      "P237.16"
     ],
     "tests/test__gate_feed.py": [
       "P131.1",
@@ -17036,7 +17094,8 @@
       "P199.34-qq3",
       "P211.3",
       "P215.9",
-      "P234.7"
+      "P234.7",
+      "P237.8"
     ],
     "tests/test__json_schema.py": [
       "P131.1",
@@ -17165,6 +17224,7 @@
       "P229.16",
       "P236.5",
       "P236.8",
+      "P237.16",
       "P239.3"
     ],
     "tests/test__manifest_rules.py": [
@@ -17225,7 +17285,8 @@
       "P161.9-toy",
       "P195.5-fj9",
       "P209.2-9dw",
-      "P230.26-5a4"
+      "P230.26-5a4",
+      "P237.22-lrc"
     ],
     "tests/test__panel_composition.py": [
       "P131.1",
@@ -17519,7 +17580,16 @@
       "P229.13",
       "P229.16",
       "P229.19-kll",
-      "P237.2"
+      "P237.2",
+      "P237.1",
+      "P237.3",
+      "P237.13",
+      "P237.14",
+      "P237.15",
+      "P237.16",
+      "P237.21-lrc",
+      "P237.25-lrc",
+      "P237.26-lrc"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -17610,7 +17680,9 @@
       "P228.10",
       "P228.17-o5v",
       "P229.8",
-      "P229.15"
+      "P229.15",
+      "P237.14",
+      "P237.16"
     ],
     "tests/test__runner_output.py": [
       "P131.1",
@@ -18904,6 +18976,11 @@
       "P237.13",
       "P237.14",
       "P237.15",
+      "P237.2",
+      "P237.16",
+      "P237.21-lrc",
+      "P237.25-lrc",
+      "P237.26-lrc",
       "P239.2",
       "P239.4",
       "P239.6"
@@ -18947,7 +19024,8 @@
       "P199.9",
       "P209.18-9dw",
       "P215.40-8u5",
-      "P224.16-m69"
+      "P224.16-m69",
+      "P237.22-lrc"
     ],
     "tests/test_gen_demo_usage.py": [
       "P131.1",
@@ -19338,7 +19416,9 @@
       "P238.6",
       "P237.4",
       "P237.14",
-      "P237.19"
+      "P237.19",
+      "P237.22-lrc",
+      "P237.23-lrc"
     ],
     "tests/test_set_priority.py": [
       "P131.1"
@@ -19437,7 +19517,9 @@
       "P233.4",
       "P234.7",
       "P229.8",
-      "P229.15"
+      "P229.15",
+      "P237.14",
+      "P237.16"
     ],
     "tests/test_usage_ledger.py": [
       "P131.1",
@@ -19736,7 +19818,8 @@
       "P225.9-aqu",
       "P229.3",
       "P229.6",
-      "P229.15"
+      "P229.15",
+      "P237.16"
     ],
     "plugins/audit/scripts/status/_impact.py": [
       "P131.18-dau",
@@ -19774,7 +19857,8 @@
       "P224.39-m69",
       "P228.12",
       "P228.29-o5v",
-      "P235.8"
+      "P235.8",
+      "P237.3"
     ],
     ".claude/audit.config.json": [
       "P132.4",
@@ -22233,6 +22317,72 @@
     ],
     "changelog.d/P229.22-kll.fixed.md": [
       "P229.22-kll"
+    ],
+    "changelog.d/P237.1.fixed.md": [
+      "P237.1"
+    ],
+    "changelog.d/P237.2.fixed.md": [
+      "P237.2"
+    ],
+    "changelog.d/P237.4.fixed.md": [
+      "P237.4"
+    ],
+    "changelog.d/P237.5.fixed.md": [
+      "P237.5"
+    ],
+    "changelog.d/P237.21-lrc.fixed.md": [
+      "P237.21-lrc"
+    ],
+    "changelog.d/P237.6.fixed.md": [
+      "P237.6"
+    ],
+    "changelog.d/P237.7.fixed.md": [
+      "P237.7"
+    ],
+    "changelog.d/P237.8.fixed.md": [
+      "P237.8"
+    ],
+    "changelog.d/P237.9.fixed.md": [
+      "P237.9"
+    ],
+    "changelog.d/P237.11.fixed.md": [
+      "P237.11"
+    ],
+    "changelog.d/P237.3.documentation.md": [
+      "P237.3"
+    ],
+    "changelog.d/P237.10.fixed.md": [
+      "P237.10"
+    ],
+    "changelog.d/P237.12.fixed.md": [
+      "P237.12"
+    ],
+    "changelog.d/P237.17.fixed.md": [
+      "P237.17"
+    ],
+    "changelog.d/P237.13.fixed.md": [
+      "P237.13"
+    ],
+    "changelog.d/P237.18.fixed.md": [
+      "P237.18"
+    ],
+    "changelog.d/P237.14.fixed.md": [
+      "P237.14"
+    ],
+    "changelog.d/P237.15.fixed.md": [
+      "P237.15"
+    ],
+    "changelog.d/P237.19.fixed.md": [
+      "P237.19"
+    ],
+    "changelog.d/P237.22-lrc.fixed.md": [
+      "P237.22-lrc"
+    ],
+    "changelog.d/P237.16.fixed.md": [
+      "P237.16"
+    ],
+    "changelog.d/P237.26-lrc.fixed.md": [
+      "P237.26-lrc"
     ],
     "plugins/audit/scripts/manifest/_auto_scope.py": [
       "P239.4"
@@ -25821,7 +25971,7 @@
     {
       "id": "BUG-171-5a4",
       "title": "tests/test_audit_doctor.py sx1, sx1b, sx1c red at HEAD run directly",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-27T01:27:22Z",
       "reportedBy": null,
@@ -25831,13 +25981,13 @@
       "actual": null,
       "files": [],
       "taskId": "P237.12",
-      "fixedIn": null,
+      "fixedIn": "37f803c8d76b",
       "notes": null
     },
     {
       "id": "BUG-172-5a4",
       "title": "_impact._declared_covers docstring says _impact sits below _task_outputs; they now share the floor layer",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-27T04:06:56Z",
       "reportedBy": null,
@@ -25847,13 +25997,13 @@
       "actual": null,
       "files": [],
       "taskId": "P237.3",
-      "fixedIn": null,
+      "fixedIn": "0498f154d0d7",
       "notes": null
     },
     {
       "id": "BUG-173-5a4",
       "title": "orchestrator.md Executor skills bullet omits the file-root level resolve_skills now reads",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-27T06:29:47Z",
       "reportedBy": null,
@@ -25863,13 +26013,13 @@
       "actual": null,
       "files": [],
       "taskId": "P237.2",
-      "fixedIn": null,
+      "fixedIn": "65ccb29b0baa",
       "notes": null
     },
     {
       "id": "BUG-174-5a4",
       "title": "Low findings of the second field report's phase, carried for the next low batch",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-27T16:29:35Z",
       "reportedBy": null,
@@ -25879,13 +26029,13 @@
       "actual": null,
       "files": [],
       "taskId": "P237.15",
-      "fixedIn": null,
+      "fixedIn": "0708be76b1ec",
       "notes": null
     },
     {
       "id": "BUG-175-5a4",
       "title": "gate_in_background ignores the base setup's cost",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-27T18:28:08Z",
       "reportedBy": null,
@@ -25895,13 +26045,13 @@
       "actual": null,
       "files": [],
       "taskId": "P237.1",
-      "fixedIn": null,
+      "fixedIn": "4d3b964ca2e8",
       "notes": null
     },
     {
       "id": "BUG-176-kll",
       "title": "Four recorded CI reds are not reached by the current selector from their task's declared files",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-27T21:44:33Z",
       "reportedBy": null,
@@ -25911,13 +26061,13 @@
       "actual": null,
       "files": [],
       "taskId": "P237.6",
-      "fixedIn": null,
+      "fixedIn": "a288fd6a255f",
       "notes": null
     },
     {
       "id": "BUG-177-kll",
       "title": "run-test-gate coverage reads a declared directory entry as not named by a run that named files under it",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-28T00:54:37Z",
       "reportedBy": null,
@@ -25927,7 +26077,7 @@
       "actual": null,
       "files": [],
       "taskId": "P237.4",
-      "fixedIn": null,
+      "fixedIn": "9e3afda2ee6d",
       "notes": null
     },
     {
@@ -25949,7 +26099,7 @@
     {
       "id": "BUG-179-kll",
       "title": "test_audit_journal mr1/mr3 merge-vs-append race goes red on the windows CI cell independent of the change",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-28T06:10:05Z",
       "reportedBy": null,
@@ -25959,13 +26109,13 @@
       "actual": null,
       "files": [],
       "taskId": "P237.8",
-      "fixedIn": null,
+      "fixedIn": "f46e33883bea",
       "notes": null
     },
     {
       "id": "BUG-180-kll",
       "title": "The floor sweep on a machine whose floor interpreter is only reachable as python3.8 reds four suites",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-12-28T07:33:04Z",
       "reportedBy": null,
@@ -25975,13 +26125,13 @@
       "actual": null,
       "files": [],
       "taskId": "P237.14",
-      "fixedIn": null,
+      "fixedIn": "4e7e6f8f1449",
       "notes": null
     },
     {
       "id": "BUG-181-kll",
       "title": "tests/test__utc_stamp.py us3 can fail at a second boundary: the helper reads the coarse gmtime() clock while the case bounds it with time.time()",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-28T11:23:44Z",
       "reportedBy": null,
@@ -25991,13 +26141,13 @@
       "actual": null,
       "files": [],
       "taskId": "P237.7",
-      "fixedIn": null,
+      "fixedIn": "3ccbe2187288",
       "notes": null
     },
     {
       "id": "BUG-182-kll",
       "title": "Low findings of the gate-coverage phase review, for the low batch",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-28T11:32:32Z",
       "reportedBy": null,
@@ -26007,13 +26157,13 @@
       "actual": null,
       "files": [],
       "taskId": "P237.16",
-      "fixedIn": null,
+      "fixedIn": "f17a316b694c",
       "notes": null
     },
     {
       "id": "BUG-183-kll",
       "title": "tests/test_full_gate.py fgl10 failed once on CI's 3.8 floor leg and passes locally on 3.8",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "low",
       "reportedAt": "2026-12-28T12:58:24Z",
       "reportedBy": null,
@@ -26023,6 +26173,38 @@
       "actual": null,
       "files": [],
       "taskId": "P237.9",
+      "fixedIn": "8e4731f5ce89",
+      "notes": null
+    },
+    {
+      "id": "BUG-184-lrc",
+      "title": "af28 red at HEAD: phases P236, P237 and P238 carry no unscoped sweep in their phase gate",
+      "status": "open",
+      "severity": "med",
+      "reportedAt": "2026-12-29T01:59:17Z",
+      "reportedBy": null,
+      "description": "tests/test__affected_tests.py case af28 fails on a clean export of HEAD: every phase still to sign off must run the unscoped 'python3 tools/sweep-selftests.py', and phases P236, P238 and P237 do not. Found while running the suite for an unrelated documentation task; the plan, not the code under test, is what is short.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-185-lrc",
+      "title": "P237 review lows: findings the task reviews of the pre-4.1 low batch left open",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-29T21:21:01Z",
+      "reportedBy": null,
+      "description": "The low findings of P237's task reviews, carried at sign-off; each finding names its file and line in the phase record. Fixed in the last low batch before 4.1.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
       "fixedIn": null,
       "notes": null
     }

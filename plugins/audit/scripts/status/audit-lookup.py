@@ -2493,7 +2493,7 @@ def writer_skills_lines(skills):
 
 
 def _skill_names(names):
-    return [n.rsplit(":", 1)[-1] for n in names]
+    return [_areas.bare_skill(n) for n in names]
 
 
 def skills_review_lines(skills, reading, claimed):
@@ -2528,7 +2528,7 @@ def skills_review_lines(skills, reading, claimed):
                      "invoked %s." % (
                          ", ".join(declared) or "none", ", ".join(invoked) or "none",
                          ", ".join(n for n in declared
-                                   if n.rsplit(":", 1)[-1] not in called) or "none"))
+                                   if _areas.bare_skill(n) not in called) or "none"))
     if not isinstance(claimed, list):
         lines.append("The writer's return names no %s." % (_fr.INVOKED_FIELD,))
         return lines
@@ -2539,8 +2539,8 @@ def skills_review_lines(skills, reading, claimed):
                          _fr.INVOKED_FIELD, ", ".join(said) or "none"))
         return lines
     called, told = set(_skill_names(invoked)), set(_skill_names(said))
-    unbacked = [n for n in said if n.rsplit(":", 1)[-1] not in called]
-    untold = [n for n in invoked if n.rsplit(":", 1)[-1] not in told]
+    unbacked = [n for n in said if _areas.bare_skill(n) not in called]
+    untold = [n for n in invoked if _areas.bare_skill(n) not in told]
     if not unbacked and not untold:
         lines.append("The writer's return claims %s: %s, matching the runner's "
                      "record." % (_fr.INVOKED_FIELD, ", ".join(said) or "none"))

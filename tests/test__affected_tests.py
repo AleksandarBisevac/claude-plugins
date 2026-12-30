@@ -28,7 +28,7 @@ import _harness                                  # sets sys.path for scripts/ + 
 import _output                                     # noqa: E402
 from _output import safe_stdio                     # noqa: E402
 import _affected_tests as M                        # noqa: E402
-import _evidence_io                                # noqa: E402  (MAX_PATHS: the bound a list once was cut at)
+import _evidence_io                                # noqa: E402  (MAX_PATHS: the bound a fixture list is built past)
 
 
 LISTING = "pnpm vitest related --run --passWithNoTests --listTests {paths}"

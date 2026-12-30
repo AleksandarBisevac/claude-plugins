@@ -179,7 +179,6 @@ import os
 import shutil
 import subprocess
 import sys
-import time
 
 # The path bootstrap: byte-identical in every `.py` under `scripts/`, counted by
 # `_output.path_preamble_violations()`. It walks UP to the directory holding
@@ -297,17 +296,23 @@ def _stream_subprocess(cmd, out, stdin=None):
     return proc.wait()
 
 
-def _run_full_gate(manifest_path, project_dir, out):
+def _run_full_gate(manifest_path, project_dir, out, token=None):
     """Build and run the one delegated command, returning its exit code.
 
     NEVER RE-IMPLEMENTS THE RUN. Every flag here is `run-test-gate.py`'s own:
     `--full --record` is the measurement this file exists to make easy to
     reach. `project_dir` is ALWAYS passed - the caller's `--project-dir`, or
     the project `main` resolved for the manifest - so the runner records into
-    the very plan the red branch then reads.
+    the very plan the red branch then reads. `token` is this run's own id: the
+    runner keeps it on the row it records, which is how a run that printed no
+    evidence line is still found (`find_row`); `--share-cores` keeps the
+    runner's interactive width, since a launch token alone marks a run as
+    unattended.
     """
     cmd = [sys.executable, _loader.script_path("run-test-gate.py"),
           manifest_path, "--full", "--record"]
+    if token:
+        cmd += ["--launch", token, "--share-cores"]
     if project_dir:
         cmd += ["--project-dir", project_dir]
     return _stream_subprocess(cmd, out)
@@ -350,41 +355,22 @@ def recorded_run(lines):
     return None, None
 
 
-def start_moment(now=None):
-    """The moment a run starts, in epoch seconds FLOORED TO THE WHOLE SECOND:
-    the runner stamps a row's `ts` at whole-second precision, so an unfloored
-    start taken later within the same second would read this run's own row
-    as earlier than the run."""
-    return float(int(time.time() if now is None else now))
+def launch_token():
+    """An id no other run of this file carries, handed to the runner as its
+    `--launch` and read back off the row it recorded."""
+    return _ev.new_run_id()
 
 
-def _moment_text(epoch):
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch))
+def _full_row_of_launch(rows, token):
+    """The full row carrying the launch `token`, or None. A moment is never
+    the key: a run started in the same second as another is told apart by the
+    token alone."""
+    return _ev.run_by_launch(
+        [r for r in rows or [] if isinstance(r, dict)
+         and r.get("scope") == _ev.FULL_SCOPE], token)
 
 
-def _newest_full_since(rows, started):
-    """The newest full row stamped at or after `started` (epoch seconds) -
-    this run's, when the runner printed no evidence line at all.
-
-    BOUNDED BY THE MOMENT rather than by the head: an earlier full run at the
-    same head would otherwise be read as this one and its miss filed a second
-    time. COMPARED AS MOMENTS, never as text, through `_evidence_io`'s own
-    `stamp_moment` and `newest_row` - the one moment read and the one order
-    the ledger's readers share - because a fractional second or an offset
-    spelling sorts differently as a string than it falls in time. A `ts` that
-    names no moment is not since anything."""
-    since = [r for r in rows or [] if isinstance(r, dict)
-             and r.get("scope") == _ev.FULL_SCOPE
-             and _stamped_since(r, started)]
-    return _ev.newest_row(since)
-
-
-def _stamped_since(row, started):
-    moment = _ev.stamp_moment(row.get("ts"))
-    return moment is not None and moment >= started
-
-
-def find_row(rows, lines, started, lost):
+def find_row(rows, lines, token, lost):
     """`(row, why)` - the run this run recorded, read as a row (the plan's
     full-run record, or a frozen ledger row), or None and the sentence
     saying why nothing can be acted on.
@@ -407,11 +393,11 @@ def find_row(rows, lines, started, lost):
                           "evidence ledger's rows) hold no run with that id%s"
                           % (value, _lost_note(lost)))
         return row, None
-    row = _newest_full_since(rows, started)
+    row = _full_row_of_launch(rows, token)
     if row is None:
         return None, ("the runner printed no evidence line, and the readable "
-                      "recorded runs hold no full run stamped since %s%s"
-                      % (_moment_text(started), _lost_note(lost)))
+                      "recorded runs hold no full run carrying this run's "
+                      "launch token %s%s" % (token, _lost_note(lost)))
     return row, None
 
 
@@ -652,7 +638,7 @@ def learn_from_row(row, manifest_path, project, out):
     return {"verbs": len(plan["verbs"]), "failed": len(failed), "error": None}
 
 
-def learn(manifest_path, project, lines, started, out):
+def learn(manifest_path, project, lines, token, out):
     """Act on the run a red run recorded; return how many verbs failed."""
     try:
         recorded = _ev.read_rows(project, manifest_path=manifest_path)
@@ -660,7 +646,7 @@ def learn(manifest_path, project, lines, started, out):
         out("%s learned nothing: %s could not be read (%s)"
             % (PREFIX, RECORDED_RUNS, exc))
         return 0
-    row, why = find_row(recorded.get("rows") or [], lines, started,
+    row, why = find_row(recorded.get("rows") or [], lines, token,
                         _ev.lost_in_read(project, recorded))
     if row is None:
         out("%s learned nothing: %s" % (PREFIX, why))
@@ -1275,14 +1261,14 @@ def main(argv, out=print):
         printed.append(line)
         out(line)
 
-    started = start_moment()
-    code = _run_full_gate(args.manifest, project, tee)
+    token = launch_token()
+    code = _run_full_gate(args.manifest, project, tee, token)
     if code == E_OK:
         return code
     # LEARNING IS ADVISORY, THE VERDICT IS NOT: a row this file cannot read
     # must not turn the runner's red into a traceback with no verdict line.
     try:
-        failed = learn(args.manifest, project, printed, started, out)
+        failed = learn(args.manifest, project, printed, token, out)
     except Exception as exc:
         out("%s learned nothing: learning from the run raised %s: %s"
             % (PREFIX, type(exc).__name__, exc))
