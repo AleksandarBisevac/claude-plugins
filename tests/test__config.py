@@ -6042,9 +6042,89 @@ def _worktree_entry_cases(check):
           [e["worktree"] for e in M.worktree_entries(posix)] == ["/tmp/a/repo"])
 
 
+def _repository_trees_old_git_cases(check):
+    """`repository_trees` on a git whose `worktree list` has no `-z` (before
+    2.36): the plain form answers, and the standing approval armed in one tree
+    is still read from another. A refusal that is not about `-z` stays a refusal.
+    """
+    import subprocess
+    root = Path(os.path.realpath(_harness.fixture_root("cfg-oldgit-")))
+    real_run = subprocess.run
+    seen = []
+
+    def old_git(argv, *args, **kw):
+        if "worktree" in argv and "-z" in argv:
+            seen.append(list(argv))
+            return subprocess.CompletedProcess(
+                argv, 129, "", "error: unknown switch `z'\nusage: git worktree list")
+        if "worktree" in argv:
+            seen.append(list(argv))
+        return real_run(argv, *args, **kw)
+
+    def broken_git(argv, *args, **kw):
+        if "worktree" in argv:
+            return subprocess.CompletedProcess(argv, 128, "", "fatal: corrupt index")
+        return real_run(argv, *args, **kw)
+
+    def git(cwd, *argv):
+        return _harness.git(str(cwd) if cwd is not None else None, *argv)
+    try:
+        repo = root / "repo"
+        git(None, "init", "-q", str(repo))
+        git(repo, "commit", "-q", "--allow-empty", "-m", "base")
+        other = root / "other"
+        git(repo, "worktree", "add", "-q", "-b", "side", str(other))
+        want = sorted(os.path.realpath(str(p)) for p in (repo, other))
+        journal = repo / "docs" / "audit" / "journal"
+        journal.mkdir(parents=True)
+        arm = M.standing_entry("arm", "owner armed it", "aaa", None)
+        arm.update({"ts": "2026-11-02T08:00:00Z", "hash": "%064x" % (7,)})
+        (journal / "2026-11.aaa.jsonl").write_text(
+            json.dumps(arm) + "\n", encoding="utf-8")
+
+        subprocess.run = old_git
+        try:
+            trees, why = M.repository_trees(str(other))
+            state = M.standing_approval_across(str(other))
+        finally:
+            subprocess.run = real_run
+        got = sorted(os.path.realpath(p) for p, _label in trees)
+        asked_plain = [a for a in seen if "-z" not in a]
+        check("ot1 where git rejects -z, repository_trees asks again without it "
+              "and lists both trees, this one first, with no reason: %r"
+              % ((trees, why, seen),),
+              why is None and got == want
+              and os.path.realpath(trees[0][0]) == os.path.realpath(str(other))
+              and trees[0][1] == "side" and len(trees) == 2
+              and len(asked_plain) >= 1)
+        check("ot2 where git rejects -z, the approval armed in the other tree "
+              "is read as armed, with nothing unread: %r"
+              % ({k: state[k] for k in ("armed", "unread", "trees")},),
+              state["armed"] is True and state["unread"] == []
+              and len(state["trees"]) == 2)
+
+        subprocess.run = broken_git
+        try:
+            refused = M.repository_trees(str(other))
+        finally:
+            subprocess.run = real_run
+        check("ot3 THE TWIN OF ot1: a refusal that does not name -z is not "
+              "retried and keeps git's reason: %r" % (refused,),
+              refused[0] == [] and "corrupt index" in (refused[1] or ""))
+
+        plain = "worktree /a/one\nHEAD %s\nbranch refs/heads/m\n\nworktree /a/two\nbare\n" % ("c" * 40)
+        check("ot4 worktree_entries reads the newline form's records and leaves "
+              "the bare one out: %r" % (M.worktree_entries(plain, "\n"),),
+              [e["worktree"] for e in M.worktree_entries(plain, "\n")] == ["/a/one"])
+    finally:
+        subprocess.run = real_run
+        _harness.remove_tree(str(root))
+
+
 def _all_cases(check):
     _cases(check)
     _worktree_entry_cases(check)
+    _repository_trees_old_git_cases(check)
     _documented_key_cases(check)
     _unreadable_plan_state_cases(check)
     _resave_shard_cases(check)

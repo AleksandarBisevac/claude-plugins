@@ -1895,6 +1895,7 @@ _LISTING_VIA_NAMED = "the argv goes to `_scoped_commit.named()`, which appends `
 GIT_LISTING_EXEMPT = {
     ("_worktrees.py", "dirtiness"): _LISTING_FOLLOW_UP,
     ("_worktrees.py", "list_worktrees"): _LISTING_NO_GIT_FLOOR,
+    ("_config.py", "repository_trees"): _LISTING_NO_GIT_FLOOR,
     ("close-phase.py", "_conflict_refusal"): _LISTING_FOLLOW_UP,
     ("_invariants.py", "commit_scope"): _LISTING_FOLLOW_UP,
     ("_invariants.py", "audit_state_scope"): _LISTING_FOLLOW_UP,

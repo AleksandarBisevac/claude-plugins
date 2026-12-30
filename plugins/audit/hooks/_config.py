@@ -5140,14 +5140,15 @@ def _native_worktree_path(path):
     return os.path.normpath(path) if os.path.splitdrive(path)[0] else path
 
 
-def worktree_entries(text):
-    """The non-bare records of `git worktree list --porcelain -z` output
-    `text`, each a dict of git's keys to their values. The `worktree` value is
-    git's spelling, run through os.path.normpath only when it names a drive, so
-    a Windows path compares equal to one built natively and any other path is
-    exactly what git printed."""
+def worktree_entries(text, sep="\0"):
+    """The non-bare records of `git worktree list --porcelain` output `text`,
+    each a dict of git's keys to their values. `sep` is the line separator: NUL
+    for the `-z` form, a newline for the plain form older gits print. The
+    `worktree` value is git's spelling, run through os.path.normpath only when
+    it names a drive, so a Windows path compares equal to one built natively
+    and any other path is exactly what git printed."""
     entries, entry = [], {}
-    for line in text.split("\0") + [""]:
+    for line in text.split(sep) + [""]:
         if not line:
             if entry.get("worktree") and "bare" not in entry:
                 entries.append(entry)
@@ -5156,6 +5157,13 @@ def worktree_entries(text):
         key, _sep, value = line.partition(" ")
         entry[key] = _native_worktree_path(value) if key == "worktree" else value
     return entries
+
+
+def _rejected_z_flag(stderr):
+    """Whether git's `stderr` says it does not know the `-z` switch - git
+    before 2.36 - rather than failing at listing the trees."""
+    text = (stderr or "").lower()
+    return ("unknown switch" in text or "unknown option" in text) and "z" in text
 
 
 def repository_trees(project):
@@ -5169,13 +5177,20 @@ def repository_trees(project):
     working tree and is left out. `label` is the tree's branch, or its
     directory's name when it has none - never its absolute path, which a
     committed row would carry off the machine. A `project` in no repository
-    at all is its own only tree."""
+    at all is its own only tree. A git that does not know `-z` is asked again
+    for the plain form, whose records are newline-separated."""
     import subprocess
     here = os.path.abspath(project)
+    sep = "\0"
     try:
         done = subprocess.run(["git", "-C", here, "worktree", "list", "--porcelain", "-z"],
                               capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=10)
+        if done.returncode != 0 and _rejected_z_flag(done.stderr):
+            sep = "\n"
+            done = subprocess.run(["git", "-C", here, "worktree", "list", "--porcelain"],
+                                  capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", timeout=10)
         top = subprocess.run(["git", "-C", here, "rev-parse", "--show-toplevel"],
                              capture_output=True, text=True, encoding="utf-8",
                              errors="replace", timeout=10)
@@ -5187,7 +5202,7 @@ def repository_trees(project):
         return [], ("git worktree list refused: %s"
                     % ((done.stderr or top.stderr or "").strip() or "no reason given"))
     rel = os.path.relpath(os.path.realpath(here), os.path.realpath(top.stdout.strip()))
-    entries = worktree_entries(done.stdout)
+    entries = worktree_entries(done.stdout, sep)
     mine = os.path.realpath(here)
 
     def label_of(e):
