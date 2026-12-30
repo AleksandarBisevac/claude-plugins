@@ -29204,6 +29204,46 @@ def _held_by_cases(check):
           f_code == 0 and findings()["P1-R1"].get("fixTask") not in (None, "P1.1"))
 
 
+def _standing_stub_cases(check):
+    """(sas) A stub of the hooks config that answers `standing_use_entry` also
+    answers the reader `standing_use` asks first, `standing_approval_across`:
+    a stub with only the single-tree reader is read as a missing attribute."""
+    import ast
+
+    def stubs_without_reader(source):
+        """The line of each call naming `standing_use_entry` as a keyword but
+        not `standing_approval_across`."""
+        out = []
+        for node in ast.walk(ast.parse(source)):
+            if not isinstance(node, ast.Call):
+                continue
+            names = {k.arg for k in node.keywords}
+            if "standing_use_entry" in names \
+                    and "standing_approval_across" not in names:
+                out.append(node.lineno)
+        return sorted(out)
+
+    old = ("stub(standing_approval=lambda rows: {}, "
+           "standing_use_entry=lambda *a: {})")
+    new = ("stub(standing_approval_across=lambda project, config=None: {}, "
+           "standing_use_entry=lambda *a: {})")
+    check("sas1 a stub offering only the single-tree reader is found: %r"
+          % (stubs_without_reader(old),), stubs_without_reader(old) == [1])
+    check("sas2 TWIN: a stub offering the cross-tree reader is not: %r"
+          % (stubs_without_reader(new),), stubs_without_reader(new) == [])
+
+    left = []
+    for name in sorted(os.listdir(_output.TESTS_DIR)):
+        if not (name.startswith("test_") and name.endswith(".py")):
+            continue
+        with open(os.path.join(_output.TESTS_DIR, name), encoding="utf-8") as fh:
+            source = fh.read()
+        if "standing_use_entry" in source:
+            left.extend("%s:%d" % (name, n) for n in stubs_without_reader(source))
+    check("sas3 every stub in tests/ that answers `standing_use_entry` also "
+          "answers `standing_approval_across`: %r" % (left,), left == [])
+
+
 STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("at2-block", "_reshape_cases"),
           ("at3-block", "_flag_cases"), ("at4-block", "_start_cases"),
           ("smv-block", "_start_moved_cases"),
@@ -29261,7 +29301,8 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("rrs-block", "_red_run_surface_cases"),
           ("fh-block", "_files_half_row_cases"),
           ("ttb-block", "_task_tree_write_cases"),
-          ("tno-block", "_tool_note_origin_cases"))
+          ("tno-block", "_tool_note_origin_cases"),
+          ("sas-block", "_standing_stub_cases"))
 
 
 if __name__ == "__main__":

@@ -503,7 +503,8 @@ def _nested_drive_cases(check):
     task = {"id": "P1.1", "files": ["src/mine.py"]}
     entries = []
     fake_cfg = _Stub(
-        standing_approval=lambda rows: {"armed": True, "since": "then"},
+        standing_approval_across=lambda project, config=None: {
+            "armed": True, "since": "then", "tree": project},
         standing_use_entry=lambda tid, pid, digest, approval: {"digest": digest})
     DP._journal_io = _Stub(
         read_all=lambda project: [],
