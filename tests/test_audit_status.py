@@ -4984,6 +4984,41 @@ def _standing_approval_cases(check):
           "unchanged): %r" % (got,),
           got.get("since") == "SENTINEL-SINCE" and got.get("uses") == 77
           and got.get("tree") == "SENTINEL-TREE")
+
+    # A hooks module without the cross-tree reader (the name the drive calls)
+    # is an unreadable approval, not an unarmed one; with the reader present
+    # the same call returns its answer, handed the project and its config.
+    calls = []
+
+    class _Renamed(object):
+        @staticmethod
+        def standing_approval(rows):
+            return {"armed": False}
+
+    class _Present(object):
+        @staticmethod
+        def standing_approval_across(project, config=None):
+            calls.append((project, config))
+            return {"armed": True, "since": "S", "uses": 0, "revokedAt": None,
+                    "tree": "T", "unread": []}
+    answers = {}
+    for label, stub in (("renamed", _Renamed), ("present", _Present)):
+        M._loader.load_hooks_config = lambda modname=None, _s=stub: _s
+        try:
+            answers[label] = M.standing_approval_block(mpath, root)
+        finally:
+            M._loader.load_hooks_config = real
+    check("sa9 a hooks module with no standing_approval_across reads as an "
+          "error naming the missing reader, never as {} (not armed): %r"
+          % (answers["renamed"],),
+          "no standing-approval reader" in answers["renamed"].get("error", ""))
+    check("sa9b THE TWIN: with the reader present the block is its answer, no "
+          "error, and it was called with the project and its config: %r %r"
+          % (answers["present"], calls),
+          answers["present"].get("armed") is True
+          and "error" not in answers["present"]
+          and len(calls) == 1 and calls[0][0] == root
+          and isinstance(calls[0][1], dict))
     _harness.remove_tree(root)
     _standing_sibling_tree_cases(check)
     _standing_run_form_cases(check)

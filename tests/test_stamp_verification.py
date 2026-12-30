@@ -28,6 +28,7 @@ Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 import ast
 import hashlib
 import importlib.util
+import inspect
 import io
 import json
 import ntpath
@@ -522,6 +523,23 @@ def _nested_drive_cases(check):
           "path is a file that is not there: got=%r want=%r top=%r did=%r"
           % (got, want, wrong, ctx["did"]),
           got is not None and got == want and want != wrong)
+
+    real_cfg = _loader.load_hooks_config(modname="audit__config")
+    shapes = (("standing_approval_across", (root,), {}),
+              ("standing_approval_across", (root, {}), {}),
+              ("standing_use_entry", ("P1.1", "P1", "d", {}), {}))
+    unbound = []
+    for name, args, kwargs in shapes:
+        fn = getattr(real_cfg, name, None)
+        try:
+            inspect.signature(fn).bind(*args, **kwargs)
+        except (TypeError, ValueError):
+            unbound.append(name)
+    check("sv34b the stub sv34 hands the drive is called the way the hooks' "
+          "own _config takes it - both functions exist there and bind the "
+          "drive's call shapes, so a stub cannot keep passing over a reader "
+          "that was renamed: unbound=%r" % (unbound,),
+          not unbound)
 
 
 def _plan_repo(prefix):
