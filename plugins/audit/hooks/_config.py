@@ -4986,6 +4986,23 @@ STANDING_VIA = "owner-prompt"
 STANDING_USE_REASON = "standing approval %s armed %s"
 STANDING_REF_CHARS = 12
 PROMPT_EVENT = "UserPromptSubmit"
+# The standing review-diverges grant: the same record and reader, its own
+# keywords and actions. While armed, the drive answers a review-answer stop
+# whose only item is the reviewer's `diverges` with `continue` itself, the
+# grant's words as the reason, and writes a DIVERGES_USED row naming the task.
+DIVERGES_ARM_KEYWORD = "#approve-diverges"
+DIVERGES_REVOKE_KEYWORD = "#revoke-diverges"
+DIVERGES_ARMED = "review.diverges.armed"
+DIVERGES_REVOKED = "review.diverges.revoked"
+DIVERGES_USED = "review.diverges.used"
+# grant -> (arm keyword, revoke keyword, armed action, revoked action,
+# used action, the name a summary gives it).
+STANDING_GRANTS = {
+    "high-risk": (STANDING_ARM_KEYWORD, STANDING_REVOKE_KEYWORD, STANDING_ARMED,
+                  STANDING_REVOKED, STANDING_USED, "standing high-risk approval"),
+    "diverges": (DIVERGES_ARM_KEYWORD, DIVERGES_REVOKE_KEYWORD, DIVERGES_ARMED,
+                 DIVERGES_REVOKED, DIVERGES_USED, "standing review-diverges grant"),
+}
 
 
 def owner_prompt(data, env=None):
@@ -5014,21 +5031,22 @@ def keyword_typed(prompt, keyword):
                           + r"(?=\s|$|[.,!?;:])", prompt or ""))
 
 
-def standing_prompt_act(data):
-    """"revoke", "arm" or None for one hook payload. A prompt carrying both
-    keywords revokes: the safe reading of an owner who typed the word that
-    stops it."""
+def standing_prompt_act(data, grant="high-risk"):
+    """"revoke", "arm" or None for one hook payload and one of STANDING_GRANTS.
+    A prompt carrying both keywords revokes: the safe reading of an owner who
+    typed the word that stops it."""
+    arm, revoke = STANDING_GRANTS[grant][:2]
     prompt = owner_prompt(data)
     if not prompt:
         return None
-    if keyword_typed(prompt, STANDING_REVOKE_KEYWORD):
+    if keyword_typed(prompt, revoke):
         return "revoke"
-    if keyword_typed(prompt, STANDING_ARM_KEYWORD):
+    if keyword_typed(prompt, arm):
         return "arm"
     return None
 
 
-def standing_entry(act, words, session_id, agent):
+def standing_entry(act, words, session_id, agent, grant="high-risk"):
     """The journal entry for an arming or a revoking prompt: the owner's words
     in `details.reason` as typed (the journal bounds a value and marks the
     cut), STANDING_VIA as the writer, and `kind: "owner"` - the one actor
@@ -5036,9 +5054,10 @@ def standing_entry(act, words, session_id, agent):
     session's environment, so `_journal_io.actor_kind` would say `session`.
     The words came from the typed prompt, which is what `owner` asserts."""
     armed = act == "arm"
-    return {"action": STANDING_ARMED if armed else STANDING_REVOKED,
-            "summary": ("standing high-risk approval %s by the owner's prompt"
-                        % ("armed" if armed else "revoked",)),
+    _arm, _revoke, armed_action, revoked_action, _used, name = STANDING_GRANTS[grant]
+    return {"action": armed_action if armed else revoked_action,
+            "summary": ("%s %s by the owner's prompt"
+                        % (name, "armed" if armed else "revoked")),
             "details": {"reason": words,
                         "basis": "the prompt of a %s payload" % (PROMPT_EVENT,)},
             "actor": {"sessionId": session_id or None, "via": STANDING_VIA,
@@ -5050,7 +5069,7 @@ def _owner_written(row):
     return actor.get("via") == STANDING_VIA
 
 
-def standing_approval(rows):
+def standing_approval(rows, grant="high-risk"):
     """What the trail says about the standing approval, over rows in
     `_journal_io.read_all`'s order: `{"armed", "since", "row", "words", "uses",
     "revokedAt"}`.
@@ -5064,7 +5083,8 @@ def standing_approval(rows):
     use rows citing THIS arming - a use under an earlier arming went through a
     different approval. A revocation leaves `revokedAt` set until the next
     arming. `tree` is the arming row's `_tree` tag, which only
-    `standing_approval_across` sets. Raises RuntimeError when the journal
+    `standing_approval_across` sets. `grant` names the STANDING_GRANTS entry
+    read; a `diverges` use row cites the arming row the same way. Raises RuntimeError when the journal
     reader cannot be loaded:
     "not armed" is a claim that case does not support."""
     journal = journal_lib()
@@ -5074,14 +5094,17 @@ def standing_approval(rows):
     rows = [r for r in (rows or []) if isinstance(r, dict)]
     position = dict((id(r), i) for i, r in enumerate(rows))
 
+    _arm, _revoke, armed_action, revoked_action, used_action, _name = (
+        STANDING_GRANTS[grant])
+
     def words_of(row):
-        if _owner_written(row) and row.get("action") in (STANDING_ARMED,
-                                                         STANDING_REVOKED):
+        if _owner_written(row) and row.get("action") in (armed_action,
+                                                         revoked_action):
             return [("standing", position[id(row)])]
         return []
     last = sorted(journal.last_words(rows, words_of).get("standing", ()))
     said = [rows[i] for i in last]
-    revoked = [r for r in said if r.get("action") == STANDING_REVOKED]
+    revoked = [r for r in said if r.get("action") == revoked_action]
     current = None if revoked or not said else said[-1]
     revoked_at = revoked[-1].get("ts") if revoked else None
     if current is None:
@@ -5090,7 +5113,7 @@ def standing_approval(rows):
     ref = str(current.get("hash") or "")[:STANDING_REF_CHARS]
     since = current.get("ts")
     head = STANDING_USE_REASON % (ref, since)
-    uses = [r for r in rows if r.get("action") == STANDING_USED
+    uses = [r for r in rows if r.get("action") == used_action
             and str((r.get("details") or {}).get("reason") or "") == head]
     return {"armed": bool(ref), "since": since, "row": ref,
             "words": (current.get("details") or {}).get("reason"),
@@ -5161,7 +5184,7 @@ def repository_trees(project):
     return [(here, own[0] if own else os.path.basename(here))] + others, None
 
 
-def standing_approval_across(project, config=None):
+def standing_approval_across(project, config=None, grant="high-risk"):
     """`standing_approval`'s reading over the journals of every working tree
     of `project`'s repository (`repository_trees`), with `tree` naming the
     tree that holds the live arming row and `unread` the reasons any tree's
@@ -5203,7 +5226,7 @@ def standing_approval_across(project, config=None):
             row["_file"] = "%d:%s" % (index, row.get("_file") or "")
             row["_tree"] = label
             pooled.append(row)
-    state = standing_approval(pooled)
+    state = standing_approval(pooled, grant)
     state["trees"] = [label for _path, label in trees]
     state["unread"] = unread
     if unread:
@@ -5358,6 +5381,24 @@ def standing_use_entry(task_id, phase_id, digest, approval):
             "details": {"taskId": str(task_id), "phaseId": str(phase_id),
                         "basis": ("scope digest %s; the arming row is in the "
                                   "journal of tree %s" % (digest, approval.get("tree"))),
+                        "reason": STANDING_USE_REASON % (approval.get("row"),
+                                                         approval.get("since"))},
+            "actor": {"sessionId": os.environ.get("CLAUDE_CODE_SESSION_ID"),
+                      "via": "cli"}}
+
+
+def diverges_use_entry(task_id, phase_id, findings, approval):
+    """The journal entry one review-diverges stop answered under the standing
+    grant writes: the task, how many reviewer findings stay open for sign-off
+    triage, and the arming row it cited, in the form `standing_approval`
+    counts."""
+    return {"action": DIVERGES_USED,
+            "summary": ("%s: review diverges answered continue under the standing "
+                        "grant armed %s" % (task_id, approval.get("since"))),
+            "details": {"taskId": str(task_id), "phaseId": str(phase_id),
+                        "basis": ("%d finding(s) stay open for sign-off triage; the "
+                                  "arming row is in the journal of tree %s"
+                                  % (findings, approval.get("tree"))),
                         "reason": STANDING_USE_REASON % (approval.get("row"),
                                                          approval.get("since"))},
             "actor": {"sessionId": os.environ.get("CLAUDE_CODE_SESSION_ID"),

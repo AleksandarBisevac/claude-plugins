@@ -8156,6 +8156,88 @@ def _tr_fix_round(M, root, mpath, bindir, log, result, seed):
     return _signal_next(M, root, mpath)
 
 
+def _diverges_grant_cases(check):
+    """A review-answer stop whose one item is the reviewer's `diverges` is
+    answered `continue` by the drive while the owner's `#approve-diverges`
+    grant is armed, citing the grant row and leaving the findings open;
+    revoked, never armed, or armed by a row no prompt wrote, it asks."""
+    M, why = _load("drive_phase_diverges_grant")
+    if M is None:
+        check("dg1 the driver loads", False, why)
+        return
+    import _journal_io
+    root = os.path.realpath(_harness.fixture_root("drive-dg-"))
+    words = "#approve-diverges carry every diverges to sign-off today"
+    reviewer = {"intent": {"answer": "diverges"},
+                "findings": [{"id": "R1", "severity": "med", "issue": "f2 edited"},
+                             {"id": "R2", "severity": "low", "issue": "naming"}]}
+    calls = {"marks": [], "held": []}
+    saved = dict((n, getattr(M, n)) for n in (
+        "task_mark", "filed", "note_mark", "hold_signoff", "signoff_held",
+        "decision"))
+    M.decision = lambda ctx, kind, task, why: ("asked", kind, why)
+    M.task_mark = lambda ctx, task, kind: True
+    M.filed = lambda ctx, task, role: (reviewer, None)
+    M.note_mark = lambda ctx, task, kind, value=None: calls["marks"].append(
+        (kind, value))
+    M.hold_signoff = lambda ctx, what, **f: calls["held"].append(f)
+    M.signoff_held = lambda ctx: {}
+
+    def owed():
+        calls["marks"][:] = []
+        calls["held"][:] = []
+        ctx = {"project": root, "did": [],
+               "manifest": os.path.join(root, "docs", "audit", "audit-plan.json")}
+        said = M.review_answer_owed(ctx, {"id": "P1.1"})
+        return said, ctx["did"]
+
+    def row(action, via, reason):
+        _journal_io.append(root, {"action": action, "summary": action,
+                                  "details": {"reason": reason},
+                                  "actor": {"via": via, "kind": "owner"}})
+    try:
+        never, _did = owed()
+        row("review.diverges.armed", "cli", words)
+        forged, _did2 = owed()
+        check("dg1 THE TWIN: with no grant, and with an armed row the journal's "
+              "command line wrote rather than the owner's prompt, the diverges "
+              "stop asks: %r" % ((never, forged),),
+              never is not None and "review-answer" in str(never)
+              and forged is not None and "review-answer" in str(forged))
+        row("review.diverges.armed", "owner-prompt", words)
+        said, did = owed()
+        uses = [r for r in _journal_io.read_all(root)
+                if r.get("action") == "review.diverges.used"]
+        continued = (calls["held"][0].get("continued") if calls["held"] else None)
+        check("dg2 armed, the diverges stop is answered continue: no decision, "
+              "the ask is cleared, the continue carries the grant's words, one "
+              "use row is written, and the did-line names the task, the grant "
+              "row and both open findings: %r" % ((said, did, calls, len(uses)),),
+              said is None and calls["marks"] == [("reviewAsked", False)]
+              and continued is not None and len(continued) == 1
+              and words in continued[0] and len(uses) == 1
+              and len(did) == 1 and "P1.1" in did[0]
+              and "R1 med" in did[0] and "R2 low" in did[0]
+              and str(uses[0].get("details", {}).get("reason", ""))[:17]
+              == "standing approval" and "grant row" in did[0])
+        reviewer["intent"]["redFirst"] = "not-proved"
+        mixed, _did3 = owed()
+        del reviewer["intent"]["redFirst"]
+        check("dg3 THE TWIN: armed, a stop carrying red-first not-proved beside "
+              "the diverges still asks: %r" % (mixed,),
+              mixed is not None and "review-answer" in str(mixed))
+        row("review.diverges.revoked", "owner-prompt", "#revoke-diverges")
+        revoked, _did4 = owed()
+        check("dg4 revoked, the diverges stop asks again: %r" % (revoked,),
+              revoked is not None and "review-answer" in str(revoked)
+              and calls["held"] == [])
+    finally:
+        for name, value in saved.items():
+            setattr(M, name, value)
+        shutil.rmtree(root, ignore_errors=True)
+
+
+
 def _task_review_sendback_cases(check):
     """A task reviewer's finding above `low`, or an intent of `diverges` or
     `cannot-tell`, goes back to the task's writer session before anything is
@@ -41159,6 +41241,7 @@ STAGES = (("rwt-block", "_resource_wait_cases"),
           ("rrr-block", "_reviewer_refused_cases"),
           ("rnj-block", "_reviewer_unread_cases"),
           ("tr-block", "_task_review_sendback_cases"),
+          ("dg-block", "_diverges_grant_cases"),
           ("rh-block", "_review_high_cases"),
           ("prs-block", "_phase_reviewer_session_cases"),
           ("pv-block", "_phase_validation_cases"),

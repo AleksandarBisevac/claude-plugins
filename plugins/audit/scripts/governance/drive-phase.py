@@ -15050,6 +15050,10 @@ def close_task(ctx, phase, task, intent_basis=None):
         # answer no send-back covered (`unsent`) is asked the same way: the
         # close stands and nothing after it reads the review again, so
         # without the note the items would be asked of nobody.
+        granted = diverges_grant(ctx, closed, items, reviewer)
+        if granted is not None:
+            ctx["did"].append(granted)
+            return None
         if note_mark(ctx, closed, REVIEW_ASKED) is not None:
             # The close above already stands, and `next` does not come back to
             # a closed task: the refusal's own "next asks again" would be
@@ -15095,7 +15099,67 @@ def review_answer_owed(ctx, task):
     items = "" if problem else review_items(reviewer)
     if not items:
         return None
+    granted = diverges_grant(ctx, task, items, reviewer)
+    if granted is not None:
+        stop = note_mark(ctx, task, REVIEW_ASKED, False)
+        if stop is not None:
+            return stop
+        ctx["did"].append(granted)
+        return None
     return decision(ctx, "review-answer", task, items)
+
+
+DIVERGES_ONLY = "intent diverges"
+
+
+def diverges_grant(ctx, task, items, reviewer):
+    """The did-line for a review-answer stop the owner's standing
+    review-diverges grant answers `continue`, once its journal row is written
+    and the answer is held for sign-off as a typed `continue` is; None asks the
+    stop as before. Only a stop whose one item is the intent answer
+    `diverges` is answered: a `cannot-tell` or a red-first `not-proved` still
+    asks. The grant is read over every tree of the repository
+    (`_config.standing_approval_across`); an unread journal, an unwritten use
+    row, or a grant not armed is None. The reviewer's findings are not closed
+    here: they stay open for sign-off triage, which gives a med or high one a
+    fix task."""
+    if items != DIVERGES_ONLY:
+        return None
+    try:
+        cfg_mod = _loader.load_hooks_config(modname="audit__config")
+        grant = cfg_mod.standing_approval_across(ctx["project"], grant="diverges")
+    except Exception as exc:                                   # noqa: BLE001
+        ctx["did"].append("standing diverges grant not read for %s (%s: %s)"
+                          % (task["id"], type(exc).__name__, exc))
+        return None
+    if grant.get("unread"):
+        ctx["did"].append("standing diverges grant not read for %s: %s"
+                          % (task["id"], "; ".join(grant["unread"])))
+        return None
+    if not grant.get("armed"):
+        return None
+    findings = [f for f in (reviewer or {}).get("findings") or []
+                if isinstance(f, dict)]
+    phase_id = str(task["id"]).split(".")[0]
+    entry = cfg_mod.diverges_use_entry(task["id"], phase_id, len(findings), grant)
+    entry["target"] = _output.posix_rel(ctx["manifest"], ctx["project"])
+    written, why = _journal_io.append_from_cli_why(ctx["project"], entry)
+    if not written:
+        ctx["did"].append("standing diverges grant not used for %s: its journal "
+                          "row was not written (%s)" % (task["id"], why))
+        return None
+    reason = "standing grant %s armed %s: %s" % (grant["row"], grant["since"],
+                                                 grant.get("words") or "")
+    hold_signoff(ctx, "the continue answer", continued=list(
+        signoff_held(ctx).get("continued") or []) + ["%s %s: %s" % (
+            task["id"], DIVERGES_ONLY, reason)])
+    carried = ", ".join("%s %s" % (f.get("id") or "?", f.get("severity") or "?")
+                        for f in findings) or "none"
+    return ("review-answer %s answered continue under the standing diverges "
+            "grant row %s (armed %s in %s, \"%s\"); findings carried open to "
+            "sign-off triage: %s" % (task["id"], grant["row"], grant["since"],
+                                     grant.get("tree"), grant.get("words") or "",
+                                     carried))
 
 
 def review_answers_owed(ctx, phase):

@@ -1293,6 +1293,46 @@ def check_journal(rep, project, cfg, cfg_mod, git_root):
 
 
 def check_standing_approval(rep, project, cfg, cfg_mod):
+    """The standing high-risk approval's row, then the standing review-diverges
+    grant's row beside it (`check_diverges_grant`)."""
+    _high_risk_row(rep, project, cfg, cfg_mod)
+    check_diverges_grant(rep, project, cfg, cfg_mod)
+
+
+def check_diverges_grant(rep, project, cfg, cfg_mod):
+    """Is the owner's standing review-diverges grant armed, since when, in
+    which tree's journal, and how many diverges answers went through it? The
+    same reader as the high-risk row, asked for the `diverges` grant; an
+    unread journal is a warning, since the drive then asks the stop."""
+    name = "standing diverges grant"
+    reader = getattr(cfg_mod, "standing_approval_across", None)
+    if reader is None or "diverges" not in getattr(cfg_mod, "STANDING_GRANTS", {}):
+        rep.warn(name, "the hooks' _config could not be loaded or has no reader "
+                 "for the diverges grant, so whether one is armed cannot be said")
+        return
+    try:
+        state = reader(project, cfg, grant="diverges")
+    except Exception as exc:                                   # noqa: BLE001
+        rep.warn(name, "could not read the journal: %s" % (exc,))
+        return
+    if state.get("unread"):
+        rep.warn(name, "could not read every tree's journal, so a diverges "
+                 "review answer asks: %s" % ("; ".join(state["unread"]),))
+        return
+    if state["armed"]:
+        rep.ok(name, "ARMED since %s by the owner's prompt (row %s, in the "
+               "journal of tree %s); %d diverges answer(s) went through it - "
+               "type %s to revoke"
+               % (state["since"], state["row"], state.get("tree"),
+                  state["uses"], cfg_mod.DIVERGES_REVOKE_KEYWORD))
+        return
+    detail = "not armed - a diverges review answer asks"
+    if state["revokedAt"]:
+        detail += "; last revoked %s" % (state["revokedAt"],)
+    rep.ok(name, detail)
+
+
+def _high_risk_row(rep, project, cfg, cfg_mod):
     """Is the owner's standing high-risk approval armed, since when, in which
     tree's journal, and how many commits went through it?
 

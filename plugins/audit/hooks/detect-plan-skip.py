@@ -38,6 +38,8 @@ UserPromptSubmit hook — plan-first opt-out logger + config-error surfacing.
    answers nothing for a subagent or a runner-started writer session). Each is
    one journal row with the prompt's words in it, which is the only record
    `drive-phase.py` reads before letting a high-risk commit through unasked.
+   `#approve-diverges` / `#revoke-diverges` arm and revoke the standing
+   review-diverges grant the same way, from the same prompt only.
 
 4b. The owner's answer to a drive stop. When the typed prompt carries one of
    an open drive stop's option words (`phase.drive.stop.options`), one
@@ -178,7 +180,7 @@ def _arm_bypass(state_dir, logs_dir, session_id,
 
 
 # --- the standing high-risk approval -------------------------------------------
-def _record_standing(root, cfg, data, session_id, act):
+def _record_standing(root, cfg, data, session_id, act, grant="high-risk"):
     """Journal the owner's arming or revoking prompt; returns the systemMessage.
 
     The words go into the row as typed - the journal is where an approval has
@@ -194,10 +196,12 @@ def _record_standing(root, cfg, data, session_id, act):
         path, why = False, "the journal module could not be loaded"
     else:
         entry = _config.standing_entry(act, _config.owner_prompt(data),
-                                       session_id, _config.agent_of(data))
+                                       session_id, _config.agent_of(data), grant)
         path, why = lib.append_why(str(root), entry, config=cfg)
         if path:
             lib.record_plugin_write(str(root), cfg, session_id, path)
+    if grant == "diverges":
+        return _diverges_message(armed, path, why)
     if not path:
         return ("[audit] Standing high-risk approval NOT %s: the journal row "
                 "could not be written (%s), and the journal is the only record "
@@ -216,6 +220,27 @@ def _record_standing(root, cfg, data, session_id, act):
                    _config.STANDING_REVOKE_KEYWORD))
     return ("[audit] Standing high-risk approval REVOKED (%s): a high-risk task "
             "asks before its commit again." % (_config.STANDING_REVOKE_KEYWORD,))
+
+
+def _diverges_message(armed, path, why):
+    """The systemMessage for the review-diverges grant's prompt row."""
+    if not path:
+        return ("[audit] Standing review-diverges grant NOT %s: the journal row "
+                "could not be written (%s), and the journal is the only record "
+                "the drive reads. %s"
+                % ("armed" if armed else "revoked", why,
+                   "A diverges review answer still asks." if armed else
+                   "If one was armed it still is - fix the journal and type %s "
+                   "again." % (_config.DIVERGES_REVOKE_KEYWORD,)))
+    if armed:
+        return ("[audit] Standing review-diverges grant ARMED (%s): a task "
+                "review whose intent answer is diverges is answered continue "
+                "with these words, its findings left open for sign-off triage, "
+                "and each answer writes a %s journal row. Type %s to revoke."
+                % (_config.DIVERGES_ARM_KEYWORD, _config.DIVERGES_USED,
+                   _config.DIVERGES_REVOKE_KEYWORD))
+    return ("[audit] Standing review-diverges grant REVOKED (%s): a diverges "
+            "review answer asks again." % (_config.DIVERGES_REVOKE_KEYWORD,))
 
 
 # --- the owner's answer to a drive stop ---------------------------------------
@@ -362,9 +387,11 @@ def main():
         # --- 2b. the standing high-risk approval, armed or revoked ----------
         # Read through `_config.owner_prompt` too, as the bypass keyword above
         # is: the one reader of what the owner typed.
-        act = _config.standing_prompt_act(data)
-        if act:
-            messages.append(_record_standing(root, cfg, data, session_id, act))
+        for grant in ("high-risk", "diverges"):
+            act = _config.standing_prompt_act(data, grant)
+            if act:
+                messages.append(_record_standing(root, cfg, data, session_id,
+                                                 act, grant))
 
         # --- 2c. the owner's typed answer to an open drive stop -------------
         # Read through `_config.owner_prompt` as well: only a word the owner

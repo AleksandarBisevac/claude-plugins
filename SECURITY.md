@@ -188,7 +188,7 @@ commit and the command above does not.
 | `guard-bash-writes` | PostToolUse Bash + edits | silent | no-op | 10 s, lets the call through |
 | `remind-tdd` | PostToolUse edits | silent | no-op | 10 s, lets the call through |
 | `journal-writes` | PreToolUse edits **+ Bash**, PostToolUse edits + Bash — with `journal.enabled` true, the full row with its field diff and a pre-image per writer and target; unset (the default), a light `manifest.edit` / `config.edit` row for an edit tool's write — actor and `stateHash`, no field diff, no pre-image of the plan — plus `bash.unsandboxed`; false, nothing | silent | no-op | 10 s, lets the call through |
-| `detect-plan-skip` | UserPromptSubmit | silent | no-op | 10 s, lets the call through |
+| `detect-plan-skip` | UserPromptSubmit — journals the standing high-risk approval (`#approve-high-risk` / `#revoke-high-risk`) and the standing review-diverges grant (`#approve-diverges` / `#revoke-diverges`) off the owner's typed prompt only; a row that is not written arms nothing, and a journal the drive cannot read reads as not armed, so the stop asks | silent | no-op | 10 s, lets the call through |
 | `drive-without-model` | UserPromptSubmit | silent | no-op | 86400 s, lets the call through |
 | `meter-usage` | Stop / SubagentStop / SessionEnd / SessionStart — SessionEnd records the session's end; SessionStart removes ended sessions' state and, while calls are not recorded, every pre-image but the live session's and a running session's config slot | silent | no-op | 10 s, lets the call through |
 
@@ -1155,6 +1155,16 @@ point:
   append one through the journal's own command line — a word typed for another
   reason (`carry` in a sentence) is recorded as named, and a stop whose
   `drive.stop` row was never appended cannot be cited at all.
+- **A standing grant is the owner's typed prompt, journaled.** `#approve-high-risk` lets a
+  high-risk commit through unasked and `#approve-diverges` answers a task review whose only
+  open item is the intent answer `diverges` with `continue`, the grant's words as the reason;
+  `#revoke-high-risk` / `#revoke-diverges` disarm each. Both are read by
+  `_config.standing_approval_across` over every tree of the repository, and only rows via
+  `owner-prompt` count. A diverges answered this way writes a `review.diverges.used` row naming
+  the task and the arming row, and closes none of the review's findings: they stay open for
+  sign-off triage, where a med or high one gets a fix task. What this does not hold: the rows
+  are forgeable the way every owner row is — a same-user process can append one through the
+  journal's own command line.
 - **A row's free text is redacted; a caller's is refused before it is ever
   written.** Every writer that appends a row — the hooks, the panel, and the
   argument-taking scripts behind `commit-task-work` (both its commits),

@@ -633,7 +633,11 @@ verb writes and refuses, and what the run commands leave behind, is
      Only a second review still holding one of those intents is put to a human
      right after the close (the `review-answer` decision), and so is a `cannot-tell` whose
      `intent.missing` names the task's description, which no writer round supplies and which is
-     therefore never sent back. `done` does not itself refuse a
+     therefore never sent back. While the owner's `#approve-diverges` grant is armed, a
+     `review-answer` whose only item is `intent diverges` is not asked: the drive answers it
+     `continue` with the grant's words, writes a `review.diverges.used` row, and names the task,
+     the grant row and the findings it carries open to sign-off triage on its did-line.
+     `done` does not itself refuse a
      `phase` close that no such review preceded; the driver's dispatch is what holds the rule.
      Under `signals` a reviewer runs only where a computed signal fires - a red-first proof that is not `proved`, or a return
      whose gates disagree with the recorded green - and a task with neither closes `not-asked`

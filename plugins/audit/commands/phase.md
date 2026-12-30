@@ -24,6 +24,10 @@ phase id to run. A phase id spelling a verb: ask (AskUserQuestion) which.
    verbatim - a task off it asks unless the owner typed `#approve-high-risk` in any tree of this
    repository (`#revoke-high-risk` disarms all; an unreadable journal leaves it disarmed).
    **The operator's words go in VERBATIM**.
+   While the owner's `#approve-diverges` grant is armed (any tree; `#revoke-diverges` disarms),
+   a `review-answer` stop whose only item is `intent diverges` is answered `continue` by the
+   drive itself, citing the grant row and its words; the review's findings stay open for
+   sign-off triage. Revoked or never armed, the stop asks as before.
 2. Run `S/governance/drive-phase.py" next <phaseId> --signal` and do what it says until
    `done` (a hook may start it): `audit <phase> <verb> <subject> ... | <basis> | next: <command>`,
    whole at `next <phaseId> --explain <subject>`; over a wave, `--explain <member id>` prints only

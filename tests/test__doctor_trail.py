@@ -3362,6 +3362,24 @@ def _standing_tree_cases(check):
               "not armed and names no tree: %r" % (before,),
               before[0] == "OK" and "not armed" in before[1]
               and "arm-side" not in before[1])
+
+        def grant_in(tree):
+            rep = base.Report()
+            M.check_standing_approval(rep, tree, cfg_mod.load(tree), cfg_mod)
+            rows = [r for r in rep.rows if r["check"] == "standing diverges grant"]
+            return (rows[0]["level"], rows[0]["detail"]) if len(rows) == 1 else rows
+
+        grant_before = grant_in(tree_b)
+        typed_grant = _owner_types_in(tree_a, "#approve-diverges")
+        grant_after = grant_in(tree_b)
+        check("dt-st1g the diverges grant armed in tree A's journal reads ARMED "
+              "from tree B, naming tree A, beside the high-risk row; before it "
+              "was typed the row said not armed: %r"
+              % ((grant_before, typed_grant, grant_after),),
+              grant_before[0] == "OK" and "not armed" in grant_before[1]
+              and typed_grant == 0 and grant_after[0] == "OK"
+              and grant_after[1].startswith("ARMED since ")
+              and "in the journal of tree arm-side)" in grant_after[1])
         jdir = os.path.join(tree_a, "docs", "audit", "journal")
         os.chmod(jdir, 0)
         try:

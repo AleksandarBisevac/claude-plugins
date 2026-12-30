@@ -405,6 +405,64 @@ def _owner_payload(prompt, session="sess-owner", **extra):
     return payload
 
 
+DIVERGES_ARM = "#approve-diverges"
+DIVERGES_REVOKE = "#revoke-diverges"
+
+
+def _diverges_rows(project):
+    import _journal_io
+    return [r for r in _journal_io.read_all(str(project))
+            if str(r.get("action") or "").startswith("review.diverges.")]
+
+
+def _diverges_cases(check):
+    """The standing review-diverges grant: one journal row per owner prompt
+    carrying its keyword, none for the same words from any other source."""
+    import shutil as _sh
+    proj = Path(tempfile.mkdtemp(prefix="dps-diverges-"))
+    try:
+        sources = [
+            ("a tool event", {"hook_event_name": "PostToolUse",
+                              "session_id": "sess-owner", "tool_name": "Bash",
+                              "tool_input": {"command": "echo %s" % DIVERGES_ARM},
+                              "prompt": DIVERGES_ARM}),
+            ("a subagent's prompt", _owner_payload(DIVERGES_ARM, agent_id="a1b2c3")),
+        ]
+        stray = []
+        for label, payload in sources:
+            _prompt_hook(proj, payload)
+            if _diverges_rows(proj):
+                stray.append(label)
+        _prompt_hook(proj, _owner_payload(DIVERGES_ARM), marker="writer")
+        if _diverges_rows(proj):
+            stray.append("a writer session's prompt")
+        check("dv1 THE TWIN: the arming words from a tool event, a subagent or a "
+              "writer session write no grant row: %r" % (stray,), stray == [])
+        arm = "%s - carry the diverges to sign-off" % (DIVERGES_ARM,)
+        rc, out = _prompt_hook(proj, _owner_payload(arm))
+        armed = [r for r in _diverges_rows(proj)
+                 if r.get("action") == "review.diverges.armed"]
+        check("dv2 the owner's prompt writes exactly one armed row with its words "
+              "and the via the reader honours: %r" % ((rc, armed, out),),
+              rc == 0 and len(armed) == 1
+              and (armed[0].get("details") or {}).get("reason") == arm
+              and (armed[0].get("actor") or {}).get("via") == "owner-prompt"
+              and "ARMED" in out and DIVERGES_REVOKE in out
+              and not _standing_rows(proj))
+        rc, out = _prompt_hook(proj, _owner_payload(DIVERGES_REVOKE))
+        revoked = [r for r in _diverges_rows(proj)
+                   if r.get("action") == "review.diverges.revoked"]
+        state = _config.standing_approval(
+            __import__("_journal_io").read_all(str(proj)), grant="diverges")
+        check("dv3 the owner's revoking prompt writes exactly one revoked row and "
+              "the reader calls the grant not armed: %r" % ((rc, revoked, state),),
+              rc == 0 and len(revoked) == 1 and len(_diverges_rows(proj)) == 2
+              and state.get("armed") is False and "REVOKED" in out)
+    finally:
+        _sh.rmtree(str(proj), ignore_errors=True)
+
+
+
 def _standing_cases(check):
     """Armed and revoked only by the owner's own prompt; the per-phase answer
     beside it untouched."""
@@ -879,6 +937,7 @@ def _all_cases(check):
     _cases(check)
     _stop_row_cases(check)
     _standing_cases(check)
+    _diverges_cases(check)
     _owner_answer_cases(check)
     _bypass_cases(check)
     _writer_session_cases(check)
