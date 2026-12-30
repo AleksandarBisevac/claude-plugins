@@ -48429,7 +48429,7 @@
     {
       "id": "P231.141-t0r",
       "title": "Status reports the standing grants by the same reading the drive uses, so its cases arm through the hook's own path",
-      "status": "in_progress",
+      "status": "done",
       "description": "CI run 52787368724 (every selftests leg) fails tests/test_audit_status.py sa2, sa3, sa4, sa5 and sa7: after the standing-grant reading was restricted (rows honoured only when the prompt hook wrote them, from trees no writer is given, never ahead of the clock), status's standing-approval block prints neither armed nor revoked for the cases' fixtures. Find why: the fixtures most likely plant arming rows a way the reading now refuses (an append through audit-journal.py, a detached or task-marked fixture tree, a stamp ahead of now), or audit-status.py reads the grant by its own path instead of the shared one. The product rule stands: status must answer through the same reading the drive uses (hooks/_config standing_approval_across), and the fixtures must arm through the hook's own entry (standing_entry written the way detect-plan-skip.py writes it) in a tree the reading includes. Do not weaken the reading to make a case pass. Keep every case's assertion as strong; prove the repaired case fails when status reads the grant by a different path. Never write phase/task/bug ids into code, comments, docs or the changelog fragment. Write changelog.d/<task id>.<kind>.md.",
       "files": [
         "plugins/audit/scripts/status/audit-status.py",
@@ -48454,13 +48454,13 @@
       ],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "e0b952729d2c",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P231.141-t0r.fixed.md, tests/test_audit_status.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P231.141-t0r written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-30T18:57:28Z",
-      "completedAt": null,
+      "completedAt": "2026-12-30T19:25:53Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -48602,17 +48602,23 @@
             "ms": 537327,
             "basis": "durationMs in run 2026-12-30T19:24:56Z.63b925's record (run-test-gate --record)",
             "runId": "2026-12-30T19:24:56Z.63b925"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-30T19:24:56Z.63b925",
+            "kind": "wait",
+            "ms": 11000,
+            "startedAt": "2026-12-30T19:15:14Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit e0b952729d2c",
+            "kind": "commit",
+            "ms": 4553,
+            "startedAt": "2026-12-30T19:25:43Z"
           }
         ],
         "firstStartedAt": "2026-12-30T18:57:28Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-30T18:57:28Z",
-        "dirtyPaths": 7,
-        "record": "9521201aa295631b80b4c281e81ee54b"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -48988,6 +48994,18 @@
             "returnDigest": "sha256:83d6d68a9334654994c679f489065d0643333c46c46d7e96f7c6c65a756340e0"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "e0b952729d2c",
+        "at": "2026-12-30T19:25:53Z",
+        "return": "P231.141-t0r `reviewerRecord` (start 2026-12-30T18:57:28Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-30T19:01:55Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "0dab5adcda80ee643edfa3cae69a48e530f82f18",
+        "status": "not-attempted"
       }
     },
     {
@@ -49732,12 +49750,94 @@
         "head": "2bccf441c710f066d235dff20ab0df7748b51b94",
         "status": "not-attempted"
       }
+    },
+    {
+      "id": "P231.143-t0r",
+      "title": "The standing-tree cases build a task tree whose .git file can be rewritten on Windows",
+      "status": "in_progress",
+      "description": "CI run 52818204324 (windows plain 3) aborts tests/test__config.py: the selftest body raised PermissionError [Errno 13] writing <tmp>/cfg-standing-trees-*/task/.git, so every later case did not run. A case rewrites a task tree's .git file (the gitdir-pointer case added for the standing-grant reading); on Windows git marks that file read-only or holds it open. Fix the fixture: clear the read-only bit (os.chmod(path, stat.S_IWRITE)) before rewriting, or write the pointer through a fresh file and os.replace; keep the case's assertion. The red is proven by that CI run only; say so. Never write phase/task/bug ids into code, comments, docs or the changelog fragment. Python stdlib 3.8, no typing/annotations/walrus/f-strings. Write changelog.d/<task id>.<kind>.md.",
+      "files": [
+        "tests/test__config.py"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__config.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-30T19:32:29Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-30T19:32:29Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-30T19:32:29Z",
+        "dirtyPaths": 7,
+        "record": "7b5ac9687081f78974bcb731cb19f2bf"
+      }
+    },
+    {
+      "id": "P231.144-t0r",
+      "title": "The doctor finishes on CI's lint job: measure what this phase made slower and bound it",
+      "status": "pending",
+      "description": "CI run 52818204324's lint + manifests + e2e (linux) job fails in tools/verify.sh's step 'doctor: this repo': the doctor's output stops after the 'frozen ledger' row (the 'gate patterns' row never prints), no ok/FAILED line follows, and the verify step ends about 80 s later as failure - the process was killed or died without a word. Locally the same doctor takes 96 s at this phase head against 65 s on main (measured with time on this machine; a 48 percent rise from this phase). Find what this phase made slower (cross-tree journal reading for the standing grants and the diverges grant, the other-worktree run reading, anything that now reads every journal row or every tree) with a profile (python3 -m cProfile -s cumulative), and what killed the CI run (memory: measure peak RSS with /usr/bin/time -l or resource.getrusage; a check that reads all 45000 journal rows per tree more than once). Fix the cause, not the bound: read each journal once per invocation and share it between checks, and make the cross-tree reading lazy. State both timings before and after, the peak memory, and the hot function in the return. Then make sure verify.sh's doctor step reports a failure in words when the doctor dies (a missing ok/FAILED line is itself a defect of run(): name the exit code or signal). Never write phase/task/bug ids into code, comments, docs or the changelog fragment. Python stdlib 3.8, no typing/annotations/walrus/f-strings. Write changelog.d/<task id>.<kind>.md.",
+      "files": [
+        "plugins/audit/scripts/status/audit-doctor.py",
+        "plugins/audit/hooks/_config.py",
+        "plugins/audit/scripts/status/_doctor_trail.py",
+        "plugins/audit/scripts/governance/_evidence_io.py"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_audit_doctor.py tests/test__doctor_trail.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": []
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md - the mechanism audit of 2026-12-26, its wave9 studies integrated in wave9/INTEGRATION.md",
   "openChoices": [],
   "drive": {
-    "waves": 8,
+    "waves": 9,
     "stop": {
       "at": "2026-12-30T19:13:57Z",
       "decision": "undeclared-change",
@@ -49959,6 +50059,17 @@
         "P231-R163": "BUG-189-t0r",
         "P231-R164": "BUG-189-t0r"
       }
+    },
+    "wave": {
+      "id": "P231-w9",
+      "base": "e0b952729d2c75e129223d1021e77d0e8b33075c",
+      "tasks": [
+        "P231.143-t0r",
+        "P231.144-t0r"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -50886,12 +50997,20 @@
       "endedAt": "2026-12-30T19:14:25Z",
       "seconds": 25,
       "basis": "journal drive.stop ts -> drive.answer ts"
+    },
+    {
+      "kind": "ciWait",
+      "startedAt": "2026-12-30T18:57:21Z",
+      "endedAt": "2026-12-30T19:26:02Z",
+      "seconds": 1721,
+      "basis": "the CI mark's dispatch at -> run 52818204324 read completed",
+      "head": "0dab5adcda80ee643edfa3cae69a48e530f82f18"
     }
   ],
   "ci": {
-    "runId": "52787368724",
-    "sha": "2bccf441c710f066d235dff20ab0df7748b51b94",
-    "at": "2026-12-30T17:02:37Z",
+    "runId": "52818204324",
+    "sha": "0dab5adcda80ee643edfa3cae69a48e530f82f18",
+    "at": "2026-12-30T19:25:57Z",
     "conclusion": "failure",
     "failing": [
       {
@@ -50901,37 +51020,13 @@
         ]
       },
       {
-        "job": "selftests (windows, plain 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, stress 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, plain 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, cp1252 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (linux, floor 2)",
+        "job": "selftests (windows, plain 3)",
         "steps": [
           "verify slice"
         ]
       }
     ],
-    "supersedes": "52776779902",
+    "supersedes": "52787368724",
     "history": [
       {
         "runId": "52364969193",
@@ -51586,13 +51681,33 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "52818204324",
+        "sha": "0dab5adcda80ee643edfa3cae69a48e530f82f18",
+        "conclusion": "failure",
+        "at": "2026-12-30T19:25:57Z",
+        "failing": [
+          {
+            "job": "lint + manifests + e2e (linux)",
+            "steps": [
+              "verify slices"
+            ]
+          },
+          {
+            "job": "selftests (windows, plain 3)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
       }
     ],
     "red": {
-      "runId": "52787368724",
-      "sha": "2bccf441c710f066d235dff20ab0df7748b51b94",
+      "runId": "52818204324",
+      "sha": "0dab5adcda80ee643edfa3cae69a48e530f82f18",
       "conclusion": "failure",
-      "at": "2026-12-30T17:02:37Z",
+      "at": "2026-12-30T19:25:57Z",
       "failing": [
         {
           "job": "lint + manifests + e2e (linux)",
@@ -51601,31 +51716,7 @@
           ]
         },
         {
-          "job": "selftests (windows, plain 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, stress 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, plain 2)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (windows, cp1252 1)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (linux, floor 2)",
+          "job": "selftests (windows, plain 3)",
           "steps": [
             "verify slice"
           ]

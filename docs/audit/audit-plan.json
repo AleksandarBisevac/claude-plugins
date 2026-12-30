@@ -4582,7 +4582,8 @@
       "P231.138-t0r",
       "P231.139-t0r",
       "P231.140-t0r",
-      "P231.142-t0r"
+      "P231.142-t0r",
+      "P231.144-t0r"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -6230,7 +6231,8 @@
       "P234.20",
       "P230.22-5a4",
       "P230.32-5a4",
-      "P229.16"
+      "P229.16",
+      "P231.144-t0r"
     ],
     "plugins/audit/scripts/governance/_invariants.py": [
       "P22.5",
@@ -8486,7 +8488,8 @@
       "P231.125-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.144-t0r"
     ],
     "plugins/audit/scripts/status/_gate_feed.py": [
       "P48.3",
@@ -8585,7 +8588,8 @@
       "P131.2",
       "P199.11",
       "P225.3",
-      "P233.2"
+      "P233.2",
+      "P231.144-t0r"
     ],
     "plugins/audit/scripts/status/audit-lookup.py": [
       "P56.3",
@@ -16621,7 +16625,8 @@
       "P231.138-t0r",
       "P231.139-t0r",
       "P231.140-t0r",
-      "P231.142-t0r"
+      "P231.142-t0r",
+      "P231.143-t0r"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
