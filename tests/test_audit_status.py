@@ -5003,7 +5003,7 @@ def _standing_run_form_cases(check):
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             universal_newlines=True, encoding="utf-8")
         return got.returncode, [ln for ln in got.stdout.splitlines()
-                                if ln.startswith("BREACH")]
+                                if ln.startswith("BREACH")], got.stdout
 
     with open(phase_md, encoding="utf-8") as fh:
         text = " ".join(fh.read().split())
@@ -5027,9 +5027,16 @@ def _standing_run_form_cases(check):
         _harness.remove_tree(scratch)
     check("sr2 the shipped run form is within its ceiling with no BREACH "
           "line, and the gate over a copy whose phase.md is padded names the "
-          "run form: %r" % ((shipped, padded[0], padded[1]),),
-          shipped == (0, []) and padded[0] == 1
+          "run form: %r" % ((shipped[:2], padded[0], padded[1]),),
+          shipped[:2] == (0, []) and padded[0] == 1
           and any("/audit:phase run form" in ln for ln in padded[1]))
+    # The gate printing no BREACH is also what a gate that never measured the
+    # run form prints, so the row itself is read: bytes at or under its ceiling.
+    row = re.search(r"/audit:phase run form, before sign-off\s+(\d+) / (\d+)",
+                    shipped[2])
+    check("sr3 the shipped gate prints the run form's own row, and its bytes "
+          "are at or under its ceiling: %r" % (row and row.groups(),),
+          row is not None and 0 < int(row.group(1)) <= int(row.group(2)))
 
 
 def _standing_sibling_tree_cases(check):
