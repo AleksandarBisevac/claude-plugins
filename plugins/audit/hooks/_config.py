@@ -1590,21 +1590,47 @@ TASK_MARKER_FILE = "audit-worktree.json"
 
 
 def _admin_of_tree(tree):
-    """The admin directory of a LINKED worktree, or "" for a main checkout.
-    One stat for the ordinary tree (`.git` is a directory), and one small read
-    for a linked one - no process is started."""
+    """The admin directory of a LINKED worktree, "" for a main checkout, or None
+    when `tree` is a linked worktree whose admin directory git does not name.
+
+    One stat for the ordinary tree (`.git` is a directory). For a linked one the
+    tree's own `.git` file is not read: the tree's writer can rewrite it. git
+    names the common directory, and the admin directory is the
+    `worktrees/<name>` entry there whose `gitdir` record names this tree."""
     dotgit = os.path.join(str(tree), ".git")
-    if not os.path.isfile(dotgit):
+    if os.path.isdir(dotgit):
         return ""
+    if not os.path.lexists(dotgit):
+        return ""
+    import subprocess
     try:
-        with open(dotgit, "r", encoding="utf-8") as fh:
-            head = fh.readline().strip()
-    except (OSError, ValueError):
-        return ""
-    if not head.startswith("gitdir:"):
-        return ""
-    admin = head[len("gitdir:"):].strip()
-    return admin if os.path.isabs(admin) else os.path.join(str(tree), admin)
+        done = subprocess.run(["git", "-C", str(tree), "rev-parse",
+                               "--git-common-dir"],
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    common = done.stdout.strip() if done.returncode == 0 else ""
+    if not common:
+        return None
+    if not os.path.isabs(common):
+        common = os.path.join(str(tree), common)
+    here = os.path.realpath(str(tree))
+    listed = os.path.join(common, "worktrees")
+    try:
+        names = sorted(os.listdir(listed))
+    except OSError:
+        return None
+    for name in names:
+        try:
+            with open(os.path.join(listed, name, "gitdir"), "r",
+                      encoding="utf-8") as fh:
+                recorded = fh.readline().strip()
+        except (OSError, ValueError):
+            continue
+        if recorded and os.path.realpath(os.path.dirname(recorded)) == here:
+            return os.path.join(listed, name)
+    return None
 
 
 def _same_tree(a, b):
@@ -1644,6 +1670,10 @@ def task_binding(tree, manifest_rel):
     The task's status is read from the phase tree the marker records, never from
     this worktree's shard: that copy is where the task is still pending."""
     admin = _admin_of_tree(tree)
+    if admin is None:
+        return {"bound": True, "error": (
+            "%s is a linked worktree whose admin directory git does not name, "
+            "so whether it is a task tree cannot be read" % (tree,))}
     if not admin:
         return {"bound": False}
     rec, why = _task_marker_at(admin)
@@ -5084,6 +5114,39 @@ def _stamped_ahead(moment, now):
     return moment is not None and moment > now + STANDING_SKEW_SECONDS
 
 
+def _first_seen_bounds(rows, standing, journal):
+    """`(bounds, later)` for each row of `standing`, keyed by id(row): the
+    earliest moment stamped on any row chained after it in its own file (`prev`
+    names the row before), or infinity when none follows, and the ids of those
+    rows.
+
+    A row chained after another was written once that one existed, so its stamp
+    bounds when the earlier row was first seen. An arming stamped later than
+    that bound was ahead of the clock when it was written, whatever the clock
+    says now."""
+    after = {}
+    for r in rows:
+        prev = r.get("prev")
+        if prev:
+            after.setdefault((r.get("_file"), prev), []).append(r)
+    out, later = {}, {}
+    for r in standing:
+        bound, walk, visited = float("inf"), [r], set()
+        while walk:
+            cur = walk.pop()
+            for nxt in after.get((cur.get("_file"), cur.get("hash")), ()):
+                if id(nxt) in visited:
+                    continue
+                visited.add(id(nxt))
+                m = journal.row_moment(nxt)
+                if m is not None and m < bound:
+                    bound = m
+                walk.append(nxt)
+        out[id(r)] = bound
+        later[id(r)] = visited
+    return out, later
+
+
 def standing_approval(rows, grant="high-risk", now=None):
     """What the trail says about the standing approval, over rows in
     `_journal_io.read_all`'s order: `{"armed", "since", "row", "words", "uses",
@@ -5101,11 +5164,15 @@ def standing_approval(rows, grant="high-risk", now=None):
     `standing_approval_across` sets. `grant` names the STANDING_GRANTS entry
     read; a `diverges` use row cites the arming row the same way.
 
-    A row stamped later than `now` (default: this clock) plus
-    STANDING_SKEW_SECONDS is not read, and `future` names it by hash prefix. A
-    revoking row from another writer (another `_file`, so another session or
-    tree) then beats every arming row not strictly older than it; one writer's
-    own rows keep the order it wrote them. Raises RuntimeError when the journal
+    A row the reading refuses is not read, and `future` names it by hash
+    prefix: a revoking row stamped later than `now` (default: this clock) plus
+    STANDING_SKEW_SECONDS, and an arming row whose `ts` names no moment, sits
+    ahead of `now`, or sits more than STANDING_SKEW_SECONDS past a row chained
+    after it in its own file (`_first_seen_bounds`) - that arming was ahead of
+    the clock when first seen, so it stays refused once its stamp has passed.
+    A revoking row then beats every arming row whose moment is not later than
+    its own, in any file, except an arming chained after it in its own file:
+    that writer wrote the arming second. Raises RuntimeError when the journal
     reader cannot be loaded:
     "not armed" is a claim that case does not support."""
     journal = journal_lib()
@@ -5122,10 +5189,16 @@ def standing_approval(rows, grant="high-risk", now=None):
     standing = [r for r in rows if _owner_written(r)
                 and r.get("action") in (armed_action, revoked_action)]
     moment = dict((id(r), journal.row_moment(r)) for r in standing)
+    seen, chained_after = _first_seen_bounds(rows, standing, journal)
+
+    def refused(r):
+        if r.get("action") != armed_action:
+            return _stamped_ahead(moment[id(r)], clock)
+        return (moment[id(r)] is None or moment[id(r)] > clock
+                or _stamped_ahead(moment[id(r)], seen[id(r)]))
     future = sorted(str(r.get("hash") or "")[:STANDING_REF_CHARS]
-                    for r in standing if _stamped_ahead(moment[id(r)], clock))
-    standing = [r for r in standing
-                if not _stamped_ahead(moment[id(r)], clock)]
+                    for r in standing if refused(r))
+    standing = [r for r in standing if not refused(r)]
     readable = set(id(r) for r in standing)
 
     def words_of(row):
@@ -5139,7 +5212,8 @@ def standing_approval(rows, grant="high-risk", now=None):
     armed_at = moment[id(current)] if current is not None else None
     if armed_at is not None:
         beaten = [r for r in standing if r.get("action") == revoked_action
-                  and r.get("_file") != current.get("_file")
+                  and r is not current
+                  and id(current) not in chained_after[id(r)]
                   and moment[id(r)] is not None and moment[id(r)] >= armed_at]
         if beaten:
             revoked, current = beaten, None
@@ -5272,6 +5346,8 @@ def _writer_free_tree(entry):
     if "detached" in entry or not entry.get("branch"):
         return False
     admin = _admin_of_tree(entry["worktree"])
+    if admin is None:
+        return False
     if not admin:
         return True
     record, why = _task_marker_at(admin)

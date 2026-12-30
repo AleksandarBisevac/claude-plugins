@@ -2846,13 +2846,16 @@ def _cases(check):
           "%r vs %r" % (M.TASK_MARKER_FILE, _wtmod.PROVENANCE_FILE))
     _tb = tempfile.mkdtemp(prefix="config-tb-")
     try:
+        _tb_repo = os.path.join(_tb, "tb-repo")
+        _harness.git(None, "init", "-q", _tb_repo)
+        _harness.git(_tb_repo, "commit", "-q", "--allow-empty", "-m", "base")
+
         def _tb_tree(name, marker):
+            """A real linked worktree: git, not the tree's `.git` file, names
+            its admin directory."""
             tree = os.path.join(_tb, name)
-            admin = os.path.join(_tb, "admin-" + name)
-            os.makedirs(tree)
-            os.makedirs(admin)
-            with open(os.path.join(tree, ".git"), "w") as fh:
-                fh.write("gitdir: %s\n" % admin)
+            _harness.git(_tb_repo, "worktree", "add", "-q", "--detach", tree)
+            admin = M._admin_of_tree(tree)
             if marker is not None:
                 with open(os.path.join(admin, M.TASK_MARKER_FILE), "w") as fh:
                     fh.write(marker if isinstance(marker, str)
@@ -3801,8 +3804,11 @@ def _standing_tie_cases(check):
     later = "2026-11-02T08:00:01Z"
 
     def row(act, ts, writer, n):
+        """A row chained after row `n - 1` of its writer's file, as `append`
+        writes it: one session's order is its chain."""
         entry = M.standing_entry(act, "words %d" % (n,), writer, None)
         entry.update({"ts": ts, "hash": "%064x" % (n,),
+                      "prev": "%064x" % (n - 1,),
                       "_file": "2026-11.%s.jsonl" % (writer,)})
         return entry
 
@@ -6174,6 +6180,19 @@ def _standing_boundary_cases(check):
               "never itself: %r" % (state,),
               state["armed"] is True and "task" not in state["trees"]
               and len(state["trees"]) == 2)
+        loose_admin = M._admin_of_tree(str(loose))
+        (task / ".git").write_text("gitdir: %s\n" % (loose_admin,),
+                                   encoding="utf-8")
+        got = M._admin_of_tree(str(task))
+        check("sb9 a task tree whose .git file points at another tree's admin "
+              "directory is still read through its own, so its marker holds: %r"
+              % (got,),
+              got is not None and M._same_tree(got, str(admin))
+              and M.task_binding(str(task), "x.json").get("bound") is True)
+        check("sb10 THE TWIN OF sb9: the tree it pointed at keeps its own admin "
+              "directory, which holds no marker, and the main tree has none",
+              M._same_tree(M._admin_of_tree(str(loose)), loose_admin)
+              and M._admin_of_tree(str(repo)) == "")
     finally:
         _harness.remove_tree(str(root))
 
@@ -6204,6 +6223,24 @@ def _standing_boundary_cases(check):
     state = M.standing_approval([revoke, forged], now=now)
     check("sb8 an owner-prompt via without kind owner does not arm: %r"
           % (state,), state["armed"] is False)
+    ahead = stamped("arm", "2026-12-31T20:00:00Z", 26)
+    behind = stamped("revoke", "2026-12-31T09:00:00Z", 27)
+    behind.update({"_file": "f26", "prev": ahead["hash"]})
+    state = M.standing_approval([behind, ahead], now=now)
+    check("sb11 an arming stamped ahead of the revocation chained after it in "
+          "its own file stays refused once its stamp has passed: %r" % (state,),
+          state["armed"] is False and state["future"] == [("26" * 32)[:12]])
+    first = stamped("revoke", "2026-12-31T09:00:00Z", 28)
+    then = stamped("arm", "2026-12-31T10:00:00Z", 29)
+    then.update({"_file": "f28", "prev": first["hash"]})
+    state = M.standing_approval([first, then], now=now)
+    check("sb12 THE TWIN OF sb11: an arming chained after a revocation it is "
+          "stamped after arms: %r" % (state,),
+          state["armed"] is True and state["future"] == [])
+    unread = stamped("arm", "not a moment", 30)
+    state = M.standing_approval([unread], now=now)
+    check("sb13 an arming whose ts names no moment does not arm: %r" % (state,),
+          state["armed"] is False and state["future"] == [("30" * 32)[:12]])
 
 
 def _all_cases(check):

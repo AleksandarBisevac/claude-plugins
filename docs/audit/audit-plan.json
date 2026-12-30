@@ -11240,7 +11240,8 @@
       "P231.127-t0r",
       "P231.128-t0r",
       "P231.139-t0r",
-      "P231.142-t0r"
+      "P231.142-t0r",
+      "P231.140-t0r"
     ],
     "tools/check-example-ledgers.py": [
       "P32.10",
@@ -11337,7 +11338,8 @@
       "P231.127-t0r",
       "P231.128-t0r",
       "P231.139-t0r",
-      "P231.142-t0r"
+      "P231.142-t0r",
+      "P231.140-t0r"
     ],
     "tools/check-prohibitions.py": [
       "P32.8",
@@ -11525,7 +11527,8 @@
       "P231.127-t0r",
       "P231.128-t0r",
       "P231.139-t0r",
-      "P231.142-t0r"
+      "P231.142-t0r",
+      "P231.140-t0r"
     ],
     "tools/harvest-worktree.py": [
       "P43.3"
@@ -11830,7 +11833,8 @@
       "P231.128-t0r",
       "P231.137-t0r",
       "P231.139-t0r",
-      "P231.142-t0r"
+      "P231.142-t0r",
+      "P231.140-t0r"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -11972,7 +11976,8 @@
       "P231.132-t0r",
       "P231.138-t0r",
       "P231.139-t0r",
-      "P231.142-t0r"
+      "P231.142-t0r",
+      "P231.140-t0r"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -13965,7 +13970,8 @@
       "P231.127-t0r",
       "P231.128-t0r",
       "P231.139-t0r",
-      "P231.142-t0r"
+      "P231.142-t0r",
+      "P231.140-t0r"
     ],
     ".github/pull_request_template.md": [
       "P103.11",
@@ -17524,7 +17530,8 @@
       "P231.127-t0r",
       "P231.128-t0r",
       "P231.139-t0r",
-      "P231.142-t0r"
+      "P231.142-t0r",
+      "P231.140-t0r"
     ],
     "tests/test__panel_paths.py": [
       "P131.1",
@@ -17844,7 +17851,8 @@
       "P231.136-t0r",
       "P231.138-t0r",
       "P231.139-t0r",
-      "P231.142-t0r"
+      "P231.142-t0r",
+      "P231.140-t0r"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -19404,7 +19412,8 @@
       "P231.127-t0r",
       "P231.128-t0r",
       "P231.139-t0r",
-      "P231.142-t0r"
+      "P231.142-t0r",
+      "P231.140-t0r"
     ],
     "tests/test_import_evidence.py": [
       "P131.1",
@@ -23067,6 +23076,9 @@
     ],
     "changelog.d/P231.142-t0r.fixed.md": [
       "P231.142-t0r"
+    ],
+    "changelog.d/P231.140-t0r.security.md": [
+      "P231.140-t0r"
     ]
   },
   "bugs": [
@@ -26982,6 +26994,22 @@
       "actual": null,
       "files": [],
       "taskId": "P231.140-t0r",
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-192-t0r",
+      "title": "A future-stamped standing arming with no row chained after it arms once its stamp passes",
+      "status": "open",
+      "severity": "med",
+      "reportedAt": "2026-12-30T18:33:33Z",
+      "reportedBy": null,
+      "description": "hooks/_config.py standing_approval bounds an arming's moment by the rows chained after it in its own file (_first_seen_bounds). An arming stamped ahead and left as the last row of its file has no bound, so once the clock passes its stamp it is read and can beat a revocation in another tree stamped earlier. Closing it needs the first sight recorded: the reader writing a refusal row naming the arming the first time it sees it ahead of the clock.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
       "fixedIn": null,
       "notes": null
     }

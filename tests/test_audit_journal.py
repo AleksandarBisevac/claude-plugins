@@ -1615,6 +1615,38 @@ def _cases(check):
             return (root, live, os.path.basename(live), ours,
                     M.journal_files(M.journal_dir(side, mhcfg))[0])
 
+        def owner_side(tag, action, via):
+            """`diverged`, with one more row only the theirs side holds."""
+            got = diverged(tag)
+            side = os.path.dirname(os.path.dirname(got[4]))
+            M.append(side, {"action": action, "target": "", "summary": "armed",
+                            "ts": "2026-08-04T00:00:00Z",
+                            "actor": {"sessionId": "s-hand", "via": via,
+                                      "kind": "owner"}}, config=mhcfg)
+            return got
+        oa, oafile, oaname, oaours, oatheirs = owner_side(
+            "ownerarm", "risk.standing.armed", "owner-prompt")
+        oabefore = open(oafile, "rb").read()
+        code, txt = run(["merge", "--file", "j/" + oaname, "--ours", oaours,
+                         "--theirs", oatheirs], oa)
+        check("om1 merge refuses a theirs side carrying an owner-prompt arming "
+              "the target does not hold, and leaves the file as it was",
+              code == 1 and txt.count("REFUSED:") == 1
+              and "risk.standing.armed" in txt
+              and open(oafile, "rb").read() == oabefore, txt)
+        ob, obfile, obname, obours, obtheirs = owner_side(
+            "ownernear", "risk.standing.used", "owner-typed")
+        code, txt = run(["merge", "--file", "j/" + obname, "--ours", obours,
+                         "--theirs", obtheirs], ob)
+        check("om2 THE TWIN: a near row - the grant's used action, another via "
+              "- in one side still merges",
+              code == 0 and [r.get("summary") for r in M.read_file(obfile)[0]][:4]
+              == ["shared", "mine", "yours", "armed"], txt)
+        code, txt = run(["append", "--action", " risk.standing.armed ",
+                         "--via", "cli"], oa)
+        check("om3 append refuses a padded owner-only action",
+              code == 1 and "refused" in txt, txt)
+
         mh, mhfile, mhname, mhours, mhtheirs = diverged("byhand")
         code, txt = run(["merge", "--file", "j/" + mhname, "--ours", mhours,
                          "--theirs", mhtheirs], mh)

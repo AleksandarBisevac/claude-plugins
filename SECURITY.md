@@ -1166,18 +1166,30 @@ point:
     whose git admin directory holds the task marker `manage-worktrees.py task-add` writes —
     the reading tree's own included. Every tree is read under the reading tree's config, never
     the config a tree holds.
-  - **Which rows.** Only rows whose actor is kind `owner` and via `owner-prompt`, and
-    `audit-journal.py append` refuses that via and the four arm/revoke actions, so the
-    sanctioned command line cannot write one; the prompt hook writes them through the journal
-    library directly.
-  - **Which order.** A row stamped more than `_config.STANDING_SKEW_SECONDS` past the reading
-    clock is not read, and the reading names it under `future`. A revocation from another
-    writer beats every arming not strictly older than it, in whichever tree either sits.
+    The admin directory is the one git names for the tree — the `worktrees/<name>` entry
+    under `git rev-parse --git-common-dir` whose `gitdir` record names that path — never the
+    one the tree's own `.git` file points at, and a linked tree git names none for is not read.
+  - **Which rows.** Only rows whose actor is kind `owner` and via `owner-prompt`. Every
+    `audit-journal.py` verb that writes a row it did not compose refuses one carrying that via
+    or an arm/revoke action, through one predicate that compares the spelling with spaces and
+    case folded: `append` of its arguments, and `merge` of any row only one side holds that
+    the target does not. The prompt hook writes them through the journal library directly.
+  - **Which order.** An arming is not read when its `ts` names no moment, when it is stamped
+    past the reading clock, or when it is stamped more than `_config.STANDING_SKEW_SECONDS`
+    past a row chained after it in its own file — it was ahead of the clock when first seen,
+    so it stays refused once its stamp has passed. A revocation stamped more than that past
+    the clock is not read either; the reading names every refused row under `future`. A
+    revocation beats every arming whose moment is not later than its own, in whichever tree
+    either sits, except an arming chained after it in its own file.
 
   A diverges answered this way writes a `review.diverges.used` row naming the task and the
   arming row, and closes none of the review's findings: they stay open for sign-off triage,
-  where a med or high one gets a fix task. What this does not hold: a same-user process can
-  still write the bytes of an arming row into the main or a phase tree's journal file directly.
+  where a med or high one gets a fix task. What this does not hold: the grants hold against
+  every plugin verb, but a process with raw write access to the main or a phase tree — today
+  including an unsandboxed writer session — can still write the bytes of an arming row into
+  that tree's journal file directly, stamp included, and the writer session's write boundary
+  is tracked as its own work. Nor is the first sight of an arming recorded: one stamped ahead
+  with no row chained after it in its file is read once its stamp has passed.
   The hash chain proves a row was not edited after the next row was chained to it, and that the
   committed file is the one verified; it does not prove which process wrote a row, so it cannot
   tell such a row from the hook's own. `guard-edits.py` refuses an Edit-tool write into the
