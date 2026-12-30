@@ -43,6 +43,7 @@ FAILED` already, so the tally reads exactly as it did.
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
 
+import datetime
 import json
 import os
 import re
@@ -4907,9 +4908,23 @@ def _standing_rows(root, rows):
 
 
 def _standing_row(action, ts, digest, reason=""):
-    return {"ts": ts, "action": action, "hash": digest,
-            "actor": {"via": "owner-prompt", "kind": "owner"},
-            "details": {"reason": reason}}
+    """The row the prompt hook journals for an arming or revoking prompt - the
+    entry `_config.standing_entry` builds, which is what the reading honours -
+    carrying the stamp and hash the journal would have added."""
+    hooks = _loader.load_hooks_config(modname="audit__config")
+    acts = {hooks.STANDING_ARMED: "arm", hooks.STANDING_REVOKED: "revoke"}
+    words = reason or (hooks.STANDING_ARM_KEYWORD if acts[action] == "arm"
+                       else hooks.STANDING_REVOKE_KEYWORD)
+    return dict(hooks.standing_entry(acts[action], words, None, None),
+                ts=ts, hash=digest)
+
+
+def _standing_stamp(days_ago):
+    """A journal `ts` that many whole days before this clock: a fixed date
+    reads as stamped ahead of the clock on a machine whose clock is earlier."""
+    moment = (datetime.datetime.now(datetime.timezone.utc)
+              - datetime.timedelta(days=days_ago))
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _standing_approval_cases(check):
@@ -4925,10 +4940,10 @@ def _standing_approval_cases(check):
     check("sa1 never armed: no journal at all prints nothing about it, text "
           "or --json", "STANDING APPROVAL" not in none_text
           and "standingApproval" not in none_json)
-    arm_ts = "2026-10-01T08:00:00Z"
+    arm_ts = _standing_stamp(3)
     digest = "abcdef0123456789abcdef"
     ref = digest[:12]
-    use = {"ts": "2026-10-02T08:00:00Z", "action": "risk.standing.used",
+    use = {"ts": _standing_stamp(2), "action": "risk.standing.used",
            "hash": "u1", "details": {"reason": "standing approval %s armed %s"
                                      % (ref, arm_ts)}}
     _standing_rows(root, [_standing_row("risk.standing.armed", arm_ts, digest),
@@ -4946,7 +4961,7 @@ def _standing_approval_cases(check):
     check("sa3 armed: --json carries armed, since and uses: %r" % (blob,),
           isinstance(blob, dict) and blob.get("armed") is True
           and blob.get("since") == arm_ts and blob.get("uses") == 2)
-    rev_ts = "2026-10-03T08:00:00Z"
+    rev_ts = _standing_stamp(1)
     _standing_rows(root, [_standing_row("risk.standing.armed", arm_ts, digest),
                           _standing_row("risk.standing.revoked", rev_ts, "r1")])
     rtext = _cli([mpath], root)[1]
@@ -4960,7 +4975,7 @@ def _standing_approval_cases(check):
           and rblob.get("revokedAt") == rev_ts)
 
     forged = _standing_row("risk.standing.armed", arm_ts, digest)
-    forged["actor"] = {"via": "owner-prompt"}
+    forged["actor"] = {"via": forged["actor"]["via"]}
     _standing_rows(root, [forged])
     ftext = _cli([mpath], root)[1]
     check("sa5b THE TWIN: an arming row whose actor is not kind owner is not "
@@ -5125,7 +5140,7 @@ def _standing_sibling_tree_cases(check):
                      prefix=ident)
         mpath_b = os.path.join(tree_b, "audit-plan.json")
         before = _cli([mpath_b], tree_b)[1]
-        arm_ts = "2026-10-01T08:00:00Z"
+        arm_ts = _standing_stamp(3)
         _standing_rows(tree_a, [_standing_row("risk.standing.armed", arm_ts,
                                               "abcdef0123456789abcdef")])
         text = _cli([mpath_b], tree_b)[1]

@@ -23079,6 +23079,9 @@
     ],
     "changelog.d/P231.140-t0r.security.md": [
       "P231.140-t0r"
+    ],
+    "changelog.d/P231.141-t0r.fixed.md": [
+      "P231.141-t0r"
     ]
   },
   "bugs": [
@@ -26984,7 +26987,7 @@
     {
       "id": "BUG-191-t0r",
       "title": "The standing grants can still be forged through the journal merge verb, a matured future stamp, or a tree's own .git file",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-30T16:11:54Z",
       "reportedBy": null,
@@ -26994,7 +26997,7 @@
       "actual": null,
       "files": [],
       "taskId": "P231.140-t0r",
-      "fixedIn": null,
+      "fixedIn": "0dab5adcda80",
       "notes": null
     },
     {
