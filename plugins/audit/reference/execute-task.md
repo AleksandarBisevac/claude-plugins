@@ -23,6 +23,15 @@ verb writes and refuses, and what the run commands leave behind, is
       `/audit:worktree add` checked out), writes `baseRef`, and refuses — naming why — when HEAD
       is anywhere else; see `reference/orchestrator.md`'s **Phase entry**. Do not cut or switch
       the branch by hand first: on a refusal, stop and ask the human.
+   **Before that, `next` asks the `phase-tree` decision** (`decide-phase-tree`, signal `ask`) when
+   the checkout it runs in is not the one to walk the phase from: another worktree holds the
+   phase's branch (`go-there` or `block`), or the branch is still to be cut while
+   `executor.waveWidth` or `executor.worktreeRoot` puts the tasks in trees of their own
+   (`make-tree` or `here`). `go-there` prints the `cd <tree> && next <phase>` chain, `make-tree`
+   runs `manage-worktrees.py add` and chains to the tree it made, `here` takes the branch cut in
+   this checkout, and `block` (which needs `--reason`) stops the drive. While the decision is open
+   it writes nothing - no plan edit, no drive state - so no answer is recorded and the decision is
+   asked again on the next `next`.
 2. **Promote the task — through the script, not by hand:**
    ```
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/manifest/audit-task.py" start <taskId>
