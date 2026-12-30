@@ -914,7 +914,8 @@
         "severity": "med",
         "file": "plugins/audit/scripts/governance/drive-phase.py:15024-15036 (refusal_restored), called at 14989-14990",
         "issue": "refusal_restored turns every stop from close_carrying into the commit-refused decision, but the task only asked for this when `done --commit`'s verdict binding refuses the close. close_carrying also returns relay_refusal stops (index-lock exit 3, a missing return, any other verb refusal). Each of those is now hidden behind the old commit refusal's words. Its answers are fixed by the stored refusal: if that refusal was not at the verdict check, `override` is not offered and only `block` is left. The real stop text survives only as a first sentence in a did-line. Only the verdict-binding case is pinned (rlc3, with a stub `done`).",
-        "resolution": "Restore the decision only when the stop is the verdict-binding refusal. Test the stop text, or have close_carrying return a marker for it. Return every other stop unchanged. Add a quiet twin: a landed commit whose close fails for another reason keeps its own stop and is not turned into commit-refused."
+        "resolution": "Restore the decision only when the stop is the verdict-binding refusal. Test the stop text, or have close_carrying return a marker for it. Return every other stop unchanged. Add a quiet twin: a landed commit whose close fails for another reason keeps its own stop and is not turned into commit-refused.",
+        "fixTask": "P231.134-t0r"
       },
       {
         "id": "P231-R126",
@@ -942,7 +943,8 @@
         "severity": "med",
         "file": "plugins/audit/scripts/governance/drive-phase.py:15301-15308, 19397-19415, 19412",
         "issue": "contradicts task clause: 'each drive act that moves the digest - integration, a widen the drive applies, a repoint, the recut - notes `REBIND_OWED` with its act words ... and the re-binding is made at the first step where its facts hold' and 'Then DELETE the commit-time `refile_moved_claim` call and the function (one path)'. The diff notes `REBIND_OWED` in no act. `integrate_member`, `widen_task` and the repoint are untouched, and `REBIND_OWED` is still noted only on the recut path (drive-phase.py:17868). The re-filing is only moved a few lines earlier in the same `advance` call, so it runs just before `close_task` in the same `next`. It is not made at the act. The function is renamed to `rebind_moved_claim`, not deleted, and its body is unchanged apart from the new `claim-unbound` return. A widen's re-binding therefore still happens at the closing step. The executor's own writerClaim lists clause 7 as `delivered: false`.",
-        "resolution": "Note `REBIND_OWED` with the `claim_moved_by` act words in `integrate_member`, in the widen the drive applies and in the repoint. Have `rebind_owed`/`rebind_claim` re-bind at the first step whose facts hold: after the integration against the head it merged on, or after the re-gate's green. Delete `rebind_moved_claim`, so one eager mechanism remains."
+        "resolution": "Note `REBIND_OWED` with the `claim_moved_by` act words in `integrate_member`, in the widen the drive applies and in the repoint. Have `rebind_owed`/`rebind_claim` re-bind at the first step whose facts hold: after the integration against the head it merged on, or after the re-gate's green. Delete `rebind_moved_claim`, so one eager mechanism remains.",
+        "fixTask": "P231.135-t0r"
       },
       {
         "id": "P231-R130",
@@ -977,14 +979,16 @@
         "severity": "med",
         "file": "plugins/audit/scripts/governance/drive-phase.py:23996-24008",
         "issue": "contradicts task clause: \"`refused` because the branch is checked out in another worktree (`_worktrees.holder_of`) is decision `phase-tree` with `go-there`\". `phase_tree_ask` looks for the holder only when `phase.get(\"branch\")` is recorded. A phase with no recorded branch is the normal state before its first start. `/audit:worktree add` creates the worktree on the composed branch name without writing it into the plan (`manage-worktrees.py:~296`). From the parent, `phase_entry` then answers `refused` with \"branch already exists\", and that answer carries no `branch` key. `held` stays `{}`, `phase_tree_ask` returns None, and the drive walks from the parent. At `waveWidth` above 1 the wave planner then writes the plan and state, which is the bug this task fixes. `ptr1` hides this because it pre-records `phase.branch`.",
-        "resolution": "In the `refused` arm, look the holder up under the name `_branch.phase_answer` composes (return it in the `refused` dict, or ask `phase_answer` for it) when `phase.branch` is null. Add a case where the plan records no branch, a linked worktree holds the composed name, and `next` from the parent prints `phase-tree` and writes nothing."
+        "resolution": "In the `refused` arm, look the holder up under the name `_branch.phase_answer` composes (return it in the `refused` dict, or ask `phase_answer` for it) when `phase.branch` is null. Add a case where the plan records no branch, a linked worktree holds the composed name, and `next` from the parent prints `phase-tree` and writes nothing.",
+        "fixTask": "P231.136-t0r"
       },
       {
         "id": "P231-R135",
         "severity": "med",
         "file": "plugins/audit/reference/execute-task.md (unchanged); plugins/audit/commands/phase.md (unchanged)",
         "issue": "contradicts task clause: \"Every decision you add or change: ... and the decision list in reference/execute-task.md\", and the named dependant `commands/phase.md step 2`. The diff adds the `phase-tree` decision but leaves both files untouched. It documents the decision only in `orchestrator.md`. `execute-task.md` describes the other drive decisions in prose (e.g. `gate-red-base-unknown`, `deferred-red`), and nothing there mentions `phase-tree` or its answers.",
-        "resolution": "Add a short `phase-tree` paragraph to `execute-task.md` stating its answers (`go-there`, `block`, `make-tree`, `here`) and that it writes nothing while open. Say in the changelog fragment or the return why `phase.md` step 2 needs no change, or edit it."
+        "resolution": "Add a short `phase-tree` paragraph to `execute-task.md` stating its answers (`go-there`, `block`, `make-tree`, `here`) and that it writes nothing while open. Say in the changelog fragment or the return why `phase.md` step 2 needs no change, or edit it.",
+        "fixTask": "P231.137-t0r"
       },
       {
         "id": "P231-R136",
@@ -1012,7 +1016,8 @@
         "severity": "med",
         "file": "plugins/audit/hooks/_config.py:5108-5125",
         "issue": "`repository_trees` runs `git worktree list --porcelain -z` with no fallback. `-z` only exists from git 2.36. On git 2.34 (Ubuntu 22.04) or 2.30 (Debian 11), git exits non-zero, and because `_inside_a_repository` is true the function returns `([], \"git worktree list refused ...\")`. `standing_approval_across` then reads that as `unread`, so the approval reads as not armed in every tree, including the one it was armed in. Before this change the drive read its own journal with no git call, so the approval worked on those hosts. The repo already knows this: `scripts/git/_worktrees.py` `list_worktrees` (line 790) retries without `-z` and parses the plain form. The failure direction is safe (it asks), but the feature is lost on an old git.",
-        "resolution": "In `repository_trees`, retry `git worktree list --porcelain` without `-z` when the `-z` run is rejected. Parse the newline form the same way, since a hook cannot import `_worktrees`. Add a case that forces the `-z` refusal and shows the approval is still honoured."
+        "resolution": "In `repository_trees`, retry `git worktree list --porcelain` without `-z` when the `-z` run is rejected. Parse the newline form the same way, since a hook cannot import `_worktrees`. Add a case that forces the `-z` refusal and shows the approval is still honoured.",
+        "fixTask": "P231.138-t0r"
       },
       {
         "id": "P231-R140",
@@ -42009,7 +42014,7 @@
     {
       "id": "P231.133-t0r",
       "title": "The make-tree case reads the new worktree through the plugin's own listing parser, so it compares one spelling of the path on Windows",
-      "status": "in_progress",
+      "status": "done",
       "description": "CI run 52739559882 (windows plain 1, cp1252 1) fails only tests/test_drive_phase.py ptr5: _phase_tree_make_cases reads the made worktree from raw 'git worktree list --porcelain' (C:/... forward slashes) and expects the chain line to name that spelling, while the drive now names a drive-letter worktree natively (C:\\\\...), as the listing parsers decide. Fix the case, not the product: take the made path through the same parser the drive uses (the _worktrees porcelain reader, or the drive's own helper that lists worktrees) rather than splitting git's text, so the expected spelling is the product's on every platform; keep the other conditions. On POSIX the case stays as strong (prove it still fails when the chain line names another path). The Windows red is proven by that CI run; say so in the return. Never write phase/task/bug ids into the code or changelog fragment. Write changelog.d/<task id>.<kind>.md.",
       "files": [
         "tests/test_drive_phase.py",
@@ -42033,13 +42038,13 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "3bb02316c3a2",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P231.133-t0r.fixed.md, tests/test_drive_phase.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P231.133-t0r written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-30T11:43:15Z",
-      "completedAt": null,
+      "completedAt": "2026-12-30T12:11:11Z",
       "verifiedBy": [],
       "notes": [
         {
@@ -42178,17 +42183,23 @@
             "ms": 562139,
             "basis": "durationMs in run 2026-12-30T12:10:17Z.a417dc's record (run-test-gate --record)",
             "runId": "2026-12-30T12:10:17Z.a417dc"
+          },
+          {
+            "basis": "hand-out stamped by the drive -> start of run 2026-12-30T12:10:17Z.a417dc",
+            "kind": "wait",
+            "ms": 11000,
+            "startedAt": "2026-12-30T12:00:22Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 3bb02316c3a2",
+            "kind": "commit",
+            "ms": 4509,
+            "startedAt": "2026-12-30T12:11:01Z"
           }
         ],
         "firstStartedAt": "2026-12-30T11:43:15Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-30T11:43:15Z",
-        "dirtyPaths": 7,
-        "record": "4cbc63f6ab3296aa961fbf70154438fb"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -42572,28 +42583,525 @@
             "returnDigest": "sha256:857841d964a3eb74c0d23899feda9edf32ac355ff9f6a192355c67cdc166012a"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "3bb02316c3a2",
+        "at": "2026-12-30T12:11:11Z",
+        "return": "P231.133-t0r `reviewerRecord` (start 2026-12-30T11:43:15Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-30T11:47:12Z",
+        "basis": "tests.mode gate-only: only a tdd task owes a red-first proof",
+        "head": "30ab0d74069c3ffb955ae51a7d19386201a5f7af",
+        "status": "not-attempted"
       }
+    },
+    {
+      "id": "P231.134-t0r",
+      "title": "fix P231-R125: refusal_restored turns every stop from close_carrying into the...",
+      "status": "in_progress",
+      "description": "refusal_restored turns every stop from close_carrying into the commit-refused decision, but the task only asked for this when `done --commit`'s verdict binding refuses the close. close_carrying also returns relay_refusal stops (index-lock exit 3, a missing return, any other verb refusal). Each of those is now hidden behind the old commit refusal's words. Its answers are fixed by the stored refusal: if that refusal was not at the verdict check, `override` is not offered and only `block` is left. The real stop text survives only as a first sentence in a did-line. Only the verdict-binding case is pinned (rlc3, with a stub `done`).\n\nAcceptance:\n(1) Restore the decision only when the stop is the verdict-binding refusal. Test the stop text, or have close_carrying return a marker for it. Return every other stop unchanged. Add a quiet twin: a landed commit whose close fails for another reason keeps its own stop and is not turned into commit-refused.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P231.134-t0r.fixed.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Restore the decision only when the stop is the verdict-binding refusal"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [
+        "choosing-what-to-optimize",
+        "running-resumable-sync-jobs",
+        "orchestrating-parallel-work"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 1,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": "2026-12-30T12:36:43Z",
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-30T12:34:34Z",
+          "text": "scope: changelog.d/P231.134-t0r.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-30T12:34:34Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P231-R125 name",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-30T12:34:34Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-30T12:34:38Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-30T12:34:38Z",
+          "text": "skills choosing-what-to-optimize, running-resumable-sync-jobs, orchestrating-parallel-work inherited from the task the fixed findings were raised on",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-30T12:36:09Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-30T12:36:09Z",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-30T12:36:09Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        }
+      ],
+      "fixes": [
+        "P231-R125"
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-30T12:36:43Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-30T12:36:43Z",
+        "dirtyPaths": 7,
+        "record": "995c1461afbda82cfcd08a12c0d9be5c"
+      }
+    },
+    {
+      "id": "P231.135-t0r",
+      "title": "fix P231-R129: contradicts task clause: 'each drive act that moves the digest...",
+      "status": "pending",
+      "description": "contradicts task clause: 'each drive act that moves the digest - integration, a widen the drive applies, a repoint, the recut - notes `REBIND_OWED` with its act words ... and the re-binding is made at the first step where its facts hold' and 'Then DELETE the commit-time `refile_moved_claim` call and the function (one path)'. The diff notes `REBIND_OWED` in no act. `integrate_member`, `widen_task` and the repoint are untouched, and `REBIND_OWED` is still noted only on the recut path (drive-phase.py:17868). The re-filing is only moved a few lines earlier in the same `advance` call, so it runs just before `close_task` in the same `next`. It is not made at the act. The function is renamed to `rebind_moved_claim`, not deleted, and its body is unchanged apart from the new `claim-unbound` return. A widen's re-binding therefore still happens at the closing step. The executor's own writerClaim lists clause 7 as `delivered: false`.\n\nAcceptance:\n(1) Note `REBIND_OWED` with the `claim_moved_by` act words in `integrate_member`, in the widen the drive applies and in the repoint. Have `rebind_owed`/`rebind_claim` re-bind at the first step whose facts hold: after the integration against the head it merged on, or after the re-gate's green. Delete `rebind_moved_claim`, so one eager mechanism remains.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P231.135-t0r.fixed.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: Note `REBIND_OWED` with the `claim_moved_by` act words in `integrate_member`, in the widen the drive applies and in the repoint"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [
+        "choosing-what-to-optimize",
+        "running-resumable-sync-jobs",
+        "orchestrating-parallel-work"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-30T12:34:44Z",
+          "text": "scope: changelog.d/P231.135-t0r.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-30T12:34:44Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P231-R129 name",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-30T12:34:44Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-30T12:34:48Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-30T12:34:48Z",
+          "text": "skills choosing-what-to-optimize, running-resumable-sync-jobs, orchestrating-parallel-work inherited from the task the fixed findings were raised on",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-30T12:36:09Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-30T12:36:09Z",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-30T12:36:09Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        }
+      ],
+      "fixes": [
+        "P231-R129"
+      ]
+    },
+    {
+      "id": "P231.136-t0r",
+      "title": "fix P231-R134: contradicts task clause: \"`refused` because the branch is chec...",
+      "status": "pending",
+      "description": "contradicts task clause: \"`refused` because the branch is checked out in another worktree (`_worktrees.holder_of`) is decision `phase-tree` with `go-there`\". `phase_tree_ask` looks for the holder only when `phase.get(\"branch\")` is recorded. A phase with no recorded branch is the normal state before its first start. `/audit:worktree add` creates the worktree on the composed branch name without writing it into the plan (`manage-worktrees.py:~296`). From the parent, `phase_entry` then answers `refused` with \"branch already exists\", and that answer carries no `branch` key. `held` stays `{}`, `phase_tree_ask` returns None, and the drive walks from the parent. At `waveWidth` above 1 the wave planner then writes the plan and state, which is the bug this task fixes. `ptr1` hides this because it pre-records `phase.branch`.\n\nAcceptance:\n(1) In the `refused` arm, look the holder up under the name `_branch.phase_answer` composes (return it in the `refused` dict, or ask `phase_answer` for it) when `phase.branch` is null. Add a case where the plan records no branch, a linked worktree holds the composed name, and `next` from the parent prints `phase-tree` and writes nothing.",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tests/test_drive_phase.py",
+        "changelog.d/P231.136-t0r.fixed.md",
+        "tests/test__evidence_io.py",
+        "tools/affected.py",
+        "tests/test__refs.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: In the `refused` arm, look the holder up under the name `_branch.phase_answer` composes (return it in the `refused` dict, or ask `phase_answer` for it) when ..."
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__evidence_io.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [
+        "choosing-what-to-optimize",
+        "running-resumable-sync-jobs",
+        "orchestrating-parallel-work"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-30T12:34:53Z",
+          "text": "scope: changelog.d/P231.136-t0r.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-30T12:34:53Z",
+          "text": "scope: plugins/audit/scripts/governance/drive-phase.py, every path the finding(s) P231-R134 name",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-30T12:34:53Z",
+          "text": "scope: tests/test_drive_phase.py, the suite that tests plugins/audit/scripts/governance/drive-phase.py (python: its import closure reaches plugins/audit/scripts/governance/drive-phase.py)",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-30T12:34:57Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-30T12:34:57Z",
+          "text": "skills choosing-what-to-optimize, running-resumable-sync-jobs, orchestrating-parallel-work inherited from the task the fixed findings were raised on",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-30T12:36:09Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_bb_drive_sites()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/affected.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-30T12:36:09Z",
+          "text": "declared to answer a reading: tools/affected.py reads plugins/audit/scripts/governance/drive-phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "tests/test_drive_phase.py",
+          "at": "2026-12-30T12:36:09Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads tests/test_drive_phase.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        }
+      ],
+      "fixes": [
+        "P231-R134"
+      ]
+    },
+    {
+      "id": "P231.137-t0r",
+      "title": "fix P231-R135: contradicts task clause: \"Every decision you add or change: .....",
+      "status": "pending",
+      "description": "contradicts task clause: \"Every decision you add or change: ... and the decision list in reference/execute-task.md\", and the named dependant `commands/phase.md step 2`. The diff adds the `phase-tree` decision but leaves both files untouched. It documents the decision only in `orchestrator.md`. `execute-task.md` describes the other drive decisions in prose (e.g. `gate-red-base-unknown`, `deferred-red`), and nothing there mentions `phase-tree` or its answers.\n\nAcceptance:\n(1) Add a short `phase-tree` paragraph to `execute-task.md` stating its answers (`go-there`, `block`, `make-tree`, `here`) and that it writes nothing while open. Say in the changelog fragment or the return why `phase.md` step 2 needs no change, or edit it.",
+      "files": [
+        "plugins/audit/reference/execute-task.md",
+        "plugins/audit/commands/phase.md",
+        "changelog.d/P231.137-t0r.fixed.md",
+        "tools/prove-gates.py"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "selftests",
+          "validate",
+          "plugin-validate",
+          "gate",
+          "report",
+          "lint",
+          "shots",
+          "interactive",
+          "vitest"
+        ],
+        "gateBasis": "phase-no-paths"
+      },
+      "model": "sonnet",
+      "skills": [
+        "orchestrating-parallel-work",
+        "choosing-what-to-optimize",
+        "running-resumable-sync-jobs"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-30T12:34:58Z",
+          "text": "scope: changelog.d/P231.137-t0r.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-30T12:34:58Z",
+          "text": "scope: plugins/audit/reference/execute-task.md, plugins/audit/commands/phase.md, every path the finding(s) P231-R135 name",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-30T12:34:58Z",
+          "text": "no suite: plugins/audit/reference/execute-task.md - a document, so no test of it is inferred; the files that name it, the checks that read it, are plugins/audit/scripts/manifest/_areas.py, tests/test__config.py, tests/test__refs.py, tests/test_audit_task.py, tests/test_drive_phase.py and 6 more",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-30T12:34:58Z",
+          "text": "no suite: plugins/audit/commands/phase.md - a document, so no test of it is inferred; the files that name it, the checks that read it, are plugins/audit/scripts/status/audit-lookup.py, tests/test__refs.py, tests/test_audit_lookup.py, tests/test_audit_status.py, tests/test_audit_task.py and 3 more",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-30T12:34:58Z",
+          "text": "gate-only, not tdd: every file P231-R135 names is a document (plugins/audit/reference/execute-task.md, plugins/audit/commands/phase.md) with no test of its own, so there is no case to write first and no red to show; the gate the task carries is its check",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-30T12:34:58Z",
+          "text": "skills orchestrating-parallel-work, choosing-what-to-optimize, running-resumable-sync-jobs inherited from the task the fixed findings were raised on",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/prove-gates.py",
+          "reads": "plugins/audit/reference/execute-task.md",
+          "at": "2026-12-30T12:36:09Z",
+          "text": "declared to answer a reading: tools/prove-gates.py reads plugins/audit/reference/execute-task.md - quotes its text beside its path: '`jest`, `vitest` and `maestro`. The output decides'",
+          "origin": "tool"
+        }
+      ],
+      "fixes": [
+        "P231-R135"
+      ]
+    },
+    {
+      "id": "P231.138-t0r",
+      "title": "fix P231-R139: `repository_trees` runs `git worktree list --porcelain -z` wit...",
+      "status": "pending",
+      "description": "`repository_trees` runs `git worktree list --porcelain -z` with no fallback. `-z` only exists from git 2.36. On git 2.34 (Ubuntu 22.04) or 2.30 (Debian 11), git exits non-zero, and because `_inside_a_repository` is true the function returns `([], \"git worktree list refused ...\")`. `standing_approval_across` then reads that as `unread`, so the approval reads as not armed in every tree, including the one it was armed in. Before this change the drive read its own journal with no git call, so the approval worked on those hosts. The repo already knows this: `scripts/git/_worktrees.py` `list_worktrees` (line 790) retries without `-z` and parses the plain form. The failure direction is safe (it asks), but the feature is lost on an old git.\n\nAcceptance:\n(1) In `repository_trees`, retry `git worktree list --porcelain` without `-z` when the `-z` run is rejected. Parse the newline form the same way, since a hook cannot import `_worktrees`. Add a case that forces the `-z` refusal and shows the approval is still honoured.",
+      "files": [
+        "plugins/audit/hooks/_config.py",
+        "tests/test__config.py",
+        "changelog.d/P231.138-t0r.fixed.md",
+        "tests/test__refs.py",
+        "tools/sweep-selftests.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__config.py: In `repository_trees`, retry `git worktree list --porcelain` without `-z` when the `-z` run is rejected"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__config.py tests/test__refs.py"
+        ],
+        "gateBasis": "tests.add"
+      },
+      "model": "sonnet",
+      "skills": [
+        "choosing-what-to-optimize",
+        "running-resumable-sync-jobs",
+        "orchestrating-parallel-work"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "at": "2026-12-30T12:35:03Z",
+          "text": "scope: changelog.d/P231.138-t0r.fixed.md, the changelog fragment this project's `fixChangelogFragment` names for a fix task",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-30T12:35:03Z",
+          "text": "scope: plugins/audit/hooks/_config.py, every path the finding(s) P231-R139 name",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-30T12:35:03Z",
+          "text": "scope: tests/test__config.py, the suite that tests plugins/audit/hooks/_config.py (python: its import closure reaches plugins/audit/hooks/_config.py)",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__config.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "at": "2026-12-30T12:35:04Z",
+          "text": "declared to answer a reading: tests/test__config.py reads plugins/audit/hooks/_config.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-30T12:35:04Z",
+          "text": "skills choosing-what-to-optimize, running-resumable-sync-jobs, orchestrating-parallel-work inherited from the task the fixed findings were raised on",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__refs.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "at": "2026-12-30T12:36:09Z",
+          "text": "declared to answer a reading: tests/test__refs.py reads plugins/audit/hooks/_config.py - names its path and parses source in `_cases()`",
+          "origin": "tool"
+        },
+        {
+          "reader": "tools/sweep-selftests.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "at": "2026-12-30T12:36:09Z",
+          "text": "declared to answer a reading: tools/sweep-selftests.py reads plugins/audit/hooks/_config.py - names its path and parses source in `_claude_watch_cases()`",
+          "origin": "tool"
+        }
+      ],
+      "fixes": [
+        "P231-R139"
+      ]
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md - the mechanism audit of 2026-12-26, its wave9 studies integrated in wave9/INTEGRATION.md",
   "openChoices": [],
   "drive": {
-    "waves": 7,
+    "waves": 8,
     "stop": {
-      "at": "2026-12-30T11:59:05Z",
-      "decision": "undeclared-change",
-      "subject": "P231.133-t0r",
-      "basis": "changelog.d/P231.133-t0r.fixed.md (changed during the attempt in the tree its green gate measured; the commit would carry its declared files alone)",
+      "at": "2026-12-30T12:34:03Z",
+      "decision": "triage",
+      "subject": "P231",
+      "basis": "no phase review is due; 59 finding(s) open",
       "options": [
-        "widen",
-        "discard",
-        "block"
+        "sign-off",
+        "fix",
+        "carry",
+        "leave",
+        "accept",
+        "decline",
+        "re-review"
       ]
     },
     "answer": {
-      "word": "widen",
+      "word": "fix",
       "reason": "",
-      "at": "2026-12-30T11:59:32Z"
+      "at": "2026-12-30T12:34:19Z"
     },
     "deferredRun": {
       "checked": {
@@ -42639,7 +43147,112 @@
       "continued": [
         "P231.20 intent diverges: Nastavi - tri med nalaza se popravljaju fix taskovima u P231 pre sign-off-a",
         "P231.21 intent diverges: Nastavi - dva med nalaza se popravljaju fix taskovima u P231 pre sign-off-a, lowovi idu u low batch"
-      ]
+      ],
+      "leftOpen": {
+        "P231-R8": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R11": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R12": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R13": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R14": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R15": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R16": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R17": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R18": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R19": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R20": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R21": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R22": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R23": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R24": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R25": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R26": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R27": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R28": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R29": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R30": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R31": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R32": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R33": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R34": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R35": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R36": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R37": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R38": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R39": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R40": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R41": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R42": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R43": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R44": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R45": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R46": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R47": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R48": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R49": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R50": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R51": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R52": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R53": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R54": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R55": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R56": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R57": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R58": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R59": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R60": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R61": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R62": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R63": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R64": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R65": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R66": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R67": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R68": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R69": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R70": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R71": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R72": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R73": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R74": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R75": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R76": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R77": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R78": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R79": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R80": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R81": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R82": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R83": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R87": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R88": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R89": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R90": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R91": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R92": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R93": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R94": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R95": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R96": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R97": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R98": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R99": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R100": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R101": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R153": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off",
+        "P231-R154": "Deferred-red findings with no defect behind them: each names a suite charged from a combined deferred run, or a red a fix task of this phase already repaired. Every named suite passed at the phase head (sweep 87/87 files, 11725 cases; test_audit_task and measure-context re-run green, 1620 cases), CI is green on every leg at 3bb0231 (run 52747384509), and the phase gate re-measures the whole tree at sign-off"
+      }
+    },
+    "wave": {
+      "id": "P231-w8",
+      "base": "3bb02316c3a23c3f513e24549dfebe81f216427e",
+      "tasks": [
+        "P231.134-t0r",
+        "P231.137-t0r",
+        "P231.138-t0r"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -43409,46 +44022,44 @@
       "endedAt": "2026-12-30T11:59:36Z",
       "seconds": 28,
       "basis": "journal drive.stop ts -> drive.answer ts"
+    },
+    {
+      "kind": "ciWait",
+      "startedAt": "2026-12-30T11:22:15Z",
+      "endedAt": "2026-12-30T12:11:20Z",
+      "seconds": 2945,
+      "basis": "the CI mark's dispatch at -> run 52739559882 read completed",
+      "head": "30ab0d74069c3ffb955ae51a7d19386201a5f7af"
+    },
+    {
+      "kind": "ciWait",
+      "startedAt": "2026-12-30T12:12:08Z",
+      "endedAt": "2026-12-30T12:32:24Z",
+      "seconds": 1216,
+      "basis": "the CI mark's dispatch at -> run 52747384509 read completed",
+      "head": "3bb02316c3a23c3f513e24549dfebe81f216427e"
+    },
+    {
+      "kind": "decisionOpen",
+      "startedAt": "2026-12-30T12:32:33Z",
+      "endedAt": "2026-12-30T12:33:50Z",
+      "seconds": 77,
+      "basis": "journal drive.stop ts -> drive.answer ts"
+    },
+    {
+      "kind": "decisionOpen",
+      "startedAt": "2026-12-30T12:34:06Z",
+      "endedAt": "2026-12-30T12:34:23Z",
+      "seconds": 17,
+      "basis": "journal drive.stop ts -> drive.answer ts"
     }
   ],
   "ci": {
-    "runId": "52729050812",
-    "sha": "31984dd80184743779f4703d3020c26dfed293a8",
-    "at": "2026-12-30T11:21:21Z",
-    "conclusion": "failure",
-    "failing": [
-      {
-        "job": "selftests (windows, plain 2)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, cp1252 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 1)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, plain 3)",
-        "steps": [
-          "verify slice"
-        ]
-      },
-      {
-        "job": "selftests (windows, cp1252 3)",
-        "steps": [
-          "verify slice"
-        ]
-      }
-    ],
-    "supersedes": "52721148853",
+    "runId": "52747384509",
+    "sha": "3bb02316c3a23c3f513e24549dfebe81f216427e",
+    "at": "2026-12-30T12:32:19Z",
+    "conclusion": "success",
+    "supersedes": "52739559882",
     "history": [
       {
         "runId": "52364969193",
@@ -44021,16 +44632,42 @@
             ]
           }
         ]
+      },
+      {
+        "runId": "52739559882",
+        "sha": "30ab0d74069c3ffb955ae51a7d19386201a5f7af",
+        "conclusion": "failure",
+        "at": "2026-12-30T12:11:14Z",
+        "failing": [
+          {
+            "job": "selftests (windows, plain 1)",
+            "steps": [
+              "verify slice"
+            ]
+          },
+          {
+            "job": "selftests (windows, cp1252 1)",
+            "steps": [
+              "verify slice"
+            ]
+          }
+        ]
+      },
+      {
+        "runId": "52747384509",
+        "sha": "3bb02316c3a23c3f513e24549dfebe81f216427e",
+        "conclusion": "success",
+        "at": "2026-12-30T12:32:19Z"
       }
     ],
     "red": {
-      "runId": "52729050812",
-      "sha": "31984dd80184743779f4703d3020c26dfed293a8",
+      "runId": "52739559882",
+      "sha": "30ab0d74069c3ffb955ae51a7d19386201a5f7af",
       "conclusion": "failure",
-      "at": "2026-12-30T11:21:21Z",
+      "at": "2026-12-30T12:11:14Z",
       "failing": [
         {
-          "job": "selftests (windows, plain 2)",
+          "job": "selftests (windows, plain 1)",
           "steps": [
             "verify slice"
           ]
@@ -44040,27 +44677,12 @@
           "steps": [
             "verify slice"
           ]
-        },
-        {
-          "job": "selftests (windows, plain 1)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (windows, plain 3)",
-          "steps": [
-            "verify slice"
-          ]
-        },
-        {
-          "job": "selftests (windows, cp1252 3)",
-          "steps": [
-            "verify slice"
-          ]
         }
       ],
-      "openedBy": "52398468359"
+      "openedBy": "52398468359",
+      "closedBy": "52747384509",
+      "closedSha": "3bb02316c3a23c3f513e24549dfebe81f216427e",
+      "closedAt": "2026-12-30T12:32:19Z"
     }
   }
 }

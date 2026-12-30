@@ -4139,7 +4139,8 @@
       "P231.125-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.137-t0r"
     ],
     "plugins/audit/commands/propose.md": [
       "P31.2",
@@ -4573,7 +4574,8 @@
       "P231.127-t0r",
       "P231.128-t0r",
       "P231.131-t0r",
-      "P231.132-t0r"
+      "P231.132-t0r",
+      "P231.138-t0r"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -5087,7 +5089,8 @@
       "P231.125-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.137-t0r"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",
@@ -11803,7 +11806,8 @@
       "P231.121-t0r",
       "P231.126-t0r",
       "P231.127-t0r",
-      "P231.128-t0r"
+      "P231.128-t0r",
+      "P231.137-t0r"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -11942,7 +11946,8 @@
       "P231.127-t0r",
       "P231.128-t0r",
       "P231.131-t0r",
-      "P231.132-t0r"
+      "P231.132-t0r",
+      "P231.138-t0r"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -13667,7 +13672,10 @@
       "P231.129-t0r",
       "P231.131-t0r",
       "P231.132-t0r",
-      "P231.133-t0r"
+      "P231.133-t0r",
+      "P231.134-t0r",
+      "P231.135-t0r",
+      "P231.136-t0r"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -14865,7 +14873,10 @@
       "P231.127-t0r",
       "P231.128-t0r",
       "P231.131-t0r",
-      "P231.132-t0r"
+      "P231.132-t0r",
+      "P231.134-t0r",
+      "P231.135-t0r",
+      "P231.136-t0r"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -16569,7 +16580,8 @@
       "P231.127-t0r",
       "P231.128-t0r",
       "P231.131-t0r",
-      "P231.132-t0r"
+      "P231.132-t0r",
+      "P231.138-t0r"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -17081,7 +17093,10 @@
       "P231.127-t0r",
       "P231.128-t0r",
       "P231.131-t0r",
-      "P231.132-t0r"
+      "P231.132-t0r",
+      "P231.134-t0r",
+      "P231.135-t0r",
+      "P231.136-t0r"
     ],
     "tests/test__evidence_view.py": [
       "P131.1",
@@ -17784,7 +17799,11 @@
       "P231.129-t0r",
       "P231.131-t0r",
       "P231.132-t0r",
-      "P231.133-t0r"
+      "P231.133-t0r",
+      "P231.134-t0r",
+      "P231.135-t0r",
+      "P231.136-t0r",
+      "P231.138-t0r"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -19196,7 +19215,10 @@
       "P231.129-t0r",
       "P231.131-t0r",
       "P231.132-t0r",
-      "P231.133-t0r"
+      "P231.133-t0r",
+      "P231.134-t0r",
+      "P231.135-t0r",
+      "P231.136-t0r"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -22971,6 +22993,21 @@
     ],
     "changelog.d/P231.133-t0r.fixed.md": [
       "P231.133-t0r"
+    ],
+    "changelog.d/P231.134-t0r.fixed.md": [
+      "P231.134-t0r"
+    ],
+    "changelog.d/P231.135-t0r.fixed.md": [
+      "P231.135-t0r"
+    ],
+    "changelog.d/P231.136-t0r.fixed.md": [
+      "P231.136-t0r"
+    ],
+    "changelog.d/P231.137-t0r.fixed.md": [
+      "P231.137-t0r"
+    ],
+    "changelog.d/P231.138-t0r.fixed.md": [
+      "P231.138-t0r"
     ]
   },
   "bugs": [
@@ -26833,6 +26870,22 @@
       "reportedAt": "2026-12-30T03:39:22Z",
       "reportedBy": null,
       "description": "drive-phase.py relock_integrated asks relock_moved_proof whenever the task carries the integration mark this start, so a locked test file changed by the writer's own resume round after the integration is re-proved and re-locked at the step rather than answered by tests-moved. The re-proof must still be red, so no unproved lock is kept, but the move is attributed to the integration. The integration act could record the locked-test hashes it wrote and re-lock only when the phase tree holds exactly those (as integration_explains does for the claim).",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
+    },
+    {
+      "id": "BUG-189-t0r",
+      "title": "P231 review lows: findings the task reviews of the drive-stop phase left open",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-30T12:35:29Z",
+      "reportedBy": null,
+      "description": "The low findings of P231's task reviews, carried at sign-off; each finding names its file and line in the phase record. Fixed in the last low batch before 4.1.",
       "repro": null,
       "expected": null,
       "actual": null,
