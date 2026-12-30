@@ -1293,6 +1293,10 @@ def _select(paths, graph, scanners):
             # among the most frequently edited files in the tree.
             by_rule(posix, "plugin prose, read by _refs and _deps", "test__refs.py",
                     "test__deps.py")
+            # `tools/measure-context.py` holds the bytes of each of these against
+            # a ceiling, so a sentence added here is a breach no suite above sees.
+            gate_rule(posix, "its bytes are measured against a context ceiling",
+                      "tools/measure-context.py")
             gates.append("claude plugin validate plugins/audit")
             reasons.append("%s - plugin prose: path references and frontmatter, "
                            "no rendered surface" % (posix,))

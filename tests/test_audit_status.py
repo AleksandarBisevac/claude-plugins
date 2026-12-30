@@ -5072,6 +5072,28 @@ def _standing_run_form_cases(check):
     check("sr3 the shipped gate prints the run form's own row, and its bytes "
           "are at or under its ceiling: %r" % (row and row.groups(),),
           row is not None and 0 < int(row.group(1)) <= int(row.group(2)))
+    # A change to a measured file is gated by the related listing, so the
+    # listing has to name the gate that holds that file's ceiling.
+    affected = os.path.join(_output.REPO_ROOT, "tools", "affected.py")
+
+    def related(rel):
+        got = subprocess.run(
+            [sys.executable, affected, "--list-related", rel],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            universal_newlines=True, encoding="utf-8")
+        return got.returncode, got.stdout.split()
+
+    measured = [related("plugins/audit/commands/phase.md"),
+                related("plugins/audit/agents/audit-reviewer.md")]
+    unmeasured = related("plugins/audit/README.md")
+    check("sr4 the related listing of a command or agent file names "
+          "tools/measure-context.py, which holds its ceiling: %r"
+          % (measured,),
+          all(code == 0 and "tools/measure-context.py" in names
+              for code, names in measured))
+    check("sr4b THE TWIN: the plugin README is not measured, so its listing "
+          "does not name tools/measure-context.py: %r" % (unmeasured,),
+          unmeasured[0] == 0 and "tools/measure-context.py" not in unmeasured[1])
 
 
 def _standing_sibling_tree_cases(check):
