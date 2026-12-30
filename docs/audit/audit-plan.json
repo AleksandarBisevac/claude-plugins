@@ -3087,7 +3087,8 @@
       "P231.24-t0r",
       "P231.25-t0r",
       "P231.94-t0r",
-      "P231.118-t0r"
+      "P231.118-t0r",
+      "P231.135-t0r"
     ],
     "QUICKSTART.md": [
       "P18.10",
@@ -5090,7 +5091,8 @@
       "P231.126-t0r",
       "P231.127-t0r",
       "P231.128-t0r",
-      "P231.137-t0r"
+      "P231.137-t0r",
+      "P231.135-t0r"
     ],
     "plugins/audit/reference/manifest-conventions.md": [
       "P1.6",

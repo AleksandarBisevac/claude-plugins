@@ -7820,7 +7820,10 @@ beside the ones the writer's claim was filed over, and an integration that merge
 bytes into a file the member declares leaves the phase tree holding bytes the member's tree does
 not; either moves the declared-work digest of the tree the commit stands on off the record's, and
 the commit refused that record on every ask, with only rerun (refused the same way) or block
-offered. So the close asks `refile_moved_claim` before the commit. When a widening, or this
+offered. So each of those acts notes the re-binding owed (`rebindOwed`, with the act words
+`claim_moved_by` names it by) and `rebind_owed` makes it at the first step whose facts hold,
+leaving it owed until then; a reviewer handed out for the round the claim holds waits it out,
+until the step before the commit is asked. When a widening, or this
 start's integration, moved the digest since the filing, and the task's newest gate run graded the
 tree as it stands, the drive files the same return again over that tree - a `reboundByDrive`
 block naming the act, `by`, `at`, the head and the digest it left - as the next round of the

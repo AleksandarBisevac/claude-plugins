@@ -930,10 +930,12 @@ verb writes and refuses, and what the run commands leave behind, is
         where the drive itself moved what the claim is bound to.** A widening of the task's scope
         (`audit-task.py scope`) or an integration into the phase tree changes the declared-work
         digest the commit checks the claim's tree against, and the writer's bytes did not move.
-        The drive then files the same return over the tree as it stands (`rebind_moved_claim` in
-        `drive-phase.py`) - right after the integration, against the head it merged on, or for a
-        widen at the step that closes the task, after the gate run that graded the widened tree and
-        before the commit is asked - and records the re-filing in a `task.writerClaim.refiled` journal row,
+        Each such act notes the re-binding owed with the act's words, and the drive files the same
+        return over the tree as it stands (`rebind_owed` in `drive-phase.py`) at the first step
+        whose facts hold - after the integration, against the head it merged on, or for a
+        widen after the gate run that graded the widened tree - leaving it owed until
+        then (a reviewer handed out for the round the claim holds is waited out, up to the step
+        before the commit is asked), and records the re-filing in a `task.writerClaim.refiled` journal row,
         beside the filing verb's own row - only where the files the claim was filed over still hash
         to its digest in the tree the writer wrote. Where they do not, the writer's own bytes moved
         too, no re-filing is about the claims the writer made, and the decision is

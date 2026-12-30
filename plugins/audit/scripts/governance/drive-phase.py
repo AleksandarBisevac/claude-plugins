@@ -12099,10 +12099,16 @@ SCOPE_ACCEPTED = "scopeAccepted"
 
 def accept_scope(ctx, task, why):
     """Record that the scope `task` holds now is the one its filing is closed
-    under, so the drive does not ask about it again within this start."""
+    under, so the drive does not ask about it again within this start. A scope
+    that moved the declared-work digest off the writer's claim - a widen, a
+    repoint - leaves the claim's re-binding owed (`owe_rebind`). None, or the
+    stop."""
     held = plan_task(ctx, task)
-    return note_mark(ctx, held, SCOPE_ACCEPTED, {
+    stop = note_mark(ctx, held, SCOPE_ACCEPTED, {
         "scope": _tree_stamp.declared_scope(held.get("files")), "why": why})
+    if stop is not None:
+        return stop
+    return owe_rebind(ctx, task)
 
 
 def project_relative(ctx, path):
@@ -17620,6 +17626,9 @@ def integrate_member(ctx, phase, task):
         stop = note_mark(ctx, task, INTEGRATED, held)
         if stop is not None:
             return stop
+        stop = owe_rebind(ctx, task)
+        if stop is not None:
+            return stop
         wave_row(ctx, TASK_INTEGRATED, "%s: %d path(s) integrated%s" % (
             task["id"], len(answer.get("paths") or []),
             "; overlaps %s" % (", ".join(answer.get("overlapWith") or []),)
@@ -19154,8 +19163,11 @@ def recut_tree(ctx, task):
     return rebind_owed(ctx, task, new, RECUT_ACT)
 
 
-# A redo whose recut has begun owes the re-binding of the writer's record: noted
-# on the start with the head it recuts at, and noted spent (false) once made.
+# An act of the drive's that moves the bytes a writer's claim was filed over owes
+# the claim's re-binding, noted on the start (`REBIND_OWED`) and noted spent
+# (false) once made. A redo's recut notes the head it recuts at, a string; a
+# widen, a repoint or an integration notes `{"act": <words>}`, the words
+# `claim_moved_by` names it by (`owe_rebind`).
 REBIND_OWED = "rebindOwed"
 # The act a re-binding names: the recut that merged the work itself, and the
 # redo that stopped part way, its kept work applied - or taken away - by hand.
@@ -19164,54 +19176,123 @@ RECUT_ACT = ("redo: the member's tree recut at the phase head with its work "
 HAND_ACT = ("redo stopped part way: the member's tree recut at the phase head, "
             "and the patch holding its work taken away by hand - applied there, "
             "or not, as the gate and the reviewer read the tree")
+# What `rebind_claim` answers for a re-binding whose facts do not hold yet: it
+# stays owed, and the next step asks again.
+NOT_YET = object()
 
 
-def rebind_owed(ctx, task, tree, act):
-    """None, or the stop: the re-binding a recut owes `task` (`REBIND_OWED`),
-    made once its work stands in `tree` - at the end of the recut, or at the
-    first step that finds the patch a stopped redo kept taken away - and then
-    no longer owed. A task owing none is left as it is."""
-    head = task_mark(ctx, task, REBIND_OWED)
-    if not isinstance(head, str):
+def owe_rebind(ctx, task):
+    """None, or the stop: `REBIND_OWED` noted on `task`'s start with the act
+    words `claim_moved_by` reads off the plan now, when the drive's act moved
+    the declared scope the writer's claim was filed over or carried the
+    member's tree into the phase tree. A task with no claim record, or whose
+    scope no act of the drive's moved, owes nothing."""
+    fresh, why = current_task(ctx, task)
+    if why:
+        return _stopped(ctx, "environment", paths_last(
+            "the writer's claim of %s could not be read, so what an act of the "
+            "drive's owes it was not noted" % (task["id"],), [("why", why)]))
+    record = _fr.writer_record(fresh)
+    if record is None:
         return None
-    stop = rebind_claim(ctx, task, tree, head, act)
-    if stop is not None:
-        return stop
-    stop = relock_moved_proof(ctx, task, tree, head, act)
-    if stop is not None:
-        return stop
+    act, _added, _integrated = claim_moved_by(ctx, fresh, record)
+    if act is None or isinstance(task_mark(ctx, task, REBIND_OWED), str):
+        # A recut's re-binding is owed already, over the tree as it stands
+        # once it is made, so a later act's is made with it.
+        return None
+    return note_mark(ctx, task, REBIND_OWED, {"act": act})
+
+
+def rebind_owed(ctx, task, tree, act, before_close=False):
+    """None, or the stop: the re-binding owed `task` (`REBIND_OWED`), made at
+    the first step whose facts hold and then no longer owed. A recut's is made
+    once its work stands in `tree` - at the end of the recut, or at the first
+    step that finds the patch a stopped redo kept taken away. A drive act's (a
+    widen, a repoint, an integration) is made over the tree the commit stands
+    on once the run that graded it is behind it (`rebind_claim`), and stays
+    owed until then.
+
+    A REVIEWER HANDED OUT FOR THE ROUND THE CLAIM HOLDS WAITS: a re-binding is
+    a new round, and a hand-out of an older round is no reviewer of the new one
+    (`reviewer_out`), so one still out would be dispatched again. That holds
+    every step but the one `before_close`, where the close is asked whatever
+    the reviewer's session is doing.
+
+    A MEMBER NOT INTEGRATED YET WAITS: its bytes are in its own tree, and what
+    the phase tree holds is no basis for its claim."""
+    owed = task_mark(ctx, task, REBIND_OWED)
+    moved = isinstance(owed, dict)
+    if moved:
+        if tree and not isinstance(task_mark(ctx, task, INTEGRATED), dict):
+            return None
+        if not before_close and reviewer_out(ctx, task):
+            return None
+        act, head, tree = owed.get("act"), git_head(ctx), None
+        outcome = rebind_claim(ctx, task, tree, head, act, moved=True)
+    elif isinstance(owed, str):
+        head = owed
+        outcome = rebind_claim(ctx, task, tree, head, act)
+    else:
+        return None
+    if outcome is NOT_YET:
+        return None
+    if outcome is not None:
+        return outcome
+    if not moved:
+        stop = relock_moved_proof(ctx, task, tree, head, act)
+        if stop is not None:
+            return stop
     return note_mark(ctx, task, REBIND_OWED, False)
 
 
-def rebind_claim(ctx, task, tree, head, act):
-    """None, or the stop: after a recut - the drive's own act, merging the
-    member's work three-way at the phase head - the writer's record for the
-    current start is filed again over the recut tree, so the record is bound to
-    the bytes the re-gate grades rather than refused by the commit as claims
-    about bytes that no longer exist.
+def rebind_claim(ctx, task, tree, head, act, moved=False):
+    """None, `NOT_YET` or the stop: after an act of the drive's moved the bytes
+    a writer's claim was filed over - a recut merging the member's work
+    three-way at the phase head, a widen, a repoint, an integration - the
+    record for the current start is filed again over the tree as it stands, so
+    the record is bound to the bytes the re-gate grades rather than refused by
+    the commit as claims about bytes that no longer exist.
 
     THE DRIVE MOVED THESE BYTES, NOT THE WRITER, and the return says so in
     `_fr.REBOUND_FIELD`: the act, the head, and the digest the writer's own filing
     named. Nothing else of the writer's return is touched - its claims are its
     own words about its change, and the gate and the reviewer still grade the
-    merged tree. A record whose digest already holds over the recut tree is left
-    as it is; a task holding no record for its start has nothing to re-bind."""
+    merged tree. A record whose digest already holds over the tree is left as
+    it is; a task holding no record for its start has nothing to re-bind.
+
+    A `moved` ONE (`act` is its words) is read over the phase tree and holds
+    its facts first (`moved_facts`): `NOT_YET` until the task's newest run
+    graded the digest the files give now, and the decision
+    `claim-unbound-writer` or `claim-unbound` when the writer's own bytes moved
+    too. The re-filing is a new round through the filing verb, filed over that
+    run, and a `TASK_CLAIM_REFILED` journal row says it."""
     fresh, why = current_task(ctx, task)
     if why:
         return _stopped(ctx, "environment", paths_last(
-            "the tree of %s is recut, and its writer's claim record could not be "
-            "read to re-bind it to the recut tree" % (task["id"],), [("why", why)]))
+            "the tree of %s is moved, and its writer's claim record could not be "
+            "read to re-bind it" % (task["id"],), [("why", why)]))
     record = _fr.writer_record(fresh)
     if record is None:
         return None
     digest, basis = claim_digest(ctx, fresh, tree)
     if digest is not None and digest == record.get("scopeDigest"):
         return None
+    reason = ("the drive moved these bytes, not the writer; the claims are the "
+              "writer's about its change, and the gate grades the merged tree")
     body = dict(record.get("return") or {})
-    body[_fr.REBOUND_FIELD] = {
-        "act": act, "head": head, "from": record.get("scopeDigest"), "round": record.get("round"),
-        "why": "the drive moved these bytes, not the writer; the claims are the "
-               "writer's about its change, and the gate grades the merged tree"}
+    rebound = {"act": act, "head": head, "from": record.get("scopeDigest"),
+               "round": record.get("round"), "why": reason}
+    if moved:
+        newest, outcome = moved_facts(ctx, fresh, record, act, digest)
+        if newest is None:
+            return outcome
+        reason = ("the drive moved the declared-work digest, not the writer: "
+                  "the files the claim was filed over still hash to its digest "
+                  "in the tree the writer wrote")
+        rebound.update(by="drive-phase.py", at=_utc_stamp(), why=reason)
+        # Filed over the newest run, which graded these very bytes.
+        body[_fr.FILED_OVER_FIELD] = newest
+    body[_fr.REBOUND_FIELD] = rebound
     body[_fr.TREE_DIGEST_FIELD] = digest
     body[_fr.TREE_SCOPE_FIELD] = [str(f) for f in fresh.get("files") or []]
     out, stop = _verb_or_stop(ctx, "audit-task.py", [
@@ -19219,6 +19300,21 @@ def rebind_claim(ctx, task, tree, head, act):
         "--project-dir", ctx["project"]], stdin=json.dumps(body, indent=2) + "\n")
     if stop is not None:
         return stop
+    if moved:
+        wave_row(ctx, TASK_CLAIM_REFILED, "%s writer's claim re-filed by the "
+                 "drive over the tree its commit stands on (%s)" % (
+                     task["id"], act), {
+                         "taskId": task["id"], "phaseId": ctx["phase"],
+                         "field": _fr.WRITER_CLAIM_FIELD,
+                         "from": record.get("scopeDigest"), "to": digest,
+                         "mode": act_modes(act), "reason": reason,
+                         "basis": "round %s of start %s, re-filed by %s at %s"
+                         % (record.get("round"), record.get("start"),
+                            rebound["by"], rebound["at"])})
+        ctx["did"].append("%s writer's claim re-filed by the drive over the "
+                          "tree its commit stands on (%s) as the task's %s"
+                          % (task["id"], act_modes(act), recorded_round(out)))
+        return None
     ctx["did"].append("%s writer's claim re-bound to the recut tree by the drive "
                       "(%s) as the task's "
                       "%s%s" % (task["id"], act.split(":", 1)[0], recorded_round(out),
@@ -19282,7 +19378,7 @@ def relock_moved_proof(ctx, task, tree, head, act):
 # the declared-work digest of the tree the commit stands on off the record's,
 # and the commit then refused the record on every ask: rerun asked the same
 # question of the same record. So before the commit is asked, the drive files
-# the record again over the tree as it stands (`rebind_moved_claim`, at the task's step) - when the
+# the record again over the tree as it stands (`rebind_owed`, at the first step whose facts hold) - when the
 # files the record was taken over still hash to its digest in the tree the
 # writer wrote, which is what keeps the claims the writer's, and, for an
 # integrated member, when the phase tree holds at those files exactly what the
@@ -19582,13 +19678,14 @@ def relock_integrated(ctx, task):
 
 
 def rebind_moved_step(ctx, task):
-    """None, or the decision or stop of `rebind_moved_claim`. A decision there
-    hands the task to a writer's new answer, so an override answered for an
-    earlier refused commit is spent with it: the commit a later close asks is
-    over code the human who answered never saw."""
+    """None, or the decision or stop of the re-binding an act of the drive's
+    owes (`rebind_owed`). A decision there hands the task to a writer's new
+    answer, so an override answered for an earlier refused commit is spent
+    with it: the commit a later close asks is over code the human who
+    answered never saw."""
     asked = relock_integrated(ctx, task)
     if asked is None:
-        asked = rebind_moved_claim(ctx, task)
+        asked = rebind_owed(ctx, task, None, HAND_ACT, before_close=True)
     if asked is None:
         return None
     if _fr.start_mark(plan_task(ctx, task), COMMIT_OVERRIDE):
@@ -19598,32 +19695,28 @@ def rebind_moved_step(ctx, task):
     return asked
 
 
-def rebind_moved_claim(ctx, task):
-    """None, or the decision or stop: the writer's claim record for `task`'s
-    current start filed again over the tree the commit stands on, when an act of
-    the drive's (`claim_moved_by`) moved that tree's declared-work digest off
-    the record's after the record was filed.
+def moved_facts(ctx, fresh, record, act, now):
+    """`(run id, None)` when `record` may be filed again over the tree whose
+    declared-work digest is `now`, else `(None, outcome)` - the `rebind_claim`
+    outcome: None for a claim left to the commit's own question, `NOT_YET`, or
+    the decision.
 
     ONLY OVER A TREE THE GATE GRADED: the task's newest run must record the
-    digest the declared files give now. A tree that moved since the gate ran is
-    the commit's verdict to refuse first - re-filing the claim over bytes no
-    gate measured would bind it to nothing - so it is left to that refusal.
+    digest the declared files give now (`NOT_YET` otherwise). A tree that moved
+    since the gate ran is the commit's verdict to refuse first - re-filing the
+    claim over bytes no gate measured would bind it to nothing.
 
-    LEFT AS IT IS, besides: a plan that cannot be read, no record, or one
-    naming no digest; a digest that holds, or that cannot be taken now (the
-    commit says so in its own words); and no act of the drive's - a scope that
-    dropped one of the record's files other than by a repoint onto its move
-    target (`claim_moved_by`), or bytes that moved under an unchanged scope of
-    a task never integrated, are the commit's own question.
+    LEFT TO THE COMMIT, besides: a record naming no digest; a digest that
+    cannot be taken now; no act of the drive's - a scope that dropped one of the
+    record's files other than by a repoint onto its move target
+    (`claim_moved_by`), or bytes that moved under an unchanged scope of a task
+    never integrated; and an integration the phase tree does not hold as the
+    integration wrote it.
 
-    FILED AGAIN - from the same session return, nothing of it rewritten but the
-    drive's `_fr.REBOUND_FIELD` block naming the act, who made it, when and why
-    - only when the record's own files hash to its digest in the tree the
-    writer wrote: the member's own tree for a task integrated this start, else
-    the project, the tree a task with none of its own was written in. The
-    re-filing is a new round through the filing verb, filed over the run that
-    graded the tree, and a `TASK_CLAIM_REFILED` journal row says it. Otherwise
-    the writer's own bytes moved too, or the member's tree no longer stands to
+    ONLY WHEN THE RECORD'S OWN FILES HASH TO ITS DIGEST in the tree the writer
+    wrote: the member's own tree for a task integrated this start, else the
+    project, the tree a task with none of its own was written in. Otherwise the
+    writer's own bytes moved too, or the member's tree no longer stands to
     tell, and the decision is `claim-unbound-writer` while a resume round is
     left; with none left, or no session recorded, it is `claim-unbound`, whose
     `retry` starts the task afresh - only a writer's new answer binds a claim,
@@ -19639,27 +19732,20 @@ def rebind_moved_claim(ctx, task):
     a file that cannot be read that exactly, or a sibling's integration still
     uncommitted at a claimed file, leaves the record as it is, the did-line
     says why, and the commit's refusal is the answer. Only an explicit True
-    re-files: a check that cannot read is no explanation. Files a widen added beyond the
-    record's own are not asked of either tree: the claim was never about them,
-    and the gate run that graded the tree is what binds them."""
-    fresh, why = current_task(ctx, task)
-    if why:
-        return None
-    record = _fr.writer_record(fresh)
-    held = (record or {}).get("scopeDigest")
-    if not held:
-        return None
-    now, _basis = claim_digest(ctx, fresh)
-    if now is None or now == held:
-        return None
+    re-files: a check that cannot read is no explanation. Files a widen added
+    beyond the record's own are not asked of either tree: the claim was never
+    about them, and the gate run that graded the tree is what binds them."""
+    held = record.get("scopeDigest")
+    if not held or now is None:
+        return None, None
     newest = newest_run_id(fresh)
     _row, measured, _why = held_and_measured(ctx, newest) if newest \
         else (None, None, None)
     if ((measured or {}).get("testedState") or {}).get("scopeDigest") != now:
-        return None
-    act, _added, integrated = claim_moved_by(ctx, fresh, record)
-    if act is None:
-        return None
+        return None, NOT_YET
+    seen, _added, integrated = claim_moved_by(ctx, fresh, record)
+    if seen is None:
+        return None, None
     scope = record.get("scope")
     own = member_tree(ctx, fresh["id"]) if integrated else None
     readable = isinstance(scope, list) and (own or not integrated)
@@ -19675,11 +19761,11 @@ def rebind_moved_claim(ctx, task):
                  else "the member's tree no longer stands to read them in")
         session = recorded_session(fresh)
         if not session or writer_state(ctx, fresh)["resumes"] >= MAX_RESUME_ROUNDS:
-            return decision(ctx, "claim-unbound", task, _clip(
+            return None, decision(ctx, "claim-unbound", fresh, _clip(
                 "%s; %s; %s" % (act, found, "no resume round left"
                                 if session else "no writer session recorded"),
                 160))
-        return decision(ctx, "claim-unbound-writer", task, _clip(
+        return None, decision(ctx, "claim-unbound-writer", fresh, _clip(
             "%s; %s" % (act, found), 160), extra={
                 "session": session, "prompt": CLAIM_UNBOUND_HEAD,
                 "failing": [act, found, "Check your work in the tree as it "
@@ -19689,37 +19775,9 @@ def rebind_moved_claim(ctx, task):
         explained, why = integration_explains(ctx, fresh, own, scope)
         if explained is not True:
             ctx["did"].append("%s writer's claim not re-filed: %s; the "
-                              "commit's own check answers it" % (task["id"], why))
-            return None
-    reason = ("the drive moved the declared-work digest, not the writer: the "
-              "files the claim was filed over still hash to its digest in the "
-              "tree the writer wrote")
-    at = _utc_stamp()
-    body = dict(record.get("return") or {})
-    body[_fr.REBOUND_FIELD] = {
-        "act": act, "by": "drive-phase.py", "at": at, "head": git_head(ctx),
-        "from": held, "round": record.get("round"), "why": reason}
-    body[_fr.TREE_DIGEST_FIELD] = now
-    body[_fr.TREE_SCOPE_FIELD] = [str(f) for f in fresh.get("files") or []]
-    # Filed over the newest run, which graded these very bytes.
-    body[_fr.FILED_OVER_FIELD] = newest
-    out, stop = _verb_or_stop(ctx, "audit-task.py", [
-        "file-return", task["id"], "--role", "executor", ctx["manifest"],
-        "--project-dir", ctx["project"]], stdin=json.dumps(body, indent=2) + "\n")
-    if stop is not None:
-        return stop
-    wave_row(ctx, TASK_CLAIM_REFILED, "%s writer's claim re-filed by the drive "
-             "over the tree its commit stands on (%s)" % (task["id"], act), {
-                 "taskId": task["id"], "phaseId": ctx["phase"],
-                 "field": _fr.WRITER_CLAIM_FIELD, "from": held, "to": now,
-                 "mode": act_modes(act), "reason": reason,
-                 "basis": "round %s of start %s, re-filed by %s at %s"
-                 % (record.get("round"), record.get("start"),
-                    body[_fr.REBOUND_FIELD]["by"], at)})
-    ctx["did"].append("%s writer's claim re-filed by the drive over the tree its "
-                      "commit stands on (%s) as the task's %s"
-                      % (task["id"], act_modes(act), recorded_round(out)))
-    return None
+                              "commit's own check answers it" % (fresh["id"], why))
+            return None, None
+    return newest, None
 
 
 def recut_said(task_id, at, work, moved, carry, old="", kept_why="", new=""):

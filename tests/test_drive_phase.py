@@ -15404,18 +15404,16 @@ def _moved_regate_cases(check):
 
 
 def _count_rebind_in_close(M):
-    """Wraps the drive's re-filing and its close: `{"inside", "outside"}` count
-    the re-filings asked within a close and outside one; `restore` unwraps.
-    A driver that re-files under the commit-time name is counted under it, so
-    the counts tell the two drivers apart rather than the wrapper failing."""
-    name = ("rebind_moved_claim" if hasattr(M, "rebind_moved_claim")
-            else "refile_moved_claim")
+    """Wraps the drive's re-filing (`rebind_claim`) and its close:
+    `{"inside", "outside"}` count the re-filings asked within a close and
+    outside one; `restore` unwraps."""
+    name = "rebind_claim"
     real_rebind, real_close = getattr(M, name), M.close_task
     seen, depth = {"inside": 0, "outside": 0}, []
 
-    def rebind(ctx, task):
+    def rebind(*args, **kwargs):
         seen["inside" if depth else "outside"] += 1
-        return real_rebind(ctx, task)
+        return real_rebind(*args, **kwargs)
 
     def close(*args, **kwargs):
         depth.append(1)
@@ -15612,10 +15610,11 @@ def _refile_widen_cases(check):
           "is asked, outside it: re-filing asked outside the close, "
           "none inside it, and the commit-time re-filing is gone: %r"
           % ((seen["outside"], seen["inside"],
-              hasattr(M, "refile_moved_claim"),
+              hasattr(M, "refile_moved_claim") or hasattr(M, "rebind_moved_claim"),
               tasks_of(mpath).get("P1.1", {}).get("status")),),
           seen["outside"] >= 1 and seen["inside"] == 0
           and not hasattr(M, "refile_moved_claim")
+          and not hasattr(M, "rebind_moved_claim")
           and tasks_of(mpath).get("P1.1", {}).get("status") == "done")
     # THE PHASE TREE ANSWERS TOO: the member's own tree still holds the claimed
     # bytes, so a check of that tree alone files the claim over a hand edit.
@@ -16471,11 +16470,11 @@ def _recut_lost_state_cases(check, M, kept_label, kept_task):
     real = M.rebind_claim
     died = []
 
-    def dying(*args):
+    def dying(*args, **kwargs):
         if not died:
             died.append(True)
             raise _Died("fixture: the run dies before the re-binding")
-        return real(*args)
+        return real(*args, **kwargs)
     M.rebind_claim = dying
     keyed, said = set(), []
     try:
@@ -22477,6 +22476,191 @@ def _relock_cases(check):
     check("rl6 a re-proof that could not prove is no red either: red-refused, "
           "the lock unmoved: %r %r" % (got, store),
           got is not None and got[0] == "red-refused" and store["lock"] == lock)
+    _rebind_owed_cases(check)
+
+
+def _owing_world(M, marks, record, files, repoints=None, integrate=None):
+    """Stub `M` so the acts that owe a claim's re-binding run over `marks` (the
+    notes on the start, written by `note_mark`), the task `files` as the plan
+    holds them and the writer's `record`; `repoints` is what the moved-file
+    reader gives for the dropped paths, `integrate` what the integration verb
+    answers. Every outward verb is a stub."""
+    import types
+    M._fr = types.SimpleNamespace(writer_record=lambda t: record,
+                                  LAST_RUN_FIELD="lastRun")
+    M.plan_task = lambda ctx, task: {"id": task["id"], "files": list(files)}
+    M.current_task = lambda ctx, task: ({"id": task["id"], "files": list(files)},
+                                        None)
+    M.task_mark = lambda ctx, task, kind: marks.get(kind)
+    M.note_mark = lambda ctx, task, kind, value=None: marks.__setitem__(
+        kind, value)
+    M.repointed_drops = lambda ctx, dropped, kept: repoints if dropped else []
+    M.unsettled_stop = lambda ctx, task, tree: None
+    M.member_tree = lambda ctx, task_id: None
+    M.refused_integration = lambda ctx, task: None
+    M.integrated_before = lambda task: False
+    M.widen_task = lambda ctx, task, paths, basis: None
+    M.wave_row = lambda *args: None
+    M._integrate_run = lambda ctx, args: (0, "", "", integrate)
+
+
+def _rebind_owed_cases(check):
+    """An act of the drive's that moves the bytes a writer's claim was filed
+    over notes the re-binding owed with `claim_moved_by`'s words, where the act
+    is made: the integration of a member, a widen the drive applies and a
+    repoint. An act that moved nothing the claim was filed over notes none."""
+    task = {"id": "P1.2"}
+    ctx = {"did": [], "gitRoot": "/nowhere", "manifest": "/nowhere/plan.json",
+           "project": "/nowhere", "phase": "P1"}
+    record = {"scopeDigest": "d", "scope": ["a.txt"]}
+
+    M, why = _load("drive_phase_owed_widen")
+    if M is None:
+        check("rl7 the driver loads", False, why)
+        return
+    marks = {}
+    _owing_world(M, marks, record, ["a.txt", "b.txt"])
+    got = M.accept_scope(ctx, task, "widened by the answer")
+    want = M.claim_moved_by(ctx, {"id": "P1.2", "files": ["a.txt", "b.txt"]},
+                            record)[0]
+    check("rl7 a widen the drive accepts notes the re-binding owed with the "
+          "act words of the scope it moved: %r %r" % (got, marks.get(M.REBIND_OWED)),
+          got is None and marks.get(M.REBIND_OWED) == {"act": want}
+          and want.startswith("widen: the declared files grew by b.txt"))
+
+    M, why = _load("drive_phase_owed_still")
+    marks = {}
+    _owing_world(M, marks, record, ["a.txt"])
+    got = M.accept_scope(ctx, task, "the scope as it was")
+    check("rl8 twin: a scope that grew by nothing owes no re-binding, and the "
+          "scope acceptance is still noted: %r" % (marks,),
+          got is None and M.REBIND_OWED not in marks
+          and M.SCOPE_ACCEPTED in marks)
+
+    M, why = _load("drive_phase_owed_repoint")
+    marks = {}
+    _owing_world(M, marks, dict(record, scope=["old.txt"]), ["new.txt"],
+                 repoints=[("old.txt", ["new.txt"])])
+    got = M.accept_scope(ctx, task, "the moved file declared at its target")
+    owed = marks.get(M.REBIND_OWED) or {}
+    check("rl9 a repoint the drive accepts notes the re-binding owed with the "
+          "repoint words, the old path and its move target: %r" % (owed,),
+          got is None and (owed.get("act") or "").startswith(
+              "repoint: old.txt -> new.txt after the writer's claim was filed"))
+
+    M, why = _load("drive_phase_owed_integration")
+    marks = {}
+    _owing_world(M, marks, record, ["a.txt"], integrate={
+        "followers": [], "paths": ["a.txt"], "headBefore": "h0",
+        "regate": False})
+    got = M.integrate_member(ctx, {"id": "P1"}, task)
+    owed = marks.get(M.REBIND_OWED) or {}
+    check("rl10 the integration of a member notes the re-binding owed with the "
+          "integration words, once the integration is noted: %r %r"
+          % (got, owed),
+          got is None and isinstance(marks.get(M.INTEGRATED), dict)
+          and owed.get("act") == "integration: the member's tree was carried "
+          "into the phase tree")
+
+    M, why = _load("drive_phase_owed_integration_no_record")
+    marks = {}
+    _owing_world(M, marks, None, ["a.txt"], integrate={
+        "followers": [], "paths": ["a.txt"], "headBefore": "h0",
+        "regate": False})
+    got = M.integrate_member(ctx, {"id": "P1"}, task)
+    check("rl11 twin: a member with no claim record is integrated and owes "
+          "nothing: %r" % (marks,),
+          got is None and isinstance(marks.get(M.INTEGRATED), dict)
+          and M.REBIND_OWED not in marks)
+
+    _rebind_made_cases(check)
+
+
+def _owed_world(M, marks, outcomes, reviewer_out=False):
+    """Stub `M` so `rebind_owed` runs over `marks` and a re-filing that answers
+    each of `outcomes` in turn; `calls` records what it was asked."""
+    calls = []
+    M.task_mark = lambda ctx, task, kind: marks.get(kind)
+    M.note_mark = lambda ctx, task, kind, value=None: marks.__setitem__(
+        kind, value)
+    M.git_head = lambda ctx: "h2"
+    M.reviewer_out = lambda ctx, task: reviewer_out
+    M.rebind_claim = lambda ctx, task, tree, head, act, moved=False: (
+        calls.append((tree, head, act, moved)) or outcomes.pop(0))
+    return calls
+
+
+def _rebind_made_cases(check):
+    """When a drive act's owed re-binding is made: at the first step whose facts
+    hold, and then spent; left owed while they do not."""
+    task = {"id": "P1.2"}
+    ctx = {"did": []}
+    act = "widen: the declared files grew by b.txt after the writer's claim was filed"
+    owed = {"act": act}
+
+    M, why = _load("drive_phase_made_early")
+    if M is None:
+        check("rl12 the driver loads", False, why)
+        return
+    marks = {M.REBIND_OWED: dict(owed)}
+    calls = _owed_world(M, marks, [None])
+    got = M.rebind_owed(ctx, task, None, M.HAND_ACT)
+    check("rl12 a widen's re-binding whose facts hold at a step before the "
+          "close is made there, over the phase tree with the act it was noted "
+          "with, and spent: %r %r" % (got, (calls, marks)),
+          got is None and calls == [(None, "h2", act, True)]
+          and marks[M.REBIND_OWED] is False)
+
+    M, why = _load("drive_phase_made_not_yet")
+    marks = {M.REBIND_OWED: dict(owed)}
+    calls = _owed_world(M, marks, [M.NOT_YET])
+    got = M.rebind_owed(ctx, task, None, M.HAND_ACT)
+    check("rl13 twin: a re-binding whose facts do not hold yet is asked, "
+          "answers not yet, and stays owed with its act: %r %r"
+          % (got, (calls, marks)),
+          got is None and len(calls) == 1 and marks[M.REBIND_OWED] == owed)
+
+    M, why = _load("drive_phase_made_reviewer")
+    marks = {M.REBIND_OWED: dict(owed)}
+    calls = _owed_world(M, marks, [None], reviewer_out=True)
+    early = M.rebind_owed(ctx, task, None, M.HAND_ACT)
+    held = (list(calls), marks[M.REBIND_OWED])
+    last = M.rebind_owed(ctx, task, None, M.HAND_ACT, before_close=True)
+    check("rl14 with a reviewer handed out for the round the claim holds, an "
+          "early step leaves the re-binding owed and asks nothing; the step "
+          "before the close makes it: %r %r" % ((early, held), (last, calls, marks)),
+          early is None and held == ([], owed) and last is None
+          and len(calls) == 1 and marks[M.REBIND_OWED] is False)
+
+    M, why = _load("drive_phase_made_member")
+    marks = {M.REBIND_OWED: dict(owed)}
+    calls = _owed_world(M, marks, [None])
+    got = M.rebind_owed(ctx, task, "/tree-b", M.HAND_ACT)
+    marks[M.INTEGRATED] = {"regate": False}
+    after = M.rebind_owed(ctx, task, "/tree-b", M.HAND_ACT)
+    check("rl15 a member not integrated yet waits, its re-binding asked of "
+          "nothing; once integrated it is made, over the phase tree: %r %r"
+          % ((got, after), (calls, marks)),
+          got is None and after is None and calls == [(None, "h2", act, True)]
+          and marks[M.REBIND_OWED] is False)
+
+    M, why = _load("drive_phase_made_stop")
+    marks = {M.REBIND_OWED: dict(owed)}
+    calls = _owed_world(M, marks, [("decide", "claim-unbound-writer")])
+    got = M.rebind_owed(ctx, task, None, M.HAND_ACT)
+    check("rl16 a decision the re-binding comes to is the step's answer, and "
+          "the re-binding stays owed: %r %r" % (got, marks),
+          got == ("decide", "claim-unbound-writer")
+          and marks[M.REBIND_OWED] == owed)
+
+    M, why = _load("drive_phase_made_recut_kept")
+    marks = {M.REBIND_OWED: "h1"}
+    _owing_world(M, marks, {"scopeDigest": "d", "scope": ["a.txt"]},
+                 ["a.txt", "b.txt"])
+    got = M.accept_scope(ctx, task, "widened by the answer")
+    check("rl17 a recut's owed re-binding is not replaced by a widen's: the "
+          "mark stays the recut's head: %r %r" % (got, marks),
+          got is None and marks[M.REBIND_OWED] == "h1")
 
 
 def _close_plan_cases(check):
@@ -37846,7 +38030,9 @@ def _commit_refused_cases(check):
             "the red is the base's own")
     unbound = [(M.E_OK, "decide claim-unbound-writer P1.1: the writer answers "
                 "again")]
-    M.rebind_moved_claim = lambda ctx_, task_: unbound.pop() if unbound else None
+    M.relock_integrated = lambda ctx_, task_: None
+    M.rebind_owed = lambda ctx_, task_, tree_, act_, **kw: (
+        unbound.pop() if unbound else None)
     asked = _caught(M.rebind_moved_step, ctx, task_u)
     spent = _fr.start_mark(M.plan_task(ctx, task_u), M.COMMIT_OVERRIDE)
     _caught(M.close_task, ctx, phase, task_u)
