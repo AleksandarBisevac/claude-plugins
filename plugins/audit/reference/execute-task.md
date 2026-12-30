@@ -295,7 +295,12 @@ verb writes and refuses, and what the run commands leave behind, is
         record commit of the red does, is measured; one that moved anything else,
         or that git cannot compare with it, is not (`_verdict_binding.code_moved`).
         A red whose base commit fails every case it fails stops as
-        `gate-red-base`, with no session sent. A red no step of which can be run
+        `gate-red-base`, with no session sent. It is worded the environment's
+        only when the cases were compared at base and the declared
+        `executor.worktreeSetup` built the base tree of a gate of more than one
+        step; steps red at both runs whose runners name no case compare nothing,
+        so that red stays `gate-red-base-unknown`, noting that the set-up base
+        tree was red on the same steps (`environment_red`). A red no step of which can be run
         again at the base - its runner named no failing suite, or nothing can spell
         its suites - or whose HEAD has since moved the code has no base reading and
         goes to the writer like any such red; that is not the unknown stop, and

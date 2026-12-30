@@ -49302,19 +49302,24 @@ def _base_tree_setup_cases(check):
            _evio.BASE_RED_KEY: {"head": "abcdef0123"}}
     ctx = {"config": {"executor": {"worktreeSetup": "pnpm install"}}}
     M.base_held = lambda c, t: {"setup": {"status": "ran"}}
+    compared = {"verdict": "base-only", "run": 9, "introduced": [],
+                "atBase": ["unit::test_a", "e2e::test_b"], "unknown": []}
     try:
-        env = M.environment_red(ctx, {"id": "P1.1"}, reading, row)
+        env = M.environment_red(ctx, {"id": "P1.1"}, compared, row)
+        uncompared = M.environment_red(ctx, {"id": "P1.1"}, reading, row)
         own = M.environment_red(ctx, {"id": "P1.1"}, dict(
             reading, verdict="introduced", introduced=["unit"],
             unknown=[neither % "e2e"]), row)
         bare = M.environment_red({"config": {}}, {"id": "P1.1"}, reading, row)
     except Exception as exc:
-        env = own = bare = "raised %s: %s" % (type(exc).__name__, exc)
+        env = uncompared = own = bare = "raised %s: %s" % (
+            type(exc).__name__, exc)
     options = M._decide.DECISIONS["gate-red-base"][0]
-    check("bts5 a two-step gate red on both steps at task and base, neither "
-          "naming a case, both trees set up, is worded the environment's, and "
-          "the decision it is asked offers no resume: %r" % ((env, options),),
-          isinstance(env, str)
+    check("bts5 a two-step gate red on both steps at task and base, its cases "
+          "compared at base, both trees set up, is worded the environment's, "
+          "and the decision it is asked offers no resume; neither run naming a "
+          "case is never the environment's: %r" % ((env, uncompared, options),),
+          isinstance(env, str) and uncompared is None
           and "every red step is red at base abcdef01 in a tree the same "
               "executor.worktreeSetup built" in env
           and "code generation" in env and "resume" not in options)
@@ -49323,28 +49328,41 @@ def _base_tree_setup_cases(check):
           "%r" % ((own, bare),), own is None and bare is None)
     env_sentence = ("every red step is red at base abcdef01 in a tree the "
                     "same executor.worktreeSetup built")
+    setup_note = ("the base tree executor.worktreeSetup built at abcdef01 "
+                  "was red on the same steps, and neither run names its "
+                  "cases, so which cases are the task's is not knowable")
     both = dict(reading)
     name, why, extra = _bts_decide(M, both, ["unit", "e2e"])
-    check("bts7 gate_red_decision asks gate-red-base of a two-step gate red "
-          "on both steps at task and base, neither naming a case, the start's "
-          "setup ran: the environment basis, no writer session and no failing "
-          "lines a resume would carry: %r" % ((name, why, extra),),
-          name == "gate-red-base" and env_sentence in why
-          and "session" not in extra and "failing" not in extra)
+    check("bts7 gate_red_decision asks gate-red-base-unknown, never "
+          "gate-red-base, of a two-step gate red on both steps at task and "
+          "base, neither naming a case, the start's setup ran: no environment "
+          "basis, the setup fact once as a note, and the writer session a "
+          "resume would send: %r" % ((name, why, extra),),
+          name == "gate-red-base-unknown" and env_sentence not in why
+          and why.count(setup_note) == 1
+          and extra.get("session") == "sess-0123456789")
     name, why, extra = _bts_decide(M, both, ["unit"])
     check("bts8 THE QUIET TWIN: one red step red at base is not the "
           "environment's - it is asked as the unknown base, as before: %r"
           % ((name, why, extra),),
-          name == "gate-red-base-unknown" and "environment" not in why)
+          name == "gate-red-base-unknown" and "environment" not in why
+          and "executor.worktreeSetup" not in why)
     name, why, extra = _bts_decide(M, both, ["unit", "e2e"], setup="")
     check("bts9 THE QUIET TWIN: a project declaring no setup names no "
           "environment for the same red: %r" % ((name, why, extra),),
-          name == "gate-red-base-unknown" and "environment" not in why)
+          name == "gate-red-base-unknown" and "environment" not in why
+          and "executor.worktreeSetup" not in why)
     named_base = {"verdict": "base-only", "run": 9, "introduced": [],
                   "atBase": ["unit::test_a", "e2e::test_b"], "unknown": []}
     name, why, extra = _bts_decide(M, named_base, ["unit", "e2e"])
-    check("bts10 THE QUIET TWIN: a two-step base red whose cases both runs "
-          "named keeps the ordinary base-red wording: %r" % ((name, why, extra),),
+    check("bts10 a two-step base red whose cases were compared at base, in a "
+          "base tree the setup built, is asked as gate-red-base with the "
+          "environment basis and no writer session: %r" % ((name, why, extra),),
+          name == "gate-red-base" and why.count(env_sentence) == 1
+          and "session" not in extra)
+    name, why, extra = _bts_decide(M, named_base, ["unit"])
+    check("bts10b THE QUIET TWIN: the same compared base red on one step "
+          "keeps the ordinary base-red wording: %r" % ((name, why, extra),),
           name == "gate-red-base" and "environment" not in why)
     recs = ["docs/audit/journal/x.jsonl"]
     name, why, extra = _bts_decide(M, dict(both, verdict="base-only"),

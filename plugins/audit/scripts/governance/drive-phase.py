@@ -8247,8 +8247,10 @@ def gate_red_decision(ctx, manifest, phase, task, text, tree=None):
     """The decision a red task gate asks: red at base (`gate-red-base`) when
     the base run fails every case it fails, so no session is sent - said as
     the plan's own records' red, never the base commit's, when every failing
-    line names only record paths (`records_red`); a base
-    nobody can know (`gate-red-base-unknown`), which sends none either; else
+    line names only record paths (`records_red`), else the environment's when
+    the compared base tree was set up (`environment_red`); a base
+    nobody can know (`gate-red-base-unknown`), which sends none either and
+    notes an uncompared set-up base (`uncompared_setup_note`); else
     resume of the recorded writer session while a round is left, carrying the
     failing lines; past the last round, the plain gate-red, after a note on the
     task naming each resumed run. Every one carries the run it stands on
@@ -8300,8 +8302,10 @@ def gate_red_decision(ctx, manifest, phase, task, text, tree=None):
             # What `--answer resume` sends, should the owner answer it.
             extra.update(session=session,
                          failing=failing_lines(gate_row(ctx, text), text))
-        return decision(ctx, "gate-red-base-unknown", task, "%s; %s" % (
-            head, _clip(unknown, 200)), extra=extra)
+        setup = uncompared_setup_note(ctx, task, reading, gate_row(ctx, text))
+        return decision(ctx, "gate-red-base-unknown", task, "%s; %s%s" % (
+            head, _clip(unknown, 200), "; " + setup if setup else ""),
+            extra=extra)
     if session is None:
         return decision(ctx, "gate-red", task, why, extra=verdict)
     if name == "gate-red-writer":
@@ -8326,26 +8330,28 @@ def gate_red_decision(ctx, manifest, phase, task, text, tree=None):
 # What `run-test-gate.py --base-of` writes beside a step red at the task and at
 # base where neither run named a failing suite.
 NEITHER_NAMED = "red at base too, and neither run named its failing"
+# Said only of a reading that compared the at-base cases (`base-only`): every
+# failing case was found failing at base too, in a tree the setup built.
 ENVIRONMENT_RED = ("every red step is red at base %s in a tree the same "
                    "executor.worktreeSetup built - the environment, not the "
                    "work, is the likely cause: the setup must make everything "
                    "the gate needs (dependency install AND code generation)")
+# Said beside the unknown base when the same set-up base tree was red on the
+# same steps but no case was compared, so no cause is named.
+SETUP_UNCOMPARED = ("the base tree executor.worktreeSetup built at %s was red "
+                    "on the same steps, and neither run names its cases, so "
+                    "which cases are the task's is not knowable")
 
 
-def environment_red(ctx, task, reading, row):
-    """`ENVIRONMENT_RED` filled with the base commit when the red task gate
-    `row` is red at base on every red step in a base tree the declared
-    `executor.worktreeSetup` provisioned (the start's base mark records a setup
-    that ran or was kept): no step is the task's own, at least one step is red
-    at base too with neither run naming a case and every step the reading
-    cannot compare is, and the gate has more than one step. A base red whose
-    cases both runs named is the ordinary base red, and one red step red at
-    base is too. None otherwise, a project declaring no setup included: its
-    base tree is the commit alone, so nothing says the two environments
-    match. `gate_red_decision` asks only when the red is not the records'
-    (`records_red`), whose wording wins."""
+def setup_base_head(ctx, task, reading, row):
+    """The base commit of a red task gate `row` of more than one step whose
+    base tree the declared `executor.worktreeSetup` provisioned (the start's
+    base mark records a setup that ran or was kept), with `reading` naming no
+    case as the task's - else None. A project declaring no setup has none:
+    its base tree is the commit alone, so nothing says the two environments
+    match."""
     if not _doctor_setup.worktree_setup_command(ctx.get("config")) \
-            or not isinstance(reading, dict):
+            or not isinstance(reading, dict) or reading.get("introduced"):
         return None
     held = base_held(ctx, task) or {}
     setup = held.get(BASE_SETUP_KEY) if isinstance(held, dict) else None
@@ -8354,15 +8360,40 @@ def environment_red(ctx, task, reading, row):
     steps = (row or {}).get("steps") if isinstance(row, dict) else None
     if not isinstance(steps, list) or len(steps) < 2:
         return None
-    unknown = [str(u) for u in reading.get("unknown") or []]
-    if reading.get("verdict") not in ("base-only", "not-knowable") \
-            or reading.get("introduced") \
-            or not unknown \
-            or any(NEITHER_NAMED not in u for u in unknown):
-        return None
     head = ((row.get(_evio.BASE_RED_KEY) or {}).get("head")
             or held.get("head") or "")
-    return ENVIRONMENT_RED % (str(head)[:8],)
+    return str(head)[:8]
+
+
+def environment_red(ctx, task, reading, row):
+    """`ENVIRONMENT_RED` filled with the base commit when `reading` compared
+    the at-base cases and found every failing one failing at base too
+    (`base-only`), in a set-up base tree of a gate of more than one step
+    (`setup_base_head`). A `not-knowable` reading compared nothing, so it is
+    never the environment's - `uncompared_setup_note` says its setup fact
+    beside the unknown base instead. One red step red at base is the ordinary
+    base red. None otherwise. `gate_red_decision` asks only when the red is
+    not the records' (`records_red`), whose wording wins."""
+    if not isinstance(reading, dict) or reading.get("verdict") != "base-only":
+        return None
+    head = setup_base_head(ctx, task, reading, row)
+    return None if head is None else ENVIRONMENT_RED % (head,)
+
+
+def uncompared_setup_note(ctx, task, reading, row):
+    """`SETUP_UNCOMPARED` filled with the base commit when `reading` is
+    `not-knowable` only because steps red at the task and at base named no
+    case in either run (every unknown entry is `NEITHER_NAMED`), in a set-up
+    base tree of a gate of more than one step (`setup_base_head`) - else
+    None. A note on the unknown-base decision, never a cause."""
+    if not isinstance(reading, dict) \
+            or reading.get("verdict") != "not-knowable":
+        return None
+    unknown = [str(u) for u in reading.get("unknown") or []]
+    if not unknown or any(NEITHER_NAMED not in u for u in unknown):
+        return None
+    head = setup_base_head(ctx, task, reading, row)
+    return None if head is None else SETUP_UNCOMPARED % (head,)
 
 
 def base_note(reading):
