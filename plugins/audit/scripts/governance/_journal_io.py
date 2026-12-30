@@ -1136,13 +1136,17 @@ def read_all(project, config=None):
     return read_all_reporting(project, config)[0]
 
 
-def read_all_reporting(project, config=None):
+def read_all_reporting(project, config=None, wants=None):
     """`(rows, problems)`: `read_all`'s rows, and one sentence for each journal
     file that could not be read and each directory that could not be listed.
 
     FOR A READER WHOSE VERDICT DEPENDS ON THE ROWS BEING ALL OF THEM. `read_file`
     answers an unreadable file with no rows, by design, so a gate over `read_all`
-    graded a journal missing a file as a journal that said nothing."""
+    graded a journal missing a file as a journal that said nothing.
+
+    `wants(name, text)`, when given, is asked of every file that was read and
+    a file it answers False for is left unparsed: a reader that can say from a
+    file's text that no row it needs is there pays no parse for it."""
     directory = journal_dir(project, config)
     paths, problems = _journal_listing(directory)
     out = []
@@ -1150,6 +1154,8 @@ def read_all_reporting(project, config=None):
         text, problem = _read_text(path)
         if problem:
             problems.append(problem)
+            continue
+        if wants is not None and not wants(os.path.basename(path), text):
             continue
         rows, _torn = rows_from_text(text)
         for r in rows:

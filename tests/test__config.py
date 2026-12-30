@@ -6266,6 +6266,84 @@ def _all_cases(check):
     _standing_tie_cases(check)
     _standing_kind_cases(check)
     _house_lift_cases(check)
+    _tree_reading_cases(check)
+
+
+def _tree_reading_cases(check):
+    """`read_tree_journals`: a journal file naming no standing action is not
+    parsed, a file byte-identical in two trees is parsed once, a reading taken
+    once answers every grant exactly as a reading per grant does, and the tree
+    standing at the project is not read when its rows are handed in."""
+    root = Path(os.path.realpath(_harness.fixture_root("cfg-tree-reading-")))
+    journal_mod = M.journal_lib()
+    real_parse = journal_mod.rows_from_text
+    seen = []
+
+    def counting(text):
+        seen.append(text)
+        return real_parse(text)
+
+    def plant(tree, name, text):
+        directory = tree / "docs" / "audit" / "journal"
+        directory.mkdir(parents=True, exist_ok=True)
+        with open(str(directory / name), "w", encoding="utf-8") as fh:
+            fh.write(text)
+    try:
+        repo = root / "repo"
+        _harness.git(None, "init", "-q", str(repo))
+        _harness.git(str(repo), "commit", "-q", "--allow-empty", "-m", "base")
+        side = root / "side"
+        _harness.git(str(repo), "worktree", "add", "-q", "-b", "side", str(side))
+        arm = M.standing_entry("arm", "owner said so", "aaa", None)
+        arm.update({"ts": "2026-11-02T08:00:00Z", "hash": "%064x" % (31,)})
+        armed_text = json.dumps(arm) + "\n"
+        noise = json.dumps({"ts": "2026-11-02T08:00:01Z", "action": "task.start",
+                            "hash": "%064x" % (32,)}) + "\n"
+        for tree in (repo, side):
+            plant(tree, "2026-11.aaa.jsonl", armed_text)
+            plant(tree, "2026-11.bbb.jsonl", noise)
+        journal_mod.rows_from_text = counting
+        try:
+            reading = M.read_tree_journals(str(repo))
+        finally:
+            journal_mod.rows_from_text = real_parse
+        check("trd1 two trees carrying the same arming file parse it once, and a "
+              "file naming no standing action not at all: parsed %d, rows %d"
+              % (len(seen), len(reading["rows"])),
+              seen == [armed_text] and len(reading["rows"]) == 1
+              and len(reading["trees"]) == 2)
+        twice = [M.standing_approval_across(str(repo), grant=g)
+                 for g in ("high-risk", "diverges")]
+        shared = [M.standing_approval_across(str(repo), grant=g, reading=reading)
+                  for g in ("high-risk", "diverges")]
+        check("trd2 one reading answers both grants as a reading each does: %r"
+              % (shared,), shared == twice and shared[0]["armed"] is True
+              and shared[1]["armed"] is False)
+        journal_mod.rows_from_text = counting
+        del seen[:]
+        try:
+            handed = M.read_tree_journals(
+                str(repo), own=(list(reading["rows"]), []))
+        finally:
+            journal_mod.rows_from_text = real_parse
+        check("trd3 THE TWIN OF trd1: rows handed in for the tree at the project "
+              "are used and its files not parsed (the other tree's file is): "
+              "parsed %d, rows %d" % (len(seen), len(handed["rows"])),
+              len(seen) == 1 and len(handed["rows"]) == 1)
+        plant(side, "2026-11.ccc.jsonl", json.dumps(
+            {"ts": "2026-11.02", "note": "\\u0073tanding"}) + "\n")
+        del seen[:]
+        journal_mod.rows_from_text = counting
+        try:
+            M.read_tree_journals(str(repo))
+        finally:
+            journal_mod.rows_from_text = real_parse
+        check("trd4 a file spelling a character as an escape is parsed, since "
+              "an action name could be written through one: parsed %d" % (len(seen),),
+              any("\\u0073" in t for t in seen))
+    finally:
+        journal_mod.rows_from_text = real_parse
+        _harness.remove_tree(str(root))
 
 
 def _selftest():

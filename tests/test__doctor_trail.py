@@ -3394,6 +3394,70 @@ def _standing_tree_cases(check):
         _harness.remove_tree(tmp)
 
 
+def _shared_reading_cases(check):
+    """One reading of the journal serves every check handed the reader, a
+    reader nobody calls reads nothing, and a reading that raised is made
+    again."""
+    calls = []
+
+    def flaky():
+        calls.append(1)
+        if len(calls) == 1:
+            raise ValueError("first read refused")
+        return len(calls)
+    get = M.once(flaky)
+    try:
+        get()
+        first = "returned"
+    except ValueError:
+        first = "raised"
+    check("sr1 a reading that raised is not kept: the next call reads again "
+          "and later calls answer with that one: %r"
+          % ((first, get(), get(), len(calls)),),
+          (first, get(), get(), len(calls)) == ("raised", 2, 2, 2))
+    never = []
+    M.once(lambda: never.append(1))
+    check("sr2 a reader nobody calls reads nothing: %r" % (never,), never == [])
+
+    tmp = _harness.fixture_root("doctor-shared-reading-")
+    reads = []
+    real = _journal_io.read_all_reporting
+
+    def counting(project, config=None):
+        reads.append(project)
+        return real(project, config)
+    try:
+        os.makedirs(os.path.join(tmp, "docs", "audit"))
+        _journal_io.append(tmp, {"action": "task.start", "actor": "probe",
+                                 "subject": {"task": "P1.1"}})
+        cfg_mod = _loader.load_hooks_config(modname="audit__config_dt_shared",
+                                            cache=False)
+        cfg = cfg_mod.load(tmp)
+        _journal_io.read_all_reporting = counting
+        try:
+            journal = M.own_journal(tmp, cfg)
+            rep = base.Report()
+            M.check_trail_complete(rep, tmp, None, cfg, cfg_mod, journal=journal)
+            M.check_task_restarts(rep, tmp, cfg, journal=journal)
+            M.check_standing_approval(rep, tmp, cfg, cfg_mod, journal=journal)
+            shared = list(reads)
+            M.check_task_restarts(rep, tmp, cfg)
+            alone = list(reads)
+        finally:
+            _journal_io.read_all_reporting = real
+        names = [r["check"] for r in rep.rows]
+        check("sr3 trail complete, task restarts and both standing rows read "
+              "this tree's journal once between them, where a check given no "
+              "reader reads it for itself: shared %d, then %d with one more "
+              "check, rows %r" % (len(shared), len(alone), names),
+              len(shared) == 1 and len(alone) == 2
+              and "standing approval" in names
+              and "standing diverges grant" in names)
+    finally:
+        _journal_io.read_all_reporting = real
+        _harness.remove_tree(tmp)
+
+
 def _selftest():
     def body(check):
         _trail_complete_cases(check)
@@ -3407,6 +3471,7 @@ def _selftest():
         _doctor_trail_cases(check)
         _run_trail_unread_cases(check)
         _standing_tree_cases(check)
+        _shared_reading_cases(check)
     return _harness.run(body)
 
 

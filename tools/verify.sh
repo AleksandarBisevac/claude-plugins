@@ -284,8 +284,31 @@ WORKDIR=$(mktemp -d "${TMPDIR:-/tmp}/verify-XXXXXX") || {
 # run kept going with its scratch directory gone. 130 and 143 are the 128+signal
 # statuses a shell reports for them.
 trap 'rm -rf "$WORKDIR"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+# The step running when a signal arrives is named before the shell exits, so a log
+# that ends mid-step says which step and which signal ended it.
+CURRENT_STEP=""
+trap 'interrupted INT 130' INT
+trap 'interrupted TERM 143' TERM
+interrupted() {
+  printf '== %s: interrupted by SIG%s (exit %s)\n' "${CURRENT_STEP:-no step running}" "$1" "$2"
+  exit "$2"
+}
+
+# An exit status in words. A status above 128 is the shell's report of a child ended
+# by signal (status - 128), and a step that died without printing a verdict is
+# otherwise a bare number; 137 is the out-of-memory killer's usual one.
+exit_words() {
+  if [ "$1" -gt 128 ] 2>/dev/null; then
+    _sig=$(($1 - 128))
+    _name=$(kill -l "$_sig" 2>/dev/null) || _name=""
+    printf 'exit %s - killed by signal %s%s' "$1" "$_sig" "${_name:+ (SIG${_name#SIG})}"
+    if [ "$_sig" -eq 9 ]; then
+      printf ', usually the out-of-memory killer'
+    fi
+  else
+    printf 'exit %s' "$1"
+  fi
+}
 
 # One row per step, appended as each finishes. Printed at the end so the summary
 # reads as a table rather than as scrollback.
@@ -327,6 +350,7 @@ run() {
     printf '    %s\n        %s\n' "$label" "$*"
     return 0
   fi
+  CURRENT_STEP=$label
   if [ "$LOUD" -eq 1 ]; then
     printf '== %s\n' "$label"
     rm -f "$WORKDIR/step.rc"
@@ -336,7 +360,7 @@ run() {
       printf '== %s: ok\n' "$label"
       record "ok    $label"
     else
-      printf '== %s: FAILED (exit %s)\n' "$label" "$code"
+      printf '== %s: FAILED (%s)\n' "$label" "$(exit_words "$code")"
       record "FAIL  $label"
       FAILED=$((FAILED + 1))
     fi
@@ -349,7 +373,7 @@ run() {
     STEP_PASSED=1
   else
     code=$?
-    printf 'FAILED (exit %s)\n' "$code"
+    printf 'FAILED (%s)\n' "$(exit_words "$code")"
     show_failure "$WORKDIR/step.log" 12
     record "FAIL  $label"
     FAILED=$((FAILED + 1))

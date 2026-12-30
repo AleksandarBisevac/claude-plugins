@@ -5354,25 +5354,55 @@ def _writer_free_tree(entry):
     return record is None and not why
 
 
-def standing_approval_across(project, config=None, grant="high-risk"):
-    """`standing_approval`'s reading over the journals of every working tree
-    of `project`'s repository (`repository_trees`), with `tree` naming the
-    tree that holds the live arming row and `unread` the reasons any tree's
-    journal could not be read.
+def _standing_actions():
+    """Every action name a standing grant's rows carry: armed, revoked and used,
+    for each grant of STANDING_GRANTS."""
+    return sorted(set(action for grant in STANDING_GRANTS.values()
+                      for action in grant[2:5]))
 
-    The approval is the owner's answer for the repository, while each tree
-    keeps its own journal: the hook writes the arming row in the session's
-    tree and a drive in another tree must still see it. The rows are pooled
-    and one row appearing in several trees - a committed journal file every
-    branch carries - is read once, by hash. Each tree is a writer of its own
-    for `journal.last_words`, so the newest second's ordering rule holds
-    across trees as within one. A tree whose journal cannot be read, or trees
-    that cannot be listed, read as NOT armed: a revocation could be in the
-    journal nobody read, and not armed is the reading that asks. `config`
-    places the journal in every tree - its paths are relative to the project,
-    so they name the same place in each checkout; None loads `project`'s own
-    config, so no tree is read under a config that tree holds.
-    Raises RuntimeError as `standing_approval` does."""
+
+def _may_hold_standing_rows(text, actions):
+    """Whether the journal file `text` can hold a row a standing reading uses:
+    one naming a standing action, or any text spelling a character as an
+    escape, which a name could be written through."""
+    return "\\u" in text or any(action in text for action in actions)
+
+
+def _standing_rows_of_tree(journal, path, config, actions, parsed):
+    """`(rows, problems)`: the rows of `path`'s journal a standing reading can
+    use, in `read_all_reporting`'s order, and one sentence for each file that
+    could not be read or directory that could not be listed.
+
+    A file naming none of `actions` holds no arming, revoking or use row, and
+    the rows chained after a standing row sit in that row's own file, so it is
+    read as text and not parsed. `parsed` is the set of `(name, text)` pairs
+    already parsed for an earlier tree, which this call adds to: a file
+    byte-identical to one of them yields rows the pool already holds, and the
+    trees of one repository mostly carry the same committed files."""
+    def wants(name, text):
+        if (name, text) in parsed or not _may_hold_standing_rows(text, actions):
+            return False
+        parsed.add((name, text))
+        return True
+    return journal.read_all_reporting(path, config, wants=wants)
+
+
+def read_tree_journals(project, config=None, own=None):
+    """`{"rows", "trees", "unread"}`: the journals of every working tree of
+    `project`'s repository (`repository_trees`) pooled for a standing reading,
+    the labels of the trees read, and the reasons any tree's journal could not
+    be read. One reading serves every grant, so a caller asking after several
+    passes it to each `standing_approval_across`.
+
+    `own` is `(rows, problems)` as `_journal_io.read_all_reporting(project,
+    config)` returned them, for a caller that has read this tree's journal
+    already: the tree standing at `project` is then not read again. Every other
+    tree is read for the files that can hold a standing row only
+    (`_standing_rows_of_tree`). Each row of a pooled tree carries `_file`
+    prefixed by that tree's position and `_tree` naming it, and one row
+    appearing in several trees - a committed journal file every branch carries
+    - is kept once, by hash.
+    Raises RuntimeError when the journal reader cannot be loaded."""
     journal = journal_lib()
     if journal is None:
         raise RuntimeError("the journal reader (_journal_io.py) could not be "
@@ -5381,10 +5411,16 @@ def standing_approval_across(project, config=None, grant="high-risk"):
         config = load(project)
     trees, why = repository_trees(project)
     unread = [why] if why else []
-    pooled, seen = [], set()
+    actions = _standing_actions()
+    mine = os.path.realpath(project)
+    pooled, seen, parsed = [], set(), set()
     for index, (path, label) in enumerate(trees):
         try:
-            rows, problems = journal.read_all_reporting(path, config)
+            if own is not None and os.path.realpath(path) == mine:
+                rows, problems = own
+            else:
+                rows, problems = _standing_rows_of_tree(journal, path, config,
+                                                        actions, parsed)
         except Exception as exc:                               # noqa: BLE001
             rows, problems = [], ["%s: %s" % (type(exc).__name__, exc)]
         unread.extend("the journal of tree %s: %s" % (label, p) for p in problems)
@@ -5398,10 +5434,36 @@ def standing_approval_across(project, config=None, grant="high-risk"):
             row["_file"] = "%d:%s" % (index, row.get("_file") or "")
             row["_tree"] = label
             pooled.append(row)
-    state = standing_approval(pooled, grant)
-    state["trees"] = [label for _path, label in trees]
-    state["unread"] = unread
-    if unread:
+    return {"rows": pooled, "trees": [label for _path, label in trees],
+            "unread": unread}
+
+
+def standing_approval_across(project, config=None, grant="high-risk",
+                             reading=None):
+    """`standing_approval`'s reading over the journals of every working tree
+    of `project`'s repository (`repository_trees`), with `tree` naming the
+    tree that holds the live arming row and `unread` the reasons any tree's
+    journal could not be read.
+
+    The approval is the owner's answer for the repository, while each tree
+    keeps its own journal: the hook writes the arming row in the session's
+    tree and a drive in another tree must still see it. The rows are pooled
+    (`read_tree_journals`) and read by `standing_approval`, whose
+    `journal.last_words` ordering rule holds across trees as within one: each
+    tree is a writer of its own. A tree whose journal cannot be read, or trees
+    that cannot be listed, read as NOT armed: a revocation could be in the
+    journal nobody read, and not armed is the reading that asks. `config`
+    places the journal in every tree - its paths are relative to the project,
+    so they name the same place in each checkout; None loads `project`'s own
+    config, so no tree is read under a config that tree holds. `reading` is a
+    `read_tree_journals` answer already taken, which this call then reads
+    instead of the trees. Raises RuntimeError as `standing_approval` does."""
+    if reading is None:
+        reading = read_tree_journals(project, config)
+    state = standing_approval(reading["rows"], grant)
+    state["trees"] = list(reading["trees"])
+    state["unread"] = list(reading["unread"])
+    if state["unread"]:
         state.update({"armed": False, "since": None, "row": None,
                       "words": None, "tree": None})
     return state

@@ -6352,7 +6352,8 @@
       "P215.9",
       "P225.1",
       "P234.7",
-      "P231.140-t0r"
+      "P231.140-t0r",
+      "P231.144-t0r"
     ],
     "plugins/audit/scripts/governance/_locks.py": [
       "P22.11",
@@ -8340,7 +8341,8 @@
       "P131.2",
       "P169.16-6l3",
       "P169.27-6l3",
-      "P234.8"
+      "P234.8",
+      "P231.144-t0r"
     ],
     "plugins/audit/scripts/status/_doctor_hygiene.py": [
       "P18.6",
@@ -12058,7 +12060,8 @@
       "P195.18-fj9",
       "P229.6",
       "P229.15",
-      "P229.21-kll"
+      "P229.21-kll",
+      "P231.144-t0r"
     ],
     "plugins/audit/scripts/governance/_gate_derive.py": [
       "P79.2",
@@ -23096,6 +23099,9 @@
     ],
     "changelog.d/P231.143-t0r.fixed.md": [
       "P231.143-t0r"
+    ],
+    "changelog.d/P231.144-t0r.fixed.md": [
+      "P231.144-t0r"
     ]
   },
   "bugs": [
