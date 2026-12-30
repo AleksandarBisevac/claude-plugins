@@ -193,6 +193,31 @@ def _cases(check):
           "%d vs %d" % (len(M.parse_list(PORCELAIN.replace("\n", "\0"), nul=True)),
                         len(trees)))
 
+    # --- the path is this platform's spelling, not git's ---------------------
+    win_listing = ("worktree C:/Users/runner/repo\nHEAD %s\nbranch refs/heads/main\n\n"
+                   "worktree C:/Users/runner/repo-P1\nHEAD %s\nbranch refs/heads/p1\n"
+                   % ("a" * 40, "b" * 40))
+    real_path = os.path
+    os.path = ntpath
+    try:
+        win_recs = M.parse_list(win_listing)
+        win_nul = M.parse_list(win_listing.replace("\n", "\0"), nul=True)
+    finally:
+        os.path = real_path
+    check("wn1 a listing git spelled with forward slashes parses to backslashed "
+          "paths where os.path is ntpath, in both the line and the -z form - the "
+          "tree a caller created natively compares equal to the tree git lists: %r"
+          % ([r["path"] for r in win_recs],),
+          [r["path"] for r in win_recs]
+          == ["C:\\Users\\runner\\repo", "C:\\Users\\runner\\repo-P1"]
+          and win_recs[1]["branch"] == "p1"
+          and [r["path"] for r in win_nul] == [r["path"] for r in win_recs])
+    check("wn2 THE ALLOW CASE for wn1: an absolute POSIX listing parses to the "
+          "very paths git printed, so normalizing moves nothing on POSIX",
+          [r["path"] for r in M.parse_list(PORCELAIN)]
+          == [line[len("worktree "):] for line in PORCELAIN.splitlines()
+              if line.startswith("worktree ")])
+
     # --- the -z flag is younger than the command it modifies ------------------
     # `git worktree list --porcelain -z` arrives in git 2.36; Ubuntu 22.04 LTS ships
     # 2.34 and Debian 11 ships 2.30. Without a fallback every verb, sign-off's

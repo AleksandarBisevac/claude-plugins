@@ -439,7 +439,10 @@ def parse_list(text, nul=False):
     EVERY KEY IS ALWAYS PRESENT, so a caller never has to tell "absent" from
     "false":
 
-        path            str, exactly as git printed it (unresolved -- see same_tree)
+        path            str, git's spelling run through os.path.normpath, so it is
+                        this platform's own (backslashes on Windows, where git
+                        prints forward slashes); symlinks stay unresolved -- see
+                        same_tree
         head            str SHA, or "" for a bare record
         unborn          True when head is the all-zero SHA
         branch          the short name ("feature/p1"), or None when detached or bare.
@@ -475,7 +478,7 @@ def parse_list(text, nul=False):
             # quote or escape it.
             key, _, rest = line.partition(" ")
             if key == "worktree":
-                rec["path"] = rest
+                rec["path"] = os.path.normpath(rest) if rest else rest
             elif key == "HEAD":
                 rec["head"] = rest
                 rec["unborn"] = _is_zero_sha(rest)

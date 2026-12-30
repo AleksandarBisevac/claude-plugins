@@ -5132,6 +5132,24 @@ def _inside_a_repository(path):
         at = up
 
 
+def worktree_entries(text):
+    """The non-bare records of `git worktree list --porcelain -z` output
+    `text`, each a dict of git's keys to their values. The `worktree` value is
+    os.path.normpath of git's spelling, so it is this platform's own - git
+    prints forward slashes on Windows - and compares equal to a path built
+    natively."""
+    entries, entry = [], {}
+    for line in text.split("\0") + [""]:
+        if not line:
+            if entry.get("worktree") and "bare" not in entry:
+                entries.append(entry)
+            entry = {}
+            continue
+        key, _sep, value = line.partition(" ")
+        entry[key] = os.path.normpath(value) if key == "worktree" and value else value
+    return entries
+
+
 def repository_trees(project):
     """`(trees, why)`: every working tree of the repository `project` sits in,
     as `[(path, label)]` with this tree's own first, each path the place the
@@ -5161,15 +5179,7 @@ def repository_trees(project):
         return [], ("git worktree list refused: %s"
                     % ((done.stderr or top.stderr or "").strip() or "no reason given"))
     rel = os.path.relpath(os.path.realpath(here), os.path.realpath(top.stdout.strip()))
-    entries, entry = [], {}
-    for line in done.stdout.split("\0") + [""]:
-        if not line:
-            if entry.get("worktree") and "bare" not in entry:
-                entries.append(entry)
-            entry = {}
-            continue
-        key, _sep, value = line.partition(" ")
-        entry[key] = value
+    entries = worktree_entries(done.stdout)
     mine = os.path.realpath(here)
 
     def label_of(e):

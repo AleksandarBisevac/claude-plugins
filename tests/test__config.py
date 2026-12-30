@@ -6012,8 +6012,30 @@ def _documented_key_cases(check):
           findings == [] and len(warnings) == 1 and "readerDoc" in warnings[0])
 
 
+def _worktree_entry_cases(check):
+    """`worktree_entries` hands back the platform's own spelling of git's path."""
+    import ntpath
+    listing = ("worktree C:/Users/runner/repo\0HEAD %s\0branch refs/heads/main\0\0"
+               "worktree C:/Users/runner/repo-P1\0HEAD %s\0branch refs/heads/p1\0\0"
+               "worktree C:/Users/runner/bare.git\0bare\0\0" % ("a" * 40, "b" * 40))
+    real_path = os.path
+    os.path = ntpath
+    try:
+        win = [e["worktree"] for e in M.worktree_entries(listing)]
+    finally:
+        os.path = real_path
+    check("wl1 a forward-slash listing parses to backslashed paths where os.path "
+          "is ntpath, and the bare record stays out: %r" % (win,),
+          win == ["C:\\Users\\runner\\repo", "C:\\Users\\runner\\repo-P1"])
+    posix = "worktree /tmp/a/repo\0branch refs/heads/main\0\0"
+    check("wl2 THE ALLOW CASE for wl1: an absolute POSIX path comes back as git "
+          "printed it",
+          [e["worktree"] for e in M.worktree_entries(posix)] == ["/tmp/a/repo"])
+
+
 def _all_cases(check):
     _cases(check)
+    _worktree_entry_cases(check)
     _documented_key_cases(check)
     _unreadable_plan_state_cases(check)
     _resave_shard_cases(check)

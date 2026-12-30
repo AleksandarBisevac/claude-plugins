@@ -4611,6 +4611,25 @@ def _leftover_cases(check):
           "any ancestor segment: %r" % (found,),
           deep_path not in found)
 
+    win_holder = "C:/Users/runner/%sabc" % (M.THROWAWAY_PREFIX,)
+    win_listing = ("worktree C:/Users/runner/repo\nHEAD %s\nbranch refs/heads/main\n\n"
+                   "worktree %s/tree\nHEAD %s\ndetached\n" % ("a" * 40, win_holder, "b" * 40))
+
+    def win_fake(where, args, timeout=120, strip=True):
+        return 0, win_listing
+    M._git = win_fake
+    real_path = os.path
+    os.path = ntpath
+    try:
+        win_found = [e["path"] for e in M.leftover_throwaways("C:\\Users\\runner\\repo")]
+    finally:
+        os.path = real_path
+        M._git = real_git
+    check("sr299 a throwaway git listed with forward slashes is found where "
+          "os.path is ntpath, and is named by the backslashed path: %r"
+          % (win_found,),
+          win_found == ["C:\\Users\\runner\\%sabc\\tree" % (M.THROWAWAY_PREFIX,)])
+
 
 def _killed_release_cases(check):
     """A run killed on its deadline whose tree still holds the throwaway after
