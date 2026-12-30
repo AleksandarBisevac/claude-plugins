@@ -24255,10 +24255,11 @@ def phase_tree_ask(ctx, manifest, phase):
     entry = _branch.phase_entry(ctx["gitRoot"], manifest.get("meta") or {}, phase)
     state = entry.get("state")
     if state == "refused":
-        branch = phase.get("branch")
+        branch = phase.get("branch") or _branch.phase_answer(
+            manifest.get("meta") or {}, phase,
+            _worktrees.git_user_name(ctx["gitRoot"]))["branch"]
         listed = _worktrees.list_worktrees(ctx["gitRoot"]).get("trees") or []
-        held = (_worktrees.holder_of(listed, branch)["tree"] or {}) if branch \
-            else {}
+        held = _worktrees.holder_of(listed, branch)["tree"] or {}
         if not held.get("path"):
             return None
         return (("go-there", "block"), "phase %s runs on %s, which the worktree "

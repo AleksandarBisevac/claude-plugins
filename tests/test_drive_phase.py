@@ -41356,6 +41356,68 @@ def _phase_tree_cases(check):
         _harness.remove_tree(root)
 
 
+def _composed_branch(M, root, mpath):
+    """The name the plan composes for the fixture's first phase - the one
+    `/audit:worktree add` checks out when the plan records no branch."""
+    with open(mpath, encoding="utf-8") as fh:
+        plan = json.load(fh)
+    return M._branch.phase_answer(
+        plan.get("meta") or {}, plan["phases"][0],
+        M._worktrees.git_user_name(root))["branch"]
+
+
+def _remove_linked_trees(root):
+    """Every linked worktree of `root` and its directory."""
+    listed = _harness.git(root, "worktree", "list", "--porcelain")
+    for linked in [line[len("worktree "):] for line in listed.splitlines()
+                   if line.startswith("worktree ")][1:]:
+        _harness.git(root, "worktree", "remove", "--force", linked)
+        _harness.remove_tree(linked)
+
+
+def _phase_tree_composed_cases(check):
+    """A phase whose plan records no branch, with a linked worktree holding the
+    name the plan composes for it, is the `phase-tree` decision from the parent
+    and writes nothing; the same plan with that name on a branch no worktree
+    holds is not."""
+    M = _load("drive_phase_tree_composed")[0]
+    executor = dict(WRITER_EXECUTOR, waveWidth=2)
+    root, mpath = _repo("ptcmp", task_ids=TASKS[:2], executor=executor)
+    tree = os.path.realpath(_harness.fixture_root("drive-ptcmp-wt-"))
+    shutil.rmtree(tree, ignore_errors=True)
+    try:
+        name = _composed_branch(M, root, mpath)
+        _harness.git(root, "worktree", "add", "-q", "-b", name, tree)
+        before = (_plan_bytes(root), _drive_dir(root))
+        code, text = _next_plain(M, root, mpath)
+        after = (_plan_bytes(root), _drive_dir(root))
+        check("ptc1 a plan recording no branch, with a linked worktree holding "
+              "the composed name %s, is the phase-tree decision from the "
+              "parent, naming that worktree and offering go-there|block: %r"
+              % (name, (code, text)),
+              text.count("decide phase-tree %s: " % (PHASE,)) == 1
+              and ("phase %s runs on %s, which the worktree %s holds"
+                   % (PHASE, name, tree)) in text
+              and "--answer go-there|block" in text)
+        check("ptc2 ...and the plan bytes and the drive state are as they were: "
+              "%r" % ((before[1:], after[1:]),),
+              before == after)
+    finally:
+        _remove_linked_trees(root)
+        _harness.remove_tree(tree)
+        _harness.remove_tree(root)
+    root_t, mpath_t = _repo("ptcmq", task_ids=TASKS[:2], executor=executor)
+    try:
+        _harness.git(root_t, "branch", _composed_branch(M, root_t, mpath_t))
+        code_t, text_t = _next_plain(M, root_t, mpath_t)
+        check("ptc3 THE TWIN: the composed name on a branch no worktree holds "
+              "is no phase-tree decision: %r" % ((code_t, text_t),),
+              "phase-tree" not in text_t and text_t.strip() != "")
+    finally:
+        _remove_linked_trees(root_t)
+        _harness.remove_tree(root_t)
+
+
 def _phase_tree_make_cases(check):
     """A phase of waves with no branch, driven from its parent, is the
     `phase-tree` decision offering make-tree|here; `--answer make-tree` makes
@@ -41465,6 +41527,7 @@ def _resource_wait_cases(check):
 
 STAGES = (("rwt-block", "_resource_wait_cases"),
           ("pt-block", "_phase_tree_cases"),
+          ("ptc-block", "_phase_tree_composed_cases"),
           ("ptm-block", "_phase_tree_make_cases"),
           ("e2e-steps", "_e2e_steps_cases"),
           ("skc-block", "_skill_claim_cases"),
