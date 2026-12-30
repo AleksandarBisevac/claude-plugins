@@ -15030,7 +15030,7 @@ def close_task(ctx, phase, task, intent_basis=None):
             ctx, task, extra + ["--intent", "not-asked"],
             lambda argv: _verb_with_text(ctx, "audit-task.py", argv,
                                          "--intent-basis", intent_basis))
-    if stop is not None and own:
+    if stop is not None and own and verdict_close_refused(stop):
         return refusal_restored(ctx, task, held, own, stop)
     if stop is not None:
         return stop
@@ -15066,10 +15066,23 @@ def close_task(ctx, phase, task, intent_basis=None):
     return None
 
 
+# The words `audit-task.py done` opens its refusal with when the task's newest
+# gate verdict does not hold for the close and no `--override-verdict` came
+# with it: the one close refusal an `override` answer lifts.
+VERDICT_CLOSE_REFUSED = "cannot close over its newest gate verdict"
+
+
+def verdict_close_refused(stop):
+    """Whether `stop`, from `close_carrying`, relays the verdict check of
+    `done` refusing the close. Every other stop - an index lock, a missing
+    return, another check - is not one the commit refusal's answers settle."""
+    return VERDICT_CLOSE_REFUSED in str(stop[1])
+
+
 def refusal_restored(ctx, task, held, sha, stop):
     """The commit-refused decision again, over the refusal `held` recorded,
-    when the close on `sha` - the commit that landed over it - was refused
-    (`stop`): `done --commit` asks the verdict binding the commit did, so a
+    when the close on `sha` - the commit that landed over it - was refused at
+    its verdict check (`stop`, `verdict_close_refused`): `done --commit` asks the verdict binding the commit did, so a
     commit made by hand around a refused verdict is refused there too, and
     the task is never closed past the refusal. The refusal is recorded again
     for the start, or the stop that record names."""

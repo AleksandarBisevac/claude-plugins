@@ -37456,6 +37456,7 @@ def _landed_commit_cases(check):
           and len(_commit_calls(calls)) == 2
           and all("--json" in a for a in _commit_calls(calls)))
     _refusal_landed_cases(check)
+    _refusal_restored_twin_cases(check)
 
 
 _LR_WHY = "the commit is refused over the attempt. A second sentence follows"
@@ -37563,8 +37564,10 @@ def _refusal_landed_cases(check):
           "no commit-refused, the refusal spent: %r" % ((sha, stop),),
           sha == _LC_SHA and stop is None
           and M.refused_commit(ctx, task_u) == (None, None))
-    refused_done = (1, "", "[audit-task] refused: the recorded verdict does "
-                    "not hold for the tree this commit holds\n")
+    refused_done = (1, "[audit-task] REFUSED: P1.1 cannot close over its newest "
+                    "gate verdict - the recorded gate is red. Nothing written.\n"
+                    "    or pass --override-verdict \"<why this closes over "
+                    "it>\"\n", "")
     gate_red = {"state": "refused", "sentence": "the recorded gate is red",
                 "row": None, "notes": []}
 
@@ -37614,6 +37617,55 @@ def _refusal_landed_cases(check):
           and answered is None and closed is None
           and len(carried) == 1 and _LC_SHA in carried[0]
           and any(d.startswith(M.CLOSED) for d in ctx4["did"]))
+
+
+def _refusal_restored_twin_cases(check):
+    """A landed commit whose close is refused for a reason other than the
+    verdict check keeps the close's own stop, and the verdict check's words
+    are the ones `audit-task.py done` carries."""
+    with open(os.path.join(_output.SCRIPTS_DIR, "manifest", "audit-task.py"),
+              encoding="utf-8") as fh:
+        verb_source = fh.read()
+    M, why = _unit_driver("drive_phase_rlc5")
+    if M is None:
+        check("rlc5 the driver loads", False, why)
+        return
+    check("rlc5 the words the drive reads a verdict refusal by are the words "
+          "`done` refuses a close with: %r" % (M.VERDICT_CLOSE_REFUSED,),
+          verb_source.count("cannot close over its newest gate verdict") == 1
+          and M.VERDICT_CLOSE_REFUSED
+          == "cannot close over its newest gate verdict")
+    # Each of these is a close refused for something other than the verdict
+    # check; one is the index lock, which the verb answers with exit 3.
+    others = (
+        ("index lock", (3, "[audit-task] REFUSED: the plan's index lock is "
+                        "held by another run\n", "")),
+        ("missing return", (1, "[audit-task] REFUSED: P1.1 has no filed "
+                            "return to close from. Nothing written.\n", "")),
+    )
+    for n, (name, refused_done) in enumerate(others):
+        got = _lr_refused_start("drive_phase_rlc6%d" % (n,),
+                                {("audit-task.py", "done"):
+                                 lambda args, r=refused_done: r})
+        if got[0] is None:
+            check("rlc6 the refused start is set up (%s)" % (name,), False,
+                  got[1])
+            return
+        M, phase, task_u, calls, ctx = got
+        M.own_commit = lambda ctx, task: _LC_SHA
+        ctx6 = dict(ctx, did=[])
+        said = _caught(M.close_task, ctx6, phase, task_u)
+        words = _text_of(said)
+        check("rlc6 THE TWIN (%s): a commit landed over the refusal whose close "
+              "is refused for a reason other than the verdict check keeps the "
+              "close's own stop - not commit-refused, the verb's words in it, "
+              "the refusal not asked again, and the task not closed: %r"
+              % (name, (words[:300], ctx6["did"])),
+              isinstance(said, tuple) and said[0] == M.E_STOPPED
+              and not words.startswith("decide commit-refused")
+              and refused_done[1].strip().split("] ", 1)[1] in words
+              and not any("closing on" in d for d in ctx6["did"])
+              and not any(d.startswith(M.CLOSED) for d in ctx6["did"]))
 
 
 def _commit_refused_cases(check):
