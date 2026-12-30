@@ -6027,6 +6027,15 @@ def _worktree_entry_cases(check):
     check("wl1 a forward-slash listing parses to backslashed paths where os.path "
           "is ntpath, and the bare record stays out: %r" % (win,),
           win == ["C:\\Users\\runner\\repo", "C:\\Users\\runner\\repo-P1"])
+    mixed = "worktree /repo\0branch refs/heads/main\0\0worktree C:/x/y\0\0"
+    os.path = ntpath
+    try:
+        on_nt = [e["worktree"] for e in M.worktree_entries(mixed)]
+    finally:
+        os.path = real_path
+    check("wl3 where os.path is ntpath a drive-less POSIX path passes through "
+          "unchanged and a drive path becomes backslashed: %r" % (on_nt,),
+          on_nt == ["/repo", "C:\\x\\y"])
     posix = "worktree /tmp/a/repo\0branch refs/heads/main\0\0"
     check("wl2 THE ALLOW CASE for wl1: an absolute POSIX path comes back as git "
           "printed it",

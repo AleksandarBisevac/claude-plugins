@@ -5132,12 +5132,20 @@ def _inside_a_repository(path):
         at = up
 
 
+def _native_worktree_path(path):
+    """git's spelling of a worktree path, made this platform's own only when it
+    names a drive: git prints `C:/x/y` on Windows, which `os.path.normpath`
+    turns into `C:\\x\\y`, while a drive-less path (`/repo`) is not a native
+    Windows path and `normpath` would rewrite it to `\\repo`."""
+    return os.path.normpath(path) if os.path.splitdrive(path)[0] else path
+
+
 def worktree_entries(text):
     """The non-bare records of `git worktree list --porcelain -z` output
     `text`, each a dict of git's keys to their values. The `worktree` value is
-    os.path.normpath of git's spelling, so it is this platform's own - git
-    prints forward slashes on Windows - and compares equal to a path built
-    natively."""
+    git's spelling, run through os.path.normpath only when it names a drive, so
+    a Windows path compares equal to one built natively and any other path is
+    exactly what git printed."""
     entries, entry = [], {}
     for line in text.split("\0") + [""]:
         if not line:
@@ -5146,7 +5154,7 @@ def worktree_entries(text):
             entry = {}
             continue
         key, _sep, value = line.partition(" ")
-        entry[key] = os.path.normpath(value) if key == "worktree" and value else value
+        entry[key] = _native_worktree_path(value) if key == "worktree" else value
     return entries
 
 
@@ -5186,7 +5194,9 @@ def repository_trees(project):
         branch = e.get("branch") or ""
         return (branch[len("refs/heads/"):] if branch.startswith("refs/heads/")
                 else branch) or os.path.basename(e["worktree"])
-    listed = [(os.path.normpath(os.path.join(e["worktree"], rel)), label_of(e))
+    listed = [(e["worktree"] if rel == os.curdir
+               else _native_worktree_path(os.path.join(e["worktree"], rel)),
+               label_of(e))
               for e in entries]
     own = [label for path, label in listed if os.path.realpath(path) == mine]
     others = [(path, label) for path, label in listed

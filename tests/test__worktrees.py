@@ -212,6 +212,23 @@ def _cases(check):
           == ["C:\\Users\\runner\\repo", "C:\\Users\\runner\\repo-P1"]
           and win_recs[1]["branch"] == "p1"
           and [r["path"] for r in win_nul] == [r["path"] for r in win_recs])
+    posix_listing = ("worktree /repo\nHEAD %s\nbranch refs/heads/main\n\n"
+                     "worktree /tmp/audit-red-abc/tree\nHEAD %s\ndetached\n"
+                     % ("a" * 40, "b" * 40))
+    drive_listing = "worktree C:/x/y\nHEAD %s\nbranch refs/heads/main\n" % ("a" * 40,)
+    os.path = ntpath
+    try:
+        posix_on_nt = [r["path"] for r in M.parse_list(posix_listing)]
+        posix_nul_on_nt = [r["path"] for r in
+                           M.parse_list(posix_listing.replace("\n", "\0"), nul=True)]
+        drive_on_nt = [r["path"] for r in M.parse_list(drive_listing)]
+    finally:
+        os.path = real_path
+    check("wn3 a drive-less POSIX path passes through unchanged where os.path is "
+          "ntpath, in both forms, while a drive path becomes backslashed: %r %r"
+          % (posix_on_nt, drive_on_nt),
+          posix_on_nt == ["/repo", "/tmp/audit-red-abc/tree"]
+          and posix_nul_on_nt == posix_on_nt and drive_on_nt == ["C:\\x\\y"])
     check("wn2 THE ALLOW CASE for wn1: an absolute POSIX listing parses to the "
           "very paths git printed, so normalizing moves nothing on POSIX",
           [r["path"] for r in M.parse_list(PORCELAIN)]
