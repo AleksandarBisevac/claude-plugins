@@ -41136,13 +41136,16 @@ def _phase_tree_make_cases(check):
               and "--answer make-tree|here" in text)
         before = _plan_bytes(root)
         code_m, text_m = _next_plain(M, root, mpath, "--answer", "make-tree")
-        listed = _harness.git(root, "worktree", "list", "--porcelain")
-        made = [line[len("worktree "):] for line in listed.splitlines()
-                if line.startswith("worktree ")][1:]
+        # The listing goes through the parser the drive reads it with, so the
+        # path is spelled as the drive spells it (native on a drive letter).
+        listed = M._worktrees.list_worktrees(root)
+        trees = [t for t in listed["trees"] if not t["isMain"]]
+        made = [t["path"] for t in trees]
         check("ptr5 --answer make-tree makes the phase's worktree on its branch "
               "and prints the chain line into it, writing no plan byte here: %r"
               % ((code_m, text_m, listed),),
-              len(made) == 1 and "branch refs/heads/audit/" in listed
+              not listed["error"] and len(made) == 1
+              and (trees[0]["ref"] or "").startswith("refs/heads/audit/")
               and text_m.count("chain: run `next %s` from %s" % (PHASE, made[0])) == 1
               and _plan_bytes(root) == before)
         root_h, mpath_h = _repo("pthere", task_ids=TASKS[:1],
