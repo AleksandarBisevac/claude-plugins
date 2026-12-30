@@ -1,7 +1,7 @@
 {
   "id": "P237",
   "title": "Every open low bug is fixed before 4.1",
-  "status": "in_progress",
+  "status": "done",
   "description": "Low batch before 4.1: every open bug of the plan (BUG-171..BUG-177, BUG-179..BUG-183), with the findings carried onto BUG-174 and BUG-182 verified one by one against main. Findings that touch drive-phase.py are kept in one chain of four tasks so they meet the parallel phase's edits as few times as possible.",
   "desiredOutcome": "No bug of the plan is open: the carried low review findings of the two field-report phases and of the gate-coverage phase are fixed or closed with evidence, the doctor's standing-approval cases hold inside a writer session, the base measurement weighs its setup before choosing inline or background, a declared directory counts as named by a run naming a file under it, the floor sweep runs under an interpreter named python3.8, the three CI flakes are fixed at their cause, and the four unattributed CI regression pairs are each attributed.",
   "testGate": [
@@ -10,7 +10,7 @@
   "blockedBy": [],
   "baseRef": "a9d8c2cc1f9ebb6e56cb30c33bb254e9da5a560c",
   "branch": "audit/p237-every-open-low-bug-is-fixed-be",
-  "mergedAt": null,
+  "mergedAt": "2026-12-30T01:42:50Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -17531,9 +17531,6 @@
         "P237.24-lrc": "2026-12-29T22:30:37Z.375bde",
         "P237.25-lrc": "2026-12-29T23:25:19Z.6205c4"
       }
-    },
-    "signOff": {
-      "noFf": true
     }
   },
   "reviewPerTask": "signals",
@@ -18504,5 +18501,6 @@
     "runId": "2026-12-30T00:49:58Z.e94d09",
     "status": "passed",
     "at": "2026-12-30T00:49:58Z"
-  }
+  },
+  "mergedHead": "64effeb05d263708c40e22726c2b64b00085550d"
 }
