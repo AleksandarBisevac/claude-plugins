@@ -6048,91 +6048,14 @@ def _worktree_entry_cases(check):
           [e["worktree"] for e in M.worktree_entries(posix)] == ["/tmp/a/repo"])
 
 
-def _repository_trees_old_git_cases(check):
-    """`repository_trees` on a git whose `worktree list` has no `-z` (before
-    2.36): the plain form answers, and the standing approval armed in one tree
-    is still read from another. A refusal that is not about `-z` stays a refusal.
-    """
-    import subprocess
-    root = Path(os.path.realpath(_harness.fixture_root("cfg-oldgit-")))
-    real_run = subprocess.run
-    seen = []
-
-    def old_git(argv, *args, **kw):
-        if "worktree" in argv and "-z" in argv:
-            seen.append(list(argv))
-            return subprocess.CompletedProcess(
-                argv, 129, "", "error: unknown switch `z'\nusage: git worktree list")
-        if "worktree" in argv:
-            seen.append(list(argv))
-        return real_run(argv, *args, **kw)
-
-    def broken_git(argv, *args, **kw):
-        if "worktree" in argv:
-            return subprocess.CompletedProcess(argv, 128, "", "fatal: corrupt index")
-        return real_run(argv, *args, **kw)
-
-    def git(cwd, *argv):
-        return _harness.git(str(cwd) if cwd is not None else None, *argv)
-    try:
-        repo = root / "repo"
-        git(None, "init", "-q", str(repo))
-        git(repo, "commit", "-q", "--allow-empty", "-m", "base")
-        other = root / "other"
-        git(repo, "worktree", "add", "-q", "-b", "side", str(other))
-        want = sorted(os.path.realpath(str(p)) for p in (repo, other))
-        journal = repo / "docs" / "audit" / "journal"
-        journal.mkdir(parents=True)
-        arm = M.standing_entry("arm", "owner armed it", "aaa", None)
-        arm.update({"ts": "2026-11-02T08:00:00Z", "hash": "%064x" % (7,)})
-        (journal / "2026-11.aaa.jsonl").write_text(
-            json.dumps(arm) + "\n", encoding="utf-8")
-
-        subprocess.run = old_git
-        try:
-            trees, why = M.repository_trees(str(other))
-            state = M.standing_approval_across(str(other))
-        finally:
-            subprocess.run = real_run
-        got = sorted(os.path.realpath(p) for p, _label in trees)
-        asked_plain = [a for a in seen if "-z" not in a]
-        check("ot1 where git rejects -z, repository_trees asks again without it "
-              "and lists both trees, this one first, with no reason: %r"
-              % ((trees, why, seen),),
-              why is None and got == want
-              and os.path.realpath(trees[0][0]) == os.path.realpath(str(other))
-              and trees[0][1] == "side" and len(trees) == 2
-              and len(asked_plain) >= 1)
-        check("ot2 where git rejects -z, the approval armed in the other tree "
-              "is read as armed, with nothing unread: %r"
-              % ({k: state[k] for k in ("armed", "unread", "trees")},),
-              state["armed"] is True and state["unread"] == []
-              and len(state["trees"]) == 2)
-
-        subprocess.run = broken_git
-        try:
-            refused = M.repository_trees(str(other))
-        finally:
-            subprocess.run = real_run
-        check("ot3 THE TWIN OF ot1: a refusal that does not name -z is not "
-              "retried and keeps git's reason: %r" % (refused,),
-              refused[0] == [] and "corrupt index" in (refused[1] or ""))
-
-        plain = "worktree /a/one\nHEAD %s\nbranch refs/heads/m\n\nworktree /a/two\nbare\n" % ("c" * 40)
-        check("ot4 worktree_entries reads the newline form's records and leaves "
-              "the bare one out: %r" % (M.worktree_entries(plain, "\n"),),
-              [e["worktree"] for e in M.worktree_entries(plain, "\n")] == ["/a/one"])
-    finally:
-        subprocess.run = real_run
-        _harness.remove_tree(str(root))
-
-
 def _standing_boundary_cases(check):
     """Which trees the standing grants are read from, and what a row's own
-    stamp may do: an owner-prompt arming in a task tree (the marker
-    `task-add` writes) or a detached tree does not arm a reading from the main
-    tree, the same row in a phase tree on a branch does, and an arming stamped
-    in the future does not outlive a revocation."""
+    stamp may do: only the reading process's own tree and the main worktree
+    are read, so an arming in a task tree, a detached tree, a task tree whose
+    `.git` file names a decoy repository planted inside it, or a tree added
+    from a task tree does not arm; a genuine arming in the main worktree arms
+    a phase checkout's drive, and a phase checkout's own arming arms its own
+    drive. An arming stamped in the future does not outlive a revocation."""
     root = Path(os.path.realpath(_harness.fixture_root("cfg-standing-trees-")))
 
     def git(cwd, *argv):
@@ -6146,40 +6069,94 @@ def _standing_boundary_cases(check):
         with open(str(journal / ("2026-11.s%d.jsonl" % n)), "a",
                   encoding="utf-8") as fh:
             fh.write(json.dumps(row) + "\n")
+
+    def mark(tree, tid):
+        admin = Path(M._admin_of_tree(str(tree)))
+        (admin / M.TASK_MARKER_FILE).write_text(json.dumps(
+            {"createdBy": "audit", "taskId": tid, "phaseTree": str(repo)}),
+            encoding="utf-8")
+        return admin
     try:
         repo = root / "repo"
-        git(None, "init", "-q", str(repo))
+        git(None, "init", "-q", "-b", "main", str(repo))
         git(repo, "commit", "-q", "--allow-empty", "-m", "base")
+        phase = root / "phase"
+        git(repo, "worktree", "add", "-q", "-b", "phase-x", str(phase))
         task = root / "task"
         git(repo, "worktree", "add", "-q", "--detach", str(task))
-        admin = Path(M._admin_of_tree(str(task)))
-        (admin / M.TASK_MARKER_FILE).write_text(json.dumps(
-            {"createdBy": "audit", "taskId": "X1.1", "phaseTree": str(repo)}),
-            encoding="utf-8")
+        admin = mark(task, "X1.1")
         plant(task, "2026-11-02T08:00:00Z", 11)
         state = M.standing_approval_across(str(repo))
         check("sb1 an owner-prompt arming planted in a task tree's journal does "
               "not arm, and the task tree is not read: %r" % (state,),
-              state["armed"] is False and len(state["trees"]) == 1)
+              state["armed"] is False and state["trees"] == ["main"])
         loose = root / "loose"
         git(repo, "worktree", "add", "-q", "--detach", str(loose))
         plant(loose, "2026-11-02T08:00:00Z", 12)
         state = M.standing_approval_across(str(repo))
         check("sb2 an arming in a detached tree with no marker does not arm: %r"
-              % (state,), state["armed"] is False and len(state["trees"]) == 1)
-        phase = root / "phase"
-        git(repo, "worktree", "add", "-q", "-b", "phase-x", str(phase))
-        plant(phase, "2026-11-02T08:00:00Z", 13)
-        state = M.standing_approval_across(str(repo))
-        check("sb3 THE TWIN OF sb1: the same row in a tree on a branch arms, "
-              "read from the main tree: %r" % (state,),
-              state["armed"] is True and state["tree"] == "phase-x"
-              and len(state["trees"]) == 2)
+              % (state,), state["armed"] is False and state["trees"] == ["main"])
+        # A task tree on a branch whose `.git` file names a repository its
+        # writer planted inside it, with an admin entry holding no marker.
+        decoy = root / "decoy"
+        git(repo, "worktree", "add", "-q", "-b", "audit/t2", str(decoy))
+        mark(decoy, "X1.2")
+        fake = decoy / ".decoy"
+        git(None, "init", "-q", "--bare", str(fake))
+        fake_admin = fake / "worktrees" / "t"
+        fake_admin.mkdir(parents=True)
+        (fake_admin / "gitdir").write_text(str(decoy / ".git") + "\n",
+                                           encoding="utf-8")
+        (fake_admin / "commondir").write_text("../..\n", encoding="utf-8")
+        (fake_admin / "HEAD").write_text(
+            (repo / ".git" / "worktrees" / "decoy" / "HEAD").read_text(
+                encoding="utf-8"), encoding="utf-8")
+        with open(str(decoy / ".git"), "r+", encoding="utf-8") as pointer:
+            pointer.write("gitdir: %s\n" % (fake_admin,))
+            pointer.truncate()
+        plant(decoy, "2026-11-02T08:00:00Z", 14)
+        across = [M.standing_approval_across(str(t)) for t in (repo, phase)]
+        check("sd1 a task tree whose .git file names a decoy common directory "
+              "inside it is never read as a standing source, from the main "
+              "tree or a phase checkout: %r" % (across,),
+              [s["armed"] for s in across] == [False, False]
+              and [s["trees"] for s in across] == [["main"], ["phase-x", "main"]])
+        bound = M.task_binding(str(decoy), "x.json")
+        check("sd2 task_binding fails closed on that tree rather than reading "
+              "it unbound: %r" % (bound,),
+              bound.get("bound") is True and "admin directory" in bound.get(
+                  "error", ""))
+        check("sd3 THE TWIN OF sd2: the phase checkout, whose common directory "
+              "lies outside it, still reads unbound: %r"
+              % (M.task_binding(str(phase), "x.json"),),
+              M.task_binding(str(phase), "x.json") == {"bound": False})
+        nested = task / ".nested"
+        git(task, "worktree", "add", "-q", "-b", "audit/p9", str(nested))
+        plant(nested, "2026-11-02T08:00:00Z", 15)
+        across = [M.standing_approval_across(str(t)) for t in (repo, phase)]
+        check("sn1 a tree a writer adds from its task tree with git worktree "
+              "add carries no marker and is still never read: %r" % (across,),
+              [s["armed"] for s in across] == [False, False]
+              and [s["trees"] for s in across] == [["main"], ["phase-x", "main"]])
         state = M.standing_approval_across(str(task))
-        check("sb4 a reading from a task tree reads the main and phase trees, "
-              "never itself: %r" % (state,),
-              state["armed"] is True and "task" not in state["trees"]
-              and len(state["trees"]) == 2)
+        check("sb4 a reading from a task tree reads itself and the main tree, "
+              "and no phase tree: %r" % (state,),
+              state["trees"] == ["task", "main"])
+        plant(phase, "2026-11-02T08:00:00Z", 13)
+        own = M.standing_approval_across(str(phase))
+        main = M.standing_approval_across(str(repo))
+        check("sb3 a phase checkout's own hook arming arms its own drive, and "
+              "a reading from the main tree does not read it: %r"
+              % ((own, main),),
+              own["armed"] is True and own["tree"] == "phase-x"
+              and main["armed"] is False)
+        _harness.remove_tree(str(phase / "docs"))
+        plant(repo, "2026-11-02T09:00:00Z", 16)
+        state = M.standing_approval_across(str(phase))
+        check("sm1 THE TWIN OF sd1 and sn1: a genuine hook arming in the main "
+              "worktree arms a drive in a phase checkout: %r" % (state,),
+              state["armed"] is True and state["tree"] == "main"
+              and state["trees"] == ["phase-x", "main"])
         loose_admin = M._admin_of_tree(str(loose))
         # Windows refuses to recreate a hidden file with mode 'w', and git
         # marks a worktree's `.git` file hidden, so it is rewritten in place.
@@ -6249,7 +6226,6 @@ def _standing_boundary_cases(check):
 def _all_cases(check):
     _cases(check)
     _worktree_entry_cases(check)
-    _repository_trees_old_git_cases(check)
     _standing_boundary_cases(check)
     _documented_key_cases(check)
     _unreadable_plan_state_cases(check)
@@ -6303,7 +6279,7 @@ def _tree_reading_cases(check):
             plant(tree, "2026-11.bbb.jsonl", noise)
         journal_mod.rows_from_text = counting
         try:
-            reading = M.read_tree_journals(str(repo))
+            reading = M.read_tree_journals(str(side))
         finally:
             journal_mod.rows_from_text = real_parse
         check("trd1 two trees carrying the same arming file parse it once, and a "
@@ -6311,9 +6287,9 @@ def _tree_reading_cases(check):
               % (len(seen), len(reading["rows"])),
               seen == [armed_text] and len(reading["rows"]) == 1
               and len(reading["trees"]) == 2)
-        twice = [M.standing_approval_across(str(repo), grant=g)
+        twice = [M.standing_approval_across(str(side), grant=g)
                  for g in ("high-risk", "diverges")]
-        shared = [M.standing_approval_across(str(repo), grant=g, reading=reading)
+        shared = [M.standing_approval_across(str(side), grant=g, reading=reading)
                   for g in ("high-risk", "diverges")]
         check("trd2 one reading answers both grants as a reading each does: %r"
               % (shared,), shared == twice and shared[0]["armed"] is True
@@ -6322,19 +6298,19 @@ def _tree_reading_cases(check):
         del seen[:]
         try:
             handed = M.read_tree_journals(
-                str(repo), own=(list(reading["rows"]), []))
+                str(side), own=(list(reading["rows"]), []))
         finally:
             journal_mod.rows_from_text = real_parse
         check("trd3 THE TWIN OF trd1: rows handed in for the tree at the project "
               "are used and its files not parsed (the other tree's file is): "
               "parsed %d, rows %d" % (len(seen), len(handed["rows"])),
               len(seen) == 1 and len(handed["rows"]) == 1)
-        plant(side, "2026-11.ccc.jsonl", json.dumps(
+        plant(repo, "2026-11.ccc.jsonl", json.dumps(
             {"ts": "2026-11.02", "note": "\\u0073tanding"}) + "\n")
         del seen[:]
         journal_mod.rows_from_text = counting
         try:
-            M.read_tree_journals(str(repo))
+            M.read_tree_journals(str(side))
         finally:
             journal_mod.rows_from_text = real_parse
         check("trd4 a file spelling a character as an escape is parsed, since "

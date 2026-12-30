@@ -15137,7 +15137,7 @@ def diverges_grant(ctx, task, items, reviewer):
     and the answer is held for sign-off as a typed `continue` is; None asks the
     stop as before. Only a stop whose one item is the intent answer
     `diverges` is answered: a `cannot-tell` or a red-first `not-proved` still
-    asks. The grant is read over every tree of the repository
+    asks. The grant is read over this tree's journal and the main worktree's
     (`_config.standing_approval_across`); an unread journal, an unwritten use
     row, or a grant not armed is None. The reviewer's findings are not closed
     here: they stay open for sign-off triage, which gives a med or high one a
@@ -16632,9 +16632,9 @@ def standing_use(ctx, phase, task, tree=None):
     that cannot be taken is the same refusal, said on the did-line.
 
     The reading of the trail is the hooks' own, the module whose prompt hook
-    writes the arming rows, over the journals of every working tree of the
-    repository (`_config.standing_approval_across`): the owner arms it in the
-    session's tree and this drive may run in another. The use row is written
+    writes the arming rows, over the journals of this tree and the main
+    worktree (`_config.standing_approval_across`): the owner arms it in the
+    session's tree, which is one of those two or is not read. The use row is written
     here, in the tree whose commit it lets through, naming the tree that holds
     the arming row; a tree whose journal could not be read is said on the
     did-line and the decision is asked."""

@@ -1642,6 +1642,30 @@ def _cases(check):
               "- in one side still merges",
               code == 0 and [r.get("summary") for r in M.read_file(obfile)[0]][:4]
               == ["shared", "mine", "yours", "armed"], txt)
+        # Both sides supplied by the caller carry the same forged arming row:
+        # only the target counts as holding it.
+        bb, bbfile, bbname, _bbours, bbtheirs = owner_side(
+            "ownerboth", "risk.standing.armed", "owner-prompt")
+        bbbefore = open(bbfile, "rb").read()
+        code, txt = run(["merge", "--file", "j/" + bbname, "--ours", bbtheirs,
+                         "--theirs", bbtheirs], bb)
+        check("om4 merge refuses a reserved row carried on BOTH sides that the "
+              "target does not hold, once, and leaves the file as it was",
+              code == 1 and txt.count("(risk.standing.armed), which the "
+                                      "target does not hold") == 1
+              and [r.get("action") for r in M.read_file(bbfile)[0]].count(
+                  "risk.standing.armed") == 0
+              and open(bbfile, "rb").read() == bbbefore, txt)
+        bt, btfile, btname, _btours, bttheirs = owner_side(
+            "ownerheld", "risk.standing.armed", "owner-prompt")
+        shutil.copyfile(bttheirs, btfile)
+        code, txt = run(["merge", "--file", "j/" + btname, "--ours", bttheirs,
+                         "--theirs", bttheirs], bt)
+        check("om5 THE TWIN: the same row on both sides merges when the target "
+              "already holds it",
+              code == 0 and "REFUSED:" not in txt
+              and [r.get("action") for r in M.read_file(btfile)[0]].count(
+                  "risk.standing.armed") == 1, txt)
         code, txt = run(["append", "--action", " risk.standing.armed ",
                          "--via", "cli"], oa)
         check("om3 append refuses a padded owner-only action",

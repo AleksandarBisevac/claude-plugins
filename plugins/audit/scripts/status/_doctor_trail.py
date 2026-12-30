@@ -1380,8 +1380,8 @@ def _high_risk_row(rep, project, cfg, cfg_mod, reading=None):
     """Is the owner's standing high-risk approval armed, since when, in which
     tree's journal, and how many commits went through it?
 
-    The reading is the hooks' own over every working tree of the repository
-    (`_config.standing_approval_across`), the module whose prompt hook writes
+    The reading is the hooks' own over this tree's journal and the main
+    worktree's (`_config.standing_approval_across`), the module whose prompt hook writes
     the arming rows, so this row and the drive that lets a commit through
     cannot disagree about whether one is armed. A journal that cannot be read,
     in any tree, or hooks with no such reader, is a warning that says which:

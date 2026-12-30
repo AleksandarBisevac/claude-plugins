@@ -1161,19 +1161,24 @@ point:
   open item is the intent answer `diverges` with `continue`, the grant's words as the reason;
   `#revoke-high-risk` / `#revoke-diverges` disarm each. Both are read by
   `_config.standing_approval_across`, and the reading has a boundary:
-  - **Which trees.** Only the trees no writer session is given: the main worktree and linked
-    trees on a branch (the phase trees). A detached tree is not read, and neither is a tree
-    whose git admin directory holds the task marker `manage-worktrees.py task-add` writes —
-    the reading tree's own included. Every tree is read under the reading tree's config, never
-    the config a tree holds.
-    The admin directory is the one git names for the tree — the `worktrees/<name>` entry
-    under `git rev-parse --git-common-dir` whose `gitdir` record names that path — never the
-    one the tree's own `.git` file points at, and a linked tree git names none for is not read.
+  - **Which journals.** Exactly two: the reading process's own tree's, and the main
+    worktree's, whose path is the parent of the common directory
+    `git rev-parse --git-common-dir` answers in the reader's own project. No other worktree is
+    listed, read or judged, because every way of telling a writer-free linked tree from a
+    writer's — a marker, its `.git` file, git asked inside it — is state that tree's writer can
+    forge. Both are read under the reading tree's config, never the config a tree holds. A
+    task tree's admin directory is likewise the `worktrees/<name>` entry under the common
+    directory git names, never the one the tree's `.git` file points at, and a common directory
+    found inside the tree itself names none, so `task_binding` refuses rather than reading the
+    tree unbound. The residual: a same-user process writing raw bytes into the main
+    worktree's or the drive's own tree's journal is not stopped here; the writer-session
+    sandbox is what closes that.
   - **Which rows.** Only rows whose actor is kind `owner` and via `owner-prompt`. Every
     `audit-journal.py` verb that writes a row it did not compose refuses one carrying that via
     or an arm/revoke action, through one predicate that compares the spelling with spaces and
-    case folded: `append` of its arguments, and `merge` of any row only one side holds that
-    the target does not. The prompt hook writes them through the journal library directly.
+    case folded: `append` of its arguments, and `merge` of any row a side carries that the
+    target does not already hold — a row both sides carry included, since both are the
+    caller's. The prompt hook writes them through the journal library directly.
   - **Which order.** An arming is not read when its `ts` names no moment, when it is stamped
     past the reading clock, or when it is stamped more than `_config.STANDING_SKEW_SECONDS`
     past a row chained after it in its own file — it was ahead of the clock when first seen,

@@ -235,28 +235,31 @@ def _owner_only_refusal(action, via):
 
 
 def _owner_only_merge_faults(base, text, ours, theirs):
-    """One refusal for each row that only one side of a merge holds, the target
-    `text` does not hold, and `_owner_only_refusal` reserves to the prompt hook:
-    such a row was composed by whoever supplied the side, not by the hook. A row
-    the target or the other side already holds is compared whole, so a copy
-    that differs in any field is a row of its own."""
+    """One refusal for each row a side of a merge carries that the target
+    `text` does not hold and `_owner_only_refusal` reserves to the prompt hook:
+    such a row was composed by whoever supplied the side, not by the hook. Only
+    the target counts as holding a row - both sides are supplied by the caller,
+    so a row carried on both is still a row nobody showed the hook wrote. A row
+    is compared whole, so a copy that differs in any field is a row of its own.
+    A row carried on both sides is refused once."""
     def whole(rows):
         return set(json.dumps(r, sort_keys=True) for r in rows
                    if isinstance(r, dict))
-    target = whole(rows_from_text(text or "")[0])
-    out = []
-    for label, side, other in (("ours", ours, theirs), ("theirs", theirs, ours)):
-        held = target | whole(other)
+    held = whole(rows_from_text(text or "")[0])
+    out, refused = [], set()
+    for label, side in (("ours", ours), ("theirs", theirs)):
         for row in side:
             if not isinstance(row, dict):
                 continue
-            if json.dumps(row, sort_keys=True) in held:
+            key = json.dumps(row, sort_keys=True)
+            if key in held or key in refused:
                 continue
             actor = row.get("actor") if isinstance(row.get("actor"), dict) else {}
             why = _owner_only_refusal(row.get("action"), actor.get("via"))
             if why:
-                out.append("%s: the %s side carries row %s (%s), which neither "
-                           "the target nor the other side holds, and %s"
+                refused.add(key)
+                out.append("%s: the %s side carries row %s (%s), which the "
+                           "target does not hold, and %s"
                            % (base, label, str(row.get("hash") or "")[:12],
                               row.get("action"), why))
     return out

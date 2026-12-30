@@ -2537,7 +2537,7 @@ def trail_gap_block(manifest, manifest_path, project):
 
 def standing_approval_block(manifest_path, project):
     """The owner's standing high-risk approval as the drive reads it, over the
-    journals of every working tree of the repository: `{}` when none was ever
+    journals of this tree and the main worktree: `{}` when none was ever
     armed or revoked (nothing to say), else the answer of
     `_config.standing_approval_across` - `armed`, `since`, `uses`,
     `revokedAt`, and `tree`, the tree whose journal holds the live arming - or

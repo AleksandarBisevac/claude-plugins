@@ -1589,6 +1589,11 @@ def tree_for(data, target=None, cfg=None, project=None, cache=None):
 TASK_MARKER_FILE = "audit-worktree.json"
 
 
+def _path_within(path, root):
+    """Whether the real path `path` is `root` or lies under it."""
+    return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
+
+
 def _admin_of_tree(tree):
     """The admin directory of a LINKED worktree, "" for a main checkout, or None
     when `tree` is a linked worktree whose admin directory git does not name.
@@ -1596,7 +1601,11 @@ def _admin_of_tree(tree):
     One stat for the ordinary tree (`.git` is a directory). For a linked one the
     tree's own `.git` file is not read: the tree's writer can rewrite it. git
     names the common directory, and the admin directory is the
-    `worktrees/<name>` entry there whose `gitdir` record names this tree."""
+    `worktrees/<name>` entry there whose `gitdir` record names this tree.
+    git's answer is asked inside the tree, so a common directory found inside
+    the tree itself - a repository its writer planted there - is never taken
+    for the tree's admin directory: the answer is None, which `task_binding`
+    refuses."""
     dotgit = os.path.join(str(tree), ".git")
     if os.path.isdir(dotgit):
         return ""
@@ -1616,6 +1625,8 @@ def _admin_of_tree(tree):
     if not os.path.isabs(common):
         common = os.path.join(str(tree), common)
     here = os.path.realpath(str(tree))
+    if _path_within(os.path.realpath(common), here):
+        return None
     listed = os.path.join(common, "worktrees")
     try:
         names = sorted(os.listdir(listed))
@@ -5272,86 +5283,63 @@ def worktree_entries(text, sep="\0"):
     return entries
 
 
-def _rejected_z_flag(stderr):
-    """Whether git's `stderr` says it does not know the `-z` switch - git
-    before 2.36 - rather than failing at listing the trees."""
-    text = (stderr or "").lower()
-    return ("unknown switch" in text or "unknown option" in text) and "z" in text
+def _head_label(common_or_tree, head_file):
+    """The branch the HEAD file `head_file` names, or `common_or_tree`'s
+    directory name when it names none (detached, unreadable)."""
+    try:
+        with open(head_file, "r", encoding="utf-8") as fh:
+            head = fh.readline().strip()
+    except (OSError, ValueError):
+        head = ""
+    prefix = "ref: refs/heads/"
+    if head.startswith(prefix) and head[len(prefix):]:
+        return head[len(prefix):]
+    return os.path.basename(os.path.normpath(common_or_tree))
 
 
-def repository_trees(project):
-    """`(trees, why)`: every working tree of the repository `project` sits in,
-    as `[(path, label)]` with this tree's own first, each path the place the
-    project stands in that tree; `why` None, or git's reason when the trees
-    could not be listed.
+def standing_trees(project):
+    """`(trees, why)`: the two places a standing reading reads, as
+    `[(path, label)]` - the reading process's own tree first, then the main
+    worktree, each path the place the project stands in that tree; `why` None,
+    or git's reason when the places could not be named.
 
-    `git worktree list` names the trees sharing one `--git-common-dir`, so a
-    tree of another repository is never among them. A bare entry has no
-    working tree and is left out. `label` is the tree's branch, or its
-    directory's name when it has none - never its absolute path, which a
-    committed row would carry off the machine. A `project` in no repository
-    at all is its own only tree. A git that does not know `-z` is asked again
-    for the plain form, whose records are newline-separated.
-
-    Only the trees no writer session is given are listed: the main worktree
-    (git's first record) and linked trees on a branch. A detached tree is left
-    out, and so is any tree whose admin directory holds the task marker
-    `manage-worktrees.py task-add` writes (TASK_MARKER_FILE) - this tree's own
-    included, so a reading from a task tree reads no tree it writes."""
+    Both are named without asking any tree but the reader's own: one
+    `git rev-parse --show-toplevel --git-common-dir --git-dir` run in `project`
+    gives this tree's top, the common directory and this tree's own git
+    directory, and the main worktree is the common directory's parent. No
+    other worktree is listed, read or judged - a linked tree's markers, its
+    `.git` file and git's answers asked inside it are all state its writer can
+    forge. The main worktree is left out when the common directory is not
+    named `.git` (a bare repository or a separate git directory, with no main
+    working tree) or is this tree's own. `label` is a tree's branch, read from
+    the HEAD file in its git directory, or its directory's name when it is on
+    none - never an absolute path, which a committed row would carry off the
+    machine. A `project` in no repository at all is its own only tree."""
     import subprocess
     here = os.path.abspath(project)
-    sep = "\0"
     try:
-        done = subprocess.run(["git", "-C", here, "worktree", "list", "--porcelain", "-z"],
+        done = subprocess.run(["git", "-C", here, "rev-parse", "--show-toplevel",
+                               "--git-common-dir", "--git-dir"],
                               capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=10)
-        if done.returncode != 0 and _rejected_z_flag(done.stderr):
-            sep = "\n"
-            done = subprocess.run(["git", "-C", here, "worktree", "list", "--porcelain"],
-                                  capture_output=True, text=True, encoding="utf-8",
-                                  errors="replace", timeout=10)
-        top = subprocess.run(["git", "-C", here, "rev-parse", "--show-toplevel"],
-                             capture_output=True, text=True, encoding="utf-8",
-                             errors="replace", timeout=10)
     except (OSError, subprocess.SubprocessError) as exc:
         return [], "git could not be run: %s" % (exc,)
-    if done.returncode != 0 or top.returncode != 0:
+    lines = done.stdout.splitlines() if done.returncode == 0 else []
+    if len(lines) != 3:
         if not _inside_a_repository(here):
             return [(here, os.path.basename(here))], None
-        return [], ("git worktree list refused: %s"
-                    % ((done.stderr or top.stderr or "").strip() or "no reason given"))
-    rel = os.path.relpath(os.path.realpath(here), os.path.realpath(top.stdout.strip()))
-    entries = [e for i, e in enumerate(worktree_entries(done.stdout, sep))
-               if i == 0 or _writer_free_tree(e)]
-    mine = os.path.realpath(here)
-
-    def label_of(e):
-        branch = e.get("branch") or ""
-        return (branch[len("refs/heads/"):] if branch.startswith("refs/heads/")
-                else branch) or os.path.basename(e["worktree"])
-    listed = [(e["worktree"] if rel == os.curdir
-               else _native_worktree_path(os.path.join(e["worktree"], rel)),
-               label_of(e))
-              for e in entries]
-    own = [label for path, label in listed if os.path.realpath(path) == mine]
-    others = [(path, label) for path, label in listed
-              if os.path.realpath(path) != mine]
-    return [(here, own[0])] + others if own else others, None
-
-
-def _writer_free_tree(entry):
-    """Whether the linked worktree `entry` (a `worktree_entries` record) is one
-    no writer session is given: on a branch, and carrying no task marker - a
-    marker that cannot be read counts as one."""
-    if "detached" in entry or not entry.get("branch"):
-        return False
-    admin = _admin_of_tree(entry["worktree"])
-    if admin is None:
-        return False
-    if not admin:
-        return True
-    record, why = _task_marker_at(admin)
-    return record is None and not why
+        return [], ("git rev-parse refused: %s"
+                    % ((done.stderr or "").strip() or "no reason given"))
+    top, common, gitdir = [os.path.normpath(os.path.join(here, x.strip()))
+                           for x in lines]
+    trees = [(here, _head_label(top, os.path.join(gitdir, "HEAD")))]
+    main = os.path.dirname(common)
+    if os.path.basename(common) != ".git" or _same_tree(main, top):
+        return trees, None
+    rel = os.path.relpath(os.path.realpath(here), os.path.realpath(top))
+    path = main if rel == os.curdir else _native_worktree_path(
+        os.path.join(main, rel))
+    return trees + [(path, _head_label(main, os.path.join(common, "HEAD")))], None
 
 
 def _standing_actions():
@@ -5388,8 +5376,8 @@ def _standing_rows_of_tree(journal, path, config, actions, parsed):
 
 
 def read_tree_journals(project, config=None, own=None):
-    """`{"rows", "trees", "unread"}`: the journals of every working tree of
-    `project`'s repository (`repository_trees`) pooled for a standing reading,
+    """`{"rows", "trees", "unread"}`: the journals of the two trees a standing
+    reading reads (`standing_trees`) pooled,
     the labels of the trees read, and the reasons any tree's journal could not
     be read. One reading serves every grant, so a caller asking after several
     passes it to each `standing_approval_across`.
@@ -5409,7 +5397,7 @@ def read_tree_journals(project, config=None, own=None):
                            "loaded, so the order of the trail cannot be read")
     if config is None:
         config = load(project)
-    trees, why = repository_trees(project)
+    trees, why = standing_trees(project)
     unread = [why] if why else []
     actions = _standing_actions()
     mine = os.path.realpath(project)
@@ -5440,14 +5428,15 @@ def read_tree_journals(project, config=None, own=None):
 
 def standing_approval_across(project, config=None, grant="high-risk",
                              reading=None):
-    """`standing_approval`'s reading over the journals of every working tree
-    of `project`'s repository (`repository_trees`), with `tree` naming the
-    tree that holds the live arming row and `unread` the reasons any tree's
-    journal could not be read.
+    """`standing_approval`'s reading over the journals of the reading
+    process's own tree and the main worktree (`standing_trees`), with `tree`
+    naming the tree that holds the live arming row and `unread` the reasons
+    either journal could not be read.
 
     The approval is the owner's answer for the repository, while each tree
     keeps its own journal: the hook writes the arming row in the session's
-    tree and a drive in another tree must still see it. The rows are pooled
+    tree, so a drive sees an arming made in its own tree or in the main
+    worktree and in no other. The rows are pooled
     (`read_tree_journals`) and read by `standing_approval`, whose
     `journal.last_words` ordering rule holds across trees as within one: each
     tree is a writer of its own. A tree whose journal cannot be read, or trees
