@@ -4986,6 +4986,50 @@ def _standing_approval_cases(check):
           and got.get("tree") == "SENTINEL-TREE")
     _harness.remove_tree(root)
     _standing_sibling_tree_cases(check)
+    _standing_run_form_cases(check)
+
+
+def _standing_run_form_cases(check):
+    """The `/audit:phase` run form states where the standing approval reaches
+    and what disarms it, and stays within the context ceiling the step driver
+    holds it to - a sentence added there is paid on every request of the main
+    loop."""
+    tool = os.path.join(_output.REPO_ROOT, "tools", "measure-context.py")
+    phase_md = os.path.join(_output.PLUGIN_ROOT, "commands", "phase.md")
+
+    def gate(tree):
+        got = subprocess.run(
+            [sys.executable, tool, "--gate", "--tree", tree],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            universal_newlines=True, encoding="utf-8")
+        return got.returncode, [ln for ln in got.stdout.splitlines()
+                                if ln.startswith("BREACH")]
+
+    with open(phase_md, encoding="utf-8") as fh:
+        text = " ".join(fh.read().split())
+    check("sr1 the run form says the approval holds in any tree of the "
+          "repository, that revoking disarms every tree, and that an "
+          "unreadable journal leaves it disarmed",
+          "`#approve-high-risk` in any tree of this repository" in text
+          and "`#revoke-high-risk` disarms all" in text
+          and "an unreadable journal leaves it disarmed" in text)
+    shipped = gate(_output.PLUGIN_ROOT)
+    scratch = _harness.fixture_root("audit-status-sr-")
+    try:
+        for part in ("commands", "agents", "reference"):
+            shutil.copytree(os.path.join(_output.PLUGIN_ROOT, part),
+                            os.path.join(scratch, part))
+        with open(os.path.join(scratch, "commands", "phase.md"), "a",
+                  encoding="utf-8") as fh:
+            fh.write("R" * 200)
+        padded = gate(scratch)
+    finally:
+        _harness.remove_tree(scratch)
+    check("sr2 the shipped run form is within its ceiling with no BREACH "
+          "line, and the gate over a copy whose phase.md is padded names the "
+          "run form: %r" % ((shipped, padded[0], padded[1]),),
+          shipped == (0, []) and padded[0] == 1
+          and any("/audit:phase run form" in ln for ln in padded[1]))
 
 
 def _standing_sibling_tree_cases(check):
