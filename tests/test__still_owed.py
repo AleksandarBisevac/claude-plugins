@@ -107,15 +107,6 @@ def _other_cases(check):
           got[3][0] == M.NOT_OWED and "red" in got[3][1]
           and got[4][0] == M.OWED and "not graded" in got[4][1])
 
-    same = M.still_owed("deferred-result",
-                        {"result_identity": "h1", "launch_identity": "h1"})
-    diff = M.still_owed("deferred-result",
-                        {"result_identity": "h2", "launch_identity": "h1"})
-    check("so14 deferred-result: the launch's identity is owed to fold, another "
-          "is inconclusive, naming both: %r / %r" % (same, diff),
-          same[0] == M.OWED and "h1" in same[1]
-          and diff[0] == M.INCONCLUSIVE and "h2" in diff[1] and "h1" in diff[1])
-
     live = {"superseded": False, "start_current": True,
             "status_takes_session": True, "phase_level": True,
             "handout_identity": "h1", "head_identity": "h1",

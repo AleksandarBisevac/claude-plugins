@@ -18,8 +18,8 @@ THE DRIVE TAKES ITS DEFAULT ONLY WHERE NO JUDGEMENT IS LEFT. `verdict` answers
 a gate red at its base, a red-first proof that did not hold with no round left,
 a high risk, a landing - and for a decision of `DRIVE_ANSWERS` whose answer is
 not open now, whose paths are not all of a class the drive widens
-(`widen_class`), whose fix would file more than `FILE_BOUND` tasks at once, or
-that the drive already answered `AUTO_ANSWER_BOUND` times for the same subject.
+(`widen_class`), or that the drive already answered `AUTO_ANSWER_BOUND` times
+for the same subject.
 Everything else is the drive's, when `executor.autonomy` is on.
 
 PURE. Every fact arrives in `facts`; nothing here opens a file or starts a
@@ -87,8 +87,6 @@ DRIVE_ANSWERS = {
     "triage": ("sign-off", "the phase review left no finding open, no "
                "reviewer answer waits on a human and no fix task is "
                "unreviewed"),
-    "deferred-red": ("fix", "a deferred suite is red at the head, and a fix "
-                     "task per finding is the way on"),
 }
 # Every other decision, with the answer it recommends when it has one and why a
 # human gives it. `tests/test__autonomy.py` holds the two tables to cover
@@ -100,8 +98,6 @@ HUMAN_ANSWERS = {
                       "can fix it, and committing over it is the owner's act"),
     "gate-cancelled": ("rerun", "the gate's runs came back with no verdict "
                        "twice in a row - a cause outside the work"),
-    "deferred-inconclusive": ("rerun", "the deferred run was killed twice with "
-                              "every suite green alone"),
     "phase-gate-cancelled": ("rerun", "the phase gate reached no verdict twice "
                              "in a row"),
     "no-executor-return": ("resume", "no return is filed, and whether the work "
@@ -155,9 +151,6 @@ HUMAN_ANSWERS = {
 # asks instead: the same answer given that often has not moved the work, and a
 # fourth is a loop nobody chose.
 AUTO_ANSWER_BOUND = 3
-# The most tasks one answer may file before a human gives it: a step that adds
-# more at once is a judgement on every one of them.
-FILE_BOUND = 3
 
 # --- the paths the drive widens itself ---------------------------------------------
 # A path under one of these segments is never widened by the drive: a guard, a
@@ -253,13 +246,10 @@ def _triage_answer(pending, facts):
 
 def _would_file(pending):
     """How many tasks a `fix` answer to `pending` files: one per finding it
-    holds that names no fix task yet - a finding held by its id alone counts -
-    or, with none filed yet, one per failing suite it names."""
-    found = [f for f in pending.get("findings") or []
-             if isinstance(f, str) or (isinstance(f, dict)
-                                       and not f.get("fixTask"))]
-    return len(found) if pending.get("findings") else len(
-        pending.get("suites") or [])
+    holds that names no fix task yet - a finding held by its id alone counts."""
+    return len([f for f in pending.get("findings") or []
+                if isinstance(f, str) or (isinstance(f, dict)
+                                          and not f.get("fixTask"))])
 
 
 def verdict(pending, options, facts):
@@ -286,15 +276,6 @@ def verdict(pending, options, facts):
             return {"default": None, "human": True, "reason": why}
     if decision == "reviewer-return-refused" and answer not in options:
         answer = "resume"
-    if decision == "deferred-red":
-        filing = _would_file(pending)
-        if not filing or filing > FILE_BOUND:
-            return {"default": None, "human": True, "reason": (
-                "fix would file %d tasks at once, past the bound of %d; a "
-                "suite red only when every suite runs together is not one "
-                "task's red" % (filing, FILE_BOUND) if filing else
-                "no finding or suite is named to file a fix task for")}
-        why = "%s (%d to file)" % (why, filing)
     if decision in ("scope-gap", "undeclared-change"):
         paths = widen_paths(pending)
         if decision == "scope-gap" and not pending.get("request"):

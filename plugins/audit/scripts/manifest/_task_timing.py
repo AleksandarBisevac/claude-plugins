@@ -798,10 +798,12 @@ def phase_steps(timelines):
 
 
 # --- the phase's stages ---------------------------------------------------------
-# A phase's own steps, timed on the phase rather than on any task: the deferred
-# suites' run at the phase head, the invariant check, the lint probe, the phase
-# review, the wait for CI, and the time a decision stop stayed open. Each entry
-# is written by the step that ran it, except `decisionOpen`, which is derived
+# A phase's own steps, timed on the phase rather than on any task: the invariant
+# check, the lint probe, the phase review, the wait for CI, and the time a
+# decision stop stayed open. `deferred` timed a run of the deferred suites at the
+# phase head that the drive no longer makes; no step writes it, and it stays a
+# kind so a record that holds one still reads. Each other entry is written by
+# the step that ran it, except `decisionOpen`, which is derived
 # from the journal's stop and answer rows (`decision_open_stages`) and folded
 # into the record, stamps unchanged, when the answer is written.
 # The schema's `phaseStage` definition gives `kind` the same list as its enum.

@@ -185,6 +185,7 @@ claude-plugins/                           # this repo (personal, public)
           _evidence_io.py                 # the test-evidence record: where it lives, what a row may say, and the chain over it
           _gate_derive.py                 # the gate helpers' one home (is_shared_key/path_scoped_sibling/repointed) and a pure derive() for a phase's sign-off gate
           _suite_command.py               # which command runs the suites a task adds, derived from the commands the plan spells
+          _staged_cases.py                # which block of a staged suite holds each case, read from the suite's text - a leaf, so the harness every suite imports reaches nothing else through it
           _affected_tests.py              # which suites a task's change can break, by arm (related listing, Python imports, tree walks, e2e listing, e2e widening) - a pure selection, plus the one gathering of the facts it reads; run-test-gate adds them to a task's run - less, for a task whose gate runs its own tests.add suite, what the phase's sign-off gate runs, which it names as left to the phase gate, keeping the suites one import from the change (`keep_near`) - and reads from the same facts which declared files that run reaches
           audit-journal.py                # the CLI over both records: append/verify/show/archive, plus merge and sessions
           _invariants.py                  # the orchestrator's rules, re-derived from git + shard + journal + ledger
@@ -4985,6 +4986,24 @@ an unnamed run or a digest that differs. Only the reuse with no runner call, `he
 stays bound to the exact head. `--full` and `--base-of` runs do not repeat
 through this path at all.
 
+**A declared list that only grew repeats the run it grew after.** The identity holds the files
+the work declares, and a scope widened after a green run - the task's own changelog fragment, a
+document it reads - changed that part while every byte the gate reads stayed the same, so the
+same suites were measured again over the same tree. A measured task or phase row therefore also
+carries the identity with the declared files left out and the files beside it
+(`_evidence_io.REUSE_SCOPE_KEY`). When no row matches the full identity, `widened_candidate()`
+takes the subject's newest measured row matching that key whose declared files are all still
+declared, whose run moved nothing in the tree (`treeMutated` an empty list), and which no mute
+excused, and the recorder repeats it under the same `--reuse-only` naming. The declared files reach
+the verdict only through the paths a run moved and through a red that names an undeclared dirty
+file, so with nothing moved and a list that only grew the word cannot differ; a list that dropped
+a file is measured. The repeat reads the declared files itself (`run-test-gate.widened_result()`
+writes its own `testedState`), and the committer's digest binding, the drive's `red_outdated` and
+`held_green_moved` read that reading (`reading_row()`), so the repeat binds to the list as it
+stands; it carries no reach copied from the shorter list. `wru1` and `wru2` in
+`tests/test_run_test_gate.py` hold the repeat and the dropped-file twin, the `wc` cases in
+`tests/test__evidence_io.py` each refusal.
+
 **The plan-movement row is the second of C4's two events.** `task.testEvidence` /
 `phase.testEvidence` is written **only after the pointer lands**, naming both ends of the move; a
 refused write returns before reaching it, so the chain can never assert a transition that did not
@@ -5265,7 +5284,7 @@ the driven prompt's, and the helper runs it as it runs any other: in its throwaw
 the same environment dropped, graded case by case red at HEAD and green on the task's
 implementation (the `wf4s` case in `tests/test_drive_phase.py`). It also holds the
 red-first helper's cut of a staged suite to the blocks holding a task's new cases
-(`narrow_command`, with `split_scope`, `stage_rows`, `new_check_calls` and `SuiteRuns`), and
+(`narrow_command`, with `split_scope` and `SuiteRuns`, over `_staged_cases`' readings), and
 the reading of where it finds a task's test files (`project_offset`, `checkout_task`,
 `expand_declared`, `red_split`), which `stamp-verification.py` names rather than copies: the
 drive asks the same question, over the same inputs, before it decides whether that helper's
@@ -5276,6 +5295,20 @@ handed in and, given a `project`, the added suite's own file. Cases:
 prompt to `suite_plan`'s entries and the `sr` cases for a suite run as its own
 program, the `nc` cases for the cut below, the `ws` cases in
 `tests/test_audit_lookup.py` for the prompt.
+
+### `plugins/audit/scripts/governance/_staged_cases.py`
+Which block of a staged suite holds each case, read from the suite's text and never by running it.
+`stage_rows` reads the module-level `STAGES` table of `(label, function name)` rows, or None for a
+table it cannot read; `check_calls` counts the `check(...)` calls of each top-level function by the
+literal their label starts with, and `new_check_calls` the ones more numerous in the working-tree copy
+than in HEAD's. `stage_reach` is the one reading of which rows reach each function - a row reaches its
+own function and every top-level function a reached one calls or hands to a call (`handed_names`),
+unless that function binds the name itself (`bound_locally`) - and `unplaced_check_calls` the cases
+no row reaches. Two readers share it: the red-first cut (`_suite_command.narrow_command`) and the full
+run's refusal of a case in no block (`_harness.unplaced_cases`), so a suite the full run accepts is
+one the cut can place. **It is a leaf on purpose**: it imports nothing but `_output`, because the
+harness every suite imports reaches whatever it imports, and `tools/affected.py` would then list every
+suite for a change to any module under it. Cases: `tests/test__staged_cases.py`.
 
 ### `plugins/audit/scripts/governance/_gate_derive.py`
 The gate helpers' one home, and a pure `derive()`.
@@ -6837,8 +6870,7 @@ now. No such stream is `not started`: run the `run:` line. A stream whose pid ha
 record, a pid that cannot be probed, a live pid that may be a reused one, or a directory that
 cannot be read is `cannot tell`, names what was read and gives both actions. The writer, per-task reviewer, phase reviewer and validation waits read it; a base wait
 reads the pids its own mark holds (`base_launch`), a gate wait the pid its launch recorded when
-`auto` ran the child (`gate_launch`), and the deferred run's launch holds none, so those say the
-launch is not observed. The step, its verb, its `run:` line and `auto_answer`'s choice are the
+`auto` ran the child (`gate_launch`), and a launch holding none says it is not observed. The step, its verb, its `run:` line and `auto_answer`'s choice are the
 same in every case. A record left by a drive that wrote no hand-outs is still found, and counted, with no command
 to print; its round is the task's entry's, else 0 (`restored_round`) - the session's prompt beside
 it is a log and decides nothing. Deleting
@@ -7144,97 +7176,17 @@ back unchanged, after an edit, and red - `bq1`-`bq5` the
 base's, the `bi` cases the base run and `next` interleaved in a chosen order (`bi13` the
 claim), and the `lc` cases the claim's holder killed, live, unreadable or empty.
 
-**What a task gate deferred runs before the next task starts.** A task gate is narrowed to the
-suites its change reaches and records the rest on its record as deferred to the phase gate
-(`_evidence_io.DEFERRED_KEY`). Left to sign-off, a task that turns one of them red closes green
-and the next task's gate is the first to see it, as `gate-red-base` with nobody to blame. So
-before the drive starts another task - one at a time or a wave, and only while one is ready -
-`deferred_step` takes the suites the phase's done tasks deferred whose record's run is not yet
-checked, and runs them at the phase head in the background: `dispatch-deferred`, whose `run:`
-line is this script's own `deferred-run` verb, then `wait-deferred` until it has left its
-result beside the launch on the phase's `drive` record. The command is the plan's path-scoped
-spelling pointed at those suites (`_gate_derive.resolve_shape` and `point_shape`, the derived
-task gate's own reading); a plan with none says so on the did-line and leaves them to the phase
-gate. The run takes every suite at once, and only on a red runs each again alone, so a failure is
-charged to the suite that failed - unless none is red alone, when the run's own exit is charged
-to every suite, its tail saying it was red only together. `next` folds the result, all of it under `deferredRun` on that
-record: green, each record that ran goes into `checked` (task id to the record's run id),
-so no suite is run again until some task's record defers it anew; red, the failing suites are
-recorded with the tasks whose lists held them, and each is charged to its introducer
-(`deferred_introducers`): the closed tasks of the run's records whose own commit diff
-(`commit_hunks`) touches a path a failing line names (`cited_ranges`; the suite file itself
-counts only on a line naming no other path). Deferring the suite only let a task close green
-over the red; touching the named source is what caused it. When no commit touches a named path,
-the red stays charged to the deferring tasks and the decision says why the introducer could not
-be read - never a guess. A high finding is filed on the phase review for each suite
-(`file_deferred_findings`, once), its `file` the suite, every path its failing lines name, every repository path a `FAIL` line names in prose,
-and the defining file of every table constant it names, where the tree holds that file
-(`text_named_files`), and the introducer's declared work files, record paths and changelog fragments left out - so the fix
-task `add_fix_tasks` adds is scoped over the cause, not only over the check a writer could
-otherwise make green only by weakening it. A widening's own failure is charged to the label
-`DEFERRED_WIDEN_OWNER`, which is an owner and no path - `add --fixes` refuses a finding naming
-none - so that finding's `file` is the suites that were red instead (`finding_suites`) together
-with the suites the sweep's `FAIL  <path>: <why>` lines and `  FAILED  <path>` rows in the bare
-run's output report failed (`tail_failed_suites`), read off the whole output before it is clipped
-to a tail and kept on the red record as `failed` - a record written before that field is read off
-its clipped tail - else the suites the bare run held (`held` on the red record) - only an output
-naming no suite falls back to the held list - and the label stays in its words; `dfr7` holds the
-held list and `dfr9` the output's suites, one of them past the clip, and the fallback past them.
-A suite red in its own run is red in the bare run too, so the label's finding keeps only the
-suites no failing key's own finding covers (`widening_cover`): when none is left it is not filed,
-and the tasks that deferred the widening are named in the covering findings' words instead, so
-`fix` sends one writer to one red suite; a widening naming no suite keeps its finding as before.
-A review filed under the earlier shape, holding both findings, answers its ids unchanged and is
-not filed again. `dfr16` holds the one fix task, `dfr17` the fold, `dfr18` the uncovered suite
-kept alone, `dfr19` the widening naming no suite, and `dfr20` the review of the earlier shape.
-Every finding's words, and so the description of the fix task added for it, also name the suites
-and the failing case lines - the harness's `FAIL <id> <title>`, its first line, under the suite
-whose `--- <path>: <why> ---` block printed it (`output_failed_cases`, kept as `cases`) - the
-run reported (`reported_clause`); the decision's words carry them past the bound its other
-clauses are clipped to, with the closing instruction after them, and as `reported` - at most
-`DEFERRED_CASES_SHOWN` lines, each label cut at `DEFERRED_LINE_BYTES` with its id kept, then
-how many more there are (`shown_cases`), the red record keeping the whole list; an output with
-none keeps the words saying why no introducer was read - `dfr11` and `dfr12` hold one and two
-suites, `dfr13` the twin with none, `dfr14` the cut label and `dfr15` the bound. When no failing
-line names a path and no introducer was read, the finding's `file` takes the work files of the
-tasks that deferred the suite beside it (`deferring_files`), since they are the candidate
-cause - `dfr3s` holds that for an ordinary suite. The widening's label takes them only when
-only a widening was deferred, so it has no suite to name either; a task declaring nothing but
-record paths and changelog fragments then leaves the finding pathless, and `add --fixes`
-refuses it by name - `dfr8` holds both arms. The drive asks `deferred-red` of the introducer, its
-words naming it with the basis (the failing line and the path its commit touched) and the
-deferring tasks apart, else of the first deferring task: `fix` adds a fix task for each finding,
-which the drive starts alone and ahead of every other ready task (`deferred_fix_ready`), at a
-wave width above one too; `queued`, given with `next --to <taskId>`, names a pending or running
-task of the phase already queued for the red - nothing is added and nothing blocked, the task is
-kept on the red record and read as the fix by `deferred_fix_ready` and `deferred_fix_open`, and
-once it is done and the deferred run after it is green each finding is resolved with it through
-`audit-task.py resolve-finding --fix-task` - the record keeps naming the task until every finding is
-resolved (`finish_queued_fix`), so a verb that stops is retried by the next `next`
-(`deferred_step`) and `dfi6` holds it; a `queued` with no `--to`, or naming a task that is
-done, cancelled or of another phase, is refused before anything is written; `block` blocks every
-ready task with the reason. `dfr1` in `tests/test_drive_phase.py` holds the red arm, and `dfr2` the green
-one with its allow case - a suite no task deferred since the green run is not run again; the
-`dfi` cases hold the introducer, the fix task's scope and `queued`, `dfi5` the allow case where
-no commit touched a named path.
-
-A red that appears only in the run of all the suites together is charged only when that run
-ended with an ordinary exit, and then to the suites its whole output names as failed
-(`tail_failed_suites`), the rest staying green; an output naming none of the run's suites charges
-every suite under `TOGETHER_KEY`, and `deferred_findings` files ONE finding for the run
-(`together_finding`), so a red record files at most a finding per named suite, or one. `dfr21`
-holds the named arm and `dfr22` the unnamed one. When it ended killed - a negative exit, a signal, or
-`run_lint_probe`'s step-bound timeout (`deferred_together_killed`) - and every suite is green
-alone, the kill is the machine's, not evidence about the code: `deferred_run` leaves the result
-`inconclusive` with the cause and the last `machine budget:` line the sweep printed
-(`machine_budget_line`), `deferred_step` files nothing, checks nothing and launches the run again
-with that cause leading the dispatch's basis, and the run's row of inconclusive results is
-kept on the deferred record until a green or red fold ends it, and is one head's: a run at
-another head, or over other owed records, starts a row of one (`fold_inconclusive`). At
-`DEFERRED_INCONCLUSIVE_BOUND` in a row the drive asks `deferred-inconclusive`, naming each run:
-`rerun` drops the row and launches again, `block` blocks the ready tasks with the reason. `dfk1`
-holds the killed arm, `dfk2` the decision, `dfk3` the allow twin - a together-only exit of 1
-still charged, as one finding for the run - and `dfk4` a second kill at another head, which asks nothing.
+**What a task gate deferred is caught by the phase gate, and only there.** A task gate is
+narrowed to the suites its change reaches and records the rest on its record as deferred to the
+phase gate (`_evidence_io.DEFERRED_KEY`). Nothing runs them between tasks: the phase gate's run at
+sign-off runs every suite its tasks deferred (`run-test-gate.deferred_signoff_steps`), and a red
+there is decided as any red phase gate is. An earlier signal used to run the deferred suites all at
+once at the phase head before each start and file a high finding and a fix task for every suite
+red in that combined run; a suite red only in company was charged as if the code had broken it,
+and one answer filed a fix task per suite. That run and its decisions (`deferred-red`,
+`deferred-inconclusive`) are gone, not kept beside the phase gate: a suite a task turned red may
+meet the next task's gate first, which reads it as `gate-red-base`, and the phase gate is the
+backstop that runs them all.
 
 **Deciding on facts: named planners, and no single `decide()`.** The drive's planners sit
 under `# --- deciding a step on facts ---`: `_advance_plan`
@@ -7392,9 +7344,9 @@ bound, the mark and the sweep, `bq1` and `bq4` the background run and its kill, 
 waits on its base. When the reading taken
 again is `base-only` the decision is `gate-red-base`, which sends no writer session and offers
 `block` and `rerun` - the owner's commit over the red is `commit-task-work.py --override-verdict`,
-their own act. `bm1`-`bm4` drive it. A fix task is the exception: a task filed or queued as
-the fix of a finding (`fixed_findings` - its `fixes`, a finding's `fixTask`, or the deferred red a
-`queued` answer named it for) exists to turn a base-red case green, so when a finding it fixes
+their own act. `bm1`-`bm4` drive it. A fix task is the exception: a task filed as
+the fix of a finding (`fixed_findings` - its `fixes`, or a finding's `fixTask`) exists to turn a
+base-red case green, so when a finding it fixes
 names a failing case - a path of the finding's `file` that the base reading holds red or a red
 step's failing case names, or a `FAIL` line its issue quotes (`fix_named_findings`) - the red is its work and the
 decision is the one a task-introduced red gets, `gate-red-writer` while a resume round is left,
@@ -8662,8 +8614,7 @@ document, a lint or exemption table, a rendered artifact, or the task's own chan
 never a path under `.claude/`, `.github/`, `hooks/`, `commands/`, `agents/` or `skills/`, and
 never `CLAUDE.md`, `AGENTS.md` or `SECURITY.md`, which steer the agents themselves. A triage is
 signed off only with no finding open, and its lows carried only to the configured
-`review.carryLowsTo`; a triage's fix is a human's. A deferred red is answered `fix` only while
-it files at most `FILE_BOUND` tasks - one per finding, or per failing suite before any is filed. `record(...)` is the decision as
+`review.carryLowsTo`; a triage's fix is a human's. `record(...)` is the decision as
 data - kind, subject, options, the answers needing a reason, the default, whether a human is
 needed, the reason, the command that answers it - which `next --signal --json` prints and
 `--explain` carries as its `decision:` line. Its cases are `tests/test__autonomy.py`.
@@ -8744,10 +8695,9 @@ builds the commit from a tree. Its cases are `tests/test__carry.py`.
 ### `plugins/audit/scripts/governance/_still_owed.py`
 Whether a claim recorded earlier is still owed, asked before a paid dispatch acts on it.
 
-A hand-back, a fix task, a CI dispatch, a task gate, a deferred result's fold and a session
-hand-out each act on something recorded at an earlier head. `still_owed(kind, facts)` answers
-`(verdict, basis)` for one of the kinds in `KINDS` - `finding`, `fix-task`, `gate`, `ci`,
-`deferred-result`, `handout` - the verdict `OWED`, `NOT_OWED` or `INCONCLUSIVE`, the basis one
+A hand-back, a fix task, a CI dispatch, a task gate and a session hand-out each act on
+something recorded at an earlier head. `still_owed(kind, facts)` answers `(verdict, basis)` for
+one of the kinds in `KINDS` - `finding`, `fix-task`, `gate`, `ci`, `handout` - the verdict `OWED`, `NOT_OWED` or `INCONCLUSIVE`, the basis one
 sentence naming the fact that decided; an unknown kind raises `ValueError`. The arms of a kind are
 tried in order, and the module docstring documents the facts each kind reads. **It calls no git
 and reads no file**: the caller gathers the facts. A fact that is absent, or None, is unknown -
@@ -9074,7 +9024,9 @@ anything is sized). A suite whose `STAGES` table is a module-level run of `(labe
 takes `--selftest --stage LABEL ...`; when the command is suites alone - a sweep naming only suites, or
 the suite run with `--selftest` - the baseline, the task's run and the fix run run, for each suite
 holding a case the task adds, `<interpreter> <suite> --selftest --stage L1 --stage L2 ...` over the
-blocks whose function holds that case, read statically: a case is a string literal that is the first
+blocks that run that case - a row reaches its own function and every top-level function a reached one
+calls or hands to a call (`stage_reach`), so a case in a helper two blocks call runs both - read
+statically: a case is a string literal that is the first
 argument of a `check(...)` call, new when its top-level function holds more of them in the working-tree
 copy than in HEAD's (`check_calls`, `new_check_calls`). One suite and several take the one path: a suite
 the command names that holds no new case is not run, and the basis says which. The suites' argvs run one
@@ -9084,7 +9036,7 @@ not zero - so the task leg is red when any suite failed a case, and the fix leg 
 suite is. The cost of the proof then follows the task's cases and not the suite, which sizing the
 deadline cannot do - the deadline is capped at `MAX_TIMEOUT`, and the cost table is per host. The command
 is run whole, and the basis says `ran the whole command` with the reason, when a new case sits in a
-function no row names (a helper several blocks call), when a suite holding a new case has no table this
+function no row reaches, when a suite holding a new case has no table this
 reads or is new at HEAD - each naming the suite that forced it - when the new cases are in a file the
 command does not run, when none is found, or when HEAD's text is unread; a command that is neither shape
 says nothing of blocks. Otherwise the basis says `ran blocks ... of <suite>` for each suite, ahead of the
@@ -9363,6 +9315,17 @@ dependency upgraded since is the one replay that would turn a red into `proved`.
 every named field is in the key, `lr10` that a second proof of one tree replays the baseline and
 task legs and makes the fix run again, `lr13` and `lr14` that the legs a changed test or
 implementation file reaches are the ones that rerun.
+
+**A leg killed at its timeout is kept as a timeout, and is not run again on the same inputs.** A
+run started and then killed when its seconds ran out (its problem opens with `RUN_TIMED_OUT`) is
+kept under its key as a timeout with the seconds it was given - every leg alike, the fix leg
+included, since a timeout is never a pass - and a later ask over the same inputs (the same tree,
+the same narrowed command and so the same cases) whose run would be given no more seconds is
+answered with it at once, its problem saying it timed out on these same inputs and when
+(`_load_timeout`). More seconds, or any changed input, runs the leg. A deadline spent before the run
+started says nothing about the run and is not kept. `lr4t` holds the replayed timeout and both
+reruns, `lr4u` that a leg whose pass is never replayed keeps its timeout and never its pass, `lr4`
+the spent deadline.
 
 **The task leg is keyed on the tests' code, not their bytes.** It runs HEAD's implementation under
 the task's test files, so only their code decides what it prints: for the legs in `CODE_KEYED_LEGS`

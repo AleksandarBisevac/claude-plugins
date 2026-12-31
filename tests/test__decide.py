@@ -426,16 +426,15 @@ def _cases(check):
           and "confirm" not in options and tuple(needs) == ("block",)
           and M.verb_of("decide-review-high") == "judge")
 
-    # A red deferred suite: `queued` names a task already in the phase as the
-    # fix, beside `fix` (add one) and `block`; only block needs a reason, since
-    # queued names its task with --to rather than in words.
-    options, needs = M.DECISIONS["deferred-red"]
-    check("dc22 deferred-red offers fix, queued and block, only block needing "
-          "a reason, and is a step the pipeline commands ask: %r"
-          % ((options, needs, M.verb_of("decide-deferred-red")),),
-          tuple(options) == ("fix", "queued", "block")
-          and tuple(needs) == ("block",)
-          and M.verb_of("decide-deferred-red") == "ask")
+    # The deferred suites are the phase gate's alone: no decision is asked of
+    # a combined run of them between tasks, so neither kind nor step remains.
+    gone = [k for k in ("deferred-red", "deferred-inconclusive")
+            if k in M.DECISIONS] + [s for s in (
+                "decide-deferred-red", "decide-deferred-inconclusive",
+                "dispatch-deferred", "wait-deferred") if s in M.SIGNAL_VERBS]
+    check("dc22 no decision or step of the retired deferred run is left - "
+          "deferred-red, deferred-inconclusive, their decide- steps and the "
+          "run's dispatch and wait: %r" % (gone,), gone == [])
 
     kinds = getattr(M, "STOP_KINDS", None)
     want = ("environment", "outside-edit", "verb-refusal", "answer-outcome",

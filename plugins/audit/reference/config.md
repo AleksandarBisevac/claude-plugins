@@ -22,16 +22,9 @@ done. `ci.cadence` asks earlier.
 - `ci.cadence` absent: the driver makes no CI call at all, as before the key
   existed.
 
-When a due dispatch goes out:
-
-- at the close that makes it due, when every done task's deferred suites have
-  already run green at the head (the deferred record's `checked` covers them);
-- otherwise not at that close: the deferred run the next step owes takes those
-  suites first, and the step that folds its green result dispatches;
-- never while the phase's deferred run is red - the did-line names its failing
-  suites, and the green run that clears it dispatches;
-- at the close itself when no task is ready, since the deferred run is then not
-  owed before sign-off and would never settle; a did-line says so.
+A due dispatch goes out at the close that makes it due. The suites a task gate
+deferred to the phase gate do not hold it: nothing runs them before sign-off, and
+CI runs every suite anyway.
 
 `ci.preflight`, when set, is a list of `audit-status --fail-on` conditions -
 the ones the project's CI status step fails on. Before each dispatch the driver
@@ -178,7 +171,7 @@ way a file naming a changed path is. Absent or empty: no heading is owed.
 A path pattern, relative to the checkout's top, in which `{id}` is replaced by
 the new task's id - `changelog.d/{id}.fixed.md` in a project whose rule is one
 fragment per task. Every task scoped from findings - `/audit:task add --fixes`
-and the fix tasks the drive adds for a `fix` answer or a deferred red - gets that
+and the fix tasks the drive adds for a `fix` answer - gets that
 path in its files, and its notes carry a `scope:` line naming the key. A pattern
 without `{id}` names one fixed path. Absent or empty: a fix task declares only
 what its findings name, as before the key existed. The drive still keeps the

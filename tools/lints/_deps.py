@@ -178,6 +178,10 @@ LAYERS = (
      # `drive-phase` reads the answer against it, so the one numbering lives
      # below both.
      "_clause_coverage",
+     # `_staged_cases` reads which block of a staged suite holds each case. It
+     # reaches nothing but `_output`, and it is down here because the harness
+     # every suite imports reads it: what it imports, every suite reaches.
+     "_staged_cases",
      # `_impact` lists the tracked files that read a declared file, through
      # `git grep`. It reaches `_output` and nothing else, and it sits at the
      # floor because readers on several layers import it: `audit-lookup` puts
@@ -3300,7 +3304,7 @@ OTHER_WRITERS = (
      ("<write>", "<write>"), _PW_SCRATCH),
     ("scripts/governance/stamp-verification.py", "_lay_over",
      "<write>", _PW_SCRATCH),
-    ("scripts/governance/stamp-verification.py", "_save_leg",
+    ("scripts/governance/stamp-verification.py", "_write_entry",
      "_manifest_io.atomic_write_text",
      "a kept red-first leg, one `.json` file under `audit-red-legs` in the "
      "repository's common git directory - never the working tree, never "

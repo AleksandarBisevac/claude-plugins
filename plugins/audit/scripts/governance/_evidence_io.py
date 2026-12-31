@@ -575,6 +575,16 @@ SELECTION_KEY = "selectionMs"
 # tree AT THAT MOMENT and the moment is gone.
 REUSE_KEY = "reuseKey"
 
+# THE SAME IDENTITY WITH THE DECLARED FILES LEFT OUT, and the files beside it:
+# `{"key", "files"}` on a measured task or phase row. A writer's scope widened
+# after a green run - its own changelog fragment, a document it reads - changes
+# `REUSE_KEY` while every byte the gate reads stays the same, and a run over the
+# same tree measured the same suites again. `widened_candidate` reads this to
+# repeat such a run when the files declared now hold every file it declared.
+REUSE_SCOPE_KEY = "reuseScope"
+# The scope part `REUSE_SCOPE_KEY`'s key is hashed over, in place of the list.
+ANY_SCOPE = "declared files left out"
+
 # The parts of the identity a FULL run was measured on, as the row keeps them
 # (`full_run_identity`): what a reader needs to recompute the key at another
 # commit, or to say why the run has none. Written on a full run's row alone.
@@ -2254,6 +2264,11 @@ def row_for(project, result, scope, ids, identity, published=None):
     # them.
     if isinstance(result.get(REUSE_PARTS_KEY), dict):
         row[REUSE_PARTS_KEY] = result[REUSE_PARTS_KEY]
+    wide = result.get(REUSE_SCOPE_KEY)
+    if isinstance(wide, dict) and wide.get("key") \
+            and isinstance(wide.get("files"), list):
+        row[REUSE_SCOPE_KEY] = {"key": str(wide["key"]),
+                                "files": [str(f) for f in wide["files"]]}
     # ...AND WHETHER THIS ROW IS A MEASUREMENT AT ALL. A row that repeats an
     # earlier verdict says so and names the run it repeats, so no reader meets a
     # verdict without meeting the run that took it. `status` and `failed` are
@@ -4915,6 +4930,8 @@ RECORD_GRAMMAR = _object((
                             ("status", _words(RUN_STATUS_WORDS))),
                            ("runId",))),
     (REUSE_KEY, _NAMED), (REUSE_PARTS_KEY, _REUSE_PARTS),
+    (REUSE_SCOPE_KEY, _object((("key", _NAMED), ("files", _TEXTS)),
+                              ("key", "files"))),
     (GATE_DIGEST_KEY, _NAMED),
     ("gateSource", _words(GATE_SOURCE_WORDS)),
     (LEFT_TO_PHASE_GATE_KEY, ("list", _object(
@@ -7022,6 +7039,72 @@ def reuse_candidate(rows, scope, ids, key, statuses, steps=None):
     if _newer_holder_run(rows, chosen) is not None:
         return None
     return chosen
+
+
+def widened_candidate(rows, scope, ids, wide_key, files, statuses):
+    """The newest measured run of this subject whose identity, the declared
+    files left out (`REUSE_SCOPE_KEY`), is `wide_key` and whose declared files
+    are all among `files` - a run a caller may repeat after the scope only
+    grew - or None. `reuse_refusal` still says whether the caller named it.
+
+    WHY A GROWN LIST CANNOT CHANGE THE VERDICT. The declared files reach the
+    word in two places: which paths a run that moved the tree moved are the
+    work's own, and whether a red that measured nothing names a dirty file the
+    work does not declare. So the run must have moved nothing
+    (`treeMutated` an empty list, not unknown), and a red stays a red when
+    more files are declared - fewer dirty files are then undeclared. A list
+    that DROPPED a file is not this case: the coverage it was read against
+    could only have shrunk, so it is measured.
+
+    THE SUBJECT'S NEWEST WORD STILL DECIDES: the chosen run must be the
+    subject's newest run, or the newest must be a repeat of it - a newer
+    measurement under any identity is the answer, as `reuse_candidate`
+    holds."""
+    if not wide_key:
+        return None
+    held = set(str(f) for f in files or [])
+    found = []
+    for row in rows or []:
+        if not isinstance(row, dict) or row.get(VERDICT_SOURCE) is not None:
+            continue
+        wide = row.get(REUSE_SCOPE_KEY)
+        if not isinstance(wide, dict) or wide.get("key") != wide_key:
+            continue
+        if str(row.get("scope") or "") != str(scope or "") \
+                or not _same_subject(row, ids):
+            continue
+        if row.get("status") not in statuses or row.get("muted"):
+            continue
+        if row.get("treeMutated") != [] \
+                or not set(str(f) for f in wide.get("files") or []) <= held:
+            continue
+        found.append(row)
+    chosen = newest_row(found)
+    if chosen is None:
+        return None
+    holder = holder_key(chosen)
+    newest = newest_row([r for r in rows or [] if isinstance(r, dict)
+                         and holder_key(r) == holder])
+    if newest is not None and newest is not chosen and not (
+            newest.get(VERDICT_SOURCE) == REUSED
+            and str((newest.get("reusedFrom") or {}).get("runId"))
+            == str(chosen.get("runId"))):
+        return None
+    return chosen
+
+
+def reading_row(rows, row):
+    """The row whose `testedState` speaks for the bytes `row`'s verdict covers:
+    a repeat that took its own reading of the declared files (a `testedState`
+    holding the list digest, written when it repeated a run over a list that
+    grew) is its own answer, since the run it copies read a shorter list; any
+    other repeat - whose `testedState` is empty, or names only its tree - is
+    answered by the run it repeats (`measured_row`)."""
+    state = row.get("testedState") if isinstance(row, dict) else None
+    if isinstance(state, dict) and row.get(VERDICT_SOURCE) == REUSED \
+            and "scopeListDigest" in state:
+        return row
+    return measured_row(rows, row)
 
 
 def _newer_holder_run(rows, chosen):

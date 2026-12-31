@@ -20,7 +20,6 @@ import re
 import posixpath
 import shlex
 import sys
-import warnings
 
 # The path bootstrap: byte-identical in every `.py` under `scripts/`, counted by
 # `_output.path_preamble_violations()`. It walks UP to the directory holding
@@ -52,6 +51,7 @@ import _runner_collects as _collects  # noqa: E402  (which language a runner rea
 import _config_rules  # noqa: E402  (phase_gate_only_split: which steps the writer may run)
 import _task_outputs  # noqa: E402  (covers: whether a declared entry names a test file)
 import _tree_stamp  # noqa: E402  (_files_under: the files git lists under a declared directory)
+import _staged_cases  # noqa: E402  (stage_rows, stage_reach, new_check_calls: which block holds each case)
 
 
 # --- one command, read word by word ----------------------------------------------
@@ -1291,17 +1291,6 @@ def split_scope(task):
     return [f for f in files if f not in tests], tests
 
 
-def _parse(text):
-    """The module ast of `text`, or None; a warning the parse raises (an
-    invalid escape in a file this reads) is not printed."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        try:
-            return ast.parse(text or "")
-        except (SyntaxError, ValueError):
-            return None
-
-
 def _sweep_args(cmd):
     """The arguments after the sweep's own script in `cmd`, forward-slashed, or
     None when the command does not run the sweep."""
@@ -1333,87 +1322,11 @@ def sweep_suites(cmd):
 # run twice inside the host's Bash limit whatever the cost table says.
 # So when the command is one suite - a sweep naming it, or the suite run with
 # `--selftest` - and every new case of the task's test files sits in a
-# function a `STAGES` row names, the legs run `--stage` for those rows alone.
-# Read statically, never by running the suite: a case is a string literal that
-# is the first argument of a `check(...)` call, and it is new when its top-level
-# function holds more such calls in the working-tree copy than in HEAD's.
-# Anything this cannot place leaves the whole command to run, and says why.
-STAGES_NAME = "STAGES"
-CHECK_NAME = "check"
-BUILT_AT_RUN = "(a label built when the case runs)"
-
-
-def stage_rows(text):
-    """`[(label, function name)]` of the module-level `STAGES` table `text`
-    defines, or None when it does not parse, defines none, or holds a row that
-    is not two string literals - a table this cannot read is no table."""
-    tree = _parse(text)
-    if tree is None:
-        return None
-    for node in tree.body:
-        if not (isinstance(node, ast.Assign) and len(node.targets) == 1
-                and isinstance(node.targets[0], ast.Name)
-                and node.targets[0].id == STAGES_NAME
-                and isinstance(node.value, (ast.Tuple, ast.List))):
-            continue
-        rows = []
-        for row in node.value.elts:
-            if not (isinstance(row, (ast.Tuple, ast.List)) and len(row.elts) == 2
-                    and all(isinstance(e, ast.Constant) and isinstance(e.value, str)
-                            for e in row.elts)):
-                return None
-            rows.append((row.elts[0].value, row.elts[1].value))
-        return rows or None
-    return None
-
-
-def _label_literal(node):
-    """The string literal a `check(...)` label starts with - a `%` format or a
-    `+` concatenation reads its leftmost operand - or None for a label built
-    any other way."""
-    while isinstance(node, ast.BinOp):
-        node = node.left
-    if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        return node.value
-    return None
-
-
-def check_calls(text):
-    """`{(top-level function or None, literal or None): count}` of the
-    `check(...)` calls of a module's text, or None when it does not parse. The
-    function is the top-level `def` the call sits in (None at module level or
-    in a class), the literal its label's (`_label_literal`)."""
-    tree = _parse(text)
-    if tree is None:
-        return None
-    found = {}
-    for top in tree.body:
-        scope = top.name if isinstance(top, (ast.FunctionDef,
-                                             ast.AsyncFunctionDef)) else None
-        for node in ast.walk(top):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
-                    and node.func.id == CHECK_NAME:
-                key = (scope, _label_literal(node.args[0]) if node.args else None)
-                found[key] = found.get(key, 0) + 1
-    return found
-
-
-def new_check_calls(head_text, wt_text):
-    """The `(function, literal)` keys whose `check(...)` calls are more in the
-    working-tree copy than in HEAD's, sorted, or None when either does not
-    parse. A file with no HEAD copy (`head_text` None) has every call new."""
-    now = check_calls(wt_text)
-    before = {} if head_text is None else check_calls(head_text)
-    if now is None or before is None:
-        return None
-    return sorted((k for k in now if now[k] > before.get(k, 0)),
-                  key=lambda k: (k[0] or "", k[1] or ""))
-
-
-def _case_id(literal):
-    """The id a `check(...)` label names: its first word."""
-    words = (literal or "").split()
-    return words[0] if words else BUILT_AT_RUN
+# function some `STAGES` row reaches (`_staged_cases.stage_reach`), the legs
+# run `--stage` for those rows alone. Read statically, never by running the
+# suite (`_staged_cases`): a case is new when its top-level function holds more
+# `check(...)` calls in the working-tree copy than in HEAD's. Anything this
+# cannot place leaves the whole command to run, and says why.
 
 
 def _suite_shape(cmd):
@@ -1467,20 +1380,21 @@ def _declared_clause(suites):
             % (", ".join(suites),))
 
 
-def _suite_blocks(suite, rows, cases):
-    """`(blocks, ids, None)` of one suite - the `STAGES` labels whose function
-    holds a case of `cases` (`[(function, literal)]`) in table order, and the
-    cases' ids - or `(None, None, why)` for a case no row names a function of."""
+def _suite_blocks(suite, rows, cases, reach):
+    """`(blocks, ids, None)` of one suite - the `STAGES` labels whose block
+    runs a case of `cases` (`[(function, literal)]`, `reach` the suite's
+    `stage_reach`) in table order, and the cases' ids - or `(None, None, why)`
+    for a case no row reaches."""
     labels, ids = set(), []
     for fn, literal in cases:
-        named = [label for label, row_fn in rows if row_fn == fn]
+        named = (reach or {}).get(fn) if fn is not None else None
         if not named:
             return None, None, (
-                "case %s sits in %s, which no STAGES row names, so it could not "
-                "be placed in one block (in %s)"
-                % (_case_id(literal), fn or "the module's top level", suite))
+                "case %s sits in %s, which no STAGES row reaches, so it could "
+                "not be placed in a block (in %s)"
+                % (_staged_cases.case_id(literal), fn or "the module's top level", suite))
         labels.update(named)
-        ids.append(_case_id(literal))
+        ids.append(_staged_cases.case_id(literal))
     return [label for label, _fn in rows if label in labels], ids, None
 
 
@@ -1515,7 +1429,7 @@ def narrow_command(cmd, head_texts, wt_texts):
         return whole(_declared_clause(suites))
     added = {}
     for rel in sorted(wt_texts):
-        new = new_check_calls(head_texts.get(rel), wt_texts[rel])
+        new = _staged_cases.new_check_calls(head_texts.get(rel), wt_texts[rel])
         if new is None:
             return whole("%s does not parse, here or at HEAD, so its new cases "
                          "cannot be read" % (rel,))
@@ -1529,13 +1443,14 @@ def narrow_command(cmd, head_texts, wt_texts):
     extra = [rel for rel in sorted(added) if rel not in suites]
     runs, pieces = [], []
     for suite in [s for s in suites if s in added] + extra:
-        rows = stage_rows(wt_texts[suite])
+        rows = _staged_cases.stage_rows(wt_texts[suite])
         if rows is None:
             return whole("%s holds no STAGES table this can read" % (suite,))
         if suite not in head_texts:
             return whole("%s is new at HEAD, so every case in it is the task's"
                          % (suite,))
-        blocks, ids, problem = _suite_blocks(suite, rows, added[suite])
+        blocks, ids, problem = _suite_blocks(suite, rows, added[suite],
+                                             _staged_cases.stage_reach(wt_texts[suite], rows))
         if problem is not None:
             return whole(problem)
         argv = list(interp) + [suite, "--selftest"]

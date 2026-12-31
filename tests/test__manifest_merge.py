@@ -1459,8 +1459,9 @@ _CO_WRITES_APART = {
     ("task", ("attempts", "blockedReason", "startedAt", "status", "timing")):
         "a start writes the start's account (whole) and appends a stage to its timing, "
         "a container of stages",
-    ("task.timing", ("firstStartedAt", "stages")):
-        "the first start, set once, beside stages every later start appends",
+    ("task.timing", ("firstStartedAt", "stages", "traceId")):
+        "the first start and the trace id derived from it, both set once, beside "
+        "stages every later start appends",
     ("finding", ("file", "issue", "resolution", "severity")):
         "a finding's text as the reviewer returned it, before its id is given",
     ("task", ("commit", "completedAt", "intentCheck", "outcome", "redFirst", "status",

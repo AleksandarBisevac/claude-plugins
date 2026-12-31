@@ -198,6 +198,8 @@ MERGE_UNITS = (
      "the decision the drive last stopped at: the later of two branches' stops"),
     ("phase.drive", ("answer",), "newest",
      "the answer the drive last took: the later of two branches' answers"),
+    ("phase.drive", ("autoAnswered",), "map",
+     "decision and subject -> how many times the drive answered it itself"),
     ("phase", ("mergedAt", "mergedHead", "mergedHeadAt"), "whole",
      "one landing: its moment, the commit asked about, when that was recorded"),
     ("phase", ("baseRef", "branch"), "whole",

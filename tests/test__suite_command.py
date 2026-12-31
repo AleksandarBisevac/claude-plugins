@@ -1077,12 +1077,17 @@ def _helper_cut_cases(check):
     import _loader
     helper = _loader.load_script("stamp-verification.py",
                                  modname="stamp_verification_nc")
-    shared = ("narrow_command", "split_scope", "stage_rows", "new_check_calls",
-              "check_calls", "SuiteRuns", "suite_argvs", "sweep_suites",
-              "project_offset", "checkout_task", "expand_declared", "red_split")
-    copies = [n for n in shared if getattr(helper, n, None) is not getattr(M, n)]
-    check("nc1 the helper names this module's cut rather than copying it - each "
-          "shared name is the same object in both: %r" % (copies,), copies == [])
+    import _staged_cases
+    shared = ("narrow_command", "split_scope", "SuiteRuns", "suite_argvs",
+              "sweep_suites", "project_offset", "checkout_task",
+              "expand_declared", "red_split")
+    read = ("stage_rows", "new_check_calls", "check_calls")
+    copies = ([n for n in shared if getattr(helper, n, None) is not getattr(M, n)]
+              + [n for n in read if getattr(helper, n, None)
+                 is not getattr(_staged_cases, n)])
+    check("nc1 the helper names this module's cut, and the readings under it in "
+          "`_staged_cases`, rather than copying them - each shared name is the "
+          "same object in both: %r" % (copies,), copies == [])
     rel = "tests/test_staged.py"
     head = ("STAGES = [('a-block', 'f'), ('b-block', 'g')]\n\n\n"
             "def f(check):\n    check('old1 a', True)\n\n\n"

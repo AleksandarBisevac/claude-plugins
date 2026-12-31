@@ -1201,6 +1201,9 @@ SCHEMA_EXEMPTIONS = {
     "drive.answer":
         "the word that answered a parked decision - a field of phase.drive, "
         "exempt for its reason.",
+    "drive.autoAnswered":
+        "how many times the drive answered a decision itself under "
+        "executor.autonomy - a field of phase.drive, exempt for its reason.",
     # `meta.fullGate` and `phase.mergedHead` WERE EXEMPT HERE, both on the same
     # reason: no rendered surface read either field yet. The report now does
     # (`_report_html._verified_line`), so both rows are gone and `generate()`

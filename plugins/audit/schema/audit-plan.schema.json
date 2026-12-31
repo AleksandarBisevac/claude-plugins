@@ -1967,7 +1967,7 @@
       "description": "One measured run of a phase step: what it was, when it began and ended, its length, the head it ran at and the record the length was read from.",
       "properties": {
         "kind": {
-          "description": "The list `_task_timing.PHASE_KINDS` holds, which may gain members: deferred (the deferred suites' run at the phase head), invariants (verify-invariants), lintProbe (the lint probe), phaseReview (the phase review), ciWait (the wait for CI), decisionOpen (the time a decision stop stayed open).",
+          "description": "The list `_task_timing.PHASE_KINDS` holds, which may gain members: deferred (the deferred suites' run at the phase head, which the drive no longer makes: kept so a record that holds one still reads), invariants (verify-invariants), lintProbe (the lint probe), phaseReview (the phase review), ciWait (the wait for CI), decisionOpen (the time a decision stop stayed open).",
           "enum": ["deferred", "invariants", "lintProbe", "phaseReview", "ciWait", "decisionOpen"]
         },
         "startedAt": {"$ref": "#/$defs/timingStamp", "description": "ISO timestamp the step began."},

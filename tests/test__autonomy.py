@@ -89,23 +89,6 @@ def _verdict_cases(check):
     check("av6 a human decision keeps its recommended default and names a "
           "human, the setting on: %r" % (human,),
           human["default"] == "retry" and human["human"] is True)
-    many = M.verdict({"decision": "deferred-red", "task": "P1.1",
-                      "findings": [str(i) for i in range(M.FILE_BOUND + 1)]},
-                     ("fix", "queued", "block"), ON)
-    few = M.verdict({"decision": "deferred-red", "task": "P1.1",
-                     "findings": [str(i) for i in range(M.FILE_BOUND)]},
-                    ("fix", "queued", "block"), ON)
-    unfiled = M.verdict({"decision": "deferred-red", "task": "P1.1",
-                         "suites": ["tests/test_a.py", "tests/test_b.py"]},
-                        ("fix", "queued", "block"), ON)
-    check("av7 a deferred red whose fix would file more than FILE_BOUND tasks "
-          "is a human's and says how many; at the bound, and counting suites "
-          "when nothing is filed yet, the drive files the fix: %r"
-          % ((many, few, unfiled),),
-          many["human"] is True
-          and ("would file %d tasks" % (M.FILE_BOUND + 1,)) in many["reason"]
-          and few["default"] == "fix" and few["human"] is False
-          and unfiled["default"] == "fix" and unfiled["human"] is False)
     check("av8 the count reads a finding held by id, one held whole with no "
           "fix task, and leaves out one that already names its fix task",
           M._would_file({"findings": ["a-one", {"id": "a-two"},

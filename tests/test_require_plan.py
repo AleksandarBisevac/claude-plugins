@@ -50,6 +50,7 @@ import _output                                     # noqa: E402  (PLUGIN_ROOT, t
 from _output import safe_stdio                     # noqa: E402
 import _loader                                     # noqa: E402
 import _config                                     # noqa: E402
+import _task_outputs                               # noqa: E402  (a task's implicit fragment entries)
 
 M = _loader.load(os.path.join(_harness.HOOKS_DIR, "require-plan.py"),
                  modname="require_plan")
@@ -1163,10 +1164,14 @@ def _cases(check):
           "as uncovered: %r" % (m_op,),
           v_op == "allow" and "P2.5" in str(m_op))
     _outs = _config.in_progress_outputs(str(tmp), MAN)
+    # Every task also declares its own changelog fragments without listing them,
+    # after the patterns it lists.
+    _frags = [(p, "P2.5") for p in _task_outputs.implicit_outputs("P2.5")]
     check("op2 ...and the pattern is carried with the task that declared it, so "
           "the allow can NAME who sanctioned the write rather than saying a "
-          "pattern somewhere matched: %r" % (_outs,),
-          _outs == [("reports/**", "P2.5")])
+          "pattern somewhere matched, the task's own fragments after it: %r"
+          % (_outs,),
+          _outs == [("reports/**", "P2.5")] + _frags and _frags)
     v_op, _m = refuse("selftest-op2", file_path="src/other/thing.ts")
     check("op3 SECOND-DIRECTION CASE: a file the pattern does NOT cover is "
           "still refused. A clause that allowed once any pattern existed would "
@@ -1192,14 +1197,14 @@ def _cases(check):
               "that is the gate turned off through the door built to keep it "
               "on" % (wide,),
               v_w == "block"
-              and _config.in_progress_outputs(str(tmp), MAN) == [],
+              and _config.in_progress_outputs(str(tmp), MAN) == _frags,
               repr(_config.in_progress_outputs(str(tmp), MAN)))
     write_manifest(plan_with_outputs(["**", "reports/**"]))
     check("op7 ...and a refused entry does not take its legal neighbours with "
           "it: the grading is per entry, so one bad pattern is one dropped "
           "pattern rather than a task whose whole declaration is void",
           _config.in_progress_outputs(str(tmp), MAN)
-          == [("reports/**", "P2.5")],
+          == [("reports/**", "P2.5")] + _frags,
           repr(_config.in_progress_outputs(str(tmp), MAN)))
 
     write_manifest(plan_with_outputs(["var/evidence/**"]))

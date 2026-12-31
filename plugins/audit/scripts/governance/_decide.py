@@ -88,20 +88,6 @@ DECISIONS = {
     # started again, `block` stops the task with the reason. No attempt is
     # spent either way: a cancel is not the work's fault.
     "gate-cancelled": (("rerun", "block"), ("block",)),
-    # A suite a closed task's gate deferred to the phase gate, red at the phase
-    # head before the next task starts: charged to the task whose commit
-    # touched a path a failing line names, or to the task(s) that deferred it
-    # when no commit did. `fix` adds a fix task for each finding the drive
-    # filed for it, scoped over the paths the finding names; `queued`, given
-    # with `next --to <task>`, takes a pending or running task of the phase as
-    # the fix instead - nothing added, nothing blocked; `block` blocks the
-    # ready tasks with the reason.
-    "deferred-red": (("fix", "queued", "block"), ("block",)),
-    # The run of the deferred suites killed - a signal, the step bound - with
-    # every suite green alone, twice in a row: `rerun` launches it once more
-    # with the row started again, `block` blocks the ready tasks with the
-    # reason. Nothing is charged to any suite either way.
-    "deferred-inconclusive": (("rerun", "block"), ("block",)),
     # The same count reached by the phase's gate: `rerun` launches it once
     # more, `decline` is the human's no to signing the phase off over a gate
     # that never reached a verdict, as for sign-off's other decisions.
@@ -264,8 +250,8 @@ STOP_KINDS = {
                     "plugin's records - config, the work tree, a command the "
                     "plan names; the words name that edit and never a "
                     "plugin verb.",
-    "verb-refusal": "refuses the caller's own invocation - submit, --slice, "
-                    "deferred-run - and is not printed by `next` as a step.",
+    "verb-refusal": "refuses the caller's own invocation - submit, --slice - "
+                    "and is not printed by `next` as a step.",
     "answer-outcome": "an answer could not be carried out, and the decision "
                       "is recomputed with its answers on the next `next`.",
     "terminal": "the step stands, and nothing re-asks it.",
@@ -299,8 +285,6 @@ SIGNAL_VERBS = {
     "wait-writer": "wait", "decide-writer-committed": "ask",
     "dispatch-gate": "dispatch", "wait-gate": "wait",
     "dispatch-base": "dispatch", "wait-base": "wait",
-    "dispatch-deferred": "dispatch", "wait-deferred": "wait",
-    "decide-deferred-red": "ask", "decide-deferred-inconclusive": "ask",
     "dispatch-reviewer-session": "dispatch", "wait-reviewer-session": "wait",
     "dispatch-validation": "dispatch", "wait-validation": "wait",
     "decide-head-moved": "judge", "decide-head-unknown": "judge",
