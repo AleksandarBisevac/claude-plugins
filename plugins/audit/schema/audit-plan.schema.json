@@ -2313,6 +2313,16 @@
             "type": "string"
           }
         },
+        "failingBlocks": {
+          "type": "object",
+          "description": "The staged blocks a fix task opened from a red run (`gateBasis` 'failing-from-run:<runId>') owes, as {suite path: [block label]}, written by /audit:task add --failing-blocks. Present, they are exactly what the task's gate runs of that run's red - the blocks traced to the one task whose change turned them red - and the gate's suites are theirs; absent, the task owes every red block the run recorded.",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
         "gateBasis": {
           "type": "string",
           "description": "Which derivation produced `gate`, written by /audit:task add and re-written by /audit:task scope --gate. 'declared' = the caller named the commands; 'cleared' = --gate-clear; 'tests.add'/'files' = narrowed to this task's own paths in a sibling's spelling; 'phase-no-spelling' = the phase's gate, because no task in the phase declares a path-scoped entry to read this project's spelling off; 'phase-no-paths' = the phase's gate, because a sibling is path-scoped and this task names no file; 'files-no-suite' = a task with no tests.add names files and no command of its spelling has a slot that takes one (a suite, or a source file where that command relates sources to their tests in its runner's language; a document, workflow, config, setup or fixture file is taken by none), so the phase's gate is carried because a runner has nothing of the task's to be pointed at; 'gate-only-no-suite' = the phase's own gate runs no suite at all (`meta.phaseGate.exclude` removes every `meta.buildCommands` key), so there is no wide gate to narrow away from; 'failing-from-run:<runId>' = the ledger already has a run of this exact gate that failed, named by its opaque runId rather than parsed. The validator's wide-gate warning reads it: 'declared', 'phase-no-spelling', 'files-no-suite' and 'gate-only-no-suite' are answers rather than unnarrowed defaults, and a task carrying no basis at all is still named. The vocabulary is open — a word this build does not know is treated as an unnarrowed default rather than folded into one it does."

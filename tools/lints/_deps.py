@@ -407,11 +407,6 @@ LAYERS = (
      # answer to "is it stopped". It reaches `_locks` for the one rule on whether
      # a process still runs, which is why it sits above that module.
      "_proc_group",
-     # `_block_culprit` names the task of a phase that turned a staged block red,
-     # by running that block at the phase's task commits. It reads `_staged_cases`
-     # for which block holds a failing case and `_runner_output`, one layer down,
-     # for a failing line's case id; `run-test-gate` and `drive-phase` ask it.
-     "_block_culprit",
      # `_scope_companions` derives the files a change cannot avoid (manifest and
      # lockfile, locale files, the runner config). It reads `_runner_collects`, at
      # the floor, for whether the runner collects a path, so this is the first
@@ -644,7 +639,15 @@ LAYERS = (
      # carries), one layer down, so this is the first layer that holds it
      # strictly downward; `_filed_returns` and `_journal_io` sit lower still. It
      # reaches nothing in this layer.
-     "_trail_audit"),
+     "_trail_audit",
+     # `_block_culprit` names the task of a phase that turned a staged block
+     # red, by running that block at the phase's task landings through the
+     # project's sweep. It reads `_staged_cases` for which block holds a
+     # failing case, `_runner_output` for a failing line's case id and the
+     # sweep's verdict, `_runner_collects` for where the sweep lives, and
+     # `_proc_group` to run each probe as one stoppable tree - which is why it
+     # sits above that layer; `run-test-gate` and `drive-phase` ask it.
+     "_block_culprit"),
     # `_panel_page` (the panel's assembled page: the substitution chain and the
     # ~1,450 lines of cases that read the result) lands here rather than beside
     # `_panel_state`, and that placement is the whole cost of the split. Its
@@ -3232,6 +3235,11 @@ OTHER_WRITERS = (
     ("scripts/governance/_locks.py", "resource_lock",
      ("<write>", "_locks._drop"), _PW_RESOURCE_FILE),
     ("scripts/governance/drive-phase.py", "aside_patch", "<write>", _PW_SCRATCH),
+    ("scripts/governance/drive-phase.py", "attribute_red",
+     ("drive-phase.write_json_atomic", "drive-phase.write_json_atomic",
+      "drive-phase.write_json_atomic"), _PW_DRIVE_FILE),
+    ("scripts/governance/drive-phase.py", "attribute_red.keep",
+     "drive-phase.write_json_atomic", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "auto_leave_owed",
      "drive-phase.write_json_atomic", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "auto_run", "<write>", _PW_DRIVE_FILE),
@@ -3262,6 +3270,9 @@ OTHER_WRITERS = (
      "<write>", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "put_base",
      "drive-phase.write_json_atomic", _PW_DRIVE_FILE),
+    ("scripts/governance/drive-phase.py", "red_block_fixes",
+     ("drive-phase.attribution_step", "drive-phase.write_json_atomic"),
+     _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "recut_tree",
      "drive-phase.keep_redo_work", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "reopen_integration",

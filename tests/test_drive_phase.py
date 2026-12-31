@@ -5259,11 +5259,41 @@ _RBF_SUITE = ("def _a_cases(check):\n    check('a1 one', True)\n\n\n"
               "STAGES = (('a-block', '_a_cases'), ('b-block', '_b_cases'))\n")
 
 
+def _rbf_driver(M, project, row, cap=None, trace=None):
+    """The driver's `_culprit` and its verbs faked for one red phase gate:
+    `(calls, restore)` - `calls` the audit-task.py argv lists it was handed;
+    the commits ordered, the trace played by `trace` (raising when None, so
+    no case traces inline)."""
+    real = M._culprit
+    seen = []
+    fake = types.SimpleNamespace(**dict(
+        (k, getattr(real, k)) for k in dir(real) if not k.startswith("__")))
+    fake.MAX_TRACED = real.MAX_TRACED if cap is None else cap
+    fake.ordered_commits = lambda root, base, tasks: (
+        [("P1.1", "c1"), ("P1.2", "c2")], [])
+
+    def no_trace(*_a, **_k):
+        raise AssertionError("the red was traced inside next")
+    fake.trace = trace or no_trace
+    M._culprit = fake
+
+    def verb(ctx, script, args, stdin=None, record=False):
+        seen.append((script, list(args)))
+        if script == "audit-task.py":
+            return 0, json.dumps({"id": "P1.%d" % (8 + len(seen),)}), ""
+        return 0, "", ""
+    M.run_verb = verb
+    M.gate_row = lambda ctx, text: row
+
+    def restore():
+        M._culprit = real
+    return seen, restore
+
+
 def _red_block_fix_cases(check):
-    """A red phase gate held in staged blocks: each traced to the task that
-    turned it red files one fix task against it and the drive goes on; a
-    block no single task turned, or one handed back before, stays the
-    human's."""
+    """A red phase gate held in staged blocks: traced in the background, then
+    one fix task filed per culprit owning exactly its blocks; a block no
+    single task turned, or one a fix task already owes, stays the human's."""
     M, why = _unit_driver("drive_phase_red_block_fix")
     if M is None:
         check("rbf1 the driver loads", False, why)
@@ -5273,53 +5303,94 @@ def _red_block_fix_cases(check):
     with open(os.path.join(project, "tests", "test_mod.py"), "w",
               encoding="utf-8") as fh:
         fh.write(_RBF_SUITE)
-    real = M._culprit
+    ctx_of = lambda: _step_ctx(project=project, gitRoot=project,
+                               stateDir=os.path.join(project, ".claude", "state"))
     row = {"runId": "rbf-run", "steps": [{"name": "g", "exit": 1, "failing": [
         "tests/test_mod.py: FAIL a1 one", "tests/test_mod.py: FAIL b1 two"]}]}
     phase = {"id": PHASE, "baseRef": "base0", "tasks": [
         {"id": "P1.1", "status": "done", "commit": "c1", "files": ["mod.py"]},
         {"id": "P1.2", "status": "done", "commit": "c2", "files": ["lib.py"]}]}
     out = "GATE RED: g\n  evidence: recorded rbf-run\n"
+    path = M.attribution_path(ctx_of(), "rbf-run")
 
-    def driven(culprits, ph, cap=None):
-        seen = []
-        fake = types.SimpleNamespace(**dict(
-            (k, getattr(real, k)) for k in dir(real) if not k.startswith("__")))
-        fake.MAX_TRACED = real.MAX_TRACED if cap is None else cap
-        fake.ordered_commits = lambda root, base, tasks: (
-            [("P1.1", "c1"), ("P1.2", "c2")], [])
-        fake.trace = lambda blocks, base, commits, make: [
-            dict(b, culprit=culprits.get(b["label"]), lines=["traced"])
-            for b in blocks]
-        M._culprit = fake
+    def traced(culprits):
+        return [{"suite": "tests/test_mod.py", "label": lab, "cases": [c],
+                 "culprit": culprits.get(lab), "lines": ["traced"]}
+                for lab, c in (("a-block", "a1"), ("b-block", "b1"))]
 
-        def verb(ctx, script, args, stdin=None, record=False):
-            seen.append((script, list(args)))
-            if script == "audit-task.py":
-                return 0, json.dumps({"id": "P1.%d" % (8 + len(seen),)}), ""
-            return 0, "", ""
-        M.run_verb = verb
-        M.gate_row = lambda ctx, text: row
+    def put(record):
+        if os.path.exists(path):
+            os.remove(path)
+        if record is not None:
+            M.write_json_atomic(path, record)
+
+    def driven(ph, record, cap=None):
+        put(record)
+        calls, restore = _rbf_driver(M, project, row, cap)
         try:
-            got = _caught(M.red_gate_stop, _step_ctx(project=project,
-                                                     gitRoot=project), ph, out, "")
+            got = _caught(M.red_gate_stop, ctx_of(), ph, out, "")
         finally:
-            M._culprit = real
-        return got, [a for s, a in seen if s == "audit-task.py"]
-    got, adds = driven({"a-block": ("P1.1", "c1"), "b-block": ("P1.2", "c2")},
-                       phase)
-    flag = lambda a, f: a[a.index(f) + 1] if f in a else None
-    check("rbf1 two red blocks each traced to one task file one fix task each, "
-          "bound to that task by its files and to the red run, and the drive "
-          "goes on to them: %r" % ((got, adds),),
+            restore()
+        return got, [a for sc, a in calls if sc == "audit-task.py"]
+    flag = lambda a, f: [a[i + 1] for i, w in enumerate(a) if w == f]
+    got, adds = driven(phase, None)
+    rec = M.read_attribution(path)
+    sig = got.get("signal") if isinstance(got, dict) else None
+    check("rbf6 a red in staged blocks is never traced inside next: its tracing "
+          "is dispatched to the background as the run: line, and its record "
+          "marks the launch: %r" % ((got, rec),),
+          isinstance(sig, dict) and sig.get("step") == "dispatch-attribution"
+          and any("attribute-red" in r and "rbf-run" in r
+                  for r in sig.get("runs") or [])
+          and rec.get("launches") == 1 and rec.get("ran") is False
+          and adds == [])
+    got, adds = driven(phase, dict(rec, ran=True, pid=os.getpid()))
+    sig = got.get("signal") if isinstance(got, dict) else None
+    check("rbf7 while the tracing's run is alive the drive waits on it",
+          isinstance(sig, dict) and sig.get("step") == "wait-attribution",
+          repr(got))
+    dead = _dead_pid()
+    got, adds = driven(phase, dict(rec, ran=True, pid=dead, probes={
+        "tests/test_mod.py|a-block": {"c2": ["red"]}}))
+    rec2 = M.read_attribution(path)
+    sig = got.get("signal") if isinstance(got, dict) else None
+    check("rbf8 a tracing whose run ended part way is launched again, keeping "
+          "the readings it took so the next run resumes from them",
+          isinstance(sig, dict) and sig.get("step") == "dispatch-attribution"
+          and rec2.get("launches") == 2
+          and rec2.get("probes") == {"tests/test_mod.py|a-block": {"c2": ["red"]}},
+          repr((got, rec2)))
+    got, adds = driven(phase, dict(rec, ran=True, pid=dead,
+                                   launches=M.ATTRIBUTION_LAUNCHES))
+    said = got[1] if isinstance(got, tuple) else str(got)
+    check("rbf9 a tracing that ended without an answer at every launch leaves "
+          "the red to the human, saying so - never a fourth launch: %r" % (got,),
+          adds == [] and "ended without an answer after" in said)
+    done = {"run": "rbf-run", "done": True, "traced": traced(
+        {"a-block": ["P1.1", "c1"], "b-block": ["P1.2", "c2"]})}
+    got, adds = driven(phase, done)
+    check("rbf1 two red blocks traced to two tasks file one fix task each, "
+          "each owing its own block of the run and bound to its culprit's "
+          "files: %r" % ((got, adds),),
           got is M.HANDED_BACK and len(adds) == 2
-          and [a[1] for a in adds] == [
-              real.FIX_TITLE % ("a-block", "tests/test_mod.py"),
-              real.FIX_TITLE % ("b-block", "tests/test_mod.py")]
+          and [flag(a, "--failing-blocks") for a in adds] == [
+              ["tests/test_mod.py=a-block"], ["tests/test_mod.py=b-block"]]
           and [flag(a, "--files") for a in adds] == [
-              "mod.py,tests/test_mod.py", "lib.py,tests/test_mod.py"]
-          and all(flag(a, "--failing-from") == "rbf-run" for a in adds))
-    got, adds = driven({"a-block": ("P1.1", "c1")}, phase)
+              ["mod.py,tests/test_mod.py"], ["lib.py,tests/test_mod.py"]]
+          and all(flag(a, "--failing-from") == ["rbf-run"] for a in adds))
+    got, adds = driven(phase, dict(done, traced=traced(
+        {"a-block": ["P1.1", "c1"], "b-block": ["P1.1", "c1"]})))
+    check("rbf10 two red blocks traced to one task file ONE fix task owing "
+          "both - never two tasks each owing the other's red: %r" % (adds,),
+          got is M.HANDED_BACK and len(adds) == 1
+          and flag(adds[0], "--failing-blocks") == [
+              "tests/test_mod.py=a-block,b-block"])
+    got, adds = driven(phase, dict(done, filed={"P1.1": "P1.9"}))
+    check("rbf11 a culprit whose fix task the record says was filed is not "
+          "filed again", got is M.HANDED_BACK and len(adds) == 1
+          and "P1.2" in adds[0][1], repr(adds))
+    got, adds = driven(phase, dict(done, traced=traced(
+        {"a-block": ["P1.1", "c1"]})))
     said = got[1] if isinstance(got, tuple) else str(got)
     check("rbf2 a red block no single task turned files nothing and the red "
           "stays the human's, the stop carrying what the tracing read: %r"
@@ -5327,22 +5398,19 @@ def _red_block_fix_cases(check):
           adds == [] and got is not M.HANDED_BACK
           and "attribution: b-block of tests/test_mod.py - traced" in said)
     again = dict(phase, tasks=phase["tasks"] + [
-        {"id": "P1.3", "status": "done",
-         "title": real.FIX_TITLE % ("b-block", "tests/test_mod.py")}])
-    got, adds = driven({"a-block": ("P1.1", "c1"), "b-block": ("P1.2", "c2")},
-                       again)
+        {"id": "P1.3", "status": "done", "tests": {
+            "failingBlocks": {"tests/test_mod.py": ["b-block"]}}}])
+    got, adds = driven(again, done)
     said = got[1] if isinstance(got, tuple) else str(got)
-    check("rbf3 a block handed back once and red again files nothing more - one "
-          "fix task per red block, never a second: %r" % ((got, adds),),
-          adds == [] and "was traced and handed back once and is red again"
-          in said)
-    got, adds = driven({"a-block": ("P1.1", "c1"), "b-block": ("P1.2", "c2")},
-                       phase, cap=1)
+    check("rbf3 a block a fix task already owes and red again files nothing "
+          "more and is not traced again: %r" % ((got, adds),),
+          adds == [] and "is owed by fix task P1.3" in said)
+    got, adds = driven(phase, done, cap=1)
     said = got[1] if isinstance(got, tuple) else str(got)
     check("rbf5 more red blocks than are traced one by one file nothing - the "
-          "red is wide and the human's, never a task per block: %r"
-          % ((got, adds),),
+          "red is wide and the human's: %r" % ((got, adds),),
           adds == [] and "2 blocks are red, more than the 1 traced" in said)
+    _attribute_verb_cases(check, M, project, row, ctx_of)
     M.signoff_step = lambda ctx, ph: M.HANDED_BACK
     M.hold_signoff = lambda ctx, what, **given: None
     M.signoff_held = lambda ctx: {}
@@ -5351,6 +5419,81 @@ def _red_block_fix_cases(check):
           "drive goes on to them as after a fix answer",
           _caught(M.apply_phase_answer, _step_ctx(), {}, phase,
                   {"decision": "triage"}, "sign-off", "ok", ()) is None)
+
+
+def _dead_pid():
+    """A pid no process holds: a child that has exited and been reaped."""
+    done = subprocess.Popen([sys.executable, "-c", "pass"])
+    done.wait()
+    return done.pid
+
+
+def _attribute_verb_cases(check, M, project, row, ctx_of):
+    """`attribute_red`: the background tracing keeps every reading as it takes
+    it, so a run stopped part way leaves them for the next, which resumes."""
+    phase = {"id": PHASE, "baseRef": "base0", "tasks": [
+        {"id": "P1.1", "status": "done", "commit": "c1", "files": ["mod.py"]},
+        {"id": "P1.2", "status": "done", "commit": "c2", "files": ["lib.py"]}]}
+    path = M.attribution_path(ctx_of(), "rbf-run")
+    if os.path.exists(path):
+        os.remove(path)
+    ran = []
+
+    def probe_maker(stop_after):
+        def make(git_root, rel, block, interp, memo=None, deadline=None,
+                 **_kw):
+            def probe(sha):
+                held = memo.setdefault(sha, [])
+                if held:
+                    return held[0]
+                if len(ran) >= stop_after:
+                    raise KeyboardInterrupt("SIGTERM")
+                ran.append((block["label"], sha))
+                got = "green" if sha == "base0" else "red"
+                held.append(got)
+                return got
+            return probe, lambda: None
+        return make
+
+    def trace(blocks, base, commits, make):
+        out = []
+        for block in blocks:
+            probe, close = make(block)
+            index, lines = M._culprit.culprit(base, commits, probe)
+            close()
+            out.append(dict(block, culprit=None if index is None
+                            else commits[index], lines=lines))
+        return out
+    M.load_phase = lambda ctx: ({"phases": []}, phase)
+    calls, restore = _rbf_driver(M, project, row, trace=trace)
+    try:
+        M._culprit.block_probe = probe_maker(3)
+        M._culprit.sweep_stale = lambda root: []
+        try:
+            first = M.attribute_red(ctx_of(), "rbf-run")
+        except KeyboardInterrupt as exc:
+            first = ("interrupted", str(exc))
+        kept = M.read_attribution(path)
+        taken = len(ran)
+        M._culprit.block_probe = probe_maker(99)
+        second = _caught(M.attribute_red, ctx_of(), "rbf-run")
+        final = M.read_attribution(path)
+    finally:
+        restore()
+    check("rbf12 a tracing stopped part way lets the stop through, and the "
+          "next run replays what it kept and runs only what was left: %r"
+          % ((first, taken, ran, second),),
+          first == ("interrupted", "SIGTERM") and taken == 3
+          and len(ran) == len(set(ran))
+          and isinstance(second, tuple) and second[0] == M.E_OK)
+    check("rbf13 ...the stopped run's record holds its readings and no live "
+          "pid, and the resumed run finished it: %r" % ((kept, final),),
+          kept.get("pid") is None and not kept.get("done")
+          and sum(len(v) for m in (kept.get("probes") or {}).values()
+                  for v in m.values()) == taken
+          and final.get("done") is True
+          and [t.get("culprit") for t in final.get("traced") or []]
+          == [["P1.1", "c1"], ["P1.1", "c1"]])
 
 
 # The words a recorded run's `status` takes that hold no verdict a repeat may
@@ -20789,6 +20932,20 @@ def _signal_corpus(M, mpath):
         "no recorded run has measured every step of it"), {}))
     out.append(("wait-base", M.base_wait_said(
         ctx, "P125.55-0h5", "2026-10-14T18:24:20Z", base_argv), {}))
+    at_argv = ["python3", "/a/long/plugin/path/" * 8 + "drive-phase.py",
+               "attribute-red", "P125", "2026-10-14T18:24:20Z.4aac44",
+               "/a/long/manifest/path/plan.json", "--project-dir",
+               "/a/long/project/path"]
+    at_ctx = dict(ctx, phase="P125")
+    out.append(("dispatch-attribution", M.attribution_said(
+        at_ctx, "2026-10-14T18:24:20Z.4aac44", at_argv,
+        "each red block runs at several of the phase's landings"), {}))
+    out.append(("wait-attribution", M.attribution_wait_said(
+        at_ctx, "2026-10-14T18:24:20Z.4aac44", "2026-10-14T18:24:20Z",
+        at_argv), {}))
+    out.append(("wait-attribution", M.attribution_wait_said(
+        at_ctx, "2026-10-14T18:24:20Z.4aac44", "2026-10-14T18:24:20Z",
+        at_argv, 4242), {}))
     out.append(("dispatch-reviewer-session", M.writer_said(
         ctx, "P125.55-0h5", _session_setting("claude-sonnet-4-5-20250929"), brief,
         session_argv[:2] + ["--role", "reviewer", "--task", "P125.55-0h5"],

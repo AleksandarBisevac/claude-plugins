@@ -490,7 +490,7 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 1,
-          "description": "The share of a staged suite's blocks past which a task gate's cut of that suite is said to be most of it. A task's gate runs a changed module's own staged suite as the blocks the change can reach (run-test-gate's staged_cuts); past this share one line says the cut is most of the suite. The cut runs either way, and the phase gate runs the suite whole. Absent: 0.5 (`_config_rules.TASK_GATE_BLOCK_SHARE_DEFAULT`). A value that is not a number above 0 and at most 1 is refused, and stops the task's gate."
+          "description": "The share of a staged suite's blocks past which a task gate runs that suite whole rather than cut. A task's gate runs a changed module's own staged suite as the blocks the change can be related to, each with its relation printed (run-test-gate's staged_cuts); a change it cannot relate, or a cut past this share, runs the suite whole, said. A cut suite is owed to the phase gate, which runs it whole. Absent: 0.5 (`_config_rules.TASK_GATE_BLOCK_SHARE_DEFAULT`). A value that is not a number above 0 and at most 1 is refused, and stops the task's gate."
         },
         "commitSeconds": {
           "type": "number",

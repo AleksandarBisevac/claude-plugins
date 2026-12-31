@@ -230,8 +230,9 @@ MERGE_UNITS = (
      "the holder, a landing writes the task and commit beside the disposition, and "
      "a cancel or amend moves the task and the holder together"),
     ("task", ("tests",), "container", "an authored spec whose fields different verbs set"),
-    ("task.tests", ("gate", "gateBasis"), "whole",
-     "one gate answer: the commands and the word naming who chose them"),
+    ("task.tests", ("gate", "gateBasis", "failingBlocks"), "whole",
+     "one gate answer: the commands, the word naming who chose them and, for "
+     "a fix task, the red blocks it owes"),
     ("task.tests", ("falsifiers",), "map", "name -> one falsifier"),
     ("task.tests.falsifiers", ("*",), "whole",
      "one mutation: the file, the text found and what replaces it"),

@@ -13715,7 +13715,24 @@ def _ps_remove(root, log):
 # what the blocks would answer.
 _STC_SWEEP = r"""
 import os, sys
+if "--help" in sys.argv[1:]:
+    sys.stdout.write("tools/sweep-selftests.py PATH --blocks PATH=LABEL,LABEL\n")
+    raise SystemExit(0)
 @RECORD@
+sys.stdout.write("PASS st1 ran\n%d/%d files ok, %d migrated to tests/, %d cases\n"
+                 % (1, 1, 0, 1))
+"""
+# An older sweep: it knows no `--blocks`, and refuses one as its usage error
+# having run nothing - its `--help` names no cut.
+_STC_OLD_SWEEP = r"""
+import os, sys
+if "--help" in sys.argv[1:]:
+    sys.stdout.write("tools/sweep-selftests.py PATH [PATH ...]\n")
+    raise SystemExit(0)
+@RECORD@
+if "--blocks" in sys.argv[1:]:
+    sys.stderr.write("sweep-selftests: unknown option --blocks\n")
+    raise SystemExit(2)
 sys.stdout.write("PASS st1 ran\n%d/%d files ok, %d migrated to tests/, %d cases\n"
                  % (1, 1, 0, 1))
 """
@@ -13743,7 +13760,7 @@ if __name__ == "__main__":
 _STC_ENTRY = "python3 tools/sweep-selftests.py tests/test_core.py"
 
 
-def _stc_repo(config=None):
+def _stc_repo(config=None, sweep=None):
     """`(root, mpath, log)` - a committed one-task plan whose task and phase
     gates are both the sweep over the staged suite `tests/test_core.py`, the
     own suite of `pkg/core.py`; the task's tree then edits `core.alpha` alone.
@@ -13771,7 +13788,8 @@ def _stc_repo(config=None):
                  {"id": "P1.1", "title": "the work", "status": "in_progress",
                   "files": ["pkg/core.py"],
                   "tests": {"mode": "regression", "gate": [_STC_ENTRY]}}]})),
-        ("tools/sweep-selftests.py", _with_call_record(_STC_SWEEP, log)),
+        ("tools/sweep-selftests.py", _with_call_record(sweep or _STC_SWEEP,
+                                                       log)),
         ("tests/test_core.py", _STC_SUITE),
         ("pkg/__init__.py", ""),
         ("pkg/core.py", "def alpha():\n    return 1\n\n\n"
@@ -13814,7 +13832,8 @@ def _staged_cut_cases(check):
               and calls[0] == "tests/test_core.py --blocks "
                               "tests/test_core.py=a-block"
               and len([ln for ln in lines if "blocks: tests/test_core.py runs "
-                       "1 of its 2 blocks" in ln and "a-block" in ln]) == 1,
+                       "1 of its 2 blocks" in ln
+                       and "a-block (names alpha)" in ln]) == 1,
               "exit %s, calls %r, lines %r" % (code, calls, lines[-8:]))
         code, lines = _stc_run(root, mpath)
         calls = _ps_calls(log)[1:]
@@ -13829,14 +13848,77 @@ def _staged_cut_cases(check):
     root, mpath, log = _stc_repo({"executor": {"taskGateBlockShare": 0.4}})
     try:
         code, lines = _stc_run(root, mpath, "--task", "P1.1")
-        said = [ln for ln in lines if "past the 40% executor.taskGateBlockShare"
-                in ln]
-        check("stc3 a cut past executor.taskGateBlockShare still runs cut and "
-              "says it is most of the suite, once",
-              code == 0 and _ps_calls(log) == [
-                  "tests/test_core.py --blocks tests/test_core.py=a-block"]
+        said = [ln for ln in lines if "runs whole - the cut would be 1 of 2 "
+                "blocks, past the 40% executor.taskGateBlockShare" in ln]
+        check("stc3 a cut past executor.taskGateBlockShare runs the suite whole "
+              "and says why, once",
+              code == 0 and _ps_calls(log) == ["tests/test_core.py"]
               and len(said) == 1,
               "exit %s, calls %r, lines %r" % (code, _ps_calls(log), lines[-8:]))
+    finally:
+        _ps_remove(root, log)
+    root, mpath, log = _stc_repo()
+    try:
+        out = []
+        code = M.main([mpath, "P1", "--task", "P1.1", "--project-dir", root,
+                       "--no-reuse", "--json"], out=out.append)
+        try:
+            answer = json.loads("\n".join(out))
+        except ValueError:
+            answer = {}
+        owed = (answer.get("affected") or {}).get(_ev_io.DEFERRED_KEY)
+        check("stc9 the suite a task gate cut is recorded as owed to the phase "
+              "gate the way a deferred suite is, so its run runs it whole and "
+              "sign-off refuses one that did not: %r" % ((code, owed),),
+              code == 0 and owed == ["tests/test_core.py"])
+    finally:
+        _ps_remove(root, log)
+    root, mpath, log = _stc_repo()
+    try:
+        with open(mpath, encoding="utf-8") as fh:
+            plan = json.load(fh)
+        del plan["meta"]["phaseGate"]
+        with open(mpath, "w", newline="\n") as fh:
+            json.dump(plan, fh)
+        code, lines = _stc_run(root, mpath, "--task", "P1.1")
+        check("stc10 with no subset spelling the phase gate could run a "
+              "cut-away block under, no suite is cut, said",
+              code == 0 and _ps_calls(log) == ["tests/test_core.py"]
+              and any("no staged suite is cut" in ln and "subset spelling" in ln
+                      for ln in lines),
+              "exit %s, calls %r, lines %r" % (code, _ps_calls(log), lines[-8:]))
+    finally:
+        _ps_remove(root, log)
+    root, mpath, log = _stc_repo()
+    try:
+        suite = _STC_SUITE.replace("import pkg.core as core\n",
+                                   "import pkg.core as core\nimport _support\n"
+                                   ).replace(
+            '    check("cb1 beta answers", core.beta() == 2)\n',
+            '    check("cb1 beta answers", core.beta() == 2)\n'
+            '    check("cb2 helper", _support.helper() == 1)\n')
+        for rel, body in (("tests/test_core.py", suite),
+                          ("tests/_support.py",
+                           "def helper():\n    return 1\n")):
+            with open(os.path.join(root, *rel.split("/")), "w",
+                      newline="\n") as fh:
+                fh.write(body)
+        for arg in (["add", "--", "tests"],
+                    ["-c", "user.email=fixture@example.com",
+                     "-c", "user.name=Fixture", "-c", "commit.gpgsign=false",
+                     "commit", "-qm", "support"]):
+            _harness.git(root, *arg, prefix=_PLAIN_GIT)
+        with open(os.path.join(root, "tests", "_support.py"), "w",
+                  newline="\n") as fh:
+            fh.write("def helper():\n    return 2\n")
+        _commands, cuts, lines = M.staged_cuts(
+            root, [("g", _STC_ENTRY)], ["pkg/core.py", "tests/_support.py"], 1)
+        check("stc11 a changed test-support module the suite imports joins the "
+              "cut: the block naming what it changed runs beside the block "
+              "naming the module's own change",
+              cuts == [["tests/test_core.py", ["a-block", "b-block"]]]
+              and any("b-block (names helper)" in ln for ln in lines),
+              "%r %r" % (cuts, lines))
     finally:
         _ps_remove(root, log)
     root, mpath, log = _stc_repo({"executor": {"taskGateBlockShare": 2}})
@@ -13861,7 +13943,42 @@ def _staged_cut_cases(check):
           and plain == _ev_io.reuse_parts("c", [["g", "x"]], [], {},
                                           blocks=[]),
           "%r / %r / %r" % (plain, cut, other))
+    _staged_cut_runner_cases(check)
     _staged_cut_fix_cases(check)
+
+
+def _staged_cut_runner_cases(check):
+    """A sweep at the tree under test that runs no cut is never handed one,
+    and a sweep's usage refusal is never the writer's red."""
+    root, mpath, log = _stc_repo(sweep=_STC_OLD_SWEEP)
+    try:
+        code, lines = _stc_run(root, mpath, "--task", "P1.1")
+        check("stc14 a sweep whose --help names no `--blocks` is handed the "
+              "suite whole, and the line says why",
+              code == 0 and _ps_calls(log) == ["tests/test_core.py"]
+              and any("runs whole" in ln and "does not name `--blocks "
+                      "PATH=LABEL` in its --help" in ln for ln in lines),
+              "exit %s, calls %r, lines %r" % (code, _ps_calls(log), lines[-8:]))
+    finally:
+        _ps_remove(root, log)
+    old = M.sweep_usage_refusal(
+        2, "sweep-selftests: unknown option --blocks\n",
+        "python3 tools/sweep-selftests.py tests/test_core.py --blocks "
+        "tests/test_core.py=a-block")
+    red = M.sweep_usage_refusal(
+        2, "FAIL  tests/test_core.py: exit 1\n0/1 files ok, %d cases\n" % (3,),
+        "python3 tools/sweep-selftests.py tests/test_core.py")
+    other = M.sweep_usage_refusal(2, "usage: x\n", "python3 tools/other.py")
+    graded = M.no_verdict_signature(
+        2, "sweep-selftests: unknown option --blocks\n",
+        "python3 tools/sweep-selftests.py tests/test_core.py --blocks "
+        "tests/test_core.py=a-block")
+    check("stc15 a sweep step that exits its usage code with no summary reads "
+          "could-not-run - it graded nothing, so it is no red of the work - "
+          "while a sweep that printed its summary, or another runner, is not "
+          "read so: %r" % ((old, red, other, graded),),
+          old is not None and "refused its command line" in old
+          and red is None and other is None and graded == old)
 
 
 def _staged_cut_fix_cases(check):
@@ -13871,11 +13988,17 @@ def _staged_cut_fix_cases(check):
                "status": "failed", "steps": [{
                    "name": "g", "exit": 1,
                    "failing": ["tests/test_core.py: FAIL cb1 beta answers"]}]}
+    lint_row = {"runId": "stc-lint", "scope": "phase", "phaseId": "P1",
+                "status": "failed", "steps": [
+                    red_row["steps"][0],
+                    {"name": "ruff", "exit": 1, "failing": [],
+                     "failingBasis": "no failing case readable from step ruff"}]}
     held = M._ev.read_rows
 
     def with_red(*args, **kwargs):
         read = held(*args, **kwargs)
-        return dict(read, rows=list(read.get("rows") or []) + [red_row])
+        return dict(read, rows=list(read.get("rows") or []) + [red_row,
+                                                                lint_row])
     root, mpath, log = _stc_repo()
     try:
         commands, cuts, lines = M.staged_cuts(
@@ -13894,9 +14017,19 @@ def _staged_cut_fix_cases(check):
         try:
             got = [M.failing_from_blocks(root, mpath, fix, root),
                    M.failing_from_blocks(root, mpath, {"tests": {
+                       "gateBasis": "failing-from-run:stc-red",
+                       "failingBlocks": {"tests/test_core.py": ["a-block"]}}},
+                       root),
+                   M.failing_from_blocks(root, mpath, {"tests": {
+                       "gateBasis": "failing-from-run:stc-red",
+                       "failingBlocks": {"tests/test_core.py": "a-block"}}},
+                       root),
+                   M.failing_from_blocks(root, mpath, {"tests": {
                        "gateBasis": "failing-from-run:stc-gone"}}, root),
                    M.failing_from_blocks(root, mpath, {"tests": {
-                       "gateBasis": "files"}}, root)]
+                       "gateBasis": "files"}}, root),
+                   M.failing_from_blocks(root, mpath, {"tests": {
+                       "gateBasis": "failing-from-run:stc-lint"}}, root)]
             shard = os.path.join(root, "docs", "audit", "phases", "P1.json")
             with open(shard, encoding="utf-8") as fh:
                 body = json.load(fh)
@@ -13910,8 +14043,17 @@ def _staged_cut_fix_cases(check):
               "run's row; a run not recorded refuses the cut, said; a task "
               "opened from no run owes none: %r" % (got,),
               got[0] == ({"tests/test_core.py": ["b-block"]}, None)
-              and got[1][0] is None and "stc-gone" in got[1][1]
-              and "not recorded" in got[1][1] and got[2] == ({}, None))
+              and got[3][0] is None and "stc-gone" in got[3][1]
+              and "not recorded" in got[3][1] and got[4] == ({}, None))
+        check("stc13 a fix task whose run holds a red no block can be named for "
+              "(a linter) owes no cut - its suites run whole: %r" % (got[5],),
+              got[5][0] is None and "ruff" in got[5][1])
+        check("stc12 a fix task naming the blocks it owes (tests.failingBlocks) "
+              "owes exactly those, not every red of its run - another fix task "
+              "owes the rest - and a value not of that shape is refused: %r"
+              % (got[1:3],),
+              got[1] == ({"tests/test_core.py": ["a-block"]}, None)
+              and got[2][0] is None and "failingBlocks" in got[2][1])
         check("stc8 the task gate of a fix task opened from that run hands the "
               "sweep the red block beside the one its change names",
               code == 0 and _ps_calls(log) == [

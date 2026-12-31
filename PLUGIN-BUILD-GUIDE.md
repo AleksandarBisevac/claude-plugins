@@ -5323,49 +5323,60 @@ harness every suite imports reaches whatever it imports, and `tools/affected.py`
 suite for a change to any module under it. Cases: `tests/test__staged_cases.py`.
 
 ### `plugins/audit/scripts/governance/_gate_blocks.py`
-Which blocks of a staged suite a task's change can turn red, read from the suite's text and the
-changed module's - the cut a task gate runs a changed module's own suite under. `run-test-gate.py`
+Which blocks of a staged suite a task's change can be related to, read from the suite's text and
+the changed modules' - the cut a task gate runs a changed module's own suite under. `run-test-gate.py`
 (`staged_cuts`) hands it, for each sweep step naming a staged suite the change holds (a changed test
 file, or the own suite of a changed module by `_impact.suite_stems`), the suite's text at HEAD and in
-the tree and each owning module's two texts; `select_blocks` answers the labels to run, which the
-gate appends as the sweep's `--blocks PATH=LABEL,...`. Two halves, both over-approximating name
-readings: the suite's own change (`test_blocks` - every block `_staged_cases.stage_reach` places a
-changed function in, or naming a changed non-function binding), and the module's (`module_blocks` -
-every block naming a top-level name the change touched, as a name, an attribute or an
-identifier-shaped string; a change to `main` also selects every block naming the module's file, which
-is how a case running it as a program is found). `changed_names` compares the two copies'
-top-level statements by `ast.dump` without line numbers, so moved code names nothing; a changed
-statement binding no name cannot be placed and the suite runs whole, said. **A call inside the module
-is not followed**: closing the changed names over the module's own calls selected all but a few
-blocks of the drive's suite on every change measured, because its blocks drive the module's entry
-function, which reaches nearly everything - the whole suite under another name. The phase gate runs
-the suite whole over the final tree; a block red there is traced to the task that turned it red
-(`_block_culprit`). Never silently empty: with no block naming the module's change the suite's own
-changed blocks run alone, and with neither half naming one, the smallest block reading the module
-(by its functions' source lines, or a handed figure) runs alone - each said. Past
-`executor.taskGateBlockShare` of the suite's blocks a line says the cut is most of the suite; it
-still runs cut. A leaf above `_staged_cases`: it reads texts and runs nothing. Cases:
-`tests/test__gate_blocks.py`; the gate's use of it, `stc` in `tests/test_run_test_gate.py`.
+the tree and the two texts of every changed module that is not a suite - a test-support module
+under the tests directory among them; `select_blocks` answers the labels to run, which the gate
+appends as the sweep's `--blocks PATH=LABEL,...`. **Every selected block carries its stated
+relation to the change**, printed on the cut line: the task's own case (`test_blocks` - every block
+`_staged_cases.stage_reach` places a changed function in, or naming a changed non-function
+binding), `names X` (a block naming a top-level name the change touched, as a name or an
+attribute; a change to `main` also selects every block naming the module's file), or `reaches X via
+caller Y` (`reverse_reach`: a changed name no block names is walked back through its callers -
+within the module and across the modules the suite or an owner imports - to the first caller a
+block names). The walk stops the cut rather than widening it: reaching an entry point
+(`entry_names` - `main` and the names the module's top level runs) or a name the suite's own
+driver reads (`driver_names`) runs the suite whole, said, because every block runs past it. So
+does a changed name nothing relates to a block, an empty selection, a changed statement binding no
+name, and a cut past `executor.taskGateBlockShare` of the suite's blocks. A changed module neither
+the suite nor an owner imports is said apart and selects nothing. `changed_names` compares the two
+copies' top-level statements by `ast.dump` without line numbers, so moved code names nothing. Nothing
+a cut leaves out is lost: the gate records a cut suite as owed to the phase gate
+(`run-test-gate.py`'s `owe_cuts`), which runs it whole over the final tree, and a block red there
+is traced to the task that turned it red (`_block_culprit`). A leaf above `_staged_cases`: it reads
+texts and runs nothing. Cases: `tests/test__gate_blocks.py`; the gate's use of it, `stc` in
+`tests/test_run_test_gate.py`.
 
 ### `plugins/audit/scripts/governance/_block_culprit.py`
 Which task of a phase turned a staged block red. A task gate runs a changed module's own staged
 suite cut to its blocks (`_gate_blocks`), so a block it left out can first go red at the phase
-gate, after the task that broke it closed; this names that task so the drive files one fix task
+gate, after the task that broke it closed; this names that task so the drive files a fix task
 against it instead of handing the red to a human. `red_blocks` places each failing case line of
 the recorded row (`<suite>: FAIL <label>`) in the first block, in table order, whose functions hold
-a `check(...)` with that id (`_staged_cases.check_calls` over `stage_reach`), and a replay's
-`<label> DID NOT REPORT` in that block; a suite that is not staged, a case no block holds, or a
-list the recorder cut is said and traces nothing. `culprit` reads the block at the newest task
-commit (it must be red) and at the phase's base (it must not be; `absent`, a block added later,
-counts as green there), then halves between them; an `error` from any run names nobody.
-`block_probe` is the one run: a detached worktree of the repository, moved commit to commit and
-run with no bytecode written (a module cached under `PYTHONPYCACHEPREFIX`, outside the tree, of the same size and second, would be read in place of the commit's source), the suite run as `<interpreter> <suite> --selftest --stage <label>` with the
-session's variables dropped; `close()` removes it. `ordered_commits` orders the task commits by
-`git rev-list --reverse base..HEAD` and names a recorded commit outside that range. `trace` runs
-`culprit` per block; `fix_task` is the one fix task per block - title `FIX_TITLE`, which is how a
-block handed back once is recognised red again. `MAX_TRACED` bounds the blocks traced at one gate.
-The caller is `drive-phase.py`'s `red_block_fixes`; `run-test-gate.py`'s `failing_from_blocks`
-reads `red_blocks` too, so a fix task's gate keeps the block it was filed for. Cases:
+a `check(...)` with that id (`_staged_cases.check_calls` over `stage_reach`). **A red it cannot place
+is said and traces nothing**: a step whose outcome is not a verdict, a list the recorder cut, a red
+step naming no case (a linter), a line that is not a case, a replay's `DID NOT REPORT`, a suite that
+is not staged, a case no block holds - the caller leaves such a red to the human. `culprit` reads
+the block at the newest landing (it must be red) and at the phase's base (it must not be; `absent`,
+a block added later, counts as green there), halves between them, then reads the culprit and its
+predecessor a second time and names nobody unless the second reading repeats the first; an `error`
+from any run names nobody, and a culprit landing jointly with another task names nobody either.
+`block_probe` is the one run: a detached worktree of the repository (`probe_tree`, named by the
+repository and the tracing's pid), moved commit to commit, the block run through the project's
+sweep as `tools/sweep-selftests.py <suite> --blocks <suite>=<label>`, so it has the sweep's isolation;
+`sweep_verdict` reads it red only when the sweep exits 1 with the block's own case failing, and
+anything else - a crash, a timeout, another case - is an `error`. It runs in its own process group,
+torn down on a timeout or a stop; `memo` replays readings a stopped run kept, and `deadline` stops
+it at the tracing's budget. `sweep_stale` removes the probe trees of a tracing whose pid is gone.
+`ordered_commits` orders the tasks by the commit each landed at on `git rev-list --first-parent
+--reverse base..HEAD`, so a task merged from a branch is probed at its merge, and names a recorded
+commit that did not land in that range. `trace` runs `culprit` per block; `by_culprit` groups the
+traced blocks by task and `fix_task` is the one fix task per culprit, owing exactly its blocks.
+`MAX_TRACED` bounds the blocks traced at one gate. The caller is `drive-phase.py`'s
+`attribute_red`, the background tracing `red_block_fixes` dispatches; `run-test-gate.py`'s
+`failing_from_blocks` reads `red_blocks` too, for a fix task that names no blocks it owes. Cases:
 `tests/test__block_culprit.py`.
 
 ### `plugins/audit/scripts/governance/_gate_derive.py`
@@ -6594,13 +6605,22 @@ carries it (`reuse_identity(blocks=...)`, `_evidence_io.reuse_parts`): a verdict
 is never repeated for a whole-suite run or a cut to other blocks, and a run with no cut keys as
 before. The cut commands are published on the row, so a later read runs them as they ran. A
 phase-scope run never cuts, which is what makes the cut safe to take: every block a task gate
-left out runs at sign-off over the final tree. `executor.taskGateBlockShare` only words a line
-when a cut is most of the suite; a value that is not a share stops the task's gate. Measured on
+left out runs at sign-off over the final tree. `executor.taskGateBlockShare` is the share
+past which the suite runs whole rather than cut; a value that is not a share stops the task's
+gate. A suite is cut only when nothing it leaves out is lost: each cut suite is recorded on the
+row as owed to the phase gate the way a deferred suite is (`owe_cuts`), so the phase gate's run
+runs it whole and sign-off refuses a run that did not, and a plan recording no subset spelling the
+phase gate could run it under cuts nothing (`cut_owable`), said. A sweep at the tree under test
+whose `--help` does not name `--blocks` is never handed it (`blocks_supported`, asked once per
+runner content): the suite runs whole, said; and a sweep step that exits its usage code with no
+summary reads `could-not-run` (`sweep_usage_refusal`), never a red of the work. Measured on
 the drive's own suite before this existed: a task touching the drive ran every block on every
 round. A fix task opened from a failing run (`tests.gateBasis` `failing-from-run:<runId>`) keeps
-in its cut every block that run was red in (`failing_from_blocks`, over `_block_culprit.red_blocks`),
-whatever its change names; when that run cannot be read nothing is cut, said. Cases: `stc` (the
-cut, the phase gate's whole run, the share line and refusal, the key, a fix task's red blocks).
+in its cut the blocks it owes - `tests.failingBlocks` when it names them, else every block that run
+was red in (`failing_from_blocks`, over `_block_culprit.red_blocks`) - whatever its change names;
+when that run cannot be read, or holds a red no block can be named for, nothing is cut, said.
+Cases: `stc` (the cut, the phase gate's whole run, the share, the key, a fix task's red blocks,
+what a cut owes, a runner that runs no cut).
 
 ### `plugins/audit/scripts/governance/full-gate.py`
 `full-gate.py <manifest> [--project-dir DIR]`, or
@@ -7667,13 +7687,18 @@ the working copy and not in HEAD (`stamp_committed`, which reads the phase's own
 (`red_gate_stop`): the invariants still run and are printed beside it, with the fix-task command
 carrying the run's id for `--failing-from`, and the next `next` prints the triage again. **Unless
 its red is in staged blocks a single task turned red** (`red_block_fixes`, over `_block_culprit`):
-each red block of the run's row is run alone at the phase's base and task commits, and when every
-red block names one task, one fix task is filed per block - its files the culprit's and the suite,
-`--failing-from` the red run, so its gate's cut keeps the block - and the drive goes on to them
-(`HANDED_BACK`; through a sign-off answer, `apply_phase_answer` reads it as applied). A block no
-single task turned, more red blocks than `MAX_TRACED`, a block whose fix task was filed once
-already, or a red that cannot be traced leaves the stop as it was, carrying what the tracing read
-(`rbf1`-`rbf5`). Sign-off's other
+the tracing is a background step (`dispatch-attribution`, then `wait-attribution` while its run
+lives): `drive-phase.py attribute-red <phase> <run>` runs each red block alone at the phase's
+base and landings, keeping every reading in its record under the drive's working files
+(`attribution_path`) as it takes it, so a launch that is stopped resumes from them; it is bounded
+by `attribution_budget` over `ATTRIBUTION_LAUNCHES` launches, past which the red is the human's.
+Once it answers and every red block names one task, one fix task is filed per culprit - its files
+the culprit's and the suites, `--failing-from` the red run and `--failing-blocks` the blocks it
+owes, so its gate runs those and no other red - each filing recorded so a rerun files it once, and
+the drive goes on to them (`HANDED_BACK`; through a sign-off answer, `apply_phase_answer` reads it
+as applied). A red no block holds, a block no single task turned, more red blocks than
+`MAX_TRACED`, a block a fix task already owes (`tests.failingBlocks`), or a tracing that ended
+without an answer leaves the stop as it was, carrying what the tracing read (`rbf1`-`rbf13`). Sign-off's other
 decisions are a phase reviewer that filed nothing (`redispatch`), a runtime boot owed when
 `meta.runtimeBoot` is set and the phase touched its `appRootPath` (`runtime_boot_root`; `booted`
 or `not-reachable`, each with a reason, asked before the gate runs), a green phase gate that

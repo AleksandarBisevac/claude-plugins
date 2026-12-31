@@ -12766,6 +12766,57 @@ def _record_cases(check):
               and ff_tests("P1.2").get("gateBasis")
               == "failing-from-run:RUN-VITEST")
 
+        # ---- a fix task owing named blocks of the red: `--failing-blocks` -----
+        # A run that named two failing suites; the task owes the blocks of one.
+        fb_proj, fb_mp = mk("ff-failing-blocks", ff_manifest())
+        os.makedirs(os.path.join(fb_proj, "src"), exist_ok=True)
+        for _fb_rel in ("src/cart.test.ts", "src/spied.test.ts"):
+            with open(os.path.join(fb_proj, _fb_rel), "w") as fh:
+                fh.write("// a fixture suite\n")
+        _ff_ev.append_row(fb_proj, {
+            "v": 1, "runId": "RUN-BLOCKS", "ts": "2026-09-01T00:00:00Z",
+            "scope": "phase", "phaseId": "P1", "status": "failed",
+            "steps": [{"name": "test", "exit": 1,
+                      "failingSuites": ["src/cart.test.ts",
+                                        "src/spied.test.ts"],
+                      "failingSuitesBasis": ("the 2 suite file(s) vitest "
+                                             "named as failing, read from "
+                                             "vitest's FAIL <file> line(s)")}]})
+        code_fb, txt_fb = run(
+            ["add", "Fix the cart block", "--phase", "P1",
+             "--project-dir", fb_proj, "--failing-from", "RUN-BLOCKS",
+             "--failing-blocks", "src/cart.test.ts=a-block,b-block",
+             "--tests-mode", "gate-only"])
+        fb_tests = (task_in(fb_mp, "P1.2") or {}).get("tests") or {}
+        check("ff1c a fix task naming the blocks it owes (`--failing-blocks`) "
+              "is gated on that suite alone - not every suite the run named - "
+              "and records the blocks it owes: %r"
+              % ((code_fb, fb_tests.get("gate"), fb_tests.get("failingBlocks"),
+                  txt_fb[-200:]),),
+              code_fb == 0
+              and fb_tests.get("gate") == ["lint", "vitest run src/cart.test.ts"]
+              and fb_tests.get("failingBlocks")
+              == {"src/cart.test.ts": ["a-block", "b-block"]})
+        fb_refused = [run(["add", "Fix again", "--phase", "P1",
+                           "--project-dir", fb_proj, "--tests-mode",
+                           "gate-only"] + extra)
+                      for extra in (
+                          ["--failing-blocks", "src/cart.test.ts=a-block"],
+                          ["--failing-from", "RUN-BLOCKS",
+                           "--failing-blocks", "src/other.test.ts=a-block"],
+                          ["--failing-from", "RUN-BLOCKS",
+                           "--failing-blocks", "src/cart.test.ts"],
+                          ["--failing-from", "RUN-BLOCKS",
+                           "--failing-blocks", "src/cart.test.ts=a-block",
+                           "--failing-blocks", "src/cart.test.ts=b-block"])]
+        check("ff1d a `--failing-blocks` that cannot be honoured is refused and "
+              "adds nothing - without --failing-from, a suite the run did not "
+              "name as failing, no labels, a suite given twice: %r"
+              % ([(c, t[-160:]) for c, t in fb_refused],),
+              [c for c, _t in fb_refused] == [2] * 4
+              and all("--failing-blocks" in t for _c, t in fb_refused)
+              and task_in(fb_mp, "P1.3") is None)
+
         # ---- a suite the fix task DECLARES joins the union too ---------------
         # A project of its own, so the task ids the cases below read in
         # `ff_proj` stay where they are. The source among the files is no
@@ -17389,7 +17440,8 @@ def _batch_remedy_cases(check, project, batch, tree_bytes):
                   task_edit(fixes=["finding-a"])),
         "title": ("a title", "tasks[].title", task_edit(title="a title")),
     }
-    keyless = {"bug": "B1", "introduces": "sym", "failing_from": "run1"}
+    keyless = {"bug": "B1", "introduces": "sym", "failing_from": "run1",
+               "failing_blocks": "tests/test_x.py=a-block"}
     parser = M.build_parser()
     option = dict((a.dest, a.option_strings[0]) for a in parser._actions
                   if a.option_strings)
@@ -26936,6 +26988,8 @@ _LR_SAMPLES = {
     "pair": ("P1-R1=BUG-1,P1-R2=BUG-2", ["P1-R1=BUG-1", "P1-R2=BUG-2"]),
     "held": ("lint,test", ["lint", "test"]),
     "object": ('{"kind":"wait","ms":0}', ['{"kind":"wait"', '"ms":0}']),
+    "blocks": ("tests/test_x.py=a-block,b-block",
+               ["tests/test_x.py=a-block", "b-block"]),
 }
 
 
@@ -26994,10 +27048,12 @@ def _list_flag_cases(check):
             if reading == "split":
                 if refusal is not None or values.get(dest) != parts:
                     bad.append((dest, reading, values.get(dest), refusal))
-            elif reading in ("held", "object"):
+            elif reading in ("held", "object", "blocks"):
                 # Names an entry the field already holds and stores nothing:
                 # the door that holds the field answers held or not held. An
-                # `object` value is one JSON object, whose commas are its own.
+                # `object` value is one JSON object, whose commas are its own,
+                # and a `blocks` value one suite's labels, whose commas
+                # separate them.
                 if refusal is not None or values.get(dest) != [joined]:
                     bad.append((dest, reading, values.get(dest), refusal))
             elif refusal is None or flags[dest] not in refusal \
@@ -27005,8 +27061,8 @@ def _list_flag_cases(check):
                     or joined in (values.get(dest) or []):
                 bad.append((dest, reading, values.get(dest), refusal))
         check("lr3 every row, driven through the reader with a comma-joined "
-              "value: a `split` row returns the parts, a `held` or `object` row the value "
-              "as given, every other row refuses "
+              "value: a `split` row returns the parts, a `held`, `object` or "
+              "`blocks` row the value as given, every other row refuses "
               "the value naming its flag and each part, and none returns the "
               "joined string; rows that did not: %r" % (bad,),
               bad == [] and len(M.LIST_FLAG_READINGS) > 0)

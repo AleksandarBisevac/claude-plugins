@@ -664,11 +664,9 @@ def task_gate_required_setting(config):
     return executor_paths(config, "taskGateRequired")
 
 
-# The share of a staged suite's blocks past which a task gate's cut of it is
-# said to be most of the suite (`executor.taskGateBlockShare`). Half: past it
-# the cut saves less of the suite than it leaves, which a reader deciding
-# whether the task gate measured much is owed. It changes only that line - the
-# cut runs either way, and the phase gate runs the suite whole.
+# The share of a staged suite's blocks past which a task gate runs the suite
+# whole rather than cut (`executor.taskGateBlockShare`). Half: past it the cut
+# saves less of the suite than it leaves owed to the phase gate.
 TASK_GATE_BLOCK_SHARE_DEFAULT = 0.5
 
 

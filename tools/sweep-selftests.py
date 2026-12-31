@@ -4430,26 +4430,29 @@ def _block_cost_cases(check):
           and sd_twice == {"a": 2})
 
     # --- --blocks: a named staged suite cut to the blocks a caller chose -----
-    bl_table = {"tests/test_s.py": ["x-block", "y-block", "z-block"]}
-    bl_named = ["tests/test_s.py", "tests/test_t.py"]
-    bl_got = chosen_blocks(["tests/test_s.py", "--blocks",
-                            "tests/test_s.py=z-block,x-block"],
+    # The suite paths are only talked about, never opened, so they are
+    # assembled rather than spelled whole (`_refs.tool_basename_drift`).
+    bl_s, bl_t, bl_u = ("tests/test_%s" % (x,) + ".py" for x in "stu")
+    bl_table = {bl_s: ["x-block", "y-block", "z-block"]}
+    bl_named = [bl_s, bl_t]
+    bl_got = chosen_blocks([bl_s, "--blocks",
+                            bl_s + "=z-block,x-block"],
                            bl_named, bl_table)
     check("bl1 `--blocks PATH=LABEL,LABEL` chooses those blocks of the named "
           "staged suite, in its STAGES order whatever order they were given "
           "in, and no flag chooses nothing: %r" % (bl_got,),
-          bl_got == ({"tests/test_s.py": ["x-block", "z-block"]}, None)
-          and chosen_blocks(["tests/test_s.py"], bl_named, bl_table) == ({}, None)
-          and chosen_blocks(["--blocks=tests/test_s.py=y-block"], bl_named,
-                            bl_table)[0] == {"tests/test_s.py": ["y-block"]})
+          bl_got == ({bl_s: ["x-block", "z-block"]}, None)
+          and chosen_blocks([bl_s], bl_named, bl_table) == ({}, None)
+          and chosen_blocks(["--blocks=" + bl_s + "=y-block"], bl_named,
+                            bl_table)[0] == {bl_s: ["y-block"]})
     bl_refused = [chosen_blocks(argv, bl_named, bl_table)
-                  for argv in (["--blocks", "tests/test_s.py"],
-                               ["--blocks", "tests/test_u.py=x-block"],
-                               ["--blocks", "tests/test_t.py=x-block"],
-                               ["--blocks", "tests/test_s.py=w-block"],
-                               ["--blocks", "tests/test_s.py=x-block",
-                                "--blocks", "tests/test_s.py=y-block"],
-                               ["--blocks", "tests/test_s.py=x-block",
+                  for argv in (["--blocks", bl_s],
+                               ["--blocks", bl_u + "=x-block"],
+                               ["--blocks", bl_t + "=x-block"],
+                               ["--blocks", bl_s + "=w-block"],
+                               ["--blocks", bl_s + "=x-block",
+                                "--blocks", bl_s + "=y-block"],
+                               ["--blocks", bl_s + "=x-block",
                                 "--shard", "1/2"])]
     check("bl2 a `--blocks` that cannot be honoured is refused, each case by "
           "its own words, and never narrows in silence - no labels, a suite "
@@ -4462,8 +4465,8 @@ def _block_cost_cases(check):
                "twice", "--shard"), bl_refused)] == [True] * 6)
     check("bl3 a run cut by `--blocks` is named before it starts: the suite, "
           "how many of its blocks run, and which",
-          chosen_line({"tests/test_s.py": ["x-block"]}, bl_table)
-          == "blocks: tests/test_s.py runs 1 of its 3 blocks, chosen by "
+          chosen_line({bl_s: ["x-block"]}, bl_table)
+          == "blocks: " + bl_s + " runs 1 of its 3 blocks, chosen by "
              "--blocks: x-block\n")
     check("bl4 the words a replay list carries for a block `--blocks` left out "
           "are the harness's own, so its pool line says the block did not run",

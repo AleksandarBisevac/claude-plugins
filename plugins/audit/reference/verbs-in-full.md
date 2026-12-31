@@ -293,6 +293,12 @@ per add is the class of error the script exists to delete.
      failing, unioned with this task's `--tests-add` paths, in the phase's
      path-scoped spelling. See *A failed-first fix task is gated on what the run
      named* below for the refusals and the fall-through.
+   - `--failing-blocks SUITE=LABEL[,LABEL]` (repeatable, with `--failing-from`) — the
+     staged blocks of that run's red this task owes, kept as `tests.failingBlocks`: its
+     gate's suites are theirs, and its gate runs those blocks of the run's red and no
+     other. The drive passes it when it traces a red phase gate to the task that turned
+     each block red, one fix task per culprit; a suite the run did not name as failing
+     is refused.
    - `--model` (default `sonnet` — the floor for all fix work; the script escalates
      `risk: high` to `opus` when no model is passed; do NOT use `haiku` for
      audit-fix work), `--risk` (`low`/`med`/`high`).
