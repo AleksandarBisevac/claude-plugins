@@ -20885,18 +20885,12 @@ def widen_facts(ctx, manifest, task_id, paths):
         owned = dict((p, TREES_UNREAD % (_clip(str(exc), 80),)) for p in paths)
     wave = held_wave(ctx) or {}
     by_id = _mio.tasks_by_id(manifest)
-    also = set(t for t in wave.get("tasks") or []
-               if (by_id.get(t) or {}).get("status") not in _mio.TERMINAL)
-    also.update(trees or ())
-    also.discard(task_id)
-    held = [(entry, row["taskId"], _task_outputs.covers) for entry, rows in sorted(
-        hc.declared_task_map(manifest, also=sorted(also)).items()) for row in rows] \
-        + [(pattern, tid, _task_outputs.output_covers)
-           for pattern, tid in hc.declared_outputs(manifest, also=sorted(also))]
-    for path in paths:
-        for entry, tid, matches in held:
-            if tid != task_id and path not in owned and matches(entry, path):
-                owned[path] = tid
+    also = _autonomy.live_others(task_id, wave.get("tasks"), dict(
+        (tid, (t or {}).get("status")) for tid, t in by_id.items()), trees)
+    for path, tid in _autonomy.held_by_others(
+            paths, task_id, hc.declared_task_map(manifest, also=also),
+            hc.declared_outputs(manifest, also=also)).items():
+        owned.setdefault(path, tid)
     declared = list((by_id.get(task_id) or {}).get("files") or [])
     tree = (trees or {}).get(str(task_id))
     return {"owned": owned, "declared": declared,
