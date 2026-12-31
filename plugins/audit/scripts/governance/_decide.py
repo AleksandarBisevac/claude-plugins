@@ -285,6 +285,7 @@ SIGNAL_VERBS = {
     "wait-writer": "wait", "decide-writer-committed": "ask",
     "dispatch-gate": "dispatch", "wait-gate": "wait",
     "dispatch-base": "dispatch", "wait-base": "wait",
+    "dispatch-attribution": "dispatch", "wait-attribution": "wait",
     "dispatch-proof": "dispatch", "wait-proof": "wait",
     "dispatch-reviewer-session": "dispatch", "wait-reviewer-session": "wait",
     "dispatch-validation": "dispatch", "wait-validation": "wait",

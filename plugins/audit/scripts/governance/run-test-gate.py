@@ -104,6 +104,7 @@ import argparse
 import ast
 import contextlib
 import filecmp
+import hashlib
 import json
 import os
 import posixpath
@@ -2039,6 +2040,30 @@ _NO_VERDICT_SIGNATURES = (
 )
 
 
+# The exit the project's sweep (`_runner_collects.SWEEP_SCRIPT`) refuses its
+# command line with, having run nothing: an option it does not know, a path it
+# will not run, a live mutation marker. Its red is exit 1 with a summary.
+SWEEP_USAGE_EXIT = 2
+
+
+def sweep_usage_refusal(code, body, command):
+    """The basis for reading a sweep step that exited `SWEEP_USAGE_EXIT` with
+    no summary as `could-not-run`, or None: the sweep refused the command line
+    it was handed - an older sweep handed an option it lacks among them - and
+    graded nothing, so no red of it is the work's."""
+    if code != SWEEP_USAGE_EXIT or not command:
+        return None
+    words = _phases.gate_entry_commands(command)
+    if len(words) != 1 or not _suite_cmd._runs_sweep(words[0]):
+        return None
+    if _ro.sweep_summary(body) is not None:
+        return None
+    said = [ln.strip() for ln in body.splitlines() if ln.strip()]
+    return ("the project's sweep refused its command line: exit %d, its usage "
+            "code, and no summary - it ran nothing%s"
+            % (code, " (%r)" % (said[-1][:160],) if said else ""))
+
+
 def no_verdict_signature(exit_code, text, command=None):
     """The basis for reading a non-zero step as `could-not-run`, or None.
 
@@ -2059,6 +2084,9 @@ def no_verdict_signature(exit_code, text, command=None):
     body = text or ""
     if code == 0 or wrapper_words(command) or reached_a_verdict(body, command):
         return None
+    refused = sweep_usage_refusal(code, body, command)
+    if refused:
+        return refused
     for what, codes, pattern in _NO_VERDICT_SIGNATURES:
         hit = pattern.search(body) if code in codes else None
         if hit:
@@ -3535,14 +3563,16 @@ task_gate_block_share_setting = _config_rules.task_gate_block_share_setting
 # step naming a staged suite (`_harness.staged_main` over a `STAGES` table) that
 # is one of the task's changed files, or the own suite of a changed module
 # (`_impact.suite_stems`), runs only the blocks `_gate_blocks.select_blocks`
-# names for the change - the suite's changed cases and the blocks naming what
-# changed in the module - through the sweep's `--blocks PATH=LABEL,...`, so the
-# sweep's scratch directories and its block pool still run them. Measured on
+# names for the change - each block with its stated relation to it - through
+# the sweep's `--blocks PATH=LABEL,...`, so the sweep's scratch directories and its block pool still run them. Measured on
 # the drive's own suite before this existed: a task touching the drive ran all
 # of its blocks on every gate round, the largest share of every task gate's
-# time. The phase gate never cuts (`args.task` is None there), so every block a
-# task gate left out runs at sign-off over the final tree. A suite the reading
-# cannot cut runs whole, said; the cut is in the reuse identity
+# time. The phase gate never cuts (`args.task` is None there), and every suite
+# a task gate cut is recorded as owed to it the way a deferred suite is
+# (`owe_cuts`), so its run runs it whole over the final tree and sign-off
+# refuses a run that did not; a plan whose phase gate could not be made to run
+# it cuts nothing (`cut_owable`). A suite the reading cannot relate runs whole,
+# said; the cut is in the reuse identity
 # (`reuse_identity`'s `blocks`), so a cut verdict is never repeated as a whole
 # suite's.
 def _git_show(tree, rel):
@@ -3580,6 +3610,53 @@ def _owners(suite, modules):
     return [m for m in modules if stem in _impact.suite_stems(m)]
 
 
+# The words the project's sweep's `--help` carries when it runs a cut
+# (`tools/sweep-selftests.py`'s usage line for `--blocks`). A sweep at the tree
+# under test that does not print them - an older runner, another project's - is
+# never handed `--blocks`: it would refuse the option and grade nothing.
+BLOCKS_USAGE = "--blocks PATH=LABEL"
+# How long the `--help` question may take; it prints and exits.
+BLOCKS_PROBE_SECONDS = 30
+
+
+def blocks_supported(tree, command, seen):
+    """`(True, None)` when the sweep `command` names runs a cut at `tree` - its
+    `--help` names `BLOCKS_USAGE` - else `(False, why)`. Asked once per runner
+    content: `seen` maps the runner file's digest to the answer, so a run asks
+    each runner once however many steps name it."""
+    words = (_phases.gate_entry_commands(command) or [[]])[0]
+    prefix = _suite_cmd._interpreter_prefix(words) or []
+    if len(words) <= len(prefix):
+        return False, "the step names no runner to ask about --blocks"
+    program = words[len(prefix)]
+    path = program if os.path.isabs(program) else os.path.join(
+        tree, *program.replace("\\", "/").split("/"))
+    try:
+        with open(path, "rb") as fh:
+            key = hashlib.sha256(fh.read()).hexdigest()
+    except (IOError, OSError):
+        return False, "the runner %s cannot be read at the tree under test" % (
+            program,)
+    if key not in seen:
+        try:
+            done = subprocess.run(list(prefix) + [program, "--help"], cwd=tree,
+                                  stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT,
+                                  timeout=BLOCKS_PROBE_SECONDS)
+        except (OSError, subprocess.SubprocessError) as exc:
+            seen[key] = (False, "the runner %s could not be asked whether it "
+                                "runs a cut (%s)" % (program,
+                                                     exc.__class__.__name__))
+        else:
+            text = done.stdout.decode("utf-8", "replace")
+            seen[key] = ((True, None) if done.returncode == 0
+                         and BLOCKS_USAGE in text else (
+                False, "the runner %s at the tree under test does not name "
+                       "`%s` in its --help, so it cannot run a cut"
+                       % (program, BLOCKS_USAGE)))
+    return seen[key]
+
+
 def staged_cuts(tree, commands, changed, share, owed=None):
     """`(commands, cuts, lines)` - the task gate's `commands` with each sweep
     step over a staged suite the change holds cut to that suite's blocks
@@ -3587,17 +3664,27 @@ def staged_cuts(tree, commands, changed, share, owed=None):
     `[[suite, [labels]]]` in step order, and the lines saying what each suite
     runs and why. `changed` is the task's changed paths, relative to `tree`;
     `share` is `executor.taskGateBlockShare`. A step naming no such suite comes
-    back as it went in.
+    back as it went in, and so does one whose runner at `tree` runs no cut
+    (`blocks_supported`), said.
 
     `owed` is `{suite: [labels]}`, the blocks the run a fix task was opened
     from failed in (`failing_from_blocks`): each runs in that suite's cut
     whatever the change names, so a fix task's gate always runs the red it
     was filed for - a fix need not touch a name the red block reads."""
+    # Every changed module but a suite: a test-support module under the
+    # tests directory is one, and `_gate_blocks.select_blocks` relates each
+    # the suite or its own module imports.
     modules = [p for p in changed or [] if p.endswith(".py")
-               and not _phases.is_suite_path(p)]
+               and not _impact.is_suite(p)]
     owed = owed or {}
     held = set(changed or []) | set(owed)
     out, cuts, lines, picked = [], [], [], {}
+    texts, asked = {}, {}
+
+    def texts_of(path):
+        if path not in texts:
+            texts[path] = (_git_show(tree, path), _tree_text(tree, path) or "")
+        return texts[path]
     for name, command in commands or []:
         flags = []
         for suite in sweep_suites(command) or []:
@@ -3609,10 +3696,15 @@ def staged_cuts(tree, commands, changed, share, owed=None):
                 rows = None if text is None else _staged_cases_rows(text)
                 if rows is None:
                     continue
+                able, why = blocks_supported(tree, command, asked)
+                if not able:
+                    picked[suite] = {"blocks": None}
+                    lines.append("blocks: %s runs whole - %s" % (suite, why))
+                    continue
                 picked[suite] = _gate_blocks.select_blocks(
                     suite, _git_show(tree, suite), text,
-                    [(m, _git_show(tree, m), _tree_text(tree, m) or "")
-                     for m in owners], share=share)
+                    [(m,) + texts_of(m) for m in modules], share=share,
+                    owners=owners)
                 lines.extend(picked[suite]["lines"])
                 red = [lab for lab, _fn in rows
                        if lab in (owed.get(suite) or ())]
@@ -3632,17 +3724,59 @@ def staged_cuts(tree, commands, changed, share, owed=None):
     return out, cuts, lines
 
 
+def cut_owable(manifest, phase_id):
+    """None when the phase gate can be made to run whatever a task gate cuts
+    away - the phase declares a gate entry and the plan records the subset
+    spelling (`_affected_tests.defers_everything`), the guarantee a deferred
+    suite rests on - else the sentence saying why it cannot, and then no
+    suite is cut."""
+    phase = _phase_by_id(manifest, phase_id) or {}
+    if _affected.defers_everything(_mio.gate_entries(phase, None)[0], phase,
+                                   manifest.get("meta")):
+        return None
+    return ("the phase declares no gate entry or the plan records no subset "
+            "spelling (meta.phaseGate.derived.spelling), so the phase gate "
+            "could not be made to run the blocks a cut leaves out")
+
+
+def owe_cuts(info, cuts):
+    """The affected answer `info` with every suite of `cuts` (`staged_cuts`)
+    added to what the run defers to the phase gate (`_evidence_io.DEFERRED_KEY`):
+    a cut suite's left-out blocks are owed to it exactly as a deferred suite
+    is - the phase gate's run runs each its entries do not
+    (`deferred_signoff_steps`), and sign-off refuses one no run covered
+    (`_affected_tests.deferred_signoff_refusal`)."""
+    if not cuts:
+        return info
+    key = _ev.DEFERRED_KEY
+    held = list((info or {}).get(key) or [])
+    held += [suite for suite, _labels in cuts if suite not in held]
+    return dict(info or {}, **{key: held})
+
+
 def failing_from_blocks(project, manifest_path, task, tree):
-    """`(owed, why)` - `{suite: [labels]}`, the staged blocks red in the run a
-    fix task was opened from (its `tests.gateBasis` is
-    `failing-from-run:<runId>`), and None; `({}, None)` for a task opened from
-    no run; `(None, why)` when that run cannot be read, or a failure of it no
-    block can be named for - then nothing is cut, since the red the task was
-    filed for could be left out."""
-    basis = str(((task or {}).get("tests") or {}).get("gateBasis") or "")
+    """`(owed, why)` - `{suite: [labels]}`, the staged blocks a fix task owes
+    of the run it was opened from (its `tests.gateBasis` is
+    `failing-from-run:<runId>`), and None: the blocks its
+    `tests.failingBlocks` names (`_manifest_vocab.FAILING_BLOCKS_KEY`) - the
+    red traced to the one task it fixes - else every block red in that run.
+    `({}, None)` for a task opened from no run; `(None, why)` when that run
+    cannot be read, or a failure of it no block can be named for - a linter,
+    a JS run, a step that timed out - and then nothing is cut, since the red
+    the task was filed for could be left out."""
+    tests = (task or {}).get("tests") or {}
+    basis = str(tests.get("gateBasis") or "")
     word, sep, run_id = basis.partition(":")
     if word != "failing-from-run" or not sep:
         return {}, None
+    named = tests.get(_vocab.FAILING_BLOCKS_KEY)
+    if isinstance(named, dict) and named:
+        if not all(isinstance(v, list) and v and all(
+                isinstance(x, str) for x in v) for v in named.values()):
+            return None, ("tests.%s is not {suite: [label]}, so the blocks "
+                          "this fix task owes cannot be read"
+                          % (_vocab.FAILING_BLOCKS_KEY,))
+        return dict((str(k), list(v)) for k, v in named.items()), None
     try:
         read = _ev.read_rows(project, manifest_path=manifest_path)
     except Exception as exc:                                   # noqa: BLE001
@@ -9285,9 +9419,15 @@ def _answer(args, out):
         else:
             cut_commands, cuts, cut_said = staged_cuts(
                 tree or project, commands, changed, block_share, owed=owed)
-            cut_published = [now for (_n, now), (_m, was)
-                             in zip(cut_commands, commands) if now != was]
-            commands = cut_commands
+            owable = cut_owable(manifest, args.phase) if cuts else None
+            if owable is not None:
+                cut_said = ["blocks: no staged suite is cut - %s, so each runs "
+                            "whole" % (owable,)]
+            else:
+                cut_published = [now for (_n, now), (_m, was)
+                                 in zip(cut_commands, commands) if now != was]
+                commands = cut_commands
+                affected_info = owe_cuts(affected_info, cuts)
         if not args.as_json:
             for line in cut_said:
                 out("[run-test-gate] %s" % (line,))

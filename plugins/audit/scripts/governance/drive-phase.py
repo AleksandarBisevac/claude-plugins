@@ -694,6 +694,16 @@ STEPS = {
                 "at %(since)s; no reading left since%(waited)s",
         "rule": ("Started: wait for it to exit, then next. Not started: run "
                  "the run: line --explain prints, in the background.",)},
+    "dispatch-attribution": {
+        "line": "dispatch drive-phase.py attribute-red %(phase)s %(run)s: the "
+                "red phase gate's blocks traced to the tasks that turned them "
+                "red, in the background",
+        "rule": (WRITER_RULE,)},
+    "wait-attribution": {
+        "line": "wait %(phase)s: the tracing of red run %(run)s was handed out "
+                "at %(since)s; no answer recorded since",
+        "rule": ("Started: wait for it to exit, then next. Not started: run "
+                 "the run: line --explain prints, in the background.",)},
     "dispatch-reviewer-session": {
         "line": "dispatch run-agent-session.py --role reviewer --task %(task)s "
                 "--model %(model)s (%(why)s) prompt=%(prompt)s",
@@ -1099,6 +1109,10 @@ STARTS_BY_STEP = {
     "wait-gate": ("a gate run", "the run's record"),
     "dispatch-base": ("a base measurement", "its progress and result records"),
     "wait-base": ("a base measurement", "its progress and result records"),
+    "dispatch-attribution": ("the tracing of a red phase gate's blocks",
+                             "its record, and one probe worktree it removes"),
+    "wait-attribution": ("the tracing of a red phase gate's blocks",
+                         "its record, and one probe worktree it removes"),
     "dispatch-proof": ("a red-first proof",
                        "its outcome on the writer's hand-out"),
     "wait-proof": ("a red-first proof", "its outcome on the writer's hand-out"),
@@ -24182,19 +24196,67 @@ def chosen_phase_gate(ctx, phase, head, named=()):
                            "phase gate")
 
 
-def red_block_fixes(ctx, phase, out, err):
-    """`(filed, lines)` for a red phase gate whose red is in staged blocks:
-    each red block run alone at the phase's task commits (`_block_culprit`)
-    and, when every one names the one task that turned it red, one fix task
-    filed per block against that task - `filed` the ids. `filed` is None, and
-    `lines` say why, when any block names no single task, a fix task for the
-    block was filed before, or the red cannot be traced; then the red stays
-    the human's, as every red phase gate was. `([], [])` for a red holding no
-    staged block, or a gate that recorded no run."""
-    run = _RUN_ID.search(out + err)
-    if run is None:
-        # A gate that recorded no run left no failing cases to place.
-        return [], []
+# --- a red phase gate traced to the tasks that turned its blocks red ------------
+# A RED HELD IN STAGED BLOCKS IS TRACED IN THE BACKGROUND (`ATTRIBUTE_VERB`).
+# Each red block runs at a handful of the phase's landings, each run as long as
+# the block takes, so the tracing is a child of its own the drive dispatches and
+# waits on like a gate run (`dispatch-attribution`, `wait-attribution`) rather
+# than a wait inside `next`. Its record (`attribution_path`, keyed by the phase
+# and the measured red run) holds every reading it took, so a run that was
+# killed resumes where it stopped (`_block_culprit.block_probe`'s memo); the
+# time it spends is summed over every launch and held to one budget; the
+# worktrees a killed run left are removed when the next starts
+# (`_block_culprit.sweep_stale`); and a stop signal tears its probe down
+# before it ends. When every red block names the one task that turned it red,
+# one fix task is filed per culprit, owing exactly its blocks
+# (`--failing-blocks`); anything else - a block no single task turned, a
+# reading that did not repeat, a red the tracing cannot place - is the
+# human's, with what the tracing read.
+ATTRIBUTE_VERB = "attribute-red"
+ATTRIBUTION_DIRNAME = "attribution"
+# How many times one red run's tracing is launched before a run that keeps
+# ending without an answer leaves the red to the human: a kill resumes from the
+# record, so a second and third launch cost only what the first had not read.
+ATTRIBUTION_LAUNCHES = 3
+
+
+def attribution_budget():
+    """The seconds one red run's tracing may spend over every launch: the
+    bound one sign-off step is held to (`SIGNOFF_STEP_SECONDS`), so tracing a
+    red costs no more than the phase gate's own run was allowed."""
+    return SIGNOFF_STEP_SECONDS
+
+
+def attribution_path(ctx, run_id):
+    """The record of the tracing of red run `run_id`, among the drive's working
+    files, in a directory of its own."""
+    name = _lock_alphabet("%s.%s" % (ctx["phase"], run_id))
+    return os.path.join(drive_dir(ctx), ATTRIBUTION_DIRNAME, name + ".json")
+
+
+def read_attribution(path):
+    """The tracing's record at `path`, `{}` when none was written; a record
+    that will not read raises ValueError naming it."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            body = json.load(fh)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        raise ValueError("the tracing's record %s cannot be read (%s); remove it "
+                         "and run next again" % (path, exc))
+    return body if isinstance(body, dict) else {}
+
+
+def red_block_plan(ctx, phase, out, err):
+    """`(plan, lines)` for a red phase gate: `plan` is `{run, blocks, base,
+    commits, rel}` when its red is in staged blocks the tracing can run, `{}`
+    for a red holding no staged block or a gate that recorded no run, and None
+    when the red stays the human's - `lines` say why: a red no block can be
+    named for, more blocks than are traced, a block a fix task already owes
+    (it was handed back once and is red again), or no base to run from."""
+    if _RUN_ID.search(out + err) is None:
+        return {}, []
     row = gate_row(ctx, out + err)
     if row is None:
         return None, ["attribution: the red run's recorded row cannot be read, "
@@ -24209,20 +24271,26 @@ def red_block_fixes(ctx, phase, out, err):
             return None
     blocks, unplaced = _culprit.red_blocks(row.get("steps"), text_of)
     if not blocks and not unplaced:
-        return [], []
+        return {}, []
     if unplaced:
-        return None, ["attribution: %s" % (why,) for why in unplaced[:3]]
+        return None, ["attribution: %s" % (why,) for why in unplaced[:3]] + (
+            ["attribution: and %d more red the tracing cannot place"
+             % (len(unplaced) - 3,)] if len(unplaced) > 3 else [])
     if len(blocks) > _culprit.MAX_TRACED:
         return None, ["attribution: %d blocks are red, more than the %d traced "
                       "one by one, so the red is wide and is the human's"
                       % (len(blocks), _culprit.MAX_TRACED)]
-    titles = set(str(t.get("title") or "") for t in _tasks(phase))
-    again = [b for b in blocks if _culprit.FIX_TITLE % (b["label"], b["suite"])
-             in titles]
+    owing = dict(((suite, label), t.get("id")) for t in _tasks(phase)
+                 for suite, labels in ((t.get("tests") or {}).get(
+                     _vocab.FAILING_BLOCKS_KEY) or {}).items()
+                 for label in labels if isinstance(labels, list))
+    again = [b for b in blocks if (b["suite"], b["label"]) in owing]
     if again:
-        return None, ["attribution: block %s of %s was traced and handed back "
-                      "once and is red again, so it is the human's"
-                      % (again[0]["label"], again[0]["suite"])]
+        return None, ["attribution: block %s of %s is owed by fix task %s, "
+                      "which was handed it once, and is red again, so it is "
+                      "the human's" % (again[0]["label"], again[0]["suite"],
+                                       owing[(again[0]["suite"],
+                                              again[0]["label"])])]
     base = phase.get("baseRef")
     if not base:
         return None, ["attribution: phase.baseRef is absent, so there is no "
@@ -24233,49 +24301,220 @@ def red_block_fixes(ctx, phase, out, err):
     hc = _loader.load_hooks_config(modname="audit__config")
     top = hc.checkout_top(ctx["gitRoot"]) or ctx["gitRoot"]
     rel = _posix_rel(os.path.relpath(ctx["project"], top))
-    traced = _culprit.trace(blocks, base, commits, lambda suite, label: (
-        _culprit.block_probe(ctx["gitRoot"], "" if rel == "." else rel, suite,
-                             label, [sys.executable])))
-    lines = ["attribution: %s" % (ln,) for ln in left]
+    return {"run": row.get("runId"), "blocks": blocks, "base": base,
+            "commits": commits, "left": left,
+            "rel": "" if rel == "." else rel}, []
+
+
+def attribution_argv(ctx, run_id):
+    """The background tracing's command, every path absolute."""
+    return ["python3", _loader.script_path("drive-phase.py"), ATTRIBUTE_VERB,
+            ctx["phase"], run_id, os.path.abspath(ctx["manifest"]),
+            "--project-dir", os.path.abspath(ctx["project"])]
+
+
+def attribution_said(ctx, run_id, argv, why=None):
+    """The dispatch of the background tracing of red run `run_id`."""
+    return background_dispatch(
+        "dispatch-attribution", ctx["phase"], argv,
+        step_text("dispatch-attribution", phase=ctx["phase"], run=run_id),
+        "the red blocks of run %s, traced in the background" % (run_id,), why)
+
+
+def attribution_wait_said(ctx, run_id, since, argv, pid=None):
+    """The wait on the tracing of red run `run_id` launched at `since`: its
+    run alive as `pid`, or - with no pid - no run recorded its start, when
+    the command is shown again to be started by hand."""
+    state = ("started (pid %s)" % (pid,) if pid else
+             "not started: no run records its start since %s" % (since,))
+    return background_wait(
+        "wait-attribution", ctx["phase"], step_text(
+            "wait-attribution", phase=ctx["phase"], run=run_id, since=since)
+        + ["  %s" % (state,)],
+        ("the tracing of run %s runs (pid %s)" % (run_id, pid) if pid else
+         "no tracing of run %s started since %s" % (run_id, since)),
+        "next %s" % (ctx["phase"],), argv, show=not pid)
+
+
+def attribution_step(ctx, plan, path, record):
+    """The dispatch or the wait for the tracing of `plan`'s red run whose
+    record `record` (at `path`) is not done, or None once a run that keeps
+    ending without an answer was marked done with why: launched when no
+    record is there, or when its run ended part way and launches remain; a
+    wait while its run is alive, or while nothing records its start."""
+    argv = attribution_argv(ctx, plan["run"])
+    run_id = plan["run"]
+    pid = record.get("pid")
+    if record and not record.get("ran"):
+        return attribution_wait_said(ctx, run_id, record.get("at"), argv)
+    if record and pid and _locks.pid_alive(pid):
+        return attribution_wait_said(ctx, run_id, record.get("at"), argv, pid)
+    launches = int(record.get("launches") or 0)
+    spent = float(record.get("spent") or 0)
+    if launches >= ATTRIBUTION_LAUNCHES or spent >= attribution_budget():
+        write_json_atomic(path, dict(record, done=True, traced=[], why=(
+            "the tracing of run %s ended without an answer after %d launch(es) "
+            "and %d s of its %d s budget, so the red is the human's"
+            % (run_id, launches, spent, attribution_budget()))))
+        return None
+    write_json_atomic(path, dict(record, run=run_id, launches=launches + 1,
+                                 at=_utc_stamp(), argv=argv, ran=False,
+                                 done=False, pid=None))
+    return attribution_said(
+        ctx, run_id, argv, "each red block runs at several of the phase's "
+        "landings"
+        + (", resumed from the %d reading(s) the last launch kept" % (
+            sum(len(v) for m in (record.get("probes") or {}).values()
+                for v in m.values()),) if record.get("probes") else ""))
+
+
+def red_block_fixes(ctx, phase, out, err):
+    """`(filed, lines, step)` for a red phase gate whose red is in staged
+    blocks: the tracing's dispatch or wait as `step` while it has not
+    answered (`attribution_step`); once it has, when every block names the one
+    task that turned it red, one fix task filed per culprit owning exactly
+    its blocks - `filed` the ids. `filed` is None, and `lines` say why, when a
+    block names no single task, the red cannot be traced, or a filing was
+    refused; then the red stays the human's. `([], [], None)` for a red
+    holding no staged block, or a gate that recorded no run."""
+    plan, lines = red_block_plan(ctx, phase, out, err)
+    if plan is None:
+        return None, lines, None
+    if not plan:
+        return [], [], None
+    path = attribution_path(ctx, plan["run"])
+    record = read_attribution(path)
+    if not record.get("done"):
+        step = attribution_step(ctx, plan, path, record)
+        if step is not None:
+            return None, lines, step
+        record = read_attribution(path)
+    lines = ["attribution: %s" % (ln,) for ln in record.get("left") or []]
+    traced = record.get("traced") or []
     for one in traced:
         lines += ["attribution: %s of %s - %s" % (one["label"], one["suite"], ln)
-                  for ln in one["lines"]]
-    if any(one["culprit"] is None for one in traced):
-        return None, lines
-    by_id = dict((t.get("id"), t) for t in _tasks(phase))
-    filed = []
+                  for ln in one.get("lines") or []]
+    if record.get("why"):
+        lines.append("attribution: %s" % (record["why"],))
+    if record.get("why") or not traced or any(
+            not one.get("culprit") for one in traced):
+        return None, lines, None
     for one in traced:
-        title, files, description = _culprit.fix_task(
-            one, by_id.get(one["culprit"][0]) or {}, run.group(1))
-        got, stop = _verb_with_text(ctx, "audit-task.py", [
-            "add", title, ctx["manifest"], "--phase", phase["id"],
-            "--project-dir", ctx["project"], "--files", ",".join(files),
-            "--failing-from", run.group(1), "--json"], "--description",
-            description)
+        one["culprit"] = tuple(one["culprit"])
+    by_id = dict((t.get("id"), t) for t in _tasks(phase))
+    filed = dict(record.get("filed") or {})
+    for tid, sha, blocks in _culprit.by_culprit(traced):
+        if tid in filed:
+            continue
+        title, files, description, owed = _culprit.fix_task(
+            tid, sha, blocks, by_id.get(tid) or {}, plan["run"])
+        args = ["add", title, ctx["manifest"], "--phase", phase["id"],
+                "--project-dir", ctx["project"], "--files", ",".join(files),
+                "--failing-from", plan["run"]]
+        for suite, labels in owed.items():
+            args += ["--failing-blocks", "%s=%s" % (suite, ",".join(labels))]
+        got, stop = _verb_with_text(ctx, "audit-task.py", args + ["--json"],
+                                    "--description", description)
         if stop is not None:
-            return None, lines + ["attribution: filing the fix task for %s "
-                                  "was refused after %s were filed: %s"
-                                  % (one["label"], filed or "none",
-                                     _clip(str(stop), 200))]
+            return None, lines + ["attribution: filing the fix task for %s was "
+                                  "refused after %s were filed: %s"
+                                  % (tid, sorted(filed.values()) or "none",
+                                     _clip(str(stop), 200))], None
         try:
-            filed.append(json.loads(got).get("id") or "?")
+            filed[tid] = json.loads(got).get("id") or "?"
         except ValueError:
-            filed.append("?")
-        ctx["did"].append("fix task %s added for red block %s of %s, turned "
-                          "red by %s" % (filed[-1], one["label"], one["suite"],
-                                         one["culprit"][0]))
-    return filed, lines
+            filed[tid] = "?"
+        write_json_atomic(path, dict(record, filed=filed))
+        ctx["did"].append("fix task %s added for red block(s) %s, turned red by "
+                          "%s" % (filed[tid], ", ".join(
+                              "%s of %s" % (b["label"], b["suite"])
+                              for b in blocks), tid))
+    return sorted(filed.values()), lines, None
+
+
+def attribute_red(ctx, run_id):
+    """`(code, text)` for `attribute-red`: the tracing `next` dispatched for
+    the phase's red run `run_id`, its readings kept in its record
+    (`attribution_path`) as it takes them and its answer written there for
+    `next` to read. E_USAGE when another live run holds it; a run already done
+    answers what it holds."""
+    path = attribution_path(ctx, run_id)
+    record = read_attribution(path)
+    if record.get("done"):
+        return E_OK, "%s %s: run %s is traced already" % (PREFIX, ctx["phase"],
+                                                         run_id)
+    pid = record.get("pid")
+    if pid and pid != os.getpid() and _locks.pid_alive(pid):
+        return E_USAGE, ("%s %s: the tracing of run %s is held by pid %s, which "
+                         "still runs; this run traces nothing"
+                         % (PREFIX, ctx["phase"], run_id, pid))
+    _manifest, phase = load_phase(ctx)
+    plan, lines = red_block_plan(ctx, phase, "evidence: recorded %s" % (run_id,),
+                                 "")
+    if not plan:
+        write_json_atomic(path, dict(record, done=True, traced=[], why=(
+            "; ".join(ln.replace("attribution: ", "", 1) for ln in lines)
+            or "run %s holds no staged red block to trace" % (run_id,))))
+        return _stop_text(ctx, "terminal", "%s %s: %s" % (
+            PREFIX, ctx["phase"], "; ".join(lines)))
+    record = dict(record, run=run_id, ran=True, pid=os.getpid(),
+                  ranAt=_utc_stamp())
+    write_json_atomic(path, record)
+    swept = _culprit.sweep_stale(ctx["gitRoot"])
+    started, spent = time.time(), float(record.get("spent") or 0)
+    deadline = started + max(0.0, attribution_budget() - spent)
+    probes = record.setdefault("probes", {})
+
+    def keep():
+        record["spent"] = spent + (time.time() - started)
+        write_json_atomic(path, record)
+
+    def make(block):
+        memo = probes.setdefault("%s|%s" % (block["suite"], block["label"]), {})
+        probe, close = _culprit.block_probe(
+            ctx["gitRoot"], plan["rel"], block, [sys.executable], memo=memo,
+            deadline=deadline)
+
+        def kept(sha):
+            got = probe(sha)
+            keep()
+            return got
+        return kept, close
+    # SIGINT and SIGTERM raise, so the probe's teardown and this record's last
+    # write run when the tracing is stopped (`_proc_group.arm_interrupt`).
+    previous = _proc_group.arm_interrupt()
+    try:
+        traced = _culprit.trace(plan["blocks"], plan["base"], plan["commits"],
+                                make)
+    finally:
+        _proc_group.disarm_interrupt(previous)
+        record["pid"] = None
+        keep()
+    record.update(done=True, left=plan["left"], traced=[
+        dict(one, culprit=list(one["culprit"]) if one["culprit"] else None)
+        for one in traced])
+    write_json_atomic(path, record)
+    said = ["%s of %s: %s" % (one["label"], one["suite"],
+                              one["lines"][-1] if one["lines"] else "no reading")
+            for one in traced]
+    if swept:
+        said.append("removed %d probe tree(s) a killed run left" % (len(swept),))
+    return E_OK, "%s %s: traced run %s - %s" % (PREFIX, ctx["phase"], run_id,
+                                                "; ".join(said))
 
 
 def red_gate_stop(ctx, phase, out, err):
     """The stop for a red phase gate: its own GATE lines, the invariants run
     beside it, and the remedy. Nothing after the gate has run.
 
-    A red held in staged blocks is traced first (`red_block_fixes`): when each
-    red block names the one task that turned it red, a fix task is filed per
-    block and the drive goes on to them (`HANDED_BACK`); otherwise the stop
-    carries what the tracing read."""
-    filed, traced = red_block_fixes(ctx, phase, out, err)
+    A red held in staged blocks is traced first (`red_block_fixes`), in the
+    background: its dispatch or wait is returned while it has not answered;
+    when each red block names the one task that turned it red, a fix task is
+    filed per culprit and the drive goes on to them (`HANDED_BACK`); otherwise
+    the stop carries what the tracing read."""
+    filed, traced, step = red_block_fixes(ctx, phase, out, err)
+    if step is not None:
+        return step
     if filed:
         return HANDED_BACK
     said = gate_red_lines(out + err)[:3]
@@ -27452,6 +27691,16 @@ def build_parser():
     bsr.add_argument("--project-dir", dest="project_dir", default=None)
     bsr.add_argument("--verbose", action="store_true",
                      help="print each verb's run above the result")
+    atr = sub.add_parser(ATTRIBUTE_VERB, help="trace a red phase gate's staged "
+                         "blocks to the tasks that turned them red: the run: "
+                         "line of its dispatch-attribution step")
+    atr.add_argument("id", help="the phase id the dispatch named")
+    atr.add_argument("run", help="the red run the dispatch named")
+    atr.add_argument("manifest", nargs="?", default=None,
+                     help="the manifest (default: the project's configured one)")
+    atr.add_argument("--project-dir", dest="project_dir", default=None)
+    atr.add_argument("--verbose", action="store_true",
+                     help="print each verb's run above the result")
     prb = sub.add_parser(PROOF_VERB, help="make the red-first proof auto "
                          "launched beside a task's gate: the second run: line "
                          "of that dispatch-gate step")
@@ -27666,6 +27915,31 @@ def run_base_run(args, out):
     return code
 
 
+def run_attribute(args, out):
+    """`attribute-red <phase> <run>`: `attribute_red` for the phase and the red
+    run the command names. A stop signal ends it with its readings kept."""
+    args.phase, args.task_only = args.id, False
+    try:
+        ctx = context(args)
+    except Exception as exc:                                   # noqa: BLE001
+        sys.stderr.write("drive-phase.py: %s\n" % (exc,))
+        return E_USAGE
+    if ctx["only"] is not None:
+        out("drive-phase.py: %s takes a phase id; %s is a task"
+            % (ATTRIBUTE_VERB, args.id))
+        return E_USAGE
+    try:
+        code, text = attribute_red(ctx, args.run)
+    except ValueError as exc:
+        code, text = _stopped(ctx, "outside-edit", exc)
+    except KeyboardInterrupt as exc:
+        code, text = _stop_text(ctx, "environment", (
+            "%s %s: the tracing of run %s was stopped (%s); its readings are "
+            "kept and next resumes it" % (PREFIX, ctx["phase"], args.run, exc)))
+    out(text)
+    return code
+
+
 def run_review_beside(args, out):
     """`review-beside <task>`: `review_beside` for the one task id the command
     names."""
@@ -27727,6 +28001,8 @@ def main(argv, out=print, stdin=None):
         return run_restore(args, out)
     if args.action == BASE_RUN_VERB:
         return run_base_run(args, out)
+    if args.action == ATTRIBUTE_VERB:
+        return run_attribute(args, out)
     if args.action == PROOF_VERB:
         return run_prove_beside(args, out)
     if args.action == FIX_VERB:

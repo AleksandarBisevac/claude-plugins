@@ -117,11 +117,16 @@ def _cases(check):
     # editor could hold, but a control moves the panel page's digest and forces a
     # screenshot re-capture; it is left to the file and pinned unbound below
     # until then.
+    #
+    # `executor.taskGateBlockShare` is a number the form could hold, but a
+    # control moves the panel page's digest and forces a screenshot re-capture;
+    # it is left to the file and pinned unbound below until then.
     _settings_nested_exempt = {"executor.sessionMcp", "executor.taskGateAlways",
                                "executor.taskGateRequired",
                                "executor.commitSeconds", "ci.preflight",
                                "executor.gateResources",
-                               "review.taskReviewRisk"}
+                               "review.taskReviewRisk",
+                               "executor.taskGateBlockShare"}
     _expected -= _settings_nested_exempt
     _expected |= {"ci.cadence.%s" % (k,) for k in _vc.KNOWN_CI_CADENCE}
     check("the Settings exemption names a real config key - an exemption for a key "

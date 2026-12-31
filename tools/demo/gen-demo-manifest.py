@@ -941,6 +941,12 @@ SCHEMA_REL = ("schema", "audit-plan.schema.json")
 OPAQUE_FIELDS = frozenset(["proposal.payload"])
 
 SCHEMA_EXEMPTIONS = {
+    # A fix task's owed blocks are written by the drive when a phase gate's
+    # red in staged blocks is traced to its culprit. REVISIT when the fixture
+    # holds a fix task filed from a traced red.
+    "tests.failingBlocks":
+        "names the staged blocks a fix task owes of the red run it was opened "
+        "from; the fixture's fix tasks were opened from no traced red.",
     # The timing record's trace id and a stage's span end and wait reason are
     # written by the drive (`first_start` with the task's id, the step clock at
     # a close). REVISIT when the fixture's tasks are given drive steps or waits,

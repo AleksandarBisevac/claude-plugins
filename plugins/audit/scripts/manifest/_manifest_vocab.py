@@ -878,6 +878,14 @@ KNOWN_PROPOSAL = {"id", "name", "status", "origin", "scope", "benefit",
                   "notes", "droppedAt"}
 
 
+# --- the blocks a fix task owes --------------------------------------------------
+# The key of a fix task's `tests` naming the staged blocks of its
+# `failing-from-run` run it owes, `{suite: [label]}`: the red traced to one
+# task, so two fix tasks opened from one run never each owe the other's red.
+# Absent, the task owes every red block of the run.
+FAILING_BLOCKS_KEY = "failingBlocks"
+
+
 # --- the schema these sets answer to ---------------------------------------------
 # Every `KNOWN_*` set above restates vocabulary that `schema/audit-plan.schema.json`
 # already defines, and until this section existed NOTHING compared the two: the

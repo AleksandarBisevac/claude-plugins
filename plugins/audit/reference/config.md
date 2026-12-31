@@ -133,10 +133,14 @@ stops the task's gate with a line naming the key, rather than reading as absent.
 ## `executor.taskGateBlockShare` — when a task gate's cut is most of a suite
 
 A number above 0 and at most 1. A task's gate runs a changed module's own staged
-suite as the blocks the change can reach - the suite's changed cases and the blocks
-naming what changed in the module - and the phase gate runs the suite whole. When a
-cut holds more than this share of the suite's blocks, the run prints a line saying
-the cut is most of the suite. It changes only that line: the cut runs either way.
+suite as the blocks the change can be related to - the suite's changed cases, the
+blocks naming what changed in the module or in a module it or the suite imports, and
+the blocks naming the first caller of a changed name no block names - each with that
+relation printed. A change it cannot relate runs the suite whole, said, and so does a
+cut holding more than this share of the suite's blocks. A cut suite is recorded as
+owed to the phase gate the way a deferred suite is, so the phase gate's run runs it
+whole and sign-off refuses a run that did not; a plan recording no subset spelling
+cuts nothing.
 
 Absent: 0.5. A value that is not a number above 0 and at most 1 stops the task's
 gate with a line naming the key, rather than reading as absent.
@@ -223,7 +227,7 @@ A list of the task risk words `audit-task.py add --risk` records - `low`, `med`,
 each at most once; `["med", "high"]` when unset. The step driver dispatches a task's own
 reviewer only when the task's recorded `risk` is on the list (`reviewer_due`, through
 `_config_rules.task_review_skip`), under every `review.perTask` value and whatever its
-red-first proof came back as. A task whose risk is not on it closes without one: the drive
+red-first proof came back as - proved, not attempted, or `could-not-prove`. A task whose risk is not on it closes without one: the drive
 notes the reason once on the task's start (`reviewSkipped`, journaled with the note), a close
 under `always` or `signals` records the intent `not-asked` with that reason as its basis, and
 under `phase` the close records `deferred` and the phase review answers the task at sign-off

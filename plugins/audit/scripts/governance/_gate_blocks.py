@@ -12,24 +12,28 @@ block of its suite on every round. This module names the blocks that change can
 reach, and the phase gate still runs the suite whole over the final tree: a
 narrow presubmit, a full postsubmit.
 
-TWO HALVES, BOTH OVER-APPROXIMATING NAME READINGS, NEVER A RUN:
+EVERY SELECTED BLOCK HAS A STATED RELATION TO THE CHANGE, read from names,
+never a run, and over-approximating:
 
 - the test file's own change (`test_blocks`): every block that runs a
   top-level function the task added, removed or edited in the suite, or that
   names a top-level non-function binding (a fixture constant, a helper class)
   the task changed;
-- the module's change (`module_blocks`): every block whose functions name a
-  top-level name the task changed in the module under test - as a name, an
-  attribute or a string. A change to the module's entry point also selects
-  every block naming the module's file, which is how a case running it as a
-  program is found. A call inside the module is not followed: the reason is
-  `module_blocks`' docstring.
+- a changed module's change (`select_blocks`): every block whose functions
+  name a top-level name the task changed - as a name, an attribute or a
+  string. A change to the entry point of the suite's own module also selects
+  every block naming that module's file, which is how a case running it as a
+  program is found. The changed modules are the suite's own module and any
+  changed module it or the suite imports, a test-support module included;
+- a changed name no block names (`reverse_reach`): the blocks naming the
+  first caller each path up from it meets.
 
-A changed top-level statement that binds no name (a main guard, a bare call)
-cannot be placed in any block, so the suite runs whole and that is said. A
-selection is never silently empty: with no block named by the module's change
-the test file's blocks run alone, said; with neither naming one, the cheapest
-block that names the module runs, said (`select_blocks`).
+A change the cut cannot relate runs the suite whole, said: a changed top-level
+statement binding no name, a changed name the suite's driver reads, a walk
+reaching an entry point, a changed name of the suite's own module nothing
+relates, an empty selection, and a cut past `executor.taskGateBlockShare`.
+Whatever a cut leaves out is owed to the phase gate, which runs the suite
+whole over the final tree (`run-test-gate.staged_cuts` records it so).
 
 A LEAF. It imports `_output` and `_staged_cases` and nothing else, so the
 reader that rewrites a gate's commands (`run-test-gate.py`) and its cases can
@@ -169,18 +173,19 @@ NEW = {"new": True}
 
 
 # --- who names what --------------------------------------------------------------
-def mentions(node):
+def mentions(node, strings=True):
     """Every name `node` reads or hands on: a bare name, an attribute's name,
-    and an identifier-shaped string (a `getattr`, a dispatch table) - each
-    the same to a reader that over-approximates."""
+    and - unless `strings` is false - an identifier-shaped string (a
+    `getattr`, a dispatch table), each the same to a reader that
+    over-approximates."""
     out = set()
     for sub in ast.walk(node):
         if isinstance(sub, ast.Name):
             out.add(sub.id)
         elif isinstance(sub, ast.Attribute):
             out.add(sub.attr)
-        elif isinstance(sub, ast.Constant) and isinstance(sub.value, str) \
-                and _IDENT.match(sub.value):
+        elif strings and isinstance(sub, ast.Constant) \
+                and isinstance(sub.value, str) and _IDENT.match(sub.value):
             out.add(sub.value)
     return out
 
@@ -253,78 +258,201 @@ def test_blocks(text, head, now, rows):
     return [label for label, _fn in rows if label in hit], None
 
 
-def module_blocks(head, now, named, rows):
-    """`(labels, why)` - the labels of `rows`, in table order, whose block
-    names a top-level name the module's change touched, read by the same
-    name reach a block's cases are placed by (`named`, `block_mentions` with
-    the module's file): a name, an attribute or a string, never a run. A
-    change to one of `ENTRY_NAMES` also selects every block naming the
-    module's file - a case that runs the module as a program names no
-    function of it. `(None, why)` when the change cannot be placed.
-
-    WHAT IT DOES NOT FOLLOW: a call inside the module. A block driving the
-    module's entry function reaches nearly every function in it, so closing
-    the changed names over the module's own calls selected all but a few
-    blocks of a large suite on every change measured - which is the whole
-    suite under another name. The task gate is the narrow run; the phase gate
-    runs the suite whole over the final tree, and a block red there is
-    traced to the task that turned it red (`_block_culprit`)."""
-    names, why = changed_names(head, now)
-    if names is None:
-        return None, why
-    if not names:
-        return [], None
-    if names & set(ENTRY_NAMES):
-        names = names | set([FILE_TOKEN])
-    return [label for label, _fn in rows if named.get(label, set()) & names], None
+# --- a changed name no block names, related through its callers -------------
+# A CHANGED NAME NO BLOCK NAMES IS WALKED UP TO ITS CALLERS (`reverse_reach`),
+# inside its own module and from a module the suite's own module imports into
+# it, until each path meets a name some block names: those blocks are what the
+# change reaches, each with the caller it reaches it through. A path stops at
+# the first named caller, so a block reaching the change only past that caller
+# is not selected - it is the phase gate's, which runs every block a task gate
+# cut away (`run-test-gate.staged_cuts` records the suite as owed to it). A
+# walk that meets the suite's own driver (code no block runs, such as its main
+# guard or a module-level fixture), or reaches an entry point of the suite's
+# own module, runs the suite whole: past either the change reaches every
+# block. One that relates nothing runs the suite whole too: a change no block
+# can be shown to read is never stood for by an unrelated block.
 
 
-def block_sizes(text, read, rows):
-    """`{label: lines}` - the source lines of every function each row's block
-    runs (`stage_reach`), the stand-in for its cost where no recorded figure
-    is handed in."""
-    reach = _staged_cases.stage_reach(text, rows, tree=read["tree"]) or {}
-    out = dict((label, 0) for label, _fn in rows)
-    for fn, labels in reach.items():
-        node = read["defs"].get(fn)
-        span = ((getattr(node, "end_lineno", None) or node.lineno)
-                - node.lineno + 1) if node is not None else 0
-        for label in labels:
-            out[label] += span
+def callers(read):
+    """`{name: set(names)}` - for each top-level name of a module `reading`,
+    the top-level names whose binding statements mention it (`mentions`)."""
+    out = {}
+    own = set(read["named"])
+    for node in read["tree"].body:
+        bound = _bound(node)
+        if not bound:
+            continue
+        for name in mentions(node) & own:
+            for caller in bound:
+                if caller != name:
+                    out.setdefault(name, set()).add(caller)
     return out
 
 
-def _cheapest(rows, reads, costs):
-    """The label of the cheapest block by `costs` (`{label: figure}`, a block
-    with no figure costing more than any with one), among those `reads` says
-    read a name of the module when there are any, ties by table order."""
-    pool = [label for label, _fn in rows if reads.get(label)] or \
-        [label for label, _fn in rows]
-    if not pool:
-        return None
-    return min(pool, key=lambda lab: (
-        costs.get(lab) if isinstance(costs.get(lab), (int, float))
-        else float("inf"), pool.index(lab)))
+def entry_names(read):
+    """The names a module `reading` is started by: `ENTRY_NAMES` it binds and
+    every top-level name a statement binding none (its main guard) reads."""
+    own = set(read["named"])
+    out = set(ENTRY_NAMES) & own
+    for node in read["tree"].body:
+        if not _bound(node) and not _is_docstring(node):
+            out |= mentions(node) & own
+    return out
 
 
-def select_blocks(suite, suite_head, suite_wt, modules, costs=None, share=None):
+def driver_names(text, read, rows):
+    """Every name the suite's driver reads: the top-level statements that are
+    not a function or a class, and the functions no row of `rows` reaches
+    (`stage_reach`) - the code that runs whatever block is chosen."""
+    reach = _staged_cases.stage_reach(text, rows, tree=read["tree"]) or {}
+    out = set()
+    for at, node in enumerate(read["tree"].body):
+        if at == 0 and _is_docstring(node):
+            continue
+        if isinstance(node, ast.ClassDef):
+            continue
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) \
+                and node.name in reach:
+            continue
+        # Strings left out: a suite's fixture constants are text, and a word
+        # in one is not code the driver runs.
+        out |= mentions(node, strings=False)
+    return out
+
+
+def imports_module(read, path):
+    """Whether a module `reading` imports the module at `path` by its stem -
+    `import x`, `import x as y`, `from x import ...` - or names its file in a
+    string (a loader called with the file's name)."""
+    base = posixpath.basename(path)
+    stem = posixpath.splitext(base)[0]
+    for node in ast.walk(read["tree"]):
+        if isinstance(node, ast.Import) and any(
+                a.name.split(".")[0] == stem for a in node.names):
+            return True
+        if isinstance(node, ast.ImportFrom) and node.module \
+                and node.module.split(".")[0] == stem:
+            return True
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) \
+                and node.value in (base, stem):
+            return True
+    return False
+
+
+def reverse_reach(seeds, modules, named, driver):
+    """`{"hits", "whole", "loose"}` - where the changed names `seeds`
+    (`[(module path, name)]`) that no block names lead. `modules` is
+    `{path: {"read", "owner"}}`: each changed module's `reading` and whether
+    the suite is its own suite; `named` is `block_mentions`' answer; `driver`
+    `driver_names`'.
+
+    `hits` is `{label: [(name, via)]}` - each block naming a caller `via` that
+    a path from the changed `name` met first; `whole` the sentence for a path
+    that met the driver or an owner's entry point (`entry_names`), else None;
+    `loose` the seeds whose every path met nothing, by module."""
+    graph = dict((path, callers(m["read"])) for path, m in modules.items())
+    entries = dict((path, entry_names(m["read"])) for path, m in modules.items()
+                   if m["owner"])
+    into = {}
+    for path, m in modules.items():
+        into[path] = [other for other, o in modules.items()
+                      if other != path and imports_module(o["read"], path)]
+    said_by = {}
+    for label, said in named.items():
+        for name in said:
+            said_by.setdefault(name, []).append(label)
+    hits, loose = {}, {}
+    for path, seed in seeds:
+        met, seen, todo = False, set([(path, seed)]), [(path, seed)]
+        while todo:
+            where, name = todo.pop(0)
+            if (where, name) != (path, seed) and name in driver:
+                return {"hits": hits, "whole": (
+                    "%s reaches %s, which the suite's driver reads (code no "
+                    "block runs), so every block runs past it" % (seed, name)),
+                    "loose": loose}
+            if (where, name) != (path, seed) and name in entries.get(where, ()):
+                return {"hits": hits, "whole": (
+                    "%s reaches %s, an entry point of %s, so every block that "
+                    "starts it runs past it" % (seed, name, where)),
+                    "loose": loose}
+            if (where, name) != (path, seed) and name in said_by:
+                met = True
+                for label in said_by[name]:
+                    if (seed, name) not in hits.setdefault(label, []):
+                        hits[label].append((seed, name))
+                continue
+            ups = [(where, c) for c in graph[where].get(name, ())]
+            for other in into[where]:
+                ups += [(other, n) for n in _users(modules[other]["read"],
+                                                   name)]
+            for up in sorted(ups):
+                if up not in seen:
+                    seen.add(up)
+                    todo.append(up)
+        if not met:
+            loose.setdefault(path, []).append(seed)
+    return {"hits": hits, "whole": None, "loose": loose}
+
+
+def _users(read, name):
+    """The top-level names of a module `reading` whose binding statements read
+    `name` as an attribute or a bare name - how a module that imports another
+    reaches one of its names (`alias.name`)."""
+    out = set()
+    for node in read["tree"].body:
+        bound = _bound(node)
+        if bound and name in mentions(node):
+            out.update(bound)
+    return out
+
+
+def _shown(names):
+    """At most two names of a block's relation, and how many more."""
+    names = sorted(set(names))
+    more = len(names) - 2
+    return ", ".join(names[:2]) + (" and %d more" % (more,) if more > 0 else "")
+
+
+def _reason(own, direct, reached):
+    """The relation one selected block has to the change, in words."""
+    parts = []
+    if own:
+        parts.append("the task's own case")
+    if direct:
+        parts.append("names %s" % (_shown(direct),))
+    for name, via in reached:
+        parts.append("reaches %s via caller %s" % (name, via))
+    if len(parts) > 3:
+        parts = parts[:3] + ["%d more" % (len(parts) - 3,)]
+    return "; ".join(parts)
+
+
+def select_blocks(suite, suite_head, suite_wt, modules, share=None,
+                  owners=None):
     """`{suite, total, blocks, whole, lines}` - the blocks of the staged suite
     `suite` a task's gate runs for this change. `suite_head` and `suite_wt` are
     the suite's text at HEAD (None when it is new) and in the working tree;
-    `modules` is `[(path, head_text, wt_text)]` for each changed module whose
-    own suite it is, a HEAD text of None for a module new at HEAD; `costs` a
-    recorded `{label: seconds}` for the suite, the blocks' source lines
-    (`block_sizes`) standing in when none is handed in; `share` the fraction of the
-    suite's blocks past which the narrowed run is said to be most of the suite.
+    `modules` is `[(path, head_text, wt_text)]` for each changed module the cut
+    relates to the suite, a HEAD text of None for a module new at HEAD;
+    `owners` the paths among them whose own suite it is (every one when None)
+    - the others are modules the suite or an owner imports, a test-support
+    module among them; `share` the fraction of the suite's blocks past which
+    the suite runs whole.
 
     `whole` is the reason the suite runs whole, else None and `blocks` names
-    the labels to run in table order. A suite whose table cannot be read, a
-    suite new at HEAD, or a change that cannot be placed runs whole - said.
-    An empty selection is never returned: the test file's blocks alone, or the
-    cheapest block naming the module, each said."""
+    the labels to run in table order, each with its relation to the change on
+    the cut line: the task's own case (`test_blocks`), a changed name it names
+    (the direct half), or a changed name it reaches through a caller it names
+    (`reverse_reach`). A suite whose table cannot be read, a suite new at
+    HEAD, a change that cannot be placed, a change the suite's driver reads, a
+    walk reaching an entry point, a changed name of the suite's own module
+    nothing relates, an empty selection and a cut past `share` each run whole
+    - said. No block is ever selected without a relation."""
     now = reading(suite_wt)
     rows = _staged_cases.stage_rows(suite_wt, tree=now["tree"]) \
         if now is not None else None
+    owners = set(p for p, _h, _w in modules) if owners is None else set(owners)
 
     def whole(reason):
         return {"suite": suite, "total": len(rows or []), "blocks": None,
@@ -338,50 +466,70 @@ def select_blocks(suite, suite_head, suite_wt, modules, costs=None, share=None):
                       if suite_head != suite_wt else ([], None))
     if from_test is None:
         return whole("its own change: %s" % (why,))
-    files = tuple(posixpath.basename(p) for p, _h, _w in modules)
+    files = tuple(posixpath.basename(p) for p in owners)
     named = block_mentions(suite_wt, now, rows, file_names=files)
-    from_module, module_names = [], set()
-    for path, head, wt in modules:
-        mod_now = reading(wt)
-        got, why = module_blocks(NEW if head is None else reading(head),
-                                 mod_now, named, rows)
-        if got is None:
+    driver = driver_names(suite_wt, now, rows)
+    direct, seeds, reads, apart = {}, [], {}, []
+    parsed = [(path, NEW if head is None else reading(head), reading(wt))
+              for path, head, wt in modules]
+    held = [now] + [r for p, _h, r in parsed if p in owners and r is not None]
+    for path, mod_head, mod_now in parsed:
+        if path not in owners and not any(
+                imports_module(r, path) for r in held):
+            apart.append(path)
+            continue
+        names, why = changed_names(mod_head, mod_now)
+        if names is None:
             return whole("%s: %s" % (path, why))
-        from_module += [g for g in got if g not in from_module]
-        module_names |= set(mod_now["named"])
-    chosen = set(from_test) | set(from_module)
+        read_by_driver = sorted(names & driver)
+        if read_by_driver:
+            return whole("%s changed %s, which the suite's driver reads (code "
+                         "no block runs), so every block runs past it"
+                         % (path, _shown(read_by_driver)))
+        reads[path] = {"read": mod_now, "owner": path in owners}
+        looked = set(names)
+        if path in owners and names & set(ENTRY_NAMES):
+            looked.add(FILE_TOKEN)
+        for label, said in named.items():
+            if said & looked:
+                direct.setdefault(label, set()).update(said & looked)
+        told = set().union(*named.values()) if named else set()
+        if FILE_TOKEN in looked and FILE_TOKEN in told:
+            # A block running the module as a program reaches its entry.
+            told = told | set(ENTRY_NAMES)
+        seeds += [(path, n) for n in sorted(names) if n not in told]
+    walked = reverse_reach(seeds, reads, named, driver)
+    if walked["whole"]:
+        return whole(walked["whole"])
+    loose_own = dict((p, n) for p, n in walked["loose"].items() if p in owners)
+    if loose_own:
+        path = sorted(loose_own)[0]
+        return whole("%s changed %s, which no block names and no caller a "
+                     "block names reaches, so nothing relates it to a block"
+                     % (path, _shown(loose_own[path])))
+    chosen = set(from_test) | set(direct) | set(walked["hits"])
     picked = [label for label, _fn in rows if label in chosen]
-    shown = ", ".join(p for p, _h, _w in modules)
-    basis = []
-    if from_test:
-        basis.append("%d whose cases the task added or edited in the suite"
-                     % (len(from_test),))
-    if from_module:
-        basis.append("%d naming what the task changed in %s"
-                     % (len(from_module), shown))
     if not picked:
-        reads = dict((label, said & (module_names | set([FILE_TOKEN])))
-                     for label, said in named.items())
-        cheapest = _cheapest(rows, reads,
-                             costs or block_sizes(suite_wt, now, rows))
-        if cheapest is None:
-            return whole("its STAGES table holds no row")
-        picked = [cheapest]
-        basis.append("no block names what the task changed, so the cheapest "
-                     "block that reads the module (%s) runs, to show the suite "
-                     "still imports and runs it"
-                     % ("by its recorded seconds" if costs
-                        else "by its functions' source lines",))
-    elif modules and not from_module:
-        basis.append("no block names what the task changed in %s, so the "
-                     "suite's own changed blocks run alone" % (shown,))
-    lines = ["blocks: %s runs %d of its %d blocks (%s): %s"
-             % (suite, len(picked), len(rows), "; ".join(basis),
-                ", ".join(picked))]
+        return whole("no block reads what the task changed, so no block can "
+                     "stand for it")
     if share is not None and len(picked) > share * len(rows):
-        lines.append("blocks: %s's cut is %d of %d blocks, past the %.0f%% "
-                     "executor.taskGateBlockShare names - it still runs "
-                     "narrowed, and the phase gate runs the suite whole"
-                     % (suite, len(picked), len(rows), share * 100))
+        return whole("the cut would be %d of %d blocks, past the %.0f%% "
+                     "executor.taskGateBlockShare names" % (
+                         len(picked), len(rows), share * 100))
+    shown = ["%s (%s)" % (label, _reason(label in from_test,
+                                         direct.get(label) or (),
+                                         walked["hits"].get(label) or ()))
+             for label in picked]
+    lines = ["blocks: %s runs %d of its %d blocks, each for its relation to "
+             "the change: %s" % (suite, len(picked), len(rows), ", ".join(shown))]
+    for path, names in sorted(walked["loose"].items()):
+        lines.append("blocks: %s changed %s, which nothing the suite or its "
+                     "own module reads reaches - no block runs for it"
+                     % (path, _shown(names)))
+    for path in apart:
+        lines.append("blocks: %s is imported by neither %s nor its own module, "
+                     "so this cut does not relate it - what it reaches through "
+                     "another module is owed to the phase gate with the rest "
+                     "of the suite" % (path, suite))
     return {"suite": suite, "total": len(rows), "blocks": picked,
             "whole": None, "lines": lines}

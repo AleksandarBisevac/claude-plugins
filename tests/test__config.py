@@ -5069,6 +5069,10 @@ _WIDENING = ("a widening of the enumerated `files` list skips an entry it "
 # function also asks the outputs half, and is checked; a row with `pairs`
 # False says why the outputs half is not its question, or names the gap.
 _FILES_ALONE_EXEMPT = (
+    ("_block_culprit.py", "sweep_verdict", False,
+     "the dict is the sweep's summary (`_runner_output.sweep_summary`), no "
+     "task's: `files` is how many suite files it ran, compared with how many "
+     "came back ok"),
     ("_config.py", "declared_task_map", False,
      "the `files` half itself, the seed: the predicate reads it beside the "
      "outputs half, and the membership test here only keeps one task's row "

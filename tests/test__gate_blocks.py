@@ -80,7 +80,8 @@ def _select_cases(check):
     check("gs1 a module change runs the blocks naming the changed name, not "
           "the blocks naming only its callers",
           got["blocks"] == ["a-block"] and got["whole"] is None
-          and "1 of its 5 blocks" in got["lines"][0], repr(got))
+          and "1 of its 5 blocks" in got["lines"][0]
+          and "a-block (names alpha)" in got["lines"][0], repr(got))
     limit = _edit(MODULE, "LIMIT = 3", "LIMIT = 4")
     got = M.select_blocks("tests/test_mod.py", SUITE, SUITE,
                           [("pkg/mod.py", MODULE, limit)])
@@ -98,7 +99,7 @@ def _select_cases(check):
     check("gs4 an edit to a suite's helper runs every block reaching it, the "
           "reach `_staged_cases.stage_reach` gives",
           got["blocks"] == ["b-block"]
-          and "1 whose cases the task added or edited" in got["lines"][0],
+          and "b-block (the task's own case)" in got["lines"][0],
           repr(got))
     width = _edit(SUITE, "WIDTH = 2", "WIDTH = 3")
     got = M.select_blocks("tests/test_mod.py", SUITE, width, [])
@@ -107,22 +108,11 @@ def _select_cases(check):
     os_only = _edit(MODULE, "import os\n", "import os\nimport re\n")
     got = M.select_blocks("tests/test_mod.py", SUITE, edited,
                           [("pkg/mod.py", MODULE, os_only)])
-    check("gs6 a module change no block names leaves the suite's own changed "
-          "blocks to run alone, said - never an empty cut",
-          got["blocks"] == ["b-block"]
-          and "so the suite's own changed blocks run alone" in got["lines"][0],
-          repr(got))
-    got = M.select_blocks("tests/test_mod.py", SUITE, SUITE,
-                          [("pkg/mod.py", MODULE, os_only)])
-    check("gs7 with nothing named on either side the smallest block reading "
-          "the module runs alone, said - by its source lines when no figure is "
-          "handed in, by the figure when one is",
-          got["blocks"] == ["a-block"]
-          and "by its functions' source lines" in got["lines"][0]
-          and M.select_blocks("tests/test_mod.py", SUITE, SUITE,
-                              [("pkg/mod.py", MODULE, os_only)],
-                              costs={"a-block": 9, "b-block": 1, "e-block": 5}
-                              )["blocks"] == ["b-block"], repr(got))
+    check("gs6 a changed name of the suite's own module that nothing relates - "
+          "no block names it and no caller reaches it - runs the suite whole, "
+          "said, even beside the suite's own changed blocks",
+          got["blocks"] is None and "nothing relates it to a block"
+          in (got["whole"] or "") and "re" in got["whole"], repr(got))
     for label, got, words in (
             ("a suite new at HEAD", M.select_blocks(
                 "tests/test_mod.py", None, SUITE, []), "new at HEAD"),
@@ -140,18 +130,112 @@ def _select_cases(check):
                  "LIMIT = 3", "LIMIT = 4")
     got = M.select_blocks("tests/test_mod.py", SUITE, SUITE,
                           [("pkg/mod.py", MODULE, many)], share=0.2)
-    check("gs9 a cut past the share is still a cut, and one line says it is "
-          "most of the suite",
-          got["blocks"] == ["a-block", "e-block"] and len(got["lines"]) == 2
-          and "past the 20%" in got["lines"][1]
-          and len(M.select_blocks("tests/test_mod.py", SUITE, SUITE,
-                                  [("pkg/mod.py", MODULE, many)],
-                                  share=0.5)["lines"]) == 1, repr(got))
+    check("gs9 a cut past the share runs the suite whole, said; at or under it "
+          "the cut stands",
+          got["blocks"] is None and "past the 20%" in (got["whole"] or "")
+          and M.select_blocks("tests/test_mod.py", SUITE, SUITE,
+                              [("pkg/mod.py", MODULE, many)],
+                              share=0.5)["blocks"] == ["a-block", "e-block"],
+          repr(got))
+
+
+# The module with a helper no block names (`gamma`, called by `alpha`), one
+# only the entry point calls (`delta`), and a name of an imported module
+# (`lib.tool`) reached through `alpha`.
+MOD2 = ("import os\nimport lib\n\nLIMIT = 3\n\n\n"
+        "def gamma():\n    return 5\n\n\n"
+        "def alpha():\n    return 1 + gamma() * 0 + lib.tool() * 0\n\n\n"
+        "def beta():\n    return alpha() + LIMIT\n\n\n"
+        "def delta():\n    return 0\n\n\n"
+        "def main(argv):\n    return beta() + delta()\n\n\n"
+        "class Box(object):\n    def size(self):\n        return 1\n")
+LIB = "def tool():\n    return 0\n\n\ndef unused():\n    return 1\n"
+SUPPORT = "def make():\n    return 2\n\n\ndef helper():\n    return 1\n"
+# The suite with a test-support module: its driver calls `support.make` at
+# import, and one block calls `support.helper`.
+SUITE2 = _edit(_edit(SUITE, "import mod as core\n",
+                     "import mod as core\nimport support\n"),
+               "WIDTH = 2\n", "WIDTH = 2\nSETUP = support.make()\n").replace(
+    "    check('e3 longer', True)\n",
+    "    check('e3 longer', True)\n    check('e4 helper', support.helper() == 1)\n")
+
+
+def _reach_cases(check):
+    """`reverse_reach` through `select_blocks`: a changed name no block names
+    selects the blocks naming the caller each path meets first; a walk to the
+    driver or an entry point runs whole; a test-support or imported module is
+    related by its names; one neither imports is said apart."""
+    mod = ("pkg/mod.py", MOD2, _edit(MOD2, "return 5", "return 6"))
+    got = M.select_blocks("tests/test_mod.py", SUITE2, SUITE2, [mod])
+    check("gr1 a changed helper no block names runs the blocks naming its "
+          "first caller - never those past it - each with that relation said",
+          got["blocks"] == ["a-block"]
+          and "a-block (reaches gamma via caller alpha)" in got["lines"][0],
+          repr(got))
+    entry = ("pkg/mod.py", MOD2, _edit(MOD2, "    return 0\n\n\ndef main",
+                                       "    return 7\n\n\ndef main"))
+    got = M.select_blocks("tests/test_mod.py", SUITE2, SUITE2, [entry])
+    check("gr2 a walk reaching the module's entry point runs the suite whole, "
+          "said",
+          got["blocks"] is None and "reaches main, an entry point of pkg/mod.py"
+          in (got["whole"] or ""), repr(got))
+    unchanged = ("pkg/mod.py", MOD2, MOD2)
+    helper = ("tests/support.py", SUPPORT, _edit(SUPPORT, "return 1", "return 3"))
+    got = M.select_blocks("tests/test_mod.py", SUITE2, SUITE2,
+                          [unchanged, helper], owners=["pkg/mod.py"])
+    check("gr3 a changed test-support module runs the blocks naming what it "
+          "changed",
+          got["blocks"] == ["e-block"] and "e-block (names helper)"
+          in got["lines"][0], repr(got))
+    make = ("tests/support.py", SUPPORT, _edit(SUPPORT, "return 2", "return 4"))
+    got = M.select_blocks("tests/test_mod.py", SUITE2, SUITE2,
+                          [unchanged, make], owners=["pkg/mod.py"])
+    check("gr4 a change the suite's driver reads - code no block runs - runs "
+          "the suite whole, said",
+          got["blocks"] is None and "the suite's driver reads"
+          in (got["whole"] or "") and "make" in got["whole"], repr(got))
+    tool = ("pkg/lib.py", LIB, _edit(LIB, "    return 0\n", "    return 9\n"))
+    got = M.select_blocks("tests/test_mod.py", SUITE2, SUITE2,
+                          [unchanged, tool], owners=["pkg/mod.py"])
+    check("gr5 a changed name of a module the suite's own module imports is "
+          "walked into it, to the blocks naming the caller there",
+          got["blocks"] == ["a-block"]
+          and "a-block (reaches tool via caller alpha)" in got["lines"][0],
+          repr(got))
+    unused = ("pkg/lib.py", LIB, _edit(LIB, "    return 1\n", "    return 8\n"))
+    other = ("pkg/other.py", "X = 1\n", "X = 2\n")
+    got = M.select_blocks("tests/test_mod.py", SUITE2, SUITE2,
+                          [mod, unused, other], owners=["pkg/mod.py"])
+    check("gr6 an imported module's name nothing reaches selects no block and "
+          "is said, and a module neither the suite nor its own module imports "
+          "is said apart - neither adds an unrelated block",
+          got["blocks"] == ["a-block"] and len(got["lines"]) == 3
+          and "pkg/lib.py changed unused" in got["lines"][1]
+          and "pkg/other.py is imported by neither" in got["lines"][2],
+          repr(got))
+    got = M.select_blocks("tests/test_mod.py", SUITE2, SUITE2,
+                          [unchanged, unused], owners=["pkg/mod.py"])
+    check("gr7 when nothing the change touched is read by any block the suite "
+          "runs whole - no block stands for a change it does not read",
+          got["blocks"] is None and "no block reads what the task changed"
+          in (got["whole"] or ""), repr(got))
+    both = ("pkg/mod.py", MOD2, _edit(_edit(MOD2, "return 5", "return 6"),
+                                      "LIMIT = 3", "LIMIT = 4"))
+    edited = _edit(SUITE2, "check('c1 size', core.Box().size() == WIDTH - 1)",
+                   "check('c1 size', core.Box().size() == WIDTH - 1 + 0)")
+    got = M.select_blocks("tests/test_mod.py", SUITE2, edited, [both])
+    check("gr8 the cut line names each selected block's relation: the task's "
+          "own case, a name it names, a name it reaches through a caller",
+          got["blocks"] == ["a-block", "c-block", "e-block"]
+          and all(w in got["lines"][0] for w in (
+              "c-block (the task's own case)", "e-block (names LIMIT)",
+              "a-block (reaches gamma via caller alpha)")), repr(got))
 
 
 def _cases(check):
     _changed_cases(check)
     _select_cases(check)
+    _reach_cases(check)
 
 
 def _selftest():

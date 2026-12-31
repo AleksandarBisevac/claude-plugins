@@ -340,14 +340,16 @@ verb writes and refuses, and what the run commands leave behind, is
         (`deferred_signoff_steps`), and a red there is the phase gate's, decided as any red
         phase gate is. A suite a task turned red may meet the next task's gate first, which
         reads it as `gate-red-base`.
-        **A changed module's own staged suite runs as the blocks its change reaches.**
+        **A changed module's own staged suite runs as the blocks its change relates to.**
         When that suite is staged (a `STAGES` table), the task's gate runs only the blocks
-        holding the cases the task added or edited and the blocks naming what it changed in
-        the module (`_gate_blocks`), through the sweep's `--blocks`, and says which; a change
-        it cannot place runs the suite whole, said. The phase gate runs every suite whole,
-        so a block the task gate left out runs at sign-off. A block red there is run alone at
-        the phase's task commits to name the task that turned it red, and one fix task is
-        filed against that task; a red no single task turned is a human decision.
+        holding the cases the task added or edited, the blocks naming what it changed, and the
+        blocks naming the first caller of a changed name no block names (`_gate_blocks`),
+        through the sweep's `--blocks`, each with its relation printed; a change it cannot
+        relate runs the suite whole, said. The cut suite is owed to the phase gate, which
+        runs every suite whole, so a block the task gate left out runs at sign-off. A block
+        red there is traced in the background to the task that turned it red, and one fix
+        task is filed per culprit, owing exactly its blocks; a red no single task turned is
+        a human decision.
         **Under `auto` a reviewer due for the round runs beside this gate, not after it.**
         When `reviewer_due` makes a reviewer due over the held red-first - anything but
         `proved` under every `review.perTask` key, and a `proved` one too under `phase` and

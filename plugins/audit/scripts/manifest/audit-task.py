@@ -17,8 +17,8 @@ Usage:
                 [--risk low|med|high] [--blocked-by id,id] [--depends-on id,id]
                 [--description TEXT|-] [--tests-mode tdd|regression|gate-only]
                 [--tests-add TEXT ...] [--gate CMD ... | --gate-clear]
-                [--failing-from RUNID] [--fixes finding,finding]
-                [--bug BUGID] [--introduces KIND ...] [--dry-run]
+                [--failing-from RUNID [--failing-blocks SUITE=LABEL,... ...]]
+                [--fixes finding,finding] [--bug BUGID] [--introduces KIND ...] [--dry-run]
                 [--project-dir DIR] [--takeover] [--json]
   audit-task.py add --from-file PATH|- [manifest] [--project-dir DIR]
                 [--takeover] [--json]
@@ -3617,8 +3617,40 @@ def _failed_step_entries(steps):
     return out
 
 
+def _failing_blocks_arg(values, failing_from, failing_row):
+    """`(blocks, refusal)` - `--failing-blocks SUITE=LABEL[,LABEL]` read as
+    `{suite: [labels]}` (`_manifest_vocab.FAILING_BLOCKS_KEY`), None when the
+    flag is absent; a refusal for the flag without `--failing-from`, a value
+    not of that shape, a suite named twice, or a suite the run's failed steps
+    did not name as failing - a fix task cannot owe a red the run never
+    showed."""
+    if not values:
+        return None, None
+    if not failing_from:
+        return None, ("[audit-task] --failing-blocks names blocks of a red run, "
+                      "so it needs --failing-from <runId> naming that run")
+    named = _evidence_io.named_failing_suites((failing_row or {}).get("steps"))
+    blocks = {}
+    for value in values:
+        suite, sep, labels = str(value).partition("=")
+        labels = [lab.strip() for lab in labels.split(",") if lab.strip()]
+        if not sep or not suite.strip() or not labels:
+            return None, ("[audit-task] --failing-blocks %r is not "
+                          "SUITE=LABEL[,LABEL]" % (value,))
+        suite = suite.strip()
+        if suite in blocks:
+            return None, ("[audit-task] --failing-blocks names %s twice - give "
+                          "its labels in one flag" % (suite,))
+        if suite not in named:
+            return None, ("[audit-task] --failing-blocks names %s, which run %s "
+                          "did not name as failing" % (suite, failing_from))
+        blocks[suite] = labels
+    return blocks, None
+
+
 def _failing_from_task_gate(args, phase, assembled, add_paths, files, mode,
-                            failing_row, project=None, runner_aware=False):
+                            failing_row, project=None, runner_aware=False,
+                            owed_blocks=None):
     """`(gate, basis, source)` for `add` ALONE -- `_task_gate` plus the
     failed-first `--failing-from` arm, kept in its own function rather than
     folded into `_task_gate` so `seed` (which shares every other arm) never
@@ -3672,6 +3704,10 @@ def _failing_from_task_gate(args, phase, assembled, add_paths, files, mode,
     if shape is not None:
         suites = (_evidence_io.named_failing_suites(failing_row.get("steps"))
                   if failing_row else [])
+        if owed_blocks:
+            # The suites of the blocks this task owes, and no other red of the
+            # run: another fix task owes the rest (`--failing-blocks`).
+            suites = [s for s in suites if s in owed_blocks]
         pinned, why = ((None, None) if not suites
                        else _root_spelled_suites(suites, project or "."))
         if pinned:
@@ -3735,7 +3771,8 @@ def _expects_red_first(mode, tests_add, fix_task=False):
 
 
 def _build_task(task_id, title, args, phase, assembled, failing_row=None,
-                project=None, companions=(), runner_aware=False):
+                project=None, companions=(), runner_aware=False,
+                owed_blocks=None):
     """`(task, unnamed, gateBasis)` -- the new task, fully template-initialized
     (every field from the conventions' New task template, exactly once, in
     _TEMPLATE_KEYS order), the `tests.add` entries that named no file, and the
@@ -3766,7 +3803,7 @@ def _build_task(task_id, title, args, phase, assembled, failing_row=None,
     files = _union_paths(_split_csv(args.files), add_paths)
     gate, gate_basis, gate_source = _failing_from_task_gate(
         args, phase, assembled, add_paths, files, mode, failing_row, project,
-        runner_aware)
+        runner_aware, owed_blocks)
     # THE COMPANIONS JOIN `files` AFTER THE GATE IS DERIVED: a manifest or a
     # lockfile is in scope because the change cannot avoid it, and it is not a
     # path any runner should be pointed at.
@@ -3825,6 +3862,8 @@ def _build_task(task_id, title, args, phase, assembled, failing_row=None,
         "completedAt": None,
         "verifiedBy": [],
     }
+    if owed_blocks:
+        task["tests"][_vocab.FAILING_BLOCKS_KEY] = owed_blocks
     # WRITTEN ONLY WHEN ASKED FOR, which is why `outputs` is not in
     # `_TEMPLATE_KEYS`. `area` and `reviewSkill` are absent from the phase
     # template for the same reason one level up: most tasks produce no declared
@@ -4878,6 +4917,11 @@ def _locked_add(args, project, config, mpath, title, out):
         if refusal:
             out(refusal)
             return E_USAGE
+    owed_blocks, refusal = _failing_blocks_arg(args.failing_blocks,
+                                               args.failing_from, failing_row)
+    if refusal:
+        out(refusal)
+        return E_USAGE
     fixes = _split_csv(args.fixes)
     records = _record_rels(assembled, phase, mpath, project) if fixes else ()
     targets, refusal = _fixes_targets(assembled, phase, fixes,
@@ -4924,7 +4968,8 @@ def _locked_add(args, project, config, mpath, title, out):
     task, unnamed_add, gate_basis = _build_task(task_id, title, args, phase,
                                                 assembled, failing_row,
                                                 project, companions,
-                                                runner_aware=bool(fixes))
+                                                runner_aware=bool(fixes),
+                                                owed_blocks=owed_blocks)
     # THE GATE AS WRITTEN, whichever arm produced it: a `--gate` typed by hand
     # and an entry re-pointed off a sibling are the same list on disk.
     gate_refusal = (_gate_write_refusal(task["tests"]["gate"], assembled,
@@ -10965,7 +11010,8 @@ BATCH_FLAG_KEYS = {
     "tests_mode": "tasks[].tests.mode", "tests_add": "tasks[].tests.add",
     "gate": "tasks[].tests.gate", "gate_clear": "tasks[].tests.gate",
     "fixes": "tasks[].fixes", "title": "tasks[].title",
-    "bug": None, "introduces": None, "failing_from": None}
+    "bug": None, "introduces": None, "failing_from": None,
+    "failing_blocks": None}
 _RISKS = ("low", "med", "high")
 
 
@@ -18686,7 +18732,8 @@ VERB_FLAGS = {
     "add": ("phase", "skills", "model", "files", "outputs", "risk",
             "blocked_by", "depends_on", "description", "tests_mode",
             "tests_add", "gate", "gate_clear", "dry_run", "failing_from",
-            "from_file", "fixes", "bug", "introduces", "no_skill_proposal"),
+            "failing_blocks", "from_file", "fixes", "bug", "introduces",
+            "no_skill_proposal"),
     "add-phase": ("phase_id", "outcome", "description", "area", "review_skill",
                   "blocked_by", "gate", "gate_clear", "park", "parent_branch"),
     "cancel": ("reason",),
@@ -19184,6 +19231,11 @@ def build_parser():
                    metavar="RUNID",
                    help="add: point the new task's gate at the suites this "
                         "run's own steps named as failing")
+    p.add_argument("--failing-blocks", dest="failing_blocks", action="append",
+                   default=None, metavar="SUITE=LABEL[,LABEL]",
+                   help="add, with --failing-from: the staged blocks of that "
+                        "run's red this task owes, one suite per flag - its "
+                        "gate runs those and no other red of the run")
     # `couple`/`uncouple` only. `--test` names the entry both verbs act on;
     # `--sources`, `--basis-run`, `--basis-head` and `--phases` belong to
     # `couple` alone (`VERB_FLAGS["couple"]`), one per field of the
@@ -19384,6 +19436,9 @@ def option_dests(parser=None):
 #   passed as given and the door that holds the gate answers held or not held.
 # - `object`: one JSON object per flag - `--stage`. Its commas are the
 #   object's own, so it is never read as joined; `_stage_values` grades it.
+# - `blocks`: one `SUITE=LABEL[,LABEL]` per flag - `--failing-blocks`. Its
+#   commas separate one suite's labels, so it is never read as joined;
+#   `_failing_blocks_arg` grades it.
 #
 # `add --from-file` reads the same table, and `CSV_FLAG_READINGS` beside it:
 # each list key of the batch carries the reading of the flag that writes it
@@ -19409,6 +19464,7 @@ LIST_FLAG_READINGS = {
     "waive": "waiver",
     "accept_open": "pair", "carried": "pair",
     "stage": "object",
+    "failing_blocks": "blocks",
 }
 CSV_FLAG_READINGS = {"skills": "split", "outputs": "split", "area": "split"}
 
