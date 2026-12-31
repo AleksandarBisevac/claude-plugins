@@ -58379,17 +58379,12 @@
       "options": [
         "no-ff",
         "leave"
-      ],
-      "parked": {
-        "decision": "not-fast-forward",
-        "task": null,
-        "start": null
-      }
+      ]
     },
     "answer": {
-      "word": "sign-off",
-      "reason": "Every drive stop has a kind and an answer; standing grants (#approve-high-risk, #approve-diverges) redesigned after three adversarial rounds: read only from the reader's own tree and the main worktree, owner rows land in the main worktree's journal, merge refuses reserved rows the target lacks, future stamps never mature; Windows path and hidden .git fixes; CI 52897046245 green at 2c59ffb; lows carried to BUG-189, bogus deferred-red highs left with reasons",
-      "at": "2026-12-31T04:11:29Z"
+      "word": "no-ff",
+      "reason": "",
+      "at": "2026-12-31T05:20:27Z"
     },
     "deferredRun": {
       "checked": {
@@ -58442,6 +58437,9 @@
         "P231.151-t0r": "2026-12-31T01:28:18Z.347f7e",
         "P231.153-t0r": "2026-12-31T02:41:28Z.607aea"
       }
+    },
+    "signOff": {
+      "noFf": true
     }
   },
   "reviewPerTask": "signals",
@@ -59691,6 +59689,13 @@
       "seconds": 2512,
       "basis": "lintProbe, exit 0",
       "head": "2c59ffb912e293534b072baea03cbfc7b21ab659"
+    },
+    {
+      "kind": "decisionOpen",
+      "startedAt": "2026-12-31T05:19:37Z",
+      "endedAt": "2026-12-31T05:20:31Z",
+      "seconds": 54,
+      "basis": "journal drive.stop ts -> drive.answer ts"
     }
   ],
   "ci": {
