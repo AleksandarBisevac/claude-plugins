@@ -1182,7 +1182,11 @@ point:
   - **Which order.** An arming is not read when its `ts` names no moment, when it is stamped
     past the reading clock, or when it is stamped more than `_config.STANDING_SKEW_SECONDS`
     past a row chained after it in its own file — it was ahead of the clock when first seen,
-    so it stays refused once its stamp has passed. A revocation stamped more than that past
+    so it stays refused once its stamp has passed. An arming's moment is never later than the
+    first time the reading tree saw it: that tree's untracked `.claude/state` keeps each arming
+    row's first sighting (`_config.STANDING_SIGHTINGS_FILE`), a row first seen while stamped
+    ahead stays refused for good, and a record that cannot be read or written reads as not
+    armed, with the reason. A revocation stamped more than that past
     the clock is not read either; the reading names every refused row under `future`. A
     revocation beats every arming whose moment is not later than its own, in whichever tree
     either sits, except an arming chained after it in its own file.
@@ -1193,8 +1197,9 @@ point:
   every plugin verb, but a process with raw write access to the main or a phase tree — today
   including an unsandboxed writer session — can still write the bytes of an arming row into
   that tree's journal file directly, stamp included, and the writer session's write boundary
-  is tracked as its own work. Nor is the first sight of an arming recorded: one stamped ahead
-  with no row chained after it in its file is read once its stamp has passed.
+  is tracked as its own work. The same process can edit or delete the first-seen record in a
+  tree's `.claude/state`: a deleted record reads as empty, so a row first seen after that gets
+  a later first sighting, and one stamped ahead can then read as seen after its stamp.
   The hash chain proves a row was not edited after the next row was chained to it, and that the
   committed file is the one verified; it does not prove which process wrote a row, so it cannot
   tell such a row from the hook's own. `guard-edits.py` refuses an Edit-tool write into the

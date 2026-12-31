@@ -16184,7 +16184,8 @@
       "P235.4",
       "P229.16",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.148-t0r"
     ],
     "tools/lints/_refs.py": [
       "P130.8",
@@ -23166,6 +23167,9 @@
     ],
     "changelog.d/P231.147-t0r.security.md": [
       "P231.147-t0r"
+    ],
+    "changelog.d/P231.148-t0r.security.md": [
+      "P231.148-t0r"
     ]
   },
   "bugs": [
@@ -27119,7 +27123,7 @@
     {
       "id": "BUG-194-t0r",
       "title": "The standing-grant reading trusts tree identity a writer can forge: decoy common dir, nested worktree, two-sided merge",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "high",
       "reportedAt": "2026-12-30T22:42:27Z",
       "reportedBy": null,
@@ -27129,7 +27133,7 @@
       "actual": null,
       "files": [],
       "taskId": "P231.147-t0r",
-      "fixedIn": null,
+      "fixedIn": "18ac1c9eec83",
       "notes": null
     }
   ],

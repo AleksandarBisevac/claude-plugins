@@ -5158,7 +5158,7 @@ def _first_seen_bounds(rows, standing, journal):
     return out, later
 
 
-def standing_approval(rows, grant="high-risk", now=None):
+def standing_approval(rows, grant="high-risk", now=None, sightings=None):
     """What the trail says about the standing approval, over rows in
     `_journal_io.read_all`'s order: `{"armed", "since", "row", "words", "uses",
     "revokedAt"}`.
@@ -5181,7 +5181,10 @@ def standing_approval(rows, grant="high-risk", now=None):
     ahead of `now`, or sits more than STANDING_SKEW_SECONDS past a row chained
     after it in its own file (`_first_seen_bounds`) - that arming was ahead of
     the clock when first seen, so it stays refused once its stamp has passed.
-    A revoking row then beats every arming row whose moment is not later than
+    `sightings` maps a row's hash to the moment a reader first saw it
+    (`standing_sightings`); an arming stamped later than its first sighting is
+    refused the same way, for good, and one stamped before it reads at its
+    stamp. None reads no sightings. A revoking row then beats every arming row whose moment is not later than
     its own, in any file, except an arming chained after it in its own file:
     that writer wrote the arming second. Raises RuntimeError when the journal
     reader cannot be loaded:
@@ -5205,7 +5208,9 @@ def standing_approval(rows, grant="high-risk", now=None):
     def refused(r):
         if r.get("action") != armed_action:
             return _stamped_ahead(moment[id(r)], clock)
+        first = (sightings or {}).get(str(r.get("hash") or ""))
         return (moment[id(r)] is None or moment[id(r)] > clock
+                or (first is not None and moment[id(r)] > first)
                 or _stamped_ahead(moment[id(r)], seen[id(r)]))
     future = sorted(str(r.get("hash") or "")[:STANDING_REF_CHARS]
                     for r in standing if refused(r))
@@ -5426,12 +5431,83 @@ def read_tree_journals(project, config=None, own=None):
             "unread": unread}
 
 
+# The reading tree's record of when it first saw each owner-written arming
+# row, under its own state directory: `{"rows": {row hash: epoch}}`.
+STANDING_SIGHTINGS_FILE = "standing-first-seen.json"
+
+
+def _read_sightings(path):
+    """`(record, problem)` for the first-seen record at `path`: an absent file
+    is an empty record, and an unreadable or misshapen one is `(None, why)`,
+    since a lost sighting would let a row stamped ahead read as seen late."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except FileNotFoundError:
+        return {}, None
+    except (OSError, ValueError) as exc:
+        return None, "%s: %s" % (type(exc).__name__, exc)
+    rows = data.get("rows") if isinstance(data, dict) else None
+    if not isinstance(rows, dict) or not all(
+            isinstance(v, (int, float)) and not isinstance(v, bool)
+            for v in rows.values()):
+        return None, 'it holds no {"rows": {hash: epoch}} object'
+    return dict((str(k), float(v)) for k, v in rows.items()), None
+
+
+def standing_sightings(project, config, rows, now):
+    """`(record, problem)`: the first-seen moment of every owner-written arming
+    row of `rows`, keyed by its hash, as the record in `project`'s own state
+    directory holds it, with each hash it lacked entered at `now` and written
+    back. `problem` names why the record could not be read or written, and
+    `record` is then None: the caller reads not armed.
+
+    The record only ever gains a hash or keeps the earlier of two moments, so
+    a reader racing another loses no earlier sighting it re-reads first."""
+    path = os.path.join(str(project), str((config or {}).get("stateDir")
+                                          or DEFAULTS["stateDir"]),
+                        STANDING_SIGHTINGS_FILE)
+    record, problem = _read_sightings(path)
+    if problem is not None:
+        return None, "the first-seen record %s could not be read: %s" % (
+            path, problem)
+    arming = set(entry[2] for entry in STANDING_GRANTS.values())
+    new = sorted(set(str(r.get("hash")) for r in rows
+                     if isinstance(r, dict) and r.get("hash")
+                     and _owner_written(r) and r.get("action") in arming)
+                 - set(record))
+    if not new:
+        return record, None
+    try:
+        return _add_sightings(path, record, new, now), None
+    except (OSError, ValueError) as exc:
+        return None, "the first-seen record %s could not be written: %s" % (
+            path, exc)
+
+
+def _add_sightings(path, record, new, now):
+    """The record at `path` re-read, merged with `record` and with each hash of
+    `new` entered at `now`, every hash keeping its earliest moment, and written
+    back. Raises OSError when the re-read or the write fails."""
+    fresh, problem = _read_sightings(path)
+    if problem is not None:
+        raise OSError(problem)
+    merged = dict(record)
+    for ref, moment in fresh.items():
+        merged[ref] = min(moment, merged.get(ref, moment))
+    for ref in new:
+        merged[ref] = min(now, merged.get(ref, now))
+    atomic_write_text(path, json.dumps({"rows": merged}, indent=1,
+                                       sort_keys=True) + "\n")
+    return merged
+
+
 def standing_approval_across(project, config=None, grant="high-risk",
-                             reading=None):
+                             reading=None, now=None):
     """`standing_approval`'s reading over the journals of the reading
     process's own tree and the main worktree (`standing_trees`), with `tree`
     naming the tree that holds the live arming row and `unread` the reasons
-    either journal could not be read.
+    either journal, or this tree's first-seen record, could not be read.
 
     The approval is the owner's answer for the repository, while each tree
     keeps its own journal: the hook writes the arming row in the session's
@@ -5446,12 +5522,25 @@ def standing_approval_across(project, config=None, grant="high-risk",
     so they name the same place in each checkout; None loads `project`'s own
     config, so no tree is read under a config that tree holds. `reading` is a
     `read_tree_journals` answer already taken, which this call then reads
-    instead of the trees. Raises RuntimeError as `standing_approval` does."""
+    instead of the trees.
+
+    Each arming row is read at no later than the moment this tree first saw
+    it (`standing_sightings`), so a row stamped ahead of the clock does not
+    arm once the clock passes its stamp; a record that cannot be read or
+    written is named in `unread` and reads as NOT armed. `now` is the reading
+    clock (default: this clock). Raises RuntimeError as `standing_approval`
+    does."""
+    if config is None:
+        config = load(project)
     if reading is None:
         reading = read_tree_journals(project, config)
-    state = standing_approval(reading["rows"], grant)
+    clock = time.time() if now is None else now
+    sightings, problem = standing_sightings(project, config, reading["rows"],
+                                            clock)
+    state = standing_approval(reading["rows"], grant, now=clock,
+                              sightings=sightings or {})
     state["trees"] = list(reading["trees"])
-    state["unread"] = list(reading["unread"])
+    state["unread"] = list(reading["unread"]) + ([problem] if problem else [])
     if state["unread"]:
         state.update({"armed": False, "since": None, "row": None,
                       "words": None, "tree": None})

@@ -6223,10 +6223,72 @@ def _standing_boundary_cases(check):
           state["armed"] is False and state["future"] == [("30" * 32)[:12]])
 
 
+def _standing_sighting_cases(check):
+    """A standing arming's moment is never later than the first time this
+    reading tree saw it: a row first seen while stamped ahead of the clock
+    stays refused once the clock passes its stamp, a row first seen after its
+    stamp arms, and a first-seen record that cannot be written reads as not
+    armed with the reason."""
+    root = Path(os.path.realpath(_harness.fixture_root("cfg-standing-seen-")))
+
+    def repo_with(name, ts, n):
+        repo = root / name
+        _harness.git(None, "init", "-q", "-b", "main", str(repo))
+        _harness.git(str(repo), "commit", "-q", "--allow-empty", "-m", "base")
+        row = M.standing_entry("arm", "owner said so", "s%d" % n, None)
+        row.update({"ts": ts, "hash": "%064x" % (n,)})
+        journal = repo / "docs" / "audit" / "journal"
+        journal.mkdir(parents=True, exist_ok=True)
+        (journal / ("2026-12.s%d.jsonl" % n)).write_text(
+            json.dumps(row) + "\n", encoding="utf-8")
+        return repo, ("%064x" % (n,))[:12]
+
+    def record(repo):
+        path = repo / ".claude" / "state" / M.STANDING_SIGHTINGS_FILE
+        return json.loads(path.read_text(encoding="utf-8"))["rows"]
+    now = 1798761600                       # 2027-01-01T00:00:00Z
+    try:
+        ahead, ref = repo_with("ahead", "2027-01-01T01:00:00Z", 41)
+        first = M.standing_approval_across(str(ahead), now=now)
+        check("fsn1 an arming stamped an hour ahead of the clock, with no row "
+              "chained after it, is refused and named on its first reading: %r"
+              % (first,), first["armed"] is False and first["future"] == [ref])
+        check("fsn2 the first reading records the row's first sighting at the "
+              "reading clock in the reading tree's state",
+              record(ahead) == {"%064x" % (41,): now})
+        later = M.standing_approval_across(str(ahead), now=now + 7200)
+        check("fsn3 the same arming still does not arm once the clock has "
+              "passed its stamp, and is still named: %r" % (later,),
+              later["armed"] is False and later["future"] == [ref]
+              and record(ahead) == {"%064x" % (41,): now})
+        behind, bref = repo_with("behind", "2026-12-31T23:00:00Z", 42)
+        state = M.standing_approval_across(str(behind), now=now)
+        again = M.standing_approval_across(str(behind), now=now + 7200)
+        check("fsn4 THE TWIN OF fsn3: an arming first seen after its stamp arms, "
+              "at its stamp, and keeps arming: %r %r" % (state, again),
+              state["armed"] is True and state["row"] == bref
+              and state["since"] == "2026-12-31T23:00:00Z"
+              and state["future"] == [] and again["armed"] is True
+              and again["since"] == "2026-12-31T23:00:00Z")
+        blocked, _bref = repo_with("blocked", "2026-12-31T23:00:00Z", 43)
+        (blocked / ".claude").mkdir()
+        (blocked / ".claude" / "state").write_text("not a directory",
+                                                    encoding="utf-8")
+        state = M.standing_approval_across(str(blocked), now=now)
+        check("fsn5 THE TWIN OF fsn4: the same arming in a tree whose first-seen "
+              "record cannot be written reads as not armed, with the reason: %r"
+              % (state,),
+              state["armed"] is False and len(state["unread"]) == 1
+              and M.STANDING_SIGHTINGS_FILE in state["unread"][0])
+    finally:
+        _harness.remove_tree(str(root))
+
+
 def _all_cases(check):
     _cases(check)
     _worktree_entry_cases(check)
     _standing_boundary_cases(check)
+    _standing_sighting_cases(check)
     _documented_key_cases(check)
     _unreadable_plan_state_cases(check)
     _resave_shard_cases(check)

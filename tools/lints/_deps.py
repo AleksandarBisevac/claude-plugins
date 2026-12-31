@@ -3044,6 +3044,8 @@ OTHER_WRITERS = (
      ("<write>", "_config.atomic_write_text"), _PW_HOOK_FILE),
     ("hooks/_config.py", "record_call_start", "_config.atomic_write_text",
      _PW_HOOK_FILE),
+    ("hooks/_config.py", "standing_sightings", "_config._add_sightings",
+     _PW_HOOK_FILE),
     ("hooks/guard-capabilities.py", "_mark_seen", "_config.atomic_write_text",
      _PW_HOOK_FILE),
     ("hooks/_config.py", "ensure_local_dir", "<write>", _PW_HOOK_FILE),
