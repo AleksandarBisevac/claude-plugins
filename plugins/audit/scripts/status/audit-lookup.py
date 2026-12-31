@@ -1275,12 +1275,15 @@ CEILING_LINE = ("The declared files are the most this task may change, not a "
                 "before its JSON object, which declared files were left "
                 "untouched and why.")
 
-# How a driven writer asks for a file its task does not declare - a helper to
-# extend, a document to correct. It cannot widen the scope itself, so it asks
-# in the closing JSON object, under `_clause_coverage.SCOPE_REQUEST_KEY`, the
-# key drive-phase.py's `scope_request` parses; the example is built from that
-# key, so the brief and the parser cannot spell it two ways. The plain
-# composition carries none of this: its bytes are the measured baseline's.
+# How a driven writer gets a file its task does not declare - a helper to
+# extend, a document to correct. A source file beside one it declares it just
+# edits: the plan gate widens the task by it at the edit, within the bound
+# `_autonomy.session_widen` holds, or refuses saying why. Any other file it
+# cannot widen itself, so it asks in the closing JSON object, under
+# `_clause_coverage.SCOPE_REQUEST_KEY`, the key drive-phase.py's
+# `scope_request` parses; the example is built from that key, so the brief and
+# the parser cannot spell it two ways. The plain composition carries none of
+# this: its bytes are the measured baseline's.
 SCOPE_REQUEST_TITLE = "A file outside the declared files"
 SCOPE_REQUEST_EXAMPLE = json.dumps({
     "1": {"delivered": False, "reason": "needs a helper outside my files"},
@@ -1288,10 +1291,13 @@ SCOPE_REQUEST_EXAMPLE = json.dumps({
                             "reason": "<why the work needs them>"}},
     sort_keys=True)
 SCOPE_REQUEST_LINES = (
-    "To extend a helper or edit any file outside the declared files, do not "
-    "edit it. Finish what the declared files allow, answer the clauses that "
-    "need that file as not delivered, and add a \"%s\" key to the same "
-    "closing JSON object, with the files and the reason, like this:"
+    "A source file in the same directory as a source file you declare, edit "
+    "when the work needs it: the plan gate widens your task by it there, a "
+    "few times per task, or refuses and says why. Any other file outside the "
+    "declared files, and one the gate refused, do not edit. Finish what the "
+    "declared files allow, answer the clauses that need that file as not "
+    "delivered, and add a \"%s\" key to the same closing JSON object, with "
+    "the files and the reason, like this:"
     % (_cc.SCOPE_REQUEST_KEY,),
     SCOPE_REQUEST_EXAMPLE,
     "The drive answers the request and records the answer. An edit outside "
@@ -1396,8 +1402,9 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     Tests to add under `REUSE_TITLE` - in the driven prompt only, so the plain
     composition stays the measured baseline's bytes; None leaves it out.
     The driven prompt then always carries `SCOPE_REQUEST_LINES` under
-    `SCOPE_REQUEST_TITLE`, reuse section or not: how to ask for a file
-    outside the declared files rather than edit it.
+    `SCOPE_REQUEST_TITLE`, reuse section or not: which file outside the
+    declared files the plan gate widens at the edit, and how to ask for any
+    other rather than edit it.
 
     `defect_lines` follows the comment rule under `DEFECT_TITLE`, in the
     driven prompt only.

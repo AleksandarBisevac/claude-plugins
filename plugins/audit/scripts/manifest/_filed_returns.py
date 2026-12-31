@@ -2821,6 +2821,16 @@ _SOURCE_EXTENSIONS = (".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts
                       ".tsx")
 
 
+def is_source_path(path):
+    """Whether `path` is a code file and no test: one of the extensions a
+    suite can import, and not `is_test_path`. `_autonomy` asks it of the file
+    a writer's session widens itself by."""
+    parts = [p for p in str(path or "").split("::", 1)[0].replace("\\", "/")
+             .split("/") if p not in ("", ".")]
+    return (bool(parts) and parts[-1].lower().endswith(_SOURCE_EXTENSIONS)
+            and not is_test_path(path))
+
+
 def is_test_support_path(path):
     """Whether `path` is a test-support module: source inside a test directory
     whose name has none of the test shapes, so no runner collects it as a

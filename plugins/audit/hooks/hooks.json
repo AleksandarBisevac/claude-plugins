@@ -51,7 +51,7 @@
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/py-launch.sh\" require-plan.py ask",
-            "timeout": 10,
+            "timeout": 30,
             "onFailure": "block"
           },
           {
@@ -73,7 +73,7 @@
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/py-launch.sh\" require-plan.py ask",
-            "timeout": 10,
+            "timeout": 30,
             "onFailure": "block"
           },
           {

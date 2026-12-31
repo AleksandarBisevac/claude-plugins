@@ -44,6 +44,14 @@ ASK = permissionDecision "ask" when planGate pins that tier):
      run PRODUCES have a place in the plan instead of being reported as
      uncovered forever; the pattern is graded by the same rule that refuses to
      write one, and a pattern reaching the whole tree is honoured by nothing.
+  3c. The call is a runner-started WRITER session's, on PreToolUse, and
+     `widen-in-session.py` widens its task by the target there and then
+     (`_session_widen`: a source file beside one the task declares, held by
+     no other live task, a bounded number of times per task) → ALLOW. Asked
+     the same way in a task worktree, before the bound task's refusal. Not
+     widened - refused, or any error - the edit goes on through the steps
+     below, and a refusal tells the writer to ask in its closing JSON object
+     and finish the rest of the task.
   4. A single-use bypass is armed for this session (and not older than
      BYPASS_TTL_SECONDS via its armedAtEpoch; a legacy slot without the field
      has no TTL) → ALLOW.
@@ -317,6 +325,88 @@ _BOUND_OUTSIDE = (
 _BOUND_ELSEWHERE = (
     "%s belongs to task %s, which is bound to the worktree %s. Edit it there, "
     "not in the phase tree.")
+
+
+# --- the widen a writer's session takes at the edit --------------------------------
+# A writer that needed a file outside its task ended its session to ask for it,
+# and the resume that followed re-read the whole session's context on every
+# turn. Now the refused edit asks first: a runner-started WRITER session's edit
+# of a file its task does not cover runs `WIDEN_SCRIPT` (found by basename,
+# since a hook may not import `scripts/`), whose policy is
+# `_autonomy.session_widen` - a source file beside one the task declares, held
+# by no other live task, a bounded number of times per task, never a guard, a
+# hook or an agent's instructions. The script records the scope as
+# `audit-task.py scope --files +<path>` does and journals the drive's own
+# answer; this hook allows the edit only on exit 0 with `"widened": true`.
+# Everything else - a refusal, a crash, a timeout, output that will not parse
+# - is not widened, and the edit meets the refusal it met before, worded for
+# the writer (`_WRITER_NOT_WIDENED`). A reviewer session, a dispatched agent
+# and the orchestrator never reach the script: the widen is the writer's.
+WIDEN_SCRIPT = "widen-in-session.py"
+# Under the registration's own timeout in hooks.json, so a slow widen ends
+# here as not widened rather than with the hook killed mid-question.
+WIDEN_TIMEOUT_SECONDS = 25
+# The key a writer's closing JSON object asks for a file under - the spelling
+# `_clause_coverage.SCOPE_REQUEST_KEY` holds, written out because a hook may
+# not import it; `tests/test_require_plan.py` holds the two equal.
+SCOPE_REQUEST_KEY = "scope"
+_WRITER_NOT_WIDENED = (
+    "Not widened in this session: %s.\n"
+    "Do not stop, and do not edit the plan yourself. Finish the rest of the "
+    "task, answer the clauses that need %s as not delivered, and name it in "
+    "your closing JSON object's \"" + SCOPE_REQUEST_KEY + "\" key with the "
+    "reason: the drive records the request for the owner.")
+
+
+def _session_widen(data, plan_tree, rel, bound_task=None):
+    """`{"widened", "reason"}` for a writer session's edit of `rel`, which its
+    task does not cover - or None when this call is no writer session of a
+    task (`_config.writer_role`, `_config.session_subject`), or names another
+    task than the tree is bound to (`bound_task`): then nothing is asked.
+    `plan_tree` is the tree whose plan holds the task."""
+    if _config.writer_role(data) != "writer":
+        return None
+    task_id = _config.session_subject()
+    if not task_id or (bound_task is not None and task_id != bound_task):
+        return None
+    return _ask_widen(plan_tree, task_id, rel)
+
+
+def _ask_widen(plan_tree, task_id, rel):
+    """`{"widened", "reason"}` from `WIDEN_SCRIPT`. Never raises, and widened
+    only on exit 0 with `"widened": true` in its last line: an error of any
+    kind - the script missing, a crash, a timeout, unreadable output - is a
+    refusal saying what went wrong."""
+    try:
+        import subprocess
+        script = _config.find_script(WIDEN_SCRIPT)
+        if script is None:
+            return {"widened": False, "reason": "%s is not installed with "
+                    "this plugin" % (WIDEN_SCRIPT,)}
+        done = subprocess.run(
+            [sys.executable, script, "--project-dir", str(plan_tree),
+             "--task", task_id, "--path", rel],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            timeout=WIDEN_TIMEOUT_SECONDS)
+        lines = done.stdout.decode("utf-8", "replace").strip().splitlines()
+        said = json.loads(lines[-1]) if lines else None
+    except Exception as exc:
+        return {"widened": False, "reason": "the widen could not be asked "
+                "(%s: %s)" % (type(exc).__name__, exc)}
+    said = said if isinstance(said, dict) else {}
+    if done.returncode == 0 and said.get("widened") is True:
+        return {"widened": True, "reason": str(said.get("reason") or "")}
+    return {"widened": False, "reason": str(said.get("reason") or (
+        "%s exited %s with no answer it could be read by"
+        % (WIDEN_SCRIPT, done.returncode)))}
+
+
+def _not_widened(asked, rel):
+    """The writer's half of a refusal after `_session_widen` asked and was
+    refused, or "" when nothing was asked."""
+    if not asked:
+        return ""
+    return _WRITER_NOT_WIDENED % (asked["reason"].rstrip("."), rel)
 
 
 def _warn_payload(msg):
@@ -989,6 +1079,13 @@ def decide(data, *, cfg=None, state_dir=None, logs_dir=None,
                     rel) is not None:
             return ("allow", "covered by the bound task %s: %s"
                     % (binding["taskId"], rel))
+        # The bound task's own writer may widen it here, through the plan of
+        # the phase tree that holds it (see `_session_widen`).
+        asked = None if commit_state else _session_widen(
+            data, binding["phaseTree"], rel, binding["taskId"])
+        if asked and asked["widened"]:
+            return ("allow", "widened in session, bound task %s: %s (%s)"
+                    % (binding["taskId"], rel, asked["reason"]))
         owners, covers = _split_declared([
             d for d in _config.declaring_tasks(
                 binding["phaseTree"], manifest_rel, rel)
@@ -999,7 +1096,8 @@ def decide(data, *, cfg=None, state_dir=None, logs_dir=None,
               % ", ".join(d["taskId"] for d in owners))
              if owners else
              "no task of this plan declares it for this one")
-            + (" (%s)" % _covers_clause(covers) if covers else "")))
+            + (" (%s)" % _covers_clause(covers) if covers else ""))
+            + ("\n" + _not_widened(asked, rel) if asked else ""))
     away = _config.bound_worktrees(root)
     if away:
         mine = {w["taskId"]: w["worktree"] for w in away}
@@ -1048,6 +1146,14 @@ def decide(data, *, cfg=None, state_dir=None, logs_dir=None,
     if produced is not None:
         return ("allow", "declared output of in_progress task %s (%s): %s"
                 % (produced[1] or "?", produced[0], rel))
+
+    # 3c. a writer session's own widen, asked before the bypass and the free
+    #     file: a widened file is declared, so its task commits it, where the
+    #     free file would have left an undeclared change to answer later
+    #     (`_session_widen`). Refused, the edit goes on below as before.
+    asked = None if commit_state else _session_widen(data, root, rel)
+    if asked and asked["widened"]:
+        return ("allow", "widened in session: %s (%s)" % (rel, asked["reason"]))
 
     # 4. single-use bypass — observed at Pre, consumed at Post. An armed slot
     #    expires unused after BYPASS_TTL_SECONDS (via `armedAtEpoch`, written by
@@ -1355,6 +1461,10 @@ def decide(data, *, cfg=None, state_dir=None, logs_dir=None,
     #
     # `_as_subagent` is the one place that question is asked here, and the probes
     # behind its two halves are recorded in `_config`.
+    if asked:
+        # A writer session whose own widen was refused: the request goes in
+        # its closing JSON object, and it finishes the rest of the task.
+        return ("block", head + _not_widened(asked, rel))
     if _as_subagent(data):
         return (
             "block",

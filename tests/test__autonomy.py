@@ -170,6 +170,71 @@ def _widen_cases(check):
               % (decision, said), said["human"] is True)
 
 
+# Fixture paths of an imaginary project, none of them a file of this repo:
+# a declared source carrying a line suffix, one under a never-widened
+# directory, a document, a directory entry and a test.
+SW_DECLARED = ["app/core/engine.py:10-20", "app/hooks/setup.py",
+               "app/docs/guide.md", "app/lib/", "app/tests/test_engine.py"]
+SW_SIBLING = "app/core/locks.py"
+
+
+def _sw_facts(**over):
+    return dict({"enabled": True, "counted": True, "spent": 0, "owned": {},
+                 "task": "P1.1", "declared": SW_DECLARED}, **over)
+
+
+def _session_widen_cases(check):
+    took = M.session_widen(SW_SIBLING, _sw_facts())
+    check("as1 a source file beside a declared source (its line suffix "
+          "dropped) is widened in session, naming the source and the count: "
+          "%r" % (took,),
+          took["widen"] is True
+          and took["beside"] == "app/core/engine.py"
+          and "1 of %d" % (M.SESSION_WIDEN_BOUND,) in took["reason"])
+    for path in ("app/hooks/guard.py", "app/core/.claude/x.py",
+                 "app/core/SECURITY.md", "app/core/notes.md",
+                 "app/core/test_locks.py", "app/main.py", "app/lib/x.py",
+                 "app/docs/other.py", "app/tests/test_x.py",
+                 "app/core/engine.py", "../app/core/x.py", ""):
+        said = M.session_widen(path, _sw_facts())
+        check("as2 %r is outside the class - a never-list path, a document, a "
+              "test, another directory, a directory entry's child or the "
+              "declared file itself - so it is refused: %r" % (path, said),
+              said["widen"] is False and said["reason"] == M.NOT_SIBLING)
+    held = M.session_widen(SW_SIBLING, _sw_facts(owned={SW_SIBLING: "P1.2"}))
+    check("as3 a sibling another live task holds is refused, naming it: %r"
+          % (held,), held["widen"] is False and "P1.2" in held["reason"])
+    at = M.session_widen(SW_SIBLING, _sw_facts(spent=M.SESSION_WIDEN_BOUND))
+    under = M.session_widen(SW_SIBLING,
+                            _sw_facts(spent=M.SESSION_WIDEN_BOUND - 1))
+    check("as4 the bound: refused at SESSION_WIDEN_BOUND widens, and not one "
+          "before: %r %r" % (at, under),
+          at["widen"] is False and "bound" in at["reason"]
+          and under["widen"] is True)
+    off = M.session_widen(SW_SIBLING, _sw_facts(enabled=False))
+    blind = M.session_widen(SW_SIBLING, _sw_facts(counted=False))
+    check("as5 executor.autonomy off refuses, and so does a count nobody "
+          "could take: %r %r" % (off, blind),
+          off["widen"] is False and "executor.autonomy" in off["reason"]
+          and blind["widen"] is False and "counted" in blind["reason"])
+    rows = {"src/a.py": [{"taskId": "P1.1"}], "src/": [{"taskId": "P1.2"}],
+            "lib/x.py": [{"taskId": "P1.3"}]}
+    owned = M.held_by_others(["src/a.py", "src/b.py", "lib/x.py", "z.py"],
+                             "P1.1", rows, [("gen/*.py", "P1.4")])
+    gen = M.held_by_others(["gen/out.py"], "P1.1", {}, [("gen/*.py", "P1.4")])
+    check("as6 held_by_others names the other task holding each path by a "
+          "file entry, a directory entry or an output pattern, never the "
+          "task itself: %r %r" % (owned, gen),
+          owned == {"src/a.py": "P1.2", "src/b.py": "P1.2",
+                    "lib/x.py": "P1.3"}
+          and gen == {"gen/out.py": "P1.4"})
+    also = M.live_others("P1.1", ["P1.1", "P1.2", "P1.3"],
+                         {"P1.2": "pending", "P1.3": "done"}, {"P1.5": {}})
+    check("as7 live_others is the wave's members not terminal and the marked "
+          "trees, never the task itself: %r" % (also,),
+          also == ["P1.2", "P1.5"])
+
+
 def _triage_cases(check):
     opts = ("sign-off", "carry", "fix", "accept")
     base = {"decision": "triage", "findings": [],
@@ -247,6 +312,7 @@ def _cases(check):
     _harness.stage(check, "au", _table_cases)
     _harness.stage(check, "av", _verdict_cases)
     _harness.stage(check, "aw", _widen_cases)
+    _harness.stage(check, "as", _session_widen_cases)
     _harness.stage(check, "at", _triage_cases)
     _harness.stage(check, "ar", _record_cases)
 

@@ -37,6 +37,19 @@ that mark and never re-derived here, so autonomy cannot override it. The
 readers a start refusal owes are declared through this same list and the same
 ownership (`unwidened`), since a declared reader is a writable file.
 
+ONE CLASS IS WIDENED INSIDE THE WRITER'S SESSION, BY THE SAME PRINCIPLE. A
+writer that needed a file outside its task used to end its session to ask,
+and the resume that followed re-read the whole session's context on every
+turn. The plan gate now asks `widen-in-session.py` at the refused edit, and
+that script asks `session_widen` here: a SOURCE file in the directory of a
+source file the task already declares (`sibling_of`), under no never-widened
+segment and named no never-widened name, held by no other live task
+(`held_by_others`, the ownership a decision's widen reads too), and at most
+`SESSION_WIDEN_BOUND` times per task. It is positive in the same way: the
+class is defined by what the file is beside, so a guard, a hook, a workflow
+or an agent's instructions is never in it. Anything else is refused at the
+edit and asked for as before.
+
 PURE. Every fact arrives in `facts`; nothing here opens a file or starts a
 process, so each row is a case in `tests/test__autonomy.py` with no fixture.
 
@@ -69,6 +82,7 @@ _output.install_path()
 
 import _decide  # noqa: E402
 import _filed_returns as _fr  # noqa: E402
+import _manifest_io as _mio  # noqa: E402
 import _task_outputs  # noqa: E402
 
 # --- who answers each decision ----------------------------------------------------
@@ -197,6 +211,14 @@ def _parts(path):
             if p not in ("", ".")]
 
 
+def _never(parts):
+    """Whether the path `parts` spell lies under a `WIDEN_NEVER_SEGMENTS`
+    directory or is named one of `WIDEN_NEVER_NAMES`: never widened by the
+    drive, on any row."""
+    return any(p in WIDEN_NEVER_SEGMENTS for p in parts[:-1]) \
+        or parts[-1] in WIDEN_NEVER_NAMES
+
+
 def own_facts(task_id, declared=(), created=()):
     """What `widen_class` reads of the task being widened: its id, its
     declared `files`, and the paths it created (absent at its base, present in
@@ -219,9 +241,7 @@ def widen_class(path, own):
         return None
     if _task_outputs.is_own_fragment(path, task_id):
         return "changelog fragment"
-    if any(p in WIDEN_NEVER_SEGMENTS for p in parts[:-1]) \
-            or parts[-1] in WIDEN_NEVER_NAMES \
-            or parts[0] == _task_outputs.FRAGMENT_DIR:
+    if _never(parts) or parts[0] == _task_outputs.FRAGMENT_DIR:
         return None
     bare = "/".join(parts)
     if _fr.is_test_path(bare):
@@ -249,6 +269,104 @@ def unwidened(paths, own, owned):
         elif widen_class(path, own) is None:
             out.append((path, NOT_ALLOWED))
     return out
+
+
+def live_others(task_id, wave_tasks, statuses, tree_keys):
+    """The ids of the tasks other than `task_id` whose tree may edit a path
+    though their status is not `in_progress`: a member of the wave in flight
+    (`wave_tasks`) not yet terminal by `statuses` (id -> status), and any task
+    a tree is marked for (`tree_keys`). Sorted; the running tasks are counted
+    by the reader of the plan itself."""
+    also = set(t for t in wave_tasks or ()
+               if statuses.get(t) not in _mio.TERMINAL)
+    also.update(tree_keys or ())
+    also.discard(task_id)
+    return sorted(also)
+
+
+def held_by_others(paths, task_id, files_map, outputs):
+    """`{path: task id}` for each of `paths` another task holds: an entry of
+    `files_map` (`_config.declared_task_map` - entry -> `[{"taskId"}]`) that
+    covers it (`_task_outputs.covers`), or a pattern of `outputs`
+    (`_config.declared_outputs` - `[(pattern, task id)]`) that does
+    (`_task_outputs.output_covers`). The first holder in entry order names
+    the path; the task's own entries hold nothing."""
+    held = [(entry, row.get("taskId"), _task_outputs.covers)
+            for entry, rows in sorted(files_map.items()) for row in rows] \
+        + [(pattern, tid, _task_outputs.output_covers)
+           for pattern, tid in outputs]
+    owned = {}
+    for path in paths:
+        for entry, tid, matches in held:
+            if tid != task_id and path not in owned and matches(entry, path):
+                owned[path] = tid
+    return owned
+
+
+# --- the widen a writer's own session takes ----------------------------------------
+# How many files one task is widened by inside its writer's sessions, over all
+# its starts. Each is a file the owner never looked at before it was edited; a
+# task that needs more than this many neighbours has outgrown its declaration,
+# and the rest go to a human as every other request does.
+SESSION_WIDEN_BOUND = 3
+# The class `session_widen` names when it widens, carried on the journal rows.
+SESSION_WIDEN_CLASS = "sibling source"
+NOT_SIBLING = ("not a source file in the directory of a source file the task "
+               "declares, or under a directory or named a file the drive "
+               "never widens by")
+
+
+def sibling_of(path, own):
+    """The source file the task `own` describes (`own_facts`) declares in
+    the directory `path` sits in, when `path` is itself a source file
+    (`_filed_returns.is_source_path`) off the never list (`_never`) - else
+    None. A directory entry, a test and a document are no declared source, so
+    a task holding only those widens by nothing here."""
+    parts = _parts(path)
+    if not parts or ".." in parts or _never(parts) \
+            or not _fr.is_source_path("/".join(parts)):
+        return None
+    for entry in own.get("files") or ():
+        if not isinstance(entry, str):
+            continue
+        have = _parts(_task_outputs.strip_line_suffix(entry))
+        if have and have != parts and have[:-1] == parts[:-1] \
+                and _fr.is_source_path("/".join(have)):
+            return "/".join(have)
+    return None
+
+
+def session_widen(path, facts):
+    """`{"widen", "beside", "reason"}` - whether the writer's session widens
+    its task by `path` there and then, the declared source it sits beside,
+    and why. `facts`: `enabled` (executor.autonomy), `counted` (whether the
+    widens already taken can be counted - the journal is on and read),
+    `spent` (how many the task has taken), `owned` (path -> the other task
+    holding it), and `task`, `declared` (`own_facts`). Every condition
+    refuses with its own reason: the setting off, a count nobody can take,
+    the bound reached, a path another task holds, a path outside the
+    class."""
+    def no(why):
+        return {"widen": False, "beside": None, "reason": why}
+    if not facts.get("enabled"):
+        return no("executor.autonomy is false")
+    if not facts.get("counted"):
+        return no("the widens this task already took cannot be counted (the "
+                  "journal is off or unread), so none is taken")
+    spent = facts.get("spent") or 0
+    if spent >= SESSION_WIDEN_BOUND:
+        return no("the task was already widened in session by %d files, "
+                  "its bound (SESSION_WIDEN_BOUND)" % (spent,))
+    holder = (facts.get("owned") or {}).get(path)
+    if holder:
+        return no("held by %s" % (holder,))
+    beside = sibling_of(path, own_facts(facts.get("task"),
+                                        facts.get("declared")))
+    if beside is None:
+        return no(NOT_SIBLING)
+    return {"widen": True, "beside": beside, "reason": (
+        "%s: in the directory of %s, which the task declares; widen %d of %d"
+        % (SESSION_WIDEN_CLASS, beside, spent + 1, SESSION_WIDEN_BOUND))}
 
 
 # --- the verdict -------------------------------------------------------------------

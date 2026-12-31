@@ -5222,6 +5222,10 @@ _FILES_ALONE_EXEMPT = (
      "which path a widen or a reader the drive declares itself would take "
      "from another task - running, a wave member or holding a tree - read "
      "over both halves of what that task declares"),
+    ("widen-in-session.py", "_owners", True,
+     "which other live task - running, a wave member or holding a tree - "
+     "holds the path a writer's session asks to be widened by, read over "
+     "both halves of what that task declares"),
     ("drive-phase.py", "runtime_boot_root", False,
      "whether a phase's enumerated `files` lie under the runtime boot's "
      "appRootPath, read from the `files` half alone, so a phase whose only "

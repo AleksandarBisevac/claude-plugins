@@ -319,8 +319,12 @@ What the writer wrote stays a claim: only whether each clause was answered and
 whether the cited file changed is checked. A `scope` entry beside the clause
 entries is the writer asking for files its task does not declare, read before
 the round's proof (`scope_request_step`): the `scope-gap` decision, whose
-`widen` declares them and resumes the session that asked - or the drive's own
-`widen` when the task's text names every one of them.
+`widen` declares them and resumes the session that asked, a resume that spends
+no writer round (`FREE_RESUME_KINDS`) - or the drive's own `widen` when the
+task's text names every one of them. A source file beside one the task declares
+is mostly widened before any request: the plan gate widens the task by it at the
+edit, inside the session, within the bound `_autonomy.session_widen` holds
+(`widen-in-session.py`).
 Without `executor.writerBudgetUsd` nothing is dispatched: the preflight
 stops the run before a task starts.
 
@@ -2602,7 +2606,7 @@ def dispatch_prompt(ctx, role, node_id, part=None):
 
 
 def writer_said(ctx, task_id, setting, prompt, argv, resume=None, round_n=0,
-                role="writer", step=None):
+                role="writer", step=None, free_kind=None):
     """The dispatch of a writer session for `task_id`: the line naming the
     runner, the role, the task, the model `setting` names - a full id, or an
     alias Claude Code resolves - and the basis it was read on (`task_writer`,
@@ -2613,7 +2617,8 @@ def writer_said(ctx, task_id, setting, prompt, argv, resume=None, round_n=0,
     back to it, which spends no round. `role` `reviewer` is the per-task
     reviewer's session, which is never resumed. `step` `SENDBACK_STEP` is a
     task review's findings going back to it, resumed or fresh, which spends no
-    round either."""
+    round either; nor does a resume of `free_kind`, a kind of
+    `FREE_RESUME_KINDS`, which the basis names."""
     sendback = step == SENDBACK_STEP
     step = step or ("dispatch-reviewer-session" if role == "reviewer"
                     else "resume-writer" if resume else "dispatch-writer")
@@ -2623,7 +2628,9 @@ def writer_said(ctx, task_id, setting, prompt, argv, resume=None, round_n=0,
     basis = "%s --role %s model=%s%s" % (
         WRITER_RUNNER, role, model, "" if not resume
         else " --resume %s round %d/%d" % (resume[:8], round_n, MAX_RESUME_ROUNDS)
-        if round_n else " --resume %s for the %s's findings" % (
+        if round_n else " --resume %s for the %s, no round spent" % (
+            resume[:8], free_kind) if free_kind
+        else " --resume %s for the %s's findings" % (
             resume[:8], "task review" if sendback else "phase review"))
     command = session_command(ctx, argv)
     return instruction("dispatch", lines, signal_of(
@@ -5702,7 +5709,13 @@ def resume_writer(ctx, task, pending, tree=None):
     if problem or not writer:
         return _stopped(ctx, "outside-edit", problem or NO_SESSION_STOP % (task["id"],))
     held = writer_state(ctx, task)
-    round_n = held["resumes"] + 1
+    # A resume of a kind in `FREE_RESUME_KINDS` - a scope answer's - is handed
+    # out as round 0, which spends no round, as a review's sendback is: only a
+    # red gate, a refused proof, an uncovered clause or an unbound claim
+    # spends one of `MAX_RESUME_ROUNDS`.
+    kind = pending.get(RESUME_KIND_KEY) or RESUME_ROUTES.get(pending["decision"])
+    free = kind in FREE_RESUME_KINDS
+    round_n = 0 if free else held["resumes"] + 1
     prompt = session_record(ctx, task, held["seq"])[:-len(".jsonl")] + ".prompt.md"
     try:
         os.makedirs(os.path.dirname(prompt), exist_ok=True)
@@ -5718,13 +5731,13 @@ def resume_writer(ctx, task, pending, tree=None):
             [("why", exc), ("prompt", prompt)]))
     _record, argv = open_dispatch(ctx, task, round_n, lambda record: writer_argv(
         ctx, task, writer, prompt, record, tree, resume=pending["session"]), tree,
-        kind=pending.get(RESUME_KIND_KEY) or RESUME_ROUTES.get(pending["decision"]))
+        kind=kind)
     held = writer_state(ctx, task)
-    held["resumes"] = round_n
     keep_writer(ctx, task, "writer", held)
     return writer_said(ctx, task["id"], writer,
                        project_relative(ctx, prompt), argv,
-                       resume=pending["session"], round_n=round_n)
+                       resume=pending["session"], round_n=round_n,
+                       free_kind=kind if free else None)
 
 
 # --- a stored gate verdict, shown only while its basis holds -----------------------
@@ -10593,6 +10606,10 @@ def proof_outcome(ctx, manifest, phase, task, when, tree=None, by_gate=True,
 SCOPE_REQUEST_KEY = _cc.SCOPE_REQUEST_KEY
 # The kind of round a widen's resume is, as the dispatch records it.
 SCOPE_REQUEST_KIND = "scope request"
+# The kinds of resume that spend no writer round (`resume_writer`): a scope
+# answer sends the session back to finish an edit it asked to make, which is
+# no attempt at a red the rounds are budgeted for.
+FREE_RESUME_KINDS = (SCOPE_REQUEST_KIND,)
 SCOPE_REQUEST_HEAD = ("The drive widened your task's declared files as your "
                       "last message asked, so you may now edit:")
 SCOPE_REQUEST_LINE = ("Finish the work in this tree and save no patch: the drive "
@@ -10840,7 +10857,8 @@ def widen_requested(ctx, task, pending):
     widened files as its prompt - so the edit is finished in its own tree and
     nothing leaves it. The hand-out is noted again under the scope the task
     now holds, since the resumed session was told it, and the start's newest
-    run is spent, as every resume's is. The prompt's corrections are read
+    run is spent, as every resume's is - but no writer round: the resume is
+    a `FREE_RESUME_KINDS` kind. The prompt's corrections are read
     BEFORE that hand-out is noted: they are the notes since the session's
     newest prompt (`resumed_corrections`), and the hand-out noted first would
     stand as a newer moment, dropping every operator note made while the
@@ -20996,18 +21014,12 @@ def widen_facts(ctx, manifest, task_id, paths):
         owned = dict((p, TREES_UNREAD % (_clip(str(exc), 80),)) for p in paths)
     wave = held_wave(ctx) or {}
     by_id = _mio.tasks_by_id(manifest)
-    also = set(t for t in wave.get("tasks") or []
-               if (by_id.get(t) or {}).get("status") not in _mio.TERMINAL)
-    also.update(trees or ())
-    also.discard(task_id)
-    held = [(entry, row["taskId"], _task_outputs.covers) for entry, rows in sorted(
-        hc.declared_task_map(manifest, also=sorted(also)).items()) for row in rows] \
-        + [(pattern, tid, _task_outputs.output_covers)
-           for pattern, tid in hc.declared_outputs(manifest, also=sorted(also))]
-    for path in paths:
-        for entry, tid, matches in held:
-            if tid != task_id and path not in owned and matches(entry, path):
-                owned[path] = tid
+    also = _autonomy.live_others(task_id, wave.get("tasks"), dict(
+        (tid, (t or {}).get("status")) for tid, t in by_id.items()), trees)
+    for path, tid in _autonomy.held_by_others(
+            paths, task_id, hc.declared_task_map(manifest, also=also),
+            hc.declared_outputs(manifest, also=also)).items():
+        owned.setdefault(path, tid)
     declared = list((by_id.get(task_id) or {}).get("files") or [])
     tree = (trees or {}).get(str(task_id))
     return {"owned": owned, "declared": declared,

@@ -1022,6 +1022,16 @@ LAYERS = (
      # It reaches `_manifest_io` for the loader, the phase resolver and `TERMINAL`,
      # and `_journal_io` for the row.
      "record-risk-confirmation",
+     # `widen-in-session` is the plan gate's one question to the plan at a
+     # writer's refused edit. An entry point because its caller is a hook,
+     # which may not import `scripts/` and runs it through
+     # `_config.find_script`; it runs `audit-task` as a subprocess, so no edge
+     # to it appears here. It reaches `_autonomy` for the policy and the
+     # ownership reading, `_manifest_io` for the plan, `_journal_io` for the
+     # count and the rows, `_worktrees` for the marked trees, `_decide`
+     # for where the drive's record sits on a phase and `_claude_home` for
+     # the usage hint.
+     "widen-in-session",
      # `migrate-json-encoding` rewrites the files of ONE manifest in the escaping
      # `_manifest_io.json_document` chose, in a single all-or-nothing pass. An
      # entry point for this layer's usual reason - the caller is an operator, or

@@ -41966,6 +41966,56 @@ def _ewr_resume_kind_cases(check):
           kinds == [None, M.NO_JSON_KIND, "red gate", M.SCOPE_REQUEST_KIND])
 
 
+def _ewr_free_resume_cases(check):
+    """A resume a scope answer caused spends no writer round: it is handed out
+    as round 0 and its dispatch line says so, while a red gate's resume over
+    the same writer state takes the next round - so the rounds stay for the
+    reds they budget."""
+    M, why = _unit_driver("drive_phase_ewr_free")
+    if M is None:
+        check("efr1 the driver loads", False, why)
+        return
+    scratch = tempfile.mkdtemp(prefix="ewr-free-")
+    rounds, said = [], []
+    held = {"resumes": 1, "seq": 2, "dispatches": []}
+    M.unsettled_stop = lambda ctx, task, tree=None: None
+    M.task_writer = lambda ctx, task: ("writer", None)
+    M.writer_state = lambda ctx, task: dict(held)
+    M.session_record = lambda ctx, task, seq: os.path.join(scratch, "rec.jsonl")
+    M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None: (
+        rounds.append((round_n, kind)) or ({}, ["argv"]))
+    M.keep_writer = lambda *a, **k: None
+    M.writer_said = lambda *a, **k: said.append(k) or ("said",)
+    M.project_relative = lambda ctx, path: path
+    base = {"task": "P1.1", "session": WRITER_SESSION, "failing": ["x"]}
+    try:
+        for pending in (dict(base, decision="scope-gap", **{
+                            M.RESUME_KIND_KEY: M.SCOPE_REQUEST_KIND}),
+                        dict(base, decision="gate-red-writer")):
+            M.resume_writer(_step_ctx(), _step_task(), pending)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    # Red before: the scope answer's resume took round held["resumes"] + 1, the
+    # same round the red gate's took.
+    check("efr1 a scope answer's resume is handed out as round 0, spending "
+          "no round, and a red gate's over the same state takes round 2: %r"
+          % (rounds,),
+          rounds == [(0, M.SCOPE_REQUEST_KIND), (2, "red gate")])
+    check("efr2 the scope answer's dispatch names its kind as free, the red "
+          "gate's names none: %r" % (said,),
+          [k.get("free_kind") for k in said] == [M.SCOPE_REQUEST_KIND, None]
+          and [k.get("round_n") for k in said] == [0, 2])
+    R, why_r = _load("drive_phase_ewr_free_said")
+    line = R.writer_said(_step_ctx(), "P1.1", _session_setting(WRITER_MODEL), "p", ["argv"],
+                         resume=WRITER_SESSION, round_n=0,
+                         free_kind=M.SCOPE_REQUEST_KIND) if R else why_r
+    text = json.dumps(line) if not isinstance(line, str) else line
+    check("efr3 the free resume's basis says no round was spent and claims "
+          "no review's findings: %r" % (text[:600],),
+          "for the scope request, no round spent" in text
+          and "findings" not in text)
+
+
 def _wrc_widen_correction_cases(check):
     """`widen` on a writer's scope request notes the resumed session's hand-out
     and writes its resume prompt in one step. The prompt quotes the operator
@@ -42534,6 +42584,7 @@ def _ewr_cases(check):
     and finish records."""
     _ewr_no_json_cases(check)
     _ewr_resume_kind_cases(check)
+    _ewr_free_resume_cases(check)
     _rsc_resume_correction_cases(check)
     _rsf_findings_correction_cases(check)
     _csb_cold_sendback_cases(check)
