@@ -1169,6 +1169,12 @@ SCHEMA_EXEMPTIONS = {
         "and no rendered surface reads the key; timing reads its lengths, and "
         "the demo's stages already carry a writer's time, so a record carried "
         "here would be a session nothing ran.",
+    "task.sessionWidens":
+        "the paths a writer's session widened a task by at its edits, which "
+        "only `audit-task.py scope --in-session` writes, under the plan's "
+        "lock, beside the path it adds to `files`. The demo's tasks were never "
+        "run in a writer session, so nothing widened them, and no rendered "
+        "surface reads the key.",
     "task.writerClaim":
         "the writer's claim record of a task's current start - its return and "
         "the digest of the declared work its gate graded - which the schema "

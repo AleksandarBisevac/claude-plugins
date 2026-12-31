@@ -562,12 +562,22 @@ def _cases(check):
             todo.extend(_hout.get(node, ()))
         return seen
 
+    # A ROOT A HOOK RUNS AS A PROCESS ON ONE RARE EDIT is off the per-edit path
+    # by what it is run for, which no walk of names can read, so it is named
+    # here with that reason - and held both ways: a row whose root the walk no
+    # longer finds is stale.
+    _hook_rare_roots = {
+        "audit-task": "run by require-plan as a process only at a writer "
+                      "session's edit its task does not cover, for the "
+                      "in-session widen; no other edit starts it"}
+    _hook_rare_stale = sorted(r for r in _hook_rare_roots if r not in _hook_roots)
     _hreach = set()
     for _hroot in sorted(_hook_roots):
         _hreach |= _hclosure(_hroot)
     # Per root as well as unioned, so a failure names the hook-path module that
     # grew the edge rather than only saying that one did.
-    _hculprits = sorted(r for r in _hook_roots if "_manifest_vocab" in _hclosure(r))
+    _hculprits = sorted(r for r in _hook_roots if "_manifest_vocab" in _hclosure(r)
+                        and r not in _hook_rare_roots)
     check("mv37 ...and the premise point 3 of that comment rests on - that nothing "
           "on the per-tool-call hook path reaches this module, so deriving the "
           "vocabulary would cost the validator and the panel rather than every edit "
@@ -582,8 +592,9 @@ def _cases(check):
              _hculprits or "none of them"),
           bool(_hook_roots) and bool(_hook_on_path) and not _hook_unread
           and not _hook_unparsed and not _hbroken
-          and "_output" in _hreach and not _hculprits,
-          repr((sorted(_hook_roots), _hook_on_path, _hook_left_out, _hook_unread,
+          and "_output" in _hreach and not _hculprits and not _hook_rare_stale,
+          repr((sorted(_hook_roots), _hook_rare_stale, _hook_on_path,
+                _hook_left_out, _hook_unread,
                 _hook_unparsed, _hbroken, sorted(_hreach))))
 
     # --- testEvidence, the pointer both levels may carry --------------------------

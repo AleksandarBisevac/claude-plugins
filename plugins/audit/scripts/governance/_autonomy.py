@@ -40,15 +40,18 @@ ownership (`unwidened`), since a declared reader is a writable file.
 ONE CLASS IS WIDENED INSIDE THE WRITER'S SESSION, BY THE SAME PRINCIPLE. A
 writer that needed a file outside its task used to end its session to ask,
 and the resume that followed re-read the whole session's context on every
-turn. The plan gate now asks `widen-in-session.py` at the refused edit, and
-that script asks `session_widen` here: a SOURCE file in the directory of a
-source file the task already declares (`sibling_of`), under no never-widened
-segment and named no never-widened name, held by no other live task
-(`held_by_others`, the ownership a decision's widen reads too), and at most
-`SESSION_WIDEN_BOUND` times per task. It is positive in the same way: the
-class is defined by what the file is beside, so a guard, a hook, a workflow
-or an agent's instructions is never in it. Anything else is refused at the
-edit and asked for as before.
+turn. The plan gate now runs `audit-task.py scope --in-session` at the
+refused edit, and that verb, under the manifest's lock, asks `session_widen`
+here: a SOURCE file in the directory of a source file the task already
+declares (`sibling_of`), under no never-widened segment and named no
+never-widened name, no module a hook runs or imports (`guards`, derived by
+`_session_widen.guard_paths` from the plugin's own source), held by no other
+live task (`held_by_others`, the ownership a decision's widen reads too), and
+at most `SESSION_WIDEN_BOUND` times per task. It is positive in the same way:
+the class is defined by what the file is beside, and the never list and the
+guard set take out what a sibling's name could still reach - a guard, a hook,
+the policy itself, a workflow or an agent's instructions. Anything else is
+refused at the edit and asked for as before.
 
 PURE. Every fact arrives in `facts`; nothing here opens a file or starts a
 process, so each row is a case in `tests/test__autonomy.py` with no fixture.
@@ -336,23 +339,34 @@ def sibling_of(path, own):
     return None
 
 
+GUARDED = ("a module a hook runs or imports - a guard, or the policy that "
+           "decides this widen - which is never widened in session")
+
+
+def guarded(path, guards):
+    """Whether `path` is one of `guards` (plugin-relative paths, as
+    `_session_widen.guard_paths` derives them) wherever the plugin sits in
+    the project: its trailing components are a guard's whole path."""
+    parts = _parts(path)
+    for guard in guards or ():
+        have = _parts(guard)
+        if have and parts[-len(have):] == have:
+            return True
+    return False
+
+
 def session_widen(path, facts):
     """`{"widen", "beside", "reason"}` - whether the writer's session widens
     its task by `path` there and then, the declared source it sits beside,
-    and why. `facts`: `enabled` (executor.autonomy), `counted` (whether the
-    widens already taken can be counted - the journal is on and read),
-    `spent` (how many the task has taken), `owned` (path -> the other task
-    holding it), and `task`, `declared` (`own_facts`). Every condition
-    refuses with its own reason: the setting off, a count nobody can take,
-    the bound reached, a path another task holds, a path outside the
-    class."""
+    and why. `facts`: `enabled` (executor.autonomy), `spent` (how many the
+    task has taken, off the plan), `owned` (path -> the other task holding
+    it), `guards` (`guarded`), and `task`, `declared` (`own_facts`). Every
+    condition refuses with its own reason: the setting off, the bound
+    reached, a path another task holds, a guard, a path outside the class."""
     def no(why):
         return {"widen": False, "beside": None, "reason": why}
     if not facts.get("enabled"):
         return no("executor.autonomy is false")
-    if not facts.get("counted"):
-        return no("the widens this task already took cannot be counted (the "
-                  "journal is off or unread), so none is taken")
     spent = facts.get("spent") or 0
     if spent >= SESSION_WIDEN_BOUND:
         return no("the task was already widened in session by %d files, "
@@ -360,6 +374,8 @@ def session_widen(path, facts):
     holder = (facts.get("owned") or {}).get(path)
     if holder:
         return no("held by %s" % (holder,))
+    if guarded(path, facts.get("guards")):
+        return no(GUARDED)
     beside = sibling_of(path, own_facts(facts.get("task"),
                                         facts.get("declared")))
     if beside is None:

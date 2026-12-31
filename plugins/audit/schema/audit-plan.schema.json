@@ -1784,6 +1784,14 @@
             }
           }
         },
+        "sessionWidens": {
+          "readOnly": true,
+          "type": "array",
+          "description": "The paths a writer's session widened this task by at its edits, inside the session: each appended by `audit-task.py scope --in-session` in the same write, under the manifest's lock, that adds the path to `files`. Its length is the count `_autonomy.SESSION_WIDEN_BOUND` bounds, over all the task's starts. Optional: a task never widened in session has none.",
+          "items": {
+            "type": "string"
+          }
+        },
         "sessions": {
           "readOnly": true,
           "type": "array",

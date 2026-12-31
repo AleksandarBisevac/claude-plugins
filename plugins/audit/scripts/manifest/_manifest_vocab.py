@@ -850,6 +850,11 @@ KNOWN_TASK = {"id", "title", "status", "model", "skills", "blockedBy",
               # driver writes and reads back to resume one. Its shape is the
               # schema's alone: nothing here restates the entry's fields.
               "sessions",
+              # The paths a writer's session widened the task by at its edits,
+              # written by `audit-task.py scope --in-session` in the same
+              # locked write that declares each: the count
+              # `_autonomy.SESSION_WIDEN_BOUND` bounds.
+              "sessionWidens",
               # The writer's claims, proof and changed paths for the current
               # start, one record each round replaces; `_filed_returns` makes
               # and reads it, and the schema alone states its shape.

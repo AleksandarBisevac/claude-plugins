@@ -179,7 +179,7 @@ SW_SIBLING = "app/core/locks.py"
 
 
 def _sw_facts(**over):
-    return dict({"enabled": True, "counted": True, "spent": 0, "owned": {},
+    return dict({"enabled": True, "spent": 0, "owned": {}, "guards": [],
                  "task": "P1.1", "declared": SW_DECLARED}, **over)
 
 
@@ -212,11 +212,22 @@ def _session_widen_cases(check):
           at["widen"] is False and "bound" in at["reason"]
           and under["widen"] is True)
     off = M.session_widen(SW_SIBLING, _sw_facts(enabled=False))
-    blind = M.session_widen(SW_SIBLING, _sw_facts(counted=False))
-    check("as5 executor.autonomy off refuses, and so does a count nobody "
-          "could take: %r %r" % (off, blind),
-          off["widen"] is False and "executor.autonomy" in off["reason"]
-          and blind["widen"] is False and "counted" in blind["reason"])
+    check("as5 executor.autonomy off refuses: %r" % (off,),
+          off["widen"] is False and "executor.autonomy" in off["reason"])
+    guards = ["scripts/governance/_autonomy.py", "hooks/run.py"]
+    plugin = "vendor/plugins/audit/scripts/governance/"
+    facts = _sw_facts(guards=guards,
+                      declared=[plugin + "drive-phase.py"])
+    guard = M.session_widen(plugin + "_autonomy.py", facts)
+    free = M.session_widen(plugin + "_other.py", facts)
+    tail = M.session_widen(plugin + "x_autonomy.py", facts)
+    check("as8 a guard - a module a hook runs or imports, matched on its "
+          "whole plugin-relative path wherever the plugin sits - is refused "
+          "beside a declared file, while a free sibling and one merely "
+          "ending in the guard's name are widened: %r %r %r"
+          % (guard, free, tail),
+          guard["widen"] is False and guard["reason"] == M.GUARDED
+          and free["widen"] is True and tail["widen"] is True)
     rows = {"src/a.py": [{"taskId": "P1.1"}], "src/": [{"taskId": "P1.2"}],
             "lib/x.py": [{"taskId": "P1.3"}]}
     owned = M.held_by_others(["src/a.py", "src/b.py", "lib/x.py", "z.py"],

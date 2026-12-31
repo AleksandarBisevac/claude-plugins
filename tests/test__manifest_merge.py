@@ -1468,8 +1468,9 @@ _CO_WRITES_APART = {
               "verifiedBy")):
         "a close writes the close's account (whole) and the intent check, which its own "
         "verb re-records alone",
-    ("task", ("description", "files", "notes", "risk", "tests")):
-        "scope sets the authored fields it is passed",
+    ("task", ("description", "files", "notes", "risk", "sessionWidens", "tests")):
+        "scope sets the authored fields it is passed, and an in-session widen "
+        "counts the path it adds to `files` in `sessionWidens` in the same write",
     ("task", ("blockedBy", "dependsOn", "description", "risk")):
         "`amend` collects the corrections it was handed: each is an authored value "
         "of its own, set on the successor and never merged against the cancelled task",

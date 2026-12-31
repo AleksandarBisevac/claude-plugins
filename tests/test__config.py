@@ -2920,6 +2920,14 @@ def _cases(check):
               "that names the task and the tree: %r" % (_got,),
               _got.get("bound") is True and "T9" in (_got.get("error") or "")
               and _ptree in (_got.get("error") or ""))
+        _tb_all = M.bound_worktrees(_tb_repo, every=True)
+        _tb_own = M.bound_worktrees(_tb_repo)
+        check("tb10c bound_worktrees(every=True) lists every task worktree of "
+              "the repository whatever phase tree its marker names, where "
+              "the phase-tree reading lists none of them here: %r %r"
+              % (_tb_all, _tb_own),
+              _tb_own == []
+              and set(w["taskId"] for w in _tb_all) >= set(("T1", "T9")))
         _tb_plan = json.dumps({"meta": {"version": 2}, "fileIndex": {},
                                "phases": [{"id": "P1", "status": "in_progress",
                                            "title": "One", "tasks": [
@@ -5226,7 +5234,14 @@ _FILES_ALONE_EXEMPT = (
      "which path a widen or a reader the drive declares itself would take "
      "from another task - running, a wave member or holding a tree - read "
      "over both halves of what that task declares"),
-    ("widen-in-session.py", "_owners", True,
+    ("require-plan.py", "_declares", False,
+     "whether an in-session widen landed: the scope verb adds the path to "
+     "the task's `files`, so that half is the record it writes; a path a "
+     "running task's `outputs` pattern covers never reaches the widen, "
+     "step 3b allowed it first"),
+    ("require-plan.py", "_ask_widen", False,
+     "the caller of _declares, held by that row's reason"),
+    ("_session_widen.py", "owners", True,
      "which other live task - running, a wave member or holding a tree - "
      "holds the path a writer's session asks to be widened by, read over "
      "both halves of what that task declares"),
