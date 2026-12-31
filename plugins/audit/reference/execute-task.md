@@ -824,11 +824,12 @@ verb writes and refuses, and what the run commands leave behind, is
    - The writer session does **not** commit — the orchestrator commits (step 4).
    - **A source file beside one the task declares is widened at the edit, inside the writer's
      session.** When the writer edits a source file in the same directory as a source file its
-     task declares, the plan gate asks `widen-in-session.py` before refusing; within
-     `executor.autonomy`, off the never list, held by no other live task and at most
+     task declares, the plan gate runs `audit-task.py scope --in-session` before refusing;
+     within `executor.autonomy`, off the never list, no module a hook runs or imports, never
+     through a symbolic link, held by no other live task and at most
      `_autonomy.SESSION_WIDEN_BOUND` times per task, the task is widened there - recorded as
-     `audit-task.py scope --files +<path>` records it and journaled as the drive's own answer -
-     and the edit goes through, with no request and no resume. Anything else is refused, the
+     `audit-task.py scope --files +<path>` records it, counted on the task, and journaled as
+     the drive's own answer - and the edit goes through, with no request and no resume. Anything else is refused, the
      refusal saying why and telling the writer to ask as below and finish the rest of the task.
    - **A writer session that needs any other file its task does not declare asks for it, and
      saves no patch.** Whether the task's own text names the file or the plan gate refused the

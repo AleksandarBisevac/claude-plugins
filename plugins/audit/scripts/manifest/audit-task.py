@@ -517,6 +517,9 @@ import _warning_groups as _wg  # noqa: E402  (the shape a repeated warning print
 import _scoped_commit         # noqa: E402  (status_paths, the start snapshot and the
 #                                            attribution a task commit is held to, so
 #                                            `start` records and `done` reads the same)
+import _session_widen as _sw  # noqa: E402  (decide, trail, WIDENS_KEY: the widen a
+#                                            writer's session takes at an edit,
+#                                            asked under this verb's own lock)
 import _worktrees             # noqa: E402  (which worktree the caller is standing in,
 #                                            and its branch -- a downward edge,
 #                                            the same list `close-phase.py` and
@@ -12325,6 +12328,18 @@ def _locked_scope(args, project, config, mpath, tid, out):
         out("[audit-task] scope takes a TASK id; %r is %s"
             % (tid, "not in this manifest" if kind is None else "a " + kind))
         return E_USAGE
+    # THE WRITER SESSION'S WIDEN IS DECIDED HERE, under the lock and off the
+    # plan this lock read, so the count, the owners and the policy a parallel
+    # call reads are the ones this call leaves (`_session_widen.decide`).
+    in_session = None
+    if args.in_session:
+        in_session = _sw.decide(project, config, assembled, node, phase, tid,
+                                _files_delta(args.files)[1][0])
+        if not in_session["widen"]:
+            out(json.dumps(dict(in_session, widened=False, task=tid),
+                           sort_keys=True))
+            return E_INVALID
+        args.files = ["+" + in_session["path"]]
     skills_now, skill_notes, refusal = _skills_flag(args.skills, node, tid,
                                                     project, config)
     if refusal:
@@ -12722,6 +12737,10 @@ def _locked_scope(args, project, config, mpath, tid, out):
                             "to": was_held + [n[key] for n in fresh_notes]})
     if not changes:
         return _unchanged(args, out, tid)
+    if in_session is not None:
+        # The count, in the same write as the declaration it counts.
+        node[_sw.WIDENS_KEY] = list(node.get(_sw.WIDENS_KEY) or []) + [
+            in_session["path"]]
     # BEFORE the widening guard, and asked of the rows rather than the flags: a
     # done task takes no change to a field a recorded verdict reads.
     if node.get("status") == "done":
@@ -12855,6 +12874,12 @@ def _locked_scope(args, project, config, mpath, tid, out):
 
     jres = _journal_scope(project, config, mpath, tid, phase_id, changes, node,
                           _companion_basis(companions))
+    if in_session is not None:
+        in_session = dict(in_session, spent=in_session["spent"] + 1,
+                          trail=[why for _p, why in _sw.trail(
+                              project, config, tid, phase_id,
+                              in_session["path"], in_session["reason"])
+                                 if why])
     index_note = _index_dirty_note(written, mpath, project, phase_id)
     git_root = os.path.abspath(os.path.join(project,
                                             (config or {}).get("gitRoot") or "."))
@@ -12914,6 +12939,8 @@ def _locked_scope(args, project, config, mpath, tid, out):
             result["gateNowHolds"] = held_now
         if args.description:
             result.update(_acceptance_key(node.get("description")))
+        if in_session is not None:
+            result["inSession"] = in_session
         out(json.dumps(result, indent=2, sort_keys=True))
         return 0
     out("[audit-task] %s scoped in %s%s"
@@ -13397,11 +13424,47 @@ def cmd_scope(args, out):
     if not tid:
         out("[audit-task] scope needs a task id")
         return E_USAGE
+    refusal = _in_session_refusal(args) if args.in_session else None
+    if refusal:
+        out(json.dumps({"widened": False, "task": tid, "reason": refusal},
+                       sort_keys=True))
+        return E_USAGE
     if _pointer_refused("scope", args.description, out):
         return E_USAGE
     return _under_lock(args, project, out,
                        lambda config, mpath: _locked_scope(
                            args, project, config, mpath, tid, out))
+
+
+# --- the widen a writer's session takes at an edit -------------------------------
+# The plan gate's call: `scope <id> --files +PATH --in-session --json`, run by
+# `hooks/require-plan.py` at a writer session's edit its task does not cover.
+# ONE ATOMIC, LOCKED DECISION: the policy, the owners, the count and the
+# declaration are read and written inside `_locked_scope`'s one lock, in this
+# one process, so a parallel call waits and reads what this one wrote. The
+# count is the task's own `_session_widen.WIDENS_KEY` list, extended by the
+# same write that declares the path.
+
+
+def _in_session_refusal(args):
+    """Why `scope --in-session` cannot take this call as given, or None: it
+    takes one `--files +PATH`, `--json`, and no other change."""
+    mode, files, refusal = _files_delta(args.files)
+    if refusal or mode != "add" or len(files) != 1:
+        return ("scope --in-session takes exactly one --files +PATH, the "
+                "path the writer's edit names. Nothing written.")
+    other = [flag for flag in VERB_FLAGS["scope"]
+             if flag not in ("files", "in_session")
+             and getattr(args, flag, None) not in (None, [], "", False)]
+    if other:
+        return ("scope --in-session takes no other change (%s was given): "
+                "the widen declares one path and nothing else. Nothing "
+                "written." % (", ".join("--" + f.replace("_", "-")
+                                        for f in other),))
+    if not args.as_json:
+        return ("scope --in-session answers one JSON object; pass --json. "
+                "Nothing written.")
+    return None
 
 
 # --- one declaration for a whole phase -----------------------------------------
@@ -18733,7 +18796,7 @@ VERB_FLAGS = {
     "scope": ("files", "tests_mode", "tests_add", "gate", "gate_clear",
               "gate_set", "gate_drop", "gate_add", "replace", "description",
               "risk", "blocked_by", "depends_on", "introduces", "waive", "phase",
-              "tasks", "rename", "skills"),
+              "tasks", "rename", "skills", "in_session"),
     "retarget": ("gate", "gate_clear", "gate_drop", "gate_set", "area",
                  "outcome", "description", "rename", "parent_branch"),
     # `seed` writes where nothing exists yet, so it has no target to describe,
@@ -19360,6 +19423,14 @@ def build_parser():
     p.add_argument("--at", default=None, metavar="YYYY-MM-DDTHH:MM:SSZ",
                    help="trail-since: the UTC time the trail is meant to be "
                         "complete from; not in the future")
+    # `scope` only: the plan gate's call at a writer session's refused edit
+    # (`_in_session_refusal`, `_session_widen.decide`).
+    p.add_argument("--in-session", dest="in_session", action="store_true",
+                   default=False,
+                   help="scope: the plan gate's widen at a writer session's "
+                        "edit - one --files +PATH, decided and declared under "
+                        "the lock, at most _autonomy.SESSION_WIDEN_BOUND per "
+                        "task; needs --json")
     p.add_argument("--takeover", action="store_true")
     p.add_argument("--json", action="store_true", dest="as_json")
     return _claude_home.attach_usage_hint(p)

@@ -182,7 +182,7 @@ commit and the command above does not.
 | `guard-secrets-read` | PreToolUse Read/Grep/Bash/MCP | **ask** (manual approval prompt, loud) | allow if caught, **blocks** if not | 10 s, **blocks** |
 | `guard-edits` | PreToolUse edits | **ask** | allow if caught, **blocks** if not | 10 s, **blocks** |
 | `guard-history-rewrite` | PreToolUse Bash | **ask** | allow if caught, **blocks** if not | 10 s, **blocks** |
-| `require-plan` | PreToolUse edits | **ask** | allow if caught, **blocks** if not; an error in a writer session's in-session widen is a refusal, never a widen | 30 s, **blocks** |
+| `require-plan` | PreToolUse edits | **ask** | allow if caught, **blocks** if not; a writer session's in-session widen is allowed only when the plan declares the path afterwards, so an error is a refusal unless the locked verb wrote it | 30 s, **blocks** |
 | `guard-capabilities` | PreToolUse Skill/Task/Agent/MCP | **ask** | allow if caught, **blocks** if not | 10 s, **blocks** |
 | `require-plan` (state commit) | PostToolUse edits | silent | no-op | 10 s, lets the call through |
 | `guard-bash-writes` | PostToolUse Bash + edits | silent | no-op | 10 s, lets the call through |
@@ -738,28 +738,58 @@ rather than falling back to the worktree's own plan: this is a guard, not an adv
 one place it skips instead is the phase-tree scan, which passes over a sibling marker it cannot
 read; that tree fails loud on its own first edit.
 
-**The plan gate can widen a task, inside a bound the drive's policy sets.** A runner-started
-writer session (`AUDIT_WRITER_SESSION` is `writer`, `AUDIT_SESSION_SUBJECT` names its task) whose
-edit its task does not cover makes `require-plan` ask `widen-in-session.py` before it refuses, in a
-task worktree and in a phase tree alike. The policy is `_autonomy.session_widen`, and it widens
-only a **source file in the directory of a source file the task already declares**, held by no
-other live task (running, in the wave in flight, or holding a task tree), off the drive's never
-list (`.claude/`, `.github/`, `hooks/`, `commands/`, `agents/`, `skills/`, `reference/`,
-`CLAUDE.md`, `AGENTS.md`, `SECURITY.md`), with `executor.autonomy` on, and at most
-`_autonomy.SESSION_WIDEN_BOUND` times per task, counted off the journal's `drive.stop` rows the
-script writes - so a journal that is off or unread widens nothing. Who decides is that policy,
-not the writer: the writer can only make the edit, and the script reads the task, its status and
-the session's marks from the plan and the environment. Each widen is recorded as `audit-task.py
-scope --files +<path>` records it and journaled as the drive's own answer (`drive.stop`, then
-`drive.answer` with `mode: in-session`). The edit is allowed only when the script exits 0 and
-says `"widened": true`; a refusal, a crash, a timeout or output that will not parse is not a
-widen, and the edit meets the refusal it met before, worded for the writer: ask for the file in
-the closing JSON object and finish the rest of the task. A reviewer session, a dispatched agent
-and the orchestrator never reach the script. What this does not hold: the marks are the
-environment the runner set, which a same-user process can set too - the widen it can obtain is
-the one the policy would grant the writer anyway. And a script the hook kills at its timeout after the scope verb
-started may still leave the file declared and the widen counted while that edit is refused; the
-writer's next edit of it is then covered - the direction in which no edit passes unrecorded.
+**The plan gate can widen a task, inside a bound the drive's policy sets, as one atomic, locked
+decision over the real path.** A runner-started writer session (`AUDIT_WRITER_SESSION` is
+`writer`, `AUDIT_SESSION_SUBJECT` names its task) whose edit its task does not cover makes
+`require-plan` run `audit-task.py scope <task> --files +<path> --in-session --json` before it
+refuses, in a task worktree and in a phase tree alike. Inside that one process and under the
+manifest's index lock, the verb re-reads the plan and decides with `_session_widen.decide` and
+`_autonomy.session_widen`, then writes: the task must be `in_progress` and the process its
+writer session; the path is judged in the tree the task edits in (its marked worktree, else the
+project) as the **real path** - relative, no `..`, no component a symbolic link, resolving to
+itself - so anything involving a link is refused whatever it points at; it must be a **source
+file in the directory of a source file the task already declares**, held by no other live task
+(running, in the wave in flight, or holding a task tree), off the drive's never list
+(`.claude/`, `.github/`, `hooks/`, `commands/`, `agents/`, `skills/`, `reference/`,
+`CLAUDE.md`, `AGENTS.md`, `SECURITY.md`), and no module a hook runs or imports - the set
+`_session_widen.guard_paths` derives from the plugin's own source (every file under `hooks/`,
+each script a hook names, and closed over what those import or load by name), which is what
+takes the policy itself and the verb out of reach; with `executor.autonomy` on; and at most
+`_autonomy.SESSION_WIDEN_BOUND` times per task, **counted on the task in the plan**
+(`sessionWidens`), which the same locked write that declares the path extends. A parallel call
+waits for the lock and reads the plan the first one left, so neither the bound nor the
+ownership can be raced; the journal's `drive.stop` / `drive.answer` rows (`mode: in-session`)
+are the trail and not the count, so deleting the journal does not reset it.
+
+**The hook's answer is the plan's state afterwards.** After the verb returns, crashes or is
+killed at `WIDEN_TIMEOUT_SECONDS` (one process, so the kill stops the whole widen), the hook
+asks the plan whether the task now declares the path, and allows the edit exactly then; the
+verb's output only supplies the reason. A verb that says widened and wrote nothing is refused,
+and one that wrote and then failed is allowed. Not widened, the edit meets the refusal it met
+before, worded for the writer: ask for the file in the closing JSON object and finish the rest
+of the task. Never asked: a reviewer session, the orchestrator, a dispatched subagent
+(`_config.is_subagent` - one inside a writer session inherits the session's marks), and a
+writer whose task is bound to a task worktree other than the tree the edit lands in (it meets
+the bound task's refusal, as before).
+
+What this does not close, stated as it stands:
+- **The marks are environment.** A same-user process can set them, and the writer can run the
+  verb itself from Bash; what it can obtain that way is the widen the locked policy would grant
+  the writer anyway, because every check above lives in the verb and not in the hook - except
+  the two the verb cannot see: a subagent (the verb has no payload to read `agent_id` from) and
+  where the edit lands. A widen obtained by hand for a bound task still leaves an edit of that
+  path outside the bound worktree refused (`_BOUND_ELSEWHERE`).
+- **The count is as strong as the plan file.** It sits in the manifest, which the plan gate
+  refuses a writer session on the edit route; a shell write into the manifest is refused by
+  `guard-secrets-read` only for the command forms it can read, and otherwise only reported.
+- **A kill mid-write.** The verb's write of the index and a phase shard is not one atomic
+  rename; a kill between them (the hook's timeout) can leave the two disagreeing until
+  `audit-task.py reindex`. The hook still answers off the shard, which is what the plan gate
+  reads.
+- **Declared files are not judged as real paths in general.** The real-path rule holds the
+  in-session widen only; an edit of a path a task already declares is matched on its spelling,
+  so a symbolic link placed inside a declared directory still opens an edit through it. Closing
+  that is a change to the plan gate's matching for every edit, not to this widen.
 
 `remind-tdd` asks the same question for a reason worth stating separately: its nudge is a
 CLAIM about a file rather than a decision about one, and it was also spending the session's

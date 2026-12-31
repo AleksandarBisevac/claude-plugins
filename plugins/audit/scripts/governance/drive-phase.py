@@ -324,7 +324,7 @@ no writer round (`FREE_RESUME_KINDS`) - or the drive's own `widen` when the
 task's text names every one of them. A source file beside one the task declares
 is mostly widened before any request: the plan gate widens the task by it at the
 edit, inside the session, within the bound `_autonomy.session_widen` holds
-(`widen-in-session.py`).
+(`audit-task.py scope --in-session`).
 Without `executor.writerBudgetUsd` nothing is dispatched: the preflight
 stops the run before a task starts.
 

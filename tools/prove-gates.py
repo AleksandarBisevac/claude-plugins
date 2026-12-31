@@ -2231,6 +2231,13 @@ NOT_A_GATE = (
   "themselves. A set of script names is what the placeholder lint judges command "
   "lines against, and an empty or wrong set shows up as that lint's mp1/mp2 going "
   "red, not as a finding of its own."),
+ ("guard_paths",
+  "the INPUT to `_autonomy.session_widen`'s guard refusal, not a verdict: it "
+  "answers which plugin files a hook runs or imports, and a list of paths is not "
+  "a list of findings. The refusal it feeds is `session_widen`'s `GUARDED`, held "
+  "by `as8` in `tests/test__autonomy.py` and `wg3` in "
+  "`tests/test__session_widen.py`, and the closure itself by `wg1` over a "
+  "fixture plugin."),
  ("reach_graph",
   "the GRAPH the affected-check selection reads, not a verdict: it answers who "
   "imports and who runs each module and which suites scan the tree, and a graph "

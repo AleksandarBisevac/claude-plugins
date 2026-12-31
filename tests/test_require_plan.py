@@ -2991,37 +2991,57 @@ def _session_widen_cases(check):
                   said[0] == "block" and "src/pkg/c.py" not in _rs_files(root)
                   and "Not widened" not in said[1])
         real = M._config.find_script
-        fakes = (
-            ("exits non-zero saying widened",
-             'import sys\nprint(\'{"widened": true}\')\nsys.exit(3)\n'),
-            ("prints a line that will not parse", 'print("widened")\n'),
-            ("crashes", 'raise RuntimeError("boom")\n'),
-            ("says widened as a string", 'print(\'{"widened": "true"}\')\n'))
-        for name, body in fakes:
+
+        def _faked(body, rel, timeout=None):
+            """The hook's verdict for `rel` with `WIDEN_SCRIPT` replaced by
+            a script of `body` (and, given, the timeout shortened)."""
             fake = _rs_fake_script(root, body)
             M._config.find_script = (
                 lambda name, _p=fake: _p if name == M.WIDEN_SCRIPT
                 else real(name))
+            kept = M.WIDEN_TIMEOUT_SECONDS
+            if timeout is not None:
+                M.WIDEN_TIMEOUT_SECONDS = timeout
             try:
-                said = _rs_edit(root, "src/pkg/d.py")
+                return _rs_edit(root, rel)
             finally:
                 M._config.find_script = real
-            check("rs4 a widen that %s is no widen: the edit is refused and "
-                  "nothing is declared: %r" % (name, said),
+                M.WIDEN_TIMEOUT_SECONDS = kept
+        fakes = (
+            ("exits 0 saying widened", 'print(\'{"widened": true}\')\n'),
+            ("exits non-zero saying widened",
+             'import sys\nprint(\'{"widened": true}\')\nsys.exit(3)\n'),
+            ("prints a line that will not parse", 'print("widened")\n'),
+            ("crashes", 'raise RuntimeError("boom")\n'),
+            ("hangs past the timeout", 'import time\ntime.sleep(30)\n'))
+        for name, body in fakes:
+            said = _faked(body, "src/pkg/d.py", timeout=3)
+            check("rs4 a widen that %s but leaves the plan without the path "
+                  "is no widen: the edit is refused and nothing is "
+                  "declared: %r" % (name, said),
                   said[0] == "block" and "src/pkg/d.py" not in _rs_files(root)
                   and "Not widened in this session" in said[1])
-        fake = _rs_fake_script(
-            root, 'print(\'{"widened": true, "reason": "the fake said so"}\')\n')
-        M._config.find_script = (
-            lambda name, _p=fake: _p if name == M.WIDEN_SCRIPT else real(name))
-        try:
-            twin = _rs_edit(root, "src/pkg/d.py")
-        finally:
-            M._config.find_script = real
-        check("rs4b THE TWIN: the same substitution answering exit 0 with "
-              "\"widened\": true is allowed on its word, so rs4 reached the "
-              "substitute: %r" % (twin,),
-              twin[0] == "allow" and "the fake said so" in twin[1])
+        # A verb that declared the path and then failed: the answer is the
+        # plan's, so the edit the plan now covers is allowed.
+        writes = ("import json, sys\n"
+                  "path = sys.argv[3]\n"
+                  "plan = json.load(open(path))\n"
+                  "rel = %r\n"
+                  "plan['phases'][0]['tasks'][0]['files'].append(rel)\n"
+                  "plan['fileIndex'][rel] = ['P1.1']\n"
+                  "json.dump(plan, open(path, 'w'))\n")
+        for name, tail, rel in (
+                ("crashes", 'raise RuntimeError("after the write")\n',
+                 "src/pkg/w1.py"),
+                ("hangs past the timeout", "import time\ntime.sleep(30)\n",
+                 "src/pkg/w2.py")):
+            said = _faked(writes % (rel,) + tail, rel, timeout=3)
+            check("rs4b THE TWIN: a widen that declares the path and then %s "
+                  "is answered by the plan, which declares it - the edit is "
+                  "allowed, so the answer and the plan agree: %r"
+                  % (name, said),
+                  said[0] == "allow" and "widened in session" in said[1]
+                  and rel in _rs_files(root))
         M._config.find_script = (
             lambda name: None if name == M.WIDEN_SCRIPT else real(name))
         try:
@@ -3032,6 +3052,29 @@ def _session_widen_cases(check):
               % (gone,),
               gone[0] == "block" and "not installed" in gone[1]
               and "src/pkg/e.py" not in _rs_files(root))
+        data = {"tool_name": "Write", "session_id": "rs-sub", "cwd": str(root),
+                "hook_event_name": "PreToolUse", "agent_id": "agent-7",
+                "tool_input": {"file_path": str(root / "src" / "pkg" / "f.py"),
+                               "content": _RS_BIG}}
+        ok, sub = _as_session("writer", "P1.1", lambda: _harness.attempt(
+            M.decide, data, event="PreToolUse"))
+        twin = _rs_edit(root, "src/pkg/f.py", sid="rs-sub-twin")
+        check("rs8 a dispatched subagent inside P1.1's writer session (it "
+              "inherits the session's marks) asks no widen: refused, nothing "
+              "declared - while the same edit from the writer itself is "
+              "widened: %r %r" % (sub, twin),
+              ok and sub[0] == "block" and "Not widened" not in sub[1]
+              and twin[0] == "allow" and "widened in session" in twin[1])
+        (root / "hooks").mkdir(exist_ok=True)
+        (root / "hooks" / "run.py").write_text("X = 1\n", encoding="utf-8")
+        os.symlink(os.path.join("..", "..", "hooks", "run.py"),
+                   str(root / "src" / "pkg" / "link.py"))
+        linked = _rs_edit(root, "src/pkg/link.py")
+        check("rs9 a writer's edit of a link named as a sibling, pointing "
+              "into hooks/, is refused as a symbolic link and nothing is "
+              "declared: %r" % (linked,),
+              linked[0] == "block" and "symbolic link" in linked[1]
+              and "src/pkg/link.py" not in _rs_files(root))
     finally:
         if held is None:
             os.environ.pop("CLAUDE_PROJECT_DIR", None)
@@ -3084,6 +3127,14 @@ def _rs_bound_cases(check):
               other[0] == "block" and "bound to" in other[1]
               and took[0] == "allow" and "widened in session" in took[1]
               and "src/pkg/b.py" in _rs_files(main))
+        away = _rs_edit(main, "src/pkg/z.py", sid="rs-b3")
+        check("rs7 P1.1's writer, bound to the worktree, writing a sibling "
+              "into the PHASE tree by absolute path is not widened there: "
+              "refused, and the plan does not declare it: %r %r"
+              % (away, _rs_files(main)),
+              away[0] == "block" and "widened in session" not in away[1]
+              and "Not widened" not in away[1]
+              and "src/pkg/z.py" not in _rs_files(main))
     finally:
         if held is None:
             os.environ.pop("CLAUDE_PROJECT_DIR", None)

@@ -1813,12 +1813,14 @@ def _common_git_dir(root):
         os.path.join(admin, common))
 
 
-def bound_worktrees(phase_tree):
+def bound_worktrees(phase_tree, every=False):
     """[{"taskId", "worktree"}] - the task worktrees whose marker names
-    `phase_tree` as their phase tree, in directory order. [] costs one stat for
-    a repository with no linked worktree at all. A marker that cannot be read
-    names no task and is skipped HERE; the tree it sits in fails loud itself
-    through `task_binding` the moment anything is edited there."""
+    `phase_tree` as their phase tree - or, `every`, every task worktree of
+    `phase_tree`'s repository whatever phase tree its marker names - in
+    directory order. [] costs one stat for a repository with no linked
+    worktree at all. A marker that cannot be read names no task and is
+    skipped HERE; the tree it sits in fails loud itself through
+    `task_binding` the moment anything is edited there."""
     common = _common_git_dir(phase_tree)
     base = os.path.join(common, "worktrees") if common else ""
     if not base or not os.path.isdir(base):
@@ -1832,7 +1834,7 @@ def bound_worktrees(phase_tree):
         admin = os.path.join(base, name)
         rec, _why = _task_marker_at(admin)
         if rec is None or not isinstance(rec.get("phaseTree"), str) \
-                or not _same_tree(rec["phaseTree"], phase_tree):
+                or not (every or _same_tree(rec["phaseTree"], phase_tree)):
             continue
         try:
             with open(os.path.join(admin, "gitdir"), "r", encoding="utf-8") as fh:
