@@ -5455,12 +5455,16 @@ def _read_sightings(path):
     return dict((str(k), float(v)) for k, v in rows.items()), None
 
 
-def standing_sightings(project, config, rows, now):
+def standing_sightings(project, config, rows, now, write=True):
     """`(record, problem)`: the first-seen moment of every owner-written arming
     row of `rows`, keyed by its hash, as the record in `project`'s own state
     directory holds it, with each hash it lacked entered at `now` and written
     back. `problem` names why the record could not be read or written, and
     `record` is then None: the caller reads not armed.
+
+    `write=False` reads the record and writes nothing: a hash it lacks is left
+    out, which `standing_approval` reads as a row first seen at the reading
+    clock, the moment a writing reading would have entered.
 
     The record only ever gains a hash or keeps the earlier of two moments, so
     a reader racing another loses no earlier sighting it re-reads first."""
@@ -5476,7 +5480,7 @@ def standing_sightings(project, config, rows, now):
                      if isinstance(r, dict) and r.get("hash")
                      and _owner_written(r) and r.get("action") in arming)
                  - set(record))
-    if not new:
+    if not new or not write:
         return record, None
     try:
         return _add_sightings(path, record, new, now), None
@@ -5503,7 +5507,7 @@ def _add_sightings(path, record, new, now):
 
 
 def standing_approval_across(project, config=None, grant="high-risk",
-                             reading=None, now=None):
+                             reading=None, now=None, record=True):
     """`standing_approval`'s reading over the journals of the reading
     process's own tree and the main worktree (`standing_trees`), with `tree`
     naming the tree that holds the live arming row and `unread` the reasons
@@ -5527,8 +5531,11 @@ def standing_approval_across(project, config=None, grant="high-risk",
     Each arming row is read at no later than the moment this tree first saw
     it (`standing_sightings`), so a row stamped ahead of the clock does not
     arm once the clock passes its stamp; a record that cannot be read or
-    written is named in `unread` and reads as NOT armed. `now` is the reading
-    clock (default: this clock). Raises RuntimeError as `standing_approval`
+    written is named in `unread` and reads as NOT armed. `record=False` is the
+    reading for a caller that must write nothing: it reads the record without
+    adding the rows it has not seen, and gives the verdict a recording reading
+    at the same `now` would give. `now` is the reading clock (default: this
+    clock). Raises RuntimeError as `standing_approval`
     does."""
     if config is None:
         config = load(project)
@@ -5536,7 +5543,7 @@ def standing_approval_across(project, config=None, grant="high-risk",
         reading = read_tree_journals(project, config)
     clock = time.time() if now is None else now
     sightings, problem = standing_sightings(project, config, reading["rows"],
-                                            clock)
+                                            clock, write=record)
     state = standing_approval(reading["rows"], grant, now=clock,
                               sightings=sightings or {})
     state["trees"] = list(reading["trees"])

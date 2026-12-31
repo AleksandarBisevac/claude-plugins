@@ -230,7 +230,9 @@ not a thing to block on, so a run that exits 0 today still exits 0 with this row
 
 This command is **read-only**: it takes no lock, writes nothing, and never executes a
 `meta.buildCommands` entry (it resolves the program each one names and reports whether that
-program exists). It is safe to run mid-phase, and safe to run in CI.
+program exists). Reading the standing grants adds nothing to the first-sighting record
+(`.claude/state/standing-first-seen.json`, untracked) that the drive's own reads keep. It is
+safe to run mid-phase, and safe to run in CI.
 
 ## The `run trail` and `frozen ledger` rows — where the record of past runs is
 

@@ -4993,7 +4993,7 @@ def _standing_approval_cases(check):
         journal_lib = staticmethod(lambda: _Rows)
 
         @staticmethod
-        def standing_approval_across(project, config=None):
+        def standing_approval_across(project, config=None, record=True):
             return {"armed": True, "since": "SENTINEL-SINCE", "row": "x",
                     "words": None, "uses": 77, "revokedAt": None,
                     "tree": "SENTINEL-TREE", "unread": []}
@@ -5021,8 +5021,8 @@ def _standing_approval_cases(check):
 
     class _Present(object):
         @staticmethod
-        def standing_approval_across(project, config=None):
-            calls.append((project, config))
+        def standing_approval_across(project, config=None, record=True):
+            calls.append((project, config, record))
             return {"armed": True, "since": "S", "uses": 0, "revokedAt": None,
                     "tree": "T", "unread": []}
     answers = {}
@@ -5043,6 +5043,9 @@ def _standing_approval_cases(check):
           and "error" not in answers["present"]
           and len(calls) == 1 and calls[0][0] == root
           and isinstance(calls[0][1], dict))
+    check("sa9c status reads the standing grant asking that no first sighting "
+          "be recorded, as it writes nothing: %r" % (calls,),
+          [c[2] for c in calls] == [False])
     _harness.remove_tree(root)
     _standing_sibling_tree_cases(check)
     _standing_run_form_cases(check)

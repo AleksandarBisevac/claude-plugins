@@ -2549,7 +2549,7 @@ def standing_approval_block(manifest_path, project):
         reader = getattr(hooks, "standing_approval_across", None)
         if reader is None:
             return {"error": "the hooks' _config has no standing-approval reader"}
-        state = reader(project, config)
+        state = reader(project, config, record=False)
     except Exception as exc:                       # defensive; see the docstring
         return {"error": "the journal could not be read: %s" % (exc,)}
     if state.get("unread"):

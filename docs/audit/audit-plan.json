@@ -3378,7 +3378,8 @@
       "P211.9",
       "P211.15-nnq",
       "P216.11",
-      "P231.130-t0r"
+      "P231.130-t0r",
+      "P231.149-t0r"
     ],
     "docs/screenshots": [
       "P53.9",
@@ -3508,7 +3509,8 @@
       "P211.9",
       "P211.15-nnq",
       "P216.11",
-      "P231.130-t0r"
+      "P231.130-t0r",
+      "P231.149-t0r"
     ],
     "examples/acme-store/acme-store-audit.md": [
       "P13.3",
@@ -3533,7 +3535,8 @@
       "P175.4-i91",
       "P211.9",
       "P211.15-nnq",
-      "P216.11"
+      "P216.11",
+      "P231.149-t0r"
     ],
     "examples/acme-store/audit-plan.json": [
       "P50.3",
@@ -3971,7 +3974,8 @@
       "P169.41-6l3",
       "P199.11",
       "P209.11-9dw",
-      "P230.12"
+      "P230.12",
+      "P231.150-t0r"
     ],
     "plugins/audit/commands/init.md": [
       "P1.6",
@@ -4266,7 +4270,8 @@
       "P217.5",
       "P221.7",
       "P221.22-sgf",
-      "P230.1"
+      "P230.1",
+      "P231.150-t0r"
     ],
     "plugins/audit/commands/sync.md": [
       "P3.1",
@@ -4589,7 +4594,9 @@
       "P231.144-t0r",
       "P231.146-t0r",
       "P231.147-t0r",
-      "P231.148-t0r"
+      "P231.148-t0r",
+      "P231.150-t0r",
+      "P231.151-t0r"
     ],
     "plugins/audit/hooks/detect-plan-skip.py": [
       "P1.1",
@@ -8501,7 +8508,8 @@
       "P231.128-t0r",
       "P231.144-t0r",
       "P231.146-t0r",
-      "P231.147-t0r"
+      "P231.147-t0r",
+      "P231.150-t0r"
     ],
     "plugins/audit/scripts/status/_gate_feed.py": [
       "P48.3",
@@ -8868,7 +8876,8 @@
       "P231.125-t0r",
       "P231.141-t0r",
       "P231.146-t0r",
-      "P231.147-t0r"
+      "P231.147-t0r",
+      "P231.150-t0r"
     ],
     "plugins/audit/scripts/status/audit-version.py": [
       "P67.1",
@@ -11262,7 +11271,8 @@
       "P231.140-t0r",
       "P231.146-t0r",
       "P231.147-t0r",
-      "P231.148-t0r"
+      "P231.148-t0r",
+      "P231.149-t0r"
     ],
     "tools/check-example-ledgers.py": [
       "P32.10",
@@ -12011,7 +12021,9 @@
       "P231.144-t0r",
       "P231.146-t0r",
       "P231.147-t0r",
-      "P231.148-t0r"
+      "P231.148-t0r",
+      "P231.150-t0r",
+      "P231.151-t0r"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -16670,7 +16682,9 @@
       "P231.145-t0r",
       "P231.146-t0r",
       "P231.147-t0r",
-      "P231.148-t0r"
+      "P231.148-t0r",
+      "P231.150-t0r",
+      "P231.151-t0r"
     ],
     "tests/test__config_rules.py": [
       "P131.1",
@@ -17914,7 +17928,9 @@
       "P231.144-t0r",
       "P231.146-t0r",
       "P231.147-t0r",
-      "P231.148-t0r"
+      "P231.148-t0r",
+      "P231.150-t0r",
+      "P231.151-t0r"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -18437,7 +18453,8 @@
       "P231.141-t0r",
       "P231.142-t0r",
       "P231.146-t0r",
-      "P231.147-t0r"
+      "P231.147-t0r",
+      "P231.150-t0r"
     ],
     "tests/test_audit_task.py": [
       "P131.1",
@@ -19985,7 +20002,8 @@
       "P231.123-t0r",
       "P231.125-t0r",
       "P231.131-t0r",
-      "P231.132-t0r"
+      "P231.132-t0r",
+      "P231.150-t0r"
     ],
     "tests/test_usage_ledger.py": [
       "P131.1",
@@ -21121,7 +21139,8 @@
     ],
     "examples/acme-store/.claude/usage/2026-05.jsonl": [
       "P197.37-m4f",
-      "P197.38-m4f"
+      "P197.38-m4f",
+      "P231.149-t0r"
     ],
     "changelog.d/P197.37.changed.md": [
       "P197.37-m4f"
@@ -23170,6 +23189,12 @@
     ],
     "changelog.d/P231.148-t0r.security.md": [
       "P231.148-t0r"
+    ],
+    "changelog.d/P231.150-t0r.fixed.md": [
+      "P231.150-t0r"
+    ],
+    "changelog.d/P231.151-t0r.fixed.md": [
+      "P231.151-t0r"
     ]
   },
   "bugs": [
@@ -27091,7 +27116,7 @@
     {
       "id": "BUG-192-t0r",
       "title": "A future-stamped standing arming with no row chained after it arms once its stamp passes",
-      "status": "in_progress",
+      "status": "fixed",
       "severity": "med",
       "reportedAt": "2026-12-30T18:33:33Z",
       "reportedBy": null,
@@ -27101,7 +27126,7 @@
       "actual": null,
       "files": [],
       "taskId": "P231.148-t0r",
-      "fixedIn": null,
+      "fixedIn": "37c551c4d465",
       "notes": null
     },
     {

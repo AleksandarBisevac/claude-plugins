@@ -1337,10 +1337,11 @@ def _tree_reading(project, cfg, cfg_mod, journal):
 
 
 def _standing_state(reader, project, cfg, reading, **kwargs):
-    """`reader`'s answer, over `reading` when one was taken."""
+    """`reader`'s answer, over `reading` when one was taken, asked to record
+    no first sighting: this check writes nothing."""
     if reading is not None:
         kwargs["reading"] = reading
-    return reader(project, cfg, **kwargs)
+    return reader(project, cfg, record=False, **kwargs)
 
 
 def check_diverges_grant(rep, project, cfg, cfg_mod, reading=None):

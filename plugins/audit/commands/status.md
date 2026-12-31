@@ -518,7 +518,9 @@ Three things to get right when building the invocation:
   and `passed`) on stdout and the `GATE …` lines on **stderr**, so stdout is one JSON
   document. Parse stdout alone; the verdict is in `.gate` and in the exit code.
 
-Preflight is not needed here — this command takes no lock and mutates nothing. Read
+Preflight is not needed here — this command takes no lock and mutates nothing. Reading the
+standing approval adds nothing to the first-sighting record the drive keeps in untracked
+`.claude/state/standing-first-seen.json`. Read
 `${CLAUDE_PLUGIN_ROOT}/reference/orchestrator.md` only if the human then asks you to
 act on what the output says.
 

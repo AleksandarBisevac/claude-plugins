@@ -6280,6 +6280,31 @@ def _standing_sighting_cases(check):
               % (state,),
               state["armed"] is False and len(state["unread"]) == 1
               and M.STANDING_SIGHTINGS_FILE in state["unread"][0])
+        quiet, qref = repo_with("quiet", "2026-12-31T23:00:00Z", 44)
+        state = M.standing_approval_across(str(quiet), now=now, record=False)
+        check("fsn6 a reading asked to record nothing writes no first-seen "
+              "record and still reads the arming as the recording reading "
+              "does: %r" % (state,),
+              not (quiet / ".claude" / "state" / M.STANDING_SIGHTINGS_FILE).exists()
+              and state["armed"] is True and state["row"] == qref
+              and state["since"] == "2026-12-31T23:00:00Z"
+              and state["future"] == [])
+        hush, href = repo_with("hush", "2027-01-01T01:00:00Z", 45)
+        state = M.standing_approval_across(str(hush), now=now, record=False)
+        check("fsn7 THE TWIN OF fsn6: an arming stamped ahead is refused by a "
+              "reading that records nothing, and nothing is written: %r"
+              % (state,),
+              state["armed"] is False and state["future"] == [href]
+              and not (hush / ".claude" / "state"
+                       / M.STANDING_SIGHTINGS_FILE).exists())
+        M.standing_approval_across(str(hush), now=now)
+        state = M.standing_approval_across(str(hush), now=now + 7200,
+                                           record=False)
+        check("fsn8 a sighting the drive recorded is read by a reading that "
+              "records nothing, so the arming stays refused once its stamp has "
+              "passed, and the record is left as it was: %r" % (state,),
+              state["armed"] is False and state["future"] == [href]
+              and record(hush) == {"%064x" % (45,): now})
     finally:
         _harness.remove_tree(str(root))
 
