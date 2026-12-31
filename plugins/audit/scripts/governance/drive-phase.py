@@ -3837,10 +3837,12 @@ def start_task(ctx, task):
 def start_answering_readers(ctx, task):
     """The start verb on `task`; None, or the stop. Under `executor.autonomy`
     a start refused over readers it owes (`audit-task.py start --json`'s
-    `unansweredReaders`) has them declared on this task alone - recorded as
-    readers, which no wave reads as a file the task changes (`_wave.readers`)
-    - and is asked once more; a scan that could not be read is relayed as it
-    always was."""
+    `unansweredReaders`) has them declared on this task alone and is asked
+    once more - but only when every one is on the widen allowlist and held by
+    no other task (`_autonomy.unwidened` over `widen_facts`), since a declared
+    reader is a file the task may write and every wave counts it as one.
+    Otherwise, and for a scan that could not be read, the refusal is relayed
+    as it always was, a did-line naming what the drive would not declare."""
     hc = _loader.load_hooks_config(modname="audit__config")
     if not hc.autonomy_enabled(ctx["config"]):
         return _verb_or_stop(ctx, "audit-task.py", _task_args(
@@ -3857,6 +3859,16 @@ def start_answering_readers(ctx, task):
             if isinstance(r, dict) and r.get("entry")] if isinstance(
                 refused, dict) and refused.get("refused") == "readers" else []
     if not owed or refused.get("readersUnsearched"):
+        return relay_refusal(ctx, "audit-task.py", code,
+                             refusal_words(refused) or out + err)
+    manifest, _phase = load_phase(ctx)
+    facts = widen_facts(ctx, manifest, task["id"], owed)
+    left = _autonomy.unwidened(owed, _autonomy.own_facts(
+        task["id"], facts["declared"], facts["created"]), facts["owned"])
+    if left:
+        ctx["did"].append("%s: readers left for a caller, not declared by the "
+                          "drive - %s" % (task["id"], _clip("; ".join(
+                              "%s: %s" % pair for pair in left), 200)))
         return relay_refusal(ctx, "audit-task.py", code,
                              refusal_words(refused) or out + err)
     _out, stop = _verb_or_stop(ctx, "audit-task.py", _task_args(
@@ -10333,7 +10345,9 @@ def scope_request_step(ctx, manifest, phase, task):
     reuse candidate the writer brief of this start listed (`listed_reuse`)
     and none lies under `REUSE_WIDEN_NEVER`, that `widen` given by the drive,
     the reason naming the candidates and the brief. A listed file under one
-    of those directories parks the request, its question saying so.
+    of those directories parks the request, its question saying so, and
+    marks it for a human (`_autonomy.HUMAN_KEY`), which the drive's own
+    answers read and never override.
 
     Offered only while the session that asked has a round left under
     `MAX_RESUME_ROUNDS`: past them a widen could only start the task afresh
@@ -10400,8 +10414,9 @@ def scope_request_step(ctx, manifest, phase, task):
     brief, listed = listed_reuse(ctx, fresh)
     kept_out = [p for p in new if listed.get(p) and never_reuse_widened(p)]
     if kept_out:
-        pending["why"] = "%s; %s" % (why, REUSE_WIDEN_NEVER_SAID % (
-            ", ".join(kept_out),))
+        said = REUSE_WIDEN_NEVER_SAID % (", ".join(kept_out),)
+        pending["why"] = "%s; %s" % (why, said)
+        pending[_autonomy.HUMAN_KEY] = said
     if all(listed.get(p) for p in new) and not kept_out:
         reason = "the writer brief %s lists %s" % (brief, "; ".join(
             "%s in %s" % (", ".join(listed[p]), p) for p in new))
@@ -18185,11 +18200,19 @@ def recut_path(ctx, task_id):
 def record_kept(ctx, task_id):
     """Once the old tree's marker names its kept key, the wave holds no tree
     of `task_id` and the next tree it cuts for the task is cut at the phase
-    HEAD, beside the kept one."""
+    HEAD, beside the kept one - a member that joined late included: the
+    commit it joined at (`WAVE_BASES`, which `joined_at` reads first) moves
+    to that head too, or the recut would stand on the head it was behind."""
     wave = held_wave(ctx)
-    put_wave(ctx, dict(wave, held=[t for t in wave.get("held") or [] if t != task_id],
-                       base=git_head(ctx) or wave.get("base")),
-             "the kept tree of %s let go by the wave" % (task_id,))
+    head = git_head(ctx)
+    bases = dict(wave.get(WAVE_BASES) or {})
+    if head and task_id in bases:
+        bases[task_id] = head
+    made = dict(wave, held=[t for t in wave.get("held") or [] if t != task_id],
+                base=head or wave.get("base"))
+    if bases:
+        made[WAVE_BASES] = bases
+    put_wave(ctx, made, "the kept tree of %s let go by the wave" % (task_id,))
 
 
 def keep_old_tree(ctx, task_id):
@@ -20474,34 +20497,98 @@ def decision_options(ctx, pending):
 
 def autonomy_facts(ctx, pending):
     """What `_autonomy.verdict` decides `pending` on: whether the setting is
-    on, how many times the drive answered it on this subject already, which
-    path it would widen another in-progress task declares, where low findings
-    are carried, and the severity a carry hands on. The plan is read only for
-    a decision the drive may answer, with the setting on: no other verdict
-    turns on what it holds."""
+    on, how many times the drive answered it on this subject already, the
+    facts a widen reads (`widen_facts`), where low findings are carried, and
+    the severity a carry hands on. The plan is read only for a decision the
+    drive may answer, with the setting on: no other verdict turns on what it
+    holds."""
     hc = _loader.load_hooks_config(modname="audit__config")
     config = ctx.get("config") or {}
     facts = {"enabled": hc.autonomy_enabled(config), "count": 0,
-             "owned": {}, "carryTo": hc.carry_lows_to(config),
+             "owned": {}, "declared": [], "created": [],
+             "carryTo": hc.carry_lows_to(config),
              "carrySeverity": CARRY_SEVERITY}
     if not facts["enabled"] or pending.get("decision") not in _autonomy.DRIVE_ANSWERS:
         return facts
     manifest, phase = load_phase(ctx)
-    own = pending.get("task")
-    # Both halves of what a running task declares: an enumerated entry (a
-    # directory entry covers what lies under it) and an `outputs` pattern.
-    held = [(entry, row["taskId"], _task_outputs.covers) for entry, rows in sorted(
-        hc.declared_task_map(manifest).items()) for row in rows] \
-        + [(pattern, task_id, _task_outputs.output_covers)
-           for pattern, task_id in hc.declared_outputs(manifest)]
-    for path in _autonomy.widen_paths(pending):
-        for entry, task_id, matches in held:
-            if task_id != own and path not in facts["owned"] \
-                    and matches(entry, path):
-                facts["owned"][path] = task_id
+    paths = _autonomy.widen_paths(pending) if pending.get("decision") in (
+        "scope-gap", "undeclared-change") else []
+    if pending.get("task") and paths:
+        facts.update(widen_facts(ctx, manifest, pending["task"], paths))
     counts = _record_part(phase.get(DRIVE_KEY), AUTO_FIELD)
     facts["count"] = counts.get(_autonomy.counted_key(pending, ctx["phase"]), 0)
     return facts
+
+
+# Who `widen_facts` names as holding a path when the task trees could not be
+# listed: the path may be any tree's, so it is held, and a human decides.
+TREES_UNREAD = "a task tree (the worktrees could not be listed: %s)"
+
+
+def widen_facts(ctx, manifest, task_id, paths):
+    """`{"owned", "declared", "created"}` - what `_autonomy.unwidened` reads
+    to widen `task_id` by `paths`: which of them another task holds, the
+    task's declared files, and which of them it created.
+
+    HELD MEANS ANY TASK WHOSE TREE MAY EDIT IT, not only a running one: a task
+    in progress, a member of the wave in flight not yet terminal - picked but
+    still pending - and any task a tree is marked for. Each is asked through
+    both halves of what a task declares (`declared_task_map`, `declared_outputs`,
+    with those tasks passed as `also`). When the trees cannot be listed every
+    path is held (`TREES_UNREAD`): which tree holds it is not known."""
+    hc = _loader.load_hooks_config(modname="audit__config")
+    owned = {}
+    try:
+        trees = marked_trees(ctx)
+    except ValueError as exc:
+        trees = None
+        owned = dict((p, TREES_UNREAD % (_clip(str(exc), 80),)) for p in paths)
+    wave = held_wave(ctx) or {}
+    by_id = _mio.tasks_by_id(manifest)
+    also = set(t for t in wave.get("tasks") or []
+               if (by_id.get(t) or {}).get("status") not in _mio.TERMINAL)
+    also.update(trees or ())
+    also.discard(task_id)
+    held = [(entry, row["taskId"], _task_outputs.covers) for entry, rows in sorted(
+        hc.declared_task_map(manifest, also=sorted(also)).items()) for row in rows] \
+        + [(pattern, tid, _task_outputs.output_covers)
+           for pattern, tid in hc.declared_outputs(manifest, also=sorted(also))]
+    for path in paths:
+        for entry, tid, matches in held:
+            if tid != task_id and path not in owned and matches(entry, path):
+                owned[path] = tid
+    declared = list((by_id.get(task_id) or {}).get("files") or [])
+    tree = (trees or {}).get(str(task_id))
+    return {"owned": owned, "declared": declared,
+            "created": created_paths(ctx, tree["path"] if tree else None,
+                                     paths)}
+
+
+def created_paths(ctx, tree, paths):
+    """Those of `paths` (the plan's spelling) the task created: present on
+    disk in its tree - `tree`, else the checkout - and absent from that tree's
+    HEAD, the commit its work stands on. Only tests are asked, the one class a
+    creation widens by; a path outside the checkout, or git that cannot
+    answer, names none, so a human decides. Each path goes to git and back
+    through `_config.plan_to_git` / `git_to_plan`, `ls-tree` printing from the
+    top it runs in."""
+    asked = [p for p in paths if _fr.is_test_path(p)]
+    if not asked:
+        return []
+    hc = _loader.load_hooks_config(modname="audit__config")
+    top = hc.checkout_top(tree or ctx["gitRoot"]) or tree or ctx["gitRoot"]
+    project = member_project(ctx, tree) or ctx["project"]
+    specs = [hc.plan_to_git(p, top, project) for p in asked]
+    if any(spec is None for spec in specs):
+        return []
+    code, out, _err = _git_literal(top, ["ls-tree", "-z", "--name-only",
+                                         "--full-tree", "HEAD", "--"] + specs)
+    if code != 0:
+        return []
+    at_head = set(hc.git_to_plan(p, top, project, cwd=top)
+                  for p in out.decode("utf-8", "replace").split("\0") if p)
+    return [p for p, spec in zip(asked, specs) if p not in at_head
+            and os.path.isfile(os.path.join(top, *spec.split("/")))]
 
 
 def decision_record(ctx, pending, options, needs, command):
@@ -22120,9 +22207,13 @@ def triage(ctx, manifest, phase):
     said = ("the phase review returned `%s`" % ((review or {}).get("verdict")
                                                  or "no verdict",)
             if review is not None else "no phase review is due")
+    severity_of = dict((f.get("id"), f.get("severity"))
+                       for f in open_findings(phase))
     extra = {"findings": still, "handed": handed, "answers": answers,
              "fixesAfter": after, "head": (head or "")[:12],
-             "carried": [{"id": fid, "to": to}
+             "reviewVerdict": (review.get("verdict") if review is not None
+                               else _autonomy.NOT_DUE),
+             "carried": [{"id": fid, "to": to, "severity": severity_of.get(fid)}
                          for fid, to in sorted(carried.items())],
              "noted": [{"id": fid, "why": why} for fid, why in sorted(noted.items())]}
     if left:
@@ -24833,7 +24924,7 @@ def drive_locked(ctx, answer, reason, fixes):
                         "with the phase" % (PREFIX, ctx["phase"], answer)
     if route == "advance":
         ctx["advance"] = reason
-        code, said = drive_phase(ctx, phase)
+        code, said = drive_answering(ctx, None, None, ())
         if ctx.pop("advance", None) is not None:
             ctx["did"].append(ADVANCE_NOT_APPLIED % ("no triage was reached",))
         return code, said

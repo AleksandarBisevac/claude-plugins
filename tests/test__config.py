@@ -5211,13 +5211,10 @@ _FILES_ALONE_EXEMPT = (
      "whether the enumerated `files` already hold one of the runner's config "
      "files, so a scope gap with nothing to widen is not asked - a list edit, "
      "never whether a change is declared"),
-    ("drive-phase.py", "autonomy_facts", True,
-     "which path a widen the drive answers itself would take from another "
-     "running task, read over both halves of what that task declares"),
-    ("drive-phase.py", "decision_record", False,
-     "a caller of autonomy_facts, which reads both halves itself"),
-    ("drive-phase.py", "take_own_answer", False,
-     "a caller of autonomy_facts, which reads both halves itself"),
+    ("drive-phase.py", "widen_facts", True,
+     "which path a widen or a reader the drive declares itself would take "
+     "from another task - running, a wave member or holding a tree - read "
+     "over both halves of what that task declares"),
     ("drive-phase.py", "runtime_boot_root", False,
      "whether a phase's enumerated `files` lie under the runtime boot's "
      "appRootPath, read from the `files` half alone, so a phase whose only "

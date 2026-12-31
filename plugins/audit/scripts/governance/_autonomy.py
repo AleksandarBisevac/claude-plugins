@@ -17,10 +17,25 @@ THE DRIVE TAKES ITS DEFAULT ONLY WHERE NO JUDGEMENT IS LEFT. `verdict` answers
 `human` for every decision in `HUMAN_ANSWERS` - a review whose intent diverges,
 a gate red at its base, a red-first proof that did not hold with no round left,
 a high risk, a landing - and for a decision of `DRIVE_ANSWERS` whose answer is
-not open now, whose paths are not all of a class the drive widens
-(`widen_class`), or that the drive already answered `AUTO_ANSWER_BOUND` times
-for the same subject.
+not open now, that a caller marked for a human (`HUMAN_KEY`), whose paths are
+not all on the widen allowlist (`widen_class`), or that the drive already
+answered `AUTO_ANSWER_BOUND` times for the same subject.
 Everything else is the drive's, when `executor.autonomy` is on.
+
+WHAT A WRITER MAY TOUCH IS NEVER WIDENED ON A GUESS. The drive answers a
+decision itself only where the answer cannot widen what a writer may touch
+beyond what the task already owns, or where the widening is to a file on a
+POSITIVE allowlist - a class no agent reads as its instructions and no guard
+reads (`widen_class`): the task's own changelog fragment, a document under
+`docs/`, and a test that is the task's own suite or a file the task created.
+Every path not provably on that list goes to a human, and so does one another
+task holds - running, picked into the wave, or holding a tree (`owned`). The
+list is an allowlist on purpose: a denylist answers every class nobody thought
+of, and the classes nobody thought of are where a guard or a brief lives. A
+decision a caller already marked "so a human decides" (`HUMAN_KEY`) is read as
+that mark and never re-derived here, so autonomy cannot override it. The
+readers a start refusal owes are declared through this same list and the same
+ownership (`unwidened`), since a declared reader is a writable file.
 
 PURE. Every fact arrives in `facts`; nothing here opens a file or starts a
 process, so each row is a case in `tests/test__autonomy.py` with no fixture.
@@ -80,13 +95,14 @@ DRIVE_ANSWERS = {
     "reviewer-return-refused": ("re-review", "the reviewer's reply was refused "
                                 "for its shape: a session answers again, so "
                                 "the review is read"),
-    "scope-gap": ("widen", "every file the writer asked for is of a class the "
-                  "drive declares itself"),
+    "scope-gap": ("widen", "every file the writer asked for is on the "
+                  "allowlist the drive declares itself"),
     "undeclared-change": ("widen", "every path changed outside the task's "
-                          "files is of a class the drive declares itself"),
-    "triage": ("sign-off", "the phase review left no finding open, no "
-               "reviewer answer waits on a human and no fix task is "
-               "unreviewed"),
+                          "files is on the allowlist the drive declares "
+                          "itself"),
+    "triage": ("sign-off", "the phase review's verdict is clean, no finding "
+               "is open, no reviewer answer waits on a human and no fix task "
+               "is unreviewed"),
 }
 # Every other decision, with the answer it recommends when it has one and why a
 # human gives it. `tests/test__autonomy.py` holds the two tables to cover
@@ -153,18 +169,24 @@ HUMAN_ANSWERS = {
 AUTO_ANSWER_BOUND = 3
 
 # --- the paths the drive widens itself ---------------------------------------------
-# A path under one of these segments is never widened by the drive: a guard, a
-# hook, a workflow, the checkout's own settings, or a file an agent reads as
-# its instructions. The edit may still be right; a human says so.
+# A pending decision a caller marked with this key, its value the reason, is a
+# human's whatever this module would answer: the mark is the caller's, read and
+# never re-derived (a reuse candidate under a directory the drive never widens
+# into, `drive-phase.py` `REUSE_WIDEN_NEVER`).
+HUMAN_KEY = "forHuman"
+# Inside the allowlist, a path under one of these segments or named one of these
+# names is still never widened by the drive: a guard, a hook, a workflow, the
+# checkout's own settings, or a file an agent reads as its instructions.
 WIDEN_NEVER_SEGMENTS = (".claude", ".github", "hooks", "commands", "agents",
-                        "skills")
+                        "skills", "reference")
 WIDEN_NEVER_NAMES = ("CLAUDE.md", "AGENTS.md", "SECURITY.md")
-DOC_EXTENSIONS = (".md", ".rst", ".txt", ".adoc")
-ARTIFACT_EXTENSIONS = (".html", ".png", ".svg", ".jpg", ".jpeg", ".gif",
-                       ".webp")
-# A lint's table - an exemption list, a layer table - lives in a module under a
-# directory of this name.
-LINT_SEGMENTS = ("lints",)
+# The documents the drive widens by: Markdown under this top directory.
+DOC_DIR = "docs"
+DOC_EXTENSION = ".md"
+# What `unwidened` says of a path on no allowlist row.
+NOT_ALLOWED = ("not the task's own changelog fragment, a document under "
+               "docs/, or a test that is the task's own suite or a file it "
+               "created")
 
 
 def _parts(path):
@@ -172,13 +194,24 @@ def _parts(path):
             if p not in ("", ".")]
 
 
-def widen_class(path, task_id):
-    """The class of `path` the drive widens a task by itself - `changelog
-    fragment` (the task's own), `test`, `document`, `rendered artifact` or
-    `lint table` - else None. A path under `WIDEN_NEVER_SEGMENTS`, or named
-    one of `WIDEN_NEVER_NAMES`, is None whatever else it is, and so is
-    another task's changelog fragment."""
+def own_facts(task_id, declared=(), created=()):
+    """What `widen_class` reads of the task being widened: its id, its
+    declared `files`, and the paths it created (absent at its base, present in
+    its tree)."""
+    return {"task": task_id, "files": list(declared or ()),
+            "created": list(created or ())}
+
+
+def widen_class(path, own):
+    """The allowlist row `path` is on for the task `own` describes
+    (`own_facts`) - `changelog fragment` (the task's own), `document` (a `.md`
+    under `docs/`), `own suite` (a test named for a non-test file the task
+    declares, `_filed_returns.named_for`) or `created test` (a test the task
+    created) - else None. A path under `WIDEN_NEVER_SEGMENTS`, or named one of
+    `WIDEN_NEVER_NAMES`, is None whatever else it is, and so is another task's
+    changelog fragment and every path on no row."""
     parts = _parts(path)
+    task_id = own.get("task")
     if not parts or ".." in parts:
         return None
     if _task_outputs.is_own_fragment(path, task_id):
@@ -187,30 +220,31 @@ def widen_class(path, task_id):
             or parts[-1] in WIDEN_NEVER_NAMES \
             or parts[0] == _task_outputs.FRAGMENT_DIR:
         return None
-    name = parts[-1].lower()
-    if _fr.is_test_path("/".join(parts)):
-        return "test"
-    if any(p in LINT_SEGMENTS for p in parts[:-1]):
-        return "lint table"
-    if name.endswith(DOC_EXTENSIONS):
+    bare = "/".join(parts)
+    if _fr.is_test_path(bare):
+        if bare in set("/".join(_parts(c)) for c in own.get("created") or ()):
+            return "created test"
+        sources = [f for f in own.get("files") or ()
+                   if isinstance(f, str) and not _fr.is_test_path(f)]
+        if any(_fr.named_for(bare, src) for src in sources):
+            return "own suite"
+        return None
+    if parts[0] == DOC_DIR and len(parts) > 1 \
+            and parts[-1].lower().endswith(DOC_EXTENSION):
         return "document"
-    if name.endswith(ARTIFACT_EXTENSIONS):
-        return "rendered artifact"
     return None
 
 
-def unwidened(paths, task_id, owned):
-    """`[(path, why)]` for each of `paths` the drive does not widen itself: of
-    no class `widen_class` names, or declared by another task in progress
-    (`owned`, path -> that task's id), whose tree may be editing it too."""
+def unwidened(paths, own, owned):
+    """`[(path, why)]` for each of `paths` the drive does not widen itself: on
+    no allowlist row `widen_class` reads, or held by another task (`owned`,
+    path -> that task's id), whose tree may be editing it too."""
     out = []
     for path in paths:
         if owned.get(path):
-            out.append((path, "declared by %s, in progress" % (owned[path],)))
-        elif widen_class(path, task_id) is None:
-            out.append((path, "not a test, a document, a lint table, a "
-                              "rendered artifact or the task's own changelog "
-                              "fragment"))
+            out.append((path, "held by %s" % (owned[path],)))
+        elif widen_class(path, own) is None:
+            out.append((path, NOT_ALLOWED))
     return out
 
 
@@ -223,17 +257,44 @@ def widen_paths(pending):
     return list(pending.get("paths") or [])
 
 
+# The verdict a phase review files when it found nothing (`_filed_returns`
+# `REVIEW_VERDICTS`): the one a sign-off of the drive's own is taken over -
+# beside `NOT_DUE`, a triage's `reviewVerdict` when the config owes the phase
+# no review at all, so there is no verdict the sign-off could pass over.
+CLEAN_VERDICT = "clean"
+NOT_DUE = "not due"
+
+
 def _triage_answer(pending, facts):
-    """`(answer, why)` the drive takes at a triage, or `(None, why)`."""
+    """`(answer, why)` the drive takes at a triage, or `(None, why)`.
+
+    A sign-off of its own is taken only over a review whose verdict is clean
+    with nothing open (or a phase the config owes no review, `NOT_DUE`) - or
+    once the only findings the review left are lows already carried - and
+    never while a finding is set aside from the offered list in a way that
+    hides its severity: noted, left, or held by a live task."""
     if pending.get("answers"):
         return None, "a reviewer answer waits on a human"
     if pending.get("fixesAfter"):
         return None, ("a fix task closed after the review's head, its diff "
                       "unreviewed")
+    for key, said in (("noted", "noted by the sort"), ("left", "left open"),
+                      ("handed", "held by a live task")):
+        if pending.get(key):
+            return None, "a finding %s is still open" % (said,)
+    severity = facts.get("carrySeverity") or "low"
     found = pending.get("findings") or []
     if not found:
-        return "sign-off", DRIVE_ANSWERS["triage"][1]
-    severity = facts.get("carrySeverity") or "low"
+        carried = pending.get("carried") or []
+        verdict = pending.get("reviewVerdict")
+        if verdict in (CLEAN_VERDICT, NOT_DUE) and not carried:
+            return "sign-off", DRIVE_ANSWERS["triage"][1]
+        if carried and all(c.get("severity") == severity for c in carried):
+            return "sign-off", ("the only findings the review left are %s, "
+                                "carried" % (severity,))
+        return None, ("the phase review returned %s, not %s, and no "
+                      "carried %s accounts for it" % (
+                          verdict or "no verdict", CLEAN_VERDICT, severity))
     if any(f.get("severity") != severity for f in found):
         return None, "a finding above %s is open" % (severity,)
     target = facts.get("carryTo")
@@ -259,8 +320,10 @@ def verdict(pending, options, facts):
 
     `facts`: `enabled` (executor.autonomy), `count` (how many times the drive
     answered this decision about this subject already), `owned` (path -> the
-    in-progress task declaring it, the subject's own excluded), `carryTo`
-    (review.carryLowsTo) and `carrySeverity` (the severity a carry hands on)."""
+    other task holding it: running, a wave member, or holding a tree),
+    `declared` and `created` (the subject task's declared files and the paths
+    it created, `own_facts`), `carryTo` (review.carryLowsTo) and
+    `carrySeverity` (the severity a carry hands on)."""
     decision = pending.get("decision")
     if decision not in DRIVE_ANSWERS and decision not in HUMAN_ANSWERS:
         raise ValueError("no autonomy row for decision %r" % (decision,))
@@ -270,6 +333,9 @@ def verdict(pending, options, facts):
         return {"default": answer if answer in options else None,
                 "human": True, "reason": why}
     answer, why = DRIVE_ANSWERS[decision]
+    if pending.get(HUMAN_KEY):
+        return {"default": answer if answer in options else None,
+                "human": True, "reason": str(pending[HUMAN_KEY])}
     if decision == "triage":
         answer, why = _triage_answer(pending, facts)
         if answer is None:
@@ -284,12 +350,14 @@ def verdict(pending, options, facts):
         if not paths:
             return {"default": None, "human": True,
                     "reason": "no path is named to widen by"}
-        left = unwidened(paths, pending.get("task"), facts.get("owned") or {})
+        own = own_facts(pending.get("task"), facts.get("declared"),
+                        facts.get("created"))
+        left = unwidened(paths, own, facts.get("owned") or {})
         if left:
             return {"default": None, "human": True, "reason": "; ".join(
                 "%s: %s" % pair for pair in left)}
         why = "%s (%s)" % (why, ", ".join(sorted(set(
-            widen_class(p, pending.get("task")) for p in paths))))
+            widen_class(p, own) for p in paths))))
     if answer not in options:
         return {"default": None, "human": True, "reason": (
             "%s is not open here (offered: %s)" % (

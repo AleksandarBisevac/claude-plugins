@@ -254,34 +254,25 @@ def _r(tid, files, readers):
 
 
 def _reader_cases(check):
-    """A file a task declared only as a reader is no file it changes: two
-    tasks reading one file are one wave, and an edit of that file by one is
-    still an overlap with a task that changes it."""
+    """A file declared to answer a reading is a declared file like any other:
+    the plan gate opens it for writing, so two tasks declaring one reader may
+    both edit it, and they overlap on it."""
     both = M.select([_r("P1.1", ["src/a.py", "src/shared.py"], ["src/shared.py"]),
                      _r("P1.2", ["src/b.py", "src/shared.py"], ["src/shared.py"])], 2)
-    check("wr1 two tasks declaring one file only as a reader are one wave: %r"
-          % (both,), both["wave"] == ["P1.1", "P1.2"] and not both["deferred"])
+    check("wr1 two tasks declaring one file as a reader overlap on it, so the "
+          "second is deferred: %r" % (both,),
+          both["wave"] == ["P1.1"]
+          and both["deferred"] == [{"id": "P1.2", "reason": "overlap",
+                                    "with": "P1.1"}])
     one_edits = M.select([_t("P1.1", "src/a.py", "src/shared.py"),
                           _r("P1.2", ["src/b.py", "src/shared.py"],
                              ["src/shared.py"])], 2)
-    check("wr2 a task that changes the file another only reads is one wave "
-          "with it - the change is met at the integration, which compares "
-          "what each tree changed: %r" % (one_edits,),
-          one_edits["wave"] == ["P1.1", "P1.2"])
-    check("wr2b THE TWIN: an ordinary entry of one file in two tasks is still "
-          "an overlap when neither records it as a reader: %r" % (M.select(
-              [_t("P1.1", "src/a.py", "src/shared.py"),
-               _t("P1.2", "src/b.py", "src/shared.py")], 2),),
-          M.select([_t("P1.1", "src/a.py", "src/shared.py"),
-                    _t("P1.2", "src/b.py", "src/shared.py")], 2)["wave"]
-          == ["P1.1"])
-    check("wr3 readers() reads the notes' `reader` keys, bare and once each, "
-          "and nothing else a note holds: %r" % (M.readers(_r(
-              "P1.1", ["a"], ["x.py/", "x.py", "y.py"])),),
-          M.readers(_r("P1.1", ["a"], ["x.py/", "x.py", "y.py"]))
-          == ["x.py", "y.py"]
-          and M.readers({"id": "P1.1", "notes": [{"text": "x.py"}, "y.py"]})
-          == [])
+    check("wr2 a task that changes the file another declared as a reader "
+          "overlaps it: %r" % (one_edits,), one_edits["wave"] == ["P1.1"])
+    apart = M.select([_r("P1.1", ["src/a.py", "src/x.md"], ["src/x.md"]),
+                      _r("P1.2", ["src/b.py", "src/y.md"], ["src/y.md"])], 2)
+    check("wr3 THE TWIN: two tasks whose readers differ are one wave: %r"
+          % (apart,), apart["wave"] == ["P1.1", "P1.2"])
 
 
 def _cases(check):

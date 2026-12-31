@@ -3,8 +3,9 @@
 A wave is a set of ready tasks whose declared paths are provably disjoint, so
 each can be edited in a tree of its own and integrated afterwards. Declared means
 both halves a task writes through: its `files` and its honoured `outputs`
-patterns - less the files it declared only to answer a reading (`readers`),
-which it reads and does not change. The proof is the declaration and nothing else: a task that declares no
+patterns. A file declared to answer a reading counts like any other: the plan
+gate opens every declared file for writing, so a reader declared is a reader
+the task may change. The proof is the declaration and nothing else: a task that declares no
 files cannot be shown disjoint from anything, so it runs alone. These are pure
 functions over task dicts (`id`, `files`, `outputs`) so the driver's wave step,
 the integration step and their tests all ask ONE rule; whether an entry covers a
@@ -72,25 +73,10 @@ def is_non_mergeable(path):
     return name in NON_MERGEABLE_NAMES or name.endswith(".lock")
 
 
-def readers(task):
-    """The files `task` declared only to answer a reading - each a dated note
-    with a `reader` key, the record `audit-task.py scope --files +` keeps when
-    the start asks for a file that reads one the task edits - bare, sorted."""
-    return sorted(set(_bare(n["reader"]) for n in task.get("notes") or []
-                      if isinstance(n, dict) and isinstance(n.get("reader"), str)
-                      and _bare(n["reader"])))
-
-
 def _declared(task):
-    """The task's non-blank declared `files` entries, bare, in a stable order,
-    without the ones it declared only as readers (`readers`): a file a task
-    reads is no file it changes, so two tasks reading one file do not
-    overlap. An edit to a reader after all is met at the integration, which
-    compares what each tree changed."""
-    read_only = set(readers(task))
+    """The task's non-blank declared `files` entries, bare, in a stable order."""
     return sorted(set(b for b in (_bare(f) for f in (task.get("files") or [])
-                                  if isinstance(f, str))
-                      if b and b not in read_only))
+                                  if isinstance(f, str)) if b))
 
 
 # --- both halves of what a task declares -----------------------------------------

@@ -192,8 +192,10 @@ is journaled and kept on the phase's `drive.answer` record as any answer is,
 and the count of the drive's own answers by decision and subject is kept under
 `drive.autoAnswered`. Past `_autonomy.AUTO_ANSWER_BOUND` answers on one subject
 the decision is printed instead, and so is any answer the verbs would refuse.
-A widen is answered only for paths of a class `_autonomy.widen_class` names, and
-never for one another running task declares. `false` prints every decision, as
+A widen - and a reader a start refusal owes - is answered only for paths on the
+allowlist `_autonomy.widen_class` reads, and never for one another task holds:
+running, picked into the wave, or holding a tree. A sign-off is taken only over a
+clean review (or none due), or once the review's only findings are carried lows. `false` prints every decision, as
 before the key existed; the decision record (`next --signal --json`) carries the
 default and its reason either way.
 

@@ -4341,18 +4341,6 @@ def _unit_runner_paths(phase, assembled, project, declared):
                 if r in _gate_derive.UNIT_RUNNERS and ps)
 
 
-def _named_for(suite, source):
-    """Whether `suite` is named for `source` - `test_x.py` or `x_test.py` for
-    `x.py`, a hyphen read as the underscore an importable name needs, and
-    `x.test.<ext>` or `x.spec.<ext>` for any `x.<ext>` (a ui part's suite). Only
-    ever asked to choose AMONG the suites already reached."""
-    stem = source.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-    base = suite.rsplit("/", 1)[-1]
-    importable = stem.replace("-", "_")
-    return (base in ("test_%s.py" % importable, "%s_test.py" % importable)
-            or base.startswith((stem + ".test.", stem + ".spec.")))
-
-
 # A document is read by prose lints and by the checks that name it, not by a
 # case written first: its fix task has no red to show. `.txt` is left out: a
 # requirements list or a build file is a source there, not prose.
@@ -4457,7 +4445,7 @@ def _suites_for(project, sources):
                 if rel not in reached and base in _loaded_by_constant(text):
                     reached[rel] = ("python: it hands %s to a loader through a "
                                     "module constant" % (base,))
-            named = [s for s in sorted(reached) if _named_for(s, source)]
+            named = [s for s in sorted(reached) if _fr.named_for(s, source)]
             pick = (sorted(reached) if len(reached) == 1 else named
                     if len(named) == 1 else [])
             if pick:
@@ -4479,7 +4467,7 @@ def _suites_for(project, sources):
             continue
         base = source.rsplit("/", 1)[-1]
         naming = sorted(rel for rel, t in texts.items() if _names_file(t, base))
-        named = [s for s in naming if _named_for(s, source)]
+        named = [s for s in naming if _fr.named_for(s, source)]
         pick = naming if len(naming) == 1 else named if len(named) == 1 else []
         if pick:
             suites[source] = (pick[0], "the test file that names %s" % (base,))
