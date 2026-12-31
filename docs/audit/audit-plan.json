@@ -1456,7 +1456,7 @@
     {
       "id": "P231",
       "title": "Every drive stop has a kind, an empty diff closes without a commit refusal, and a finding has one holder",
-      "status": "in_progress",
+      "status": "done",
       "shard": "phases/P231.json"
     },
     {

@@ -1,7 +1,7 @@
 {
   "id": "P231",
   "title": "Every drive stop has a kind, an empty diff closes without a commit refusal, and a finding has one holder",
-  "status": "in_progress",
+  "status": "done",
   "description": "Mechanism audit 2026-12-26 (quality-gates-internal reports/2026-12-26-mechanism-audit/); the nine wave9 studies integrated and reviewed in plans/2026-12-17-4-1/wave9/INTEGRATION.md (tasks from integrated-tasks.json, review response in its section 8). Every med/high finding holds 4.1, which releases after P235. Tasks are added in the integration's file order: two tasks sharing a declared file land in id order. Content: the six primitives' first owners, the no-op path, commit refusals by kind, the commit path's NUL reader, claim re-binding. Runs after P229.",
   "desiredOutcome": "The primitives every later fix reads exist and have one owner each: a closed table of drive stop kinds and its lint, the stale-claim vocabulary, one reading of whether declared work changed since its start, one code identity, one holder per finding, the bug-status derivation; an empty declared diff is decided before the commit; a task commit refusal carries a kind from one table and the drive answers each kind; the commit path reads git listings NUL-separated; every act that moves a writer's claim re-binds it.",
   "testGate": [
@@ -20,7 +20,7 @@
   ],
   "baseRef": "c3837ee0d882f107aa1cd831d85af1d4798bcfd8",
   "branch": "audit/p231-every-drive-stop-has-a-kind-an",
-  "mergedAt": null,
+  "mergedAt": "2026-12-31T05:44:50Z",
   "review": {
     "tool": null,
     "model": "sonnet",
@@ -58437,9 +58437,6 @@
         "P231.151-t0r": "2026-12-31T01:28:18Z.347f7e",
         "P231.153-t0r": "2026-12-31T02:41:28Z.607aea"
       }
-    },
-    "signOff": {
-      "noFf": true
     }
   },
   "reviewPerTask": "signals",
@@ -60897,5 +60894,6 @@
     "runId": "2026-12-31T05:43:58Z.edde03",
     "status": "passed",
     "at": "2026-12-31T05:43:58Z"
-  }
+  },
+  "mergedHead": "cf0d76ae82906a7541168aabdad8539124f677b9"
 }
