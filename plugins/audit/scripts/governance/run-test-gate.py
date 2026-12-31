@@ -4060,8 +4060,11 @@ def _first_per_step(grading):
 
 def reuse_identity(project, manifest_path, manifest, commands, owns, group=None,
                    tree=None):
-    """`{key, basis, limit, grading, unexcluded}` - what this run would have to
-    match to be a repeat, and the entries that are measured whatever matches.
+    """`{key, content, wide, basis, limit, grading, unexcluded}` - what this run
+    would have to match to be a repeat, and the entries that are measured
+    whatever matches. `content` is the tree's content key the identity was
+    built over (`_verdict_binding.code_key`), and `wide` the identity with the
+    declared files left out, with the files it left out.
 
     `key` is None when the tree's content could not be established; the basis
     then says why, and a None never matches a None - `reuse_candidate` refuses an
@@ -4112,6 +4115,7 @@ def reuse_identity(project, manifest_path, manifest, commands, owns, group=None,
     wide = _ev.reuse_key(_ev.reuse_parts(content, gate, _ev.ANY_SCOPE,
                                          meta_part(manifest), group=group))
     return {"key": _ev.reuse_key(parts),
+            "content": content,
             "wide": ({"key": wide, "files": scope} if wide else None),
             "basis": "%s; over that, the %d gate command(s) this manifest "
                      "declares, the plan's meta and the %d file(s) the work "
@@ -4271,7 +4275,10 @@ def reused_result(identity, row, elapsed_ms, newer=None):
 # files declared now hold every file it declared (`_evidence_io.widened_candidate`
 # says why that cannot change the verdict). The repeat reads the declared files
 # itself (`testedState`), so the committer binds it to the list as it stands, and
-# it carries no copied reach: that reading was made over the shorter list.
+# it carries no copied reach: that reading was made over the shorter list. The
+# reading is taken right after the identity and the tree's content read again
+# after it (`widened_reading`): an edit between the two would bind the repeated
+# verdict to bytes no run measured, so the repeat is refused and the gate runs.
 def widened_repeat(ledger, source, ids, wide, named):
     """`(candidate, refusal)` - the run a repeat over a grown declared list
     may come from (`_evidence_io.widened_candidate`) and `reuse_refusal`'s
@@ -4281,17 +4288,33 @@ def widened_repeat(ledger, source, ids, wide, named):
     return candidate, _ev.reuse_refusal(candidate, named)
 
 
-def widened_result(res, source, identity, where, owns, recorded, tree_key=None):
+def widened_reading(project, manifest_path, identity, where, owns, recorded,
+                    tree=None):
+    """`(state, None)` - the declared files' `testedState` read now over `owns`
+    in `where`, for a repeat over a grown list - or `(None, why)` when the
+    tree's content, read again after it, is no longer the content the identity
+    was built over (`identity["content"]`): the reading may then hold bytes
+    the repeated run never measured, and the run is measured instead."""
+    state = _tree_stamp.tested_state(where, owns, _tree_stamp.porcelain(where),
+                                     excluded=recorded, dirty_excluded=recorded)
+    again = _vb.code_key(project, manifest_path, tree=tree)
+    if not _vb.same_code_key(again, {"key": identity.get("content")}):
+        return None, ("the tree's content moved while the repeat read the "
+                      "declared files (%s), so the run is measured rather than "
+                      "repeated" % (again.get("basis"),))
+    return state, None
+
+
+def widened_result(res, source, identity, state, tree_key=None):
     """`res`, a repeat of `source`, as a repeat over a declared list that grew:
-    its own `testedState` read now over `owns` in `where` (with `tree_key` when
-    the gate runs in a tree of its own), the files the list gained named in its
+    `state` its own `testedState` (`widened_reading`), with `tree_key` when
+    the gate runs in a tree of its own, the files the list gained named in its
     basis, and no reach copied from a run that read fewer files."""
     was = [str(f) for f in ((source.get(_ev.REUSE_SCOPE_KEY) or {})
                             .get("files") or [])]
     gained = [f for f in (identity.get("wide") or {}).get("files") or []
               if f not in was]
-    state = _tree_stamp.tested_state(where, owns, _tree_stamp.porcelain(where),
-                                     excluded=recorded, dirty_excluded=recorded)
+    state = dict(state)
     if tree_key is not None:
         state["tree"] = {"key": tree_key}
     out = dict(res)
@@ -9192,7 +9215,15 @@ def _answer(args, out):
                     ledger, source, subject_ids(args.phase, args.task, source),
                     identity["wide"], named)
                 if refused is None:
-                    prior, widened = candidate, candidate
+                    reading, moved = widened_reading(
+                        project, args.manifest, identity, tree or project, owns,
+                        _ev.recorded_paths(project, args.manifest)[0], tree=tree)
+                    if moved is None:
+                        prior, widened = candidate, candidate
+                    else:
+                        (_say_on_stderr if args.as_json else out)(
+                            "[run-test-gate] run %s is not repeated over the "
+                            "grown list: %s" % (candidate.get("runId"), moved))
             _say_refused(args, out, candidate, refused, named)
             newer = _ev.newer_for_identity(ledger, identity["key"], prior)
     # LAST ROUND'S REDS, AS A STAGE OF THEIR OWN (`red_first_stage`): a
@@ -9238,8 +9269,7 @@ def _answer(args, out):
                             int((ended - selection_started) * 1000) - chose,
                             newer=newer)
         if widened is not None:
-            res = widened_result(res, widened, identity, tree or project, owns,
-                                 _ev.recorded_paths(project, args.manifest)[0],
+            res = widened_result(res, widened, identity, reading,
                                  tree_key=(_ev.tree_key(tree) if tree is not None
                                            else None))
         res[_ev.SELECTION_KEY] = chose

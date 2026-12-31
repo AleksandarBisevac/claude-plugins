@@ -10871,7 +10871,9 @@ def _verdict_round_units(check):
           and joined.get(_fr.VERDICT_CLAIM_FIELD) == {"round": 2, "at": "t2"}
           and kept is not None and released == [])
     queued = []
-    M.agent_stage = lambda ctx, task, role, at: ({"kind": role, "at": at}, None)
+    import _task_timing
+    M.agent_stage = lambda ctx, task, role, at: (_task_timing.make_stage(
+        role, "2026-01-01T00:00:00Z", 1000, "the hand-out at %s" % (at,)), None)
     real_queue = M.queue_stage
 
     def counted(ctx_, task, source, stage):
@@ -19207,6 +19209,8 @@ def _scope_change_cases(check):
           "scope change accepted" in accepted
           and task.get("status") == "done" and "%s P1.1" % (M.CLOSED,) in closed)
 
+    _scope_widen_repeat_case(check, M)
+
     root, mpath = _repo("scope-same", task_ids=TASKS[:1], per_task="always")
     _filed_then_widened(M, root, mpath, files=None)
     code, text = _next(M, root, mpath)
@@ -19232,6 +19236,59 @@ def _scope_change_cases(check):
           _scope_retry_ok(slow)
           and slow["restarted"] == time.strftime(
               "%Y-%m-%dT%H:%M:%SZ", time.gmtime(slow["pin"] + 1)))
+
+
+def _scope_widen_repeat_case(check, M):
+    """`sc1w`: a scope that only grew - one more file already in the tree is
+    declared after the filing - has the gate run again before scope-changed
+    is asked, and that run REPEATS the green measured over the shorter list
+    rather than measuring the same suites over the same bytes: it reads the
+    declared files itself, so the drive reads it as current under the list
+    as it stands, and the step asks scope-changed rather than measuring
+    again."""
+    root, mpath = _repo("scope-widen-repeat", task_ids=TASKS[:1],
+                        per_task="always")
+    with open(os.path.join(root, "src", "notes.txt"), "w", encoding="utf-8") as fh:
+        fh.write("context the task reads\n")
+    _harness.git(root, "add", "--", "src/notes.txt")
+    _harness.git(root, "commit", "-qm", "fixture: a file already in the tree")
+    _next(M, root, mpath)
+    _file_executor(root, mpath, "P1.1")
+    _next(M, root, mpath)
+    measured = set(_tm_rows(root, mpath))
+    with _Env(root):
+        scode, _sout = _verb(root, "audit-task.py", [
+            "scope", "P1.1", mpath, "--project-dir", root, "--files",
+            "src/f1.txt,src/notes.txt"])
+    # Filed by `submit`, so the gate run after the widen is the one the
+    # drive's own scope step makes, not one a played session made first.
+    _file_reviewer(root, mpath, "P1.1", by_submit=True)
+    began = time.monotonic()
+    code, text = _next(M, root, mpath)
+    took = time.monotonic() - began
+    code_b, again = _next(M, root, mpath)
+    rows = _tm_rows(root, mpath)
+    new = [r for k, r in rows.items() if k not in measured
+           and r.get("taskId") == "P1.1"]
+    ctx = _drive_ctx(root, mpath)
+    manifest, phase = M.load_phase(ctx)
+    word = M.scope_run_current(ctx, manifest, phase,
+                               tasks_of(mpath).get("P1.1", {}))
+    check("sc1w a list that grew by a file already in the tree: the one gate "
+          "run after the widen is a repeat of the green measured over the "
+          "shorter list, holding its own reading of the list as it stands; "
+          "the drive reads it as current, and asks scope-changed on two steps "
+          "running without measuring the gate again: %r"
+          % ((scode, code, took, text[:200], [(r.get("runId"),
+                                         r.get(_evio.VERDICT_SOURCE),
+                                         r.get("durationMs")) for r in new],
+              word, instruction(again)[1]),),
+          scode == 0 and code == 0 and instruction(text)[1] == "scope-changed"
+          and len(new) == 1
+          and new[0].get(_evio.VERDICT_SOURCE) == _evio.REUSED
+          and "scopeListDigest" in (new[0].get("testedState") or {})
+          and word == (M._tree_stamp.AGREES, None)
+          and code_b == 0 and instruction(again)[1] == "scope-changed")
 
 
 def _scope_retry_run(M, prefix, delay):
@@ -19467,8 +19524,10 @@ def _scope_declared_cases(check):
     after = _rows_of(root, mpath, "P1.1")
     newest = (after or [{}])[-1]
     check("sd6 scope-changed re-runs the gate under the scope the task holds "
-          "now before it offers close: a new green run replaces the task's "
-          "record before the decision is printed: %r"
+          "now before it offers close: a new green run under that scope is "
+          "the task's newest before the decision is printed - a list that only "
+          "grew repeats the green measured over the shorter one, reading the "
+          "list as it stands: %r"
           % ((instruction(risky), scode, sout[-200:], rows,
               [r.get("runId") for r in after], newest.get("status"),
               asked[-400:]),),
@@ -19476,8 +19535,11 @@ def _scope_declared_cases(check):
           and instruction(asked)[1] == "scope-changed"
           and "the high-risk on P1.1 it was given to" in asked
           and "not applied" in asked
-          and len(after) == 1 and newest.get("runId") not in rows
-          and newest.get("status") == "passed")
+          and len(after) == 2 and newest.get("runId") not in rows
+          and newest.get("status") == "passed"
+          and newest.get(_evio.VERDICT_SOURCE) == _evio.REUSED
+          and (newest.get("reusedFrom") or {}).get("runId") in rows
+          and "scopeListDigest" in (newest.get("testedState") or {}))
     _code, accepted = _next(M, root, mpath, "--answer", "close", "--reason",
                             "the widened file is read, not changed")
     code, closed = _next(M, root, mpath, "--answer", "confirm")
@@ -34359,6 +34421,91 @@ def _step_fold_units(check, M):
           % (words[:2],),
           words.count("--stage") == len(pending) and len(pending) == 4)
     ctx.pop(_sc.CLOCK_KEY, None)
+    _step_fold_guard_units(check)
+
+
+def _step_fold_guard_units(check):
+    """No stage the step log or the journal gives a task can refuse its close:
+    one that does not grade is dropped and said. The closing call's rows that
+    name no task are the closing task's alone, and the step log is read after
+    every recorded stage is queued."""
+    import _step_clock as _sc
+    import _task_timing as _tt
+    M, why = _unit_driver("drive_phase_step_fold_guard")
+    if M is None:
+        check("sfg1 the driver loads", False, why)
+        return
+    where = os.path.realpath(_harness.fixture_root("drive-step-guard-"))
+    ctx = _step_ctx(project=where, gitRoot=where,
+                    stateDir=os.path.join(where, "state"))
+    base = _tt.epoch_ms("2026-03-01T00:00:00Z")
+    task_u = _step_task(timing={"firstStartedAt": "2026-03-01T00:00:00Z",
+                                "stages": []})
+    _step_rig(M, _step_phase([task_u, _step_task("P1.2")]))
+    stamp = lambda sec: _tt.iso_ms(base + sec * 1000)
+    os.makedirs(_sc.log_dir(ctx["stateDir"]), exist_ok=True)
+    with open(_sc.log_path(_sc.log_dir(ctx["stateDir"]), ctx["phase"]), "w",
+              encoding="utf-8") as fh:
+        for row in ({"kind": "judge", "task": "P1.1", "startedAt": stamp(1),
+                     "endedAt": stamp(2), "ms": 500, "reason": ""},
+                    {"kind": "claim", "task": "P1.1", "startedAt": stamp(3),
+                     "endedAt": stamp(4), "ms": 700}):
+            fh.write(json.dumps(row) + "\n")
+    ts = lambda sec: time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                                   time.gmtime((base // 1000) + sec))
+    journal = [{"action": "drive.stop", "ts": ts(10), "details": {
+                    "phaseId": "P1", "decision": "", "subject": "P1.1"}},
+               {"action": "drive.answer", "ts": ts(15), "details": {
+                    "phaseId": "P1", "decision": "", "subject": "P1.1"}}]
+    M._journal_io = types.SimpleNamespace(read_all=lambda *a, **k: journal)
+    held_clock = _sc._now_ms
+    _sc._now_ms = lambda: base + 30000
+    try:
+        _sc.begin_call(ctx, now=base + 20000)
+        with _sc.region(ctx, "explain"):
+            pass
+        M.queue_step_stages(ctx, task_u)
+        claimed = [r.get("task") for r in _sc.pending_rows(ctx)]
+    finally:
+        _sc._now_ms = held_clock
+    pending = M._timing_of(ctx, task_u).get("pending") or []
+    said = [d for d in ctx["did"] if d.startswith("timing: ")]
+    check("sfg1 a step-log row whose reason is empty and a decision with no word "
+          "are dropped, each said on the did-line, and every stage the close "
+          "carries grades: %r / %r"
+          % ([(st["kind"], st.get("reason")) for st in pending], said),
+          pending and all(_tt.stage_problems(st) == [] for st in pending)
+          and "claim" in [st["kind"] for st in pending]
+          and "judge" not in [st["kind"] for st in pending]
+          and "decision" not in [st["kind"] for st in pending]
+          and any(d.startswith("timing: judge stage of P1.1 not recorded")
+                  and "does not grade" in d for d in said)
+          and any(d.startswith("timing: decision stage of P1.1 not recorded")
+                  for d in said))
+    check("sfg2 the closing call's rows that named no task are the closing "
+          "task's in the clock itself, so the log the call writes holds them "
+          "once, under that task: %r" % (claimed,),
+          claimed and all(t == "P1.1" for t in claimed))
+    ctx.pop(_sc.CLOCK_KEY, None)
+
+    order = []
+    O, why = _unit_driver("drive_phase_step_fold_order")
+    O.queue_recorded_stages = lambda ctx_, task, key="writer", held=None: (
+        order.append("recorded:%s" % (key,)))
+    O.queue_base_stage = lambda ctx_, task: order.append("base")
+    O.queue_step_stages = lambda ctx_, task: order.append("step")
+    O._task_args = lambda ctx_, *args: list(args)
+    O.stage_args = lambda ctx_, task: order.append("carried") or []
+    O._verb_or_stop = lambda ctx_, name, args, **kw: ("", None)
+    O.stages_carried = lambda *a, **k: None
+    O.drop_kept_words = lambda *a, **k: None
+    got = _caught(O.close_carrying, _step_ctx(), {"id": "P1.1"}, ["--no-change"])
+    check("sfg3 the close reads the step log after every recorded stage is "
+          "queued and before the stages are carried, on every route of a close: "
+          "%r" % ((got, order),),
+          got is None and order == ["recorded:writer", "recorded:%s"
+                                    % (O.REVIEWER_KEY,), "base", "step",
+                                    "carried"])
 
 
 def _writer_effort_units(check, M, task_u):
@@ -36066,6 +36213,19 @@ def _timing_close_cases(check):
     _edit(root_n, "P1.1", "changed by P1.1\n")
     _harness.git(root_n, "commit", "-qam", "the work, already there")
     _to_close(M, root_n, mpath_n, duration=1200)
+    # A step-log row nobody wrote whole - a step of the task whose reason is
+    # empty - is a stage the close's verb refuses, and it would be read back
+    # on every retry: it is dropped and said, and the close goes through.
+    import _step_clock as _sc
+    steps_dir = _sc.log_dir(os.path.join(root_n, ".claude", "state"))
+    os.makedirs(steps_dir, exist_ok=True)
+    now_ms = int(time.time() * 1000)
+    planted = _task_timing.iso_ms(now_ms - 1000)
+    with open(_sc.log_path(steps_dir, PHASE), "a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"kind": "judge", "task": "P1.1", "ms": 300,
+                             "startedAt": planted,
+                             "endedAt": _task_timing.iso_ms(now_ms - 500),
+                             "reason": ""}) + "\n")
     real = M.run_verb
     verbs_n = []
 
@@ -36096,6 +36256,17 @@ def _timing_close_cases(check):
               (s.get("kind"), s.get("startedAt"), s.get("ms"), s.get("runId"))
               for s in drive_n))
           and "timing" not in _drive_state(root_n))
+    _c, told = _explain_of(M, root_n, mpath_n, PHASE)
+    told = " ".join(told.split())
+    check("tm11b ...and a step-log row the close's verb would refuse does not "
+          "hold the close: the task is done, the row's stage is not on its "
+          "timing, and the step says that stage was not recorded and why: %r"
+          % ((task_n.get("status"), told[-900:]),),
+          task_n.get("status") == "done"
+          and planted not in [s.get("startedAt") for s in drive_n]
+          and all(_task_timing.stage_problems(s) == [] for s in drive_n)
+          and "judge stage of P1.1 not recorded" in told
+          and "does not grade" in told)
 
     # (c) THE LEDGER UNREADABLE AT READ-BACK: the gate's verdict is read as it
     # always is, and only the timing's reads of the row fail. Both reads of the
@@ -41107,7 +41278,8 @@ def _ewr_record_cases(check):
         S.plan_task = lambda ctx_, task, t=task_u: t
         S._mio = types.SimpleNamespace(gate_entries=lambda p, t: (["gate"], "plan"))
         S._evio = types.SimpleNamespace(
-            recorded_paths=lambda *a: (["docs/audit"], []))
+            recorded_paths=lambda *a: (["docs/audit"], []),
+            owns_reading=lambda row: False)
         S.held_run = lambda ctx_, task, status: {"runId": "R1", "tree": None}
         S.held_and_measured = lambda ctx_, run: (
             None, {"testedState": {"scopeDigest": None}}, None)

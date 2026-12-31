@@ -18592,6 +18592,33 @@ def _widened_reuse_cases(check):
               "measured, not repeated: %r" % ((code, dropped[-300:]),),
               code == M.E_OK and "verdict reused" not in dropped
               and "GATE GREEN: ok, tree unchanged" in dropped)
+
+        # AN EDIT WHILE THE REPEAT READS THE DECLARED FILES: the reading would
+        # hold bytes the repeated run never measured, so the tree's content is
+        # read again after it and the repeat is refused - the gate runs.
+        declare(["src/a.py"])
+        code, back = ask("--no-reuse")
+        names = _reuse_only(_recorded_names(back))
+        declare(["src/a.py", "src/b.py"])
+        real = M._tree_stamp.tested_state
+
+        def edited_while_read(*args, **kwargs):
+            state = real(*args, **kwargs)
+            with open(os.path.join(root, "src", "a.py"), "a") as fh:
+                fh.write("edited = 1\n")
+            return state
+        M._tree_stamp.tested_state = edited_while_read
+        try:
+            code, raced = ask(*names)
+        finally:
+            M._tree_stamp.tested_state = real
+        check("wru3 a declared file edited while the repeat over the grown list "
+              "reads it is not repeated - the line says the content moved - and "
+              "the gate measures the tree as it is: %r" % ((code, raced[-400:]),),
+              code == M.E_OK and "verdict reused" not in raced
+              and "is not repeated over the grown list" in raced
+              and "content moved" in raced
+              and "GATE GREEN" in raced)
     finally:
         _harness.remove_tree(root)
 

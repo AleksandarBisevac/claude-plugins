@@ -1568,10 +1568,25 @@ def _timing_of(ctx, task):
 def queue_stage(ctx, task, source, stage):
     """Queue `stage` for `task`, once per `source` - the record it was read from
     - however many times the call reads that record back. A None stage queues
-    nothing."""
+    nothing.
+
+    NO STAGE QUEUED HERE CAN REFUSE A CLOSE. `audit-task.py` grades every
+    `--stage` a write carries (`_task_timing.stage_problems`) and refuses the
+    whole write over one that fails, and a stage read back from a record
+    nobody wrote whole - a step-log row cut short, a decision with no word -
+    would fail again on every retry. So a stage that does not grade is not
+    queued: it is said on the did-line (`stage_unread`), and its time stays
+    unattributed."""
     held = _timing_of(ctx, task)
     seen = held.setdefault("seen", [])
     if stage is None or source in seen:
+        return
+    problems = _timing.stage_problems(stage)
+    if problems:
+        kind = stage.get("kind") if isinstance(stage, dict) else None
+        stage_unread(ctx, task, str(kind or "a"), "the stage read from %s does "
+                     "not grade (%s), so it is dropped"
+                     % (source, "; ".join(problems)))
         return
     seen.append(source)
     held.setdefault("pending", []).append(stage)
@@ -1819,9 +1834,13 @@ def queue_step_stages(ctx, task):
     call's up to here, its envelope cut at the close - the decisions about it
     the journal holds, and the time it waited queued behind a sibling or a
     wave barrier, each cut against every stage the task holds or the close
-    already carries. A task with no first start has no window to place them
-    in, and nothing is read. A log or journal that cannot be read is said on
-    the did-line (`stage_unread`) and that time stays unattributed."""
+    already carries - so it is asked after every recorded stage is queued
+    (`close_carrying`). The closing call's rows that name no task become this
+    task's (`_step_clock.claim_pending`), and the log keeps them so. A task
+    with no first start has no window to place them in, and nothing is read.
+    A log or journal that cannot be read is said on the did-line
+    (`stage_unread`) and that time stays unattributed; a stage that does not
+    grade is dropped and said (`queue_stage`)."""
     _step_clock.cut(ctx, task["id"])
     fresh, why = current_task(ctx, task)
     fresh = task if why else fresh
@@ -1833,8 +1852,7 @@ def queue_step_stages(ctx, task):
     if problem:
         stage_unread(ctx, task, "drive", "the step log %s could not be read "
                      "(%s)" % (path, problem))
-    rows = rows + [dict(r, task=r.get("task") or task["id"])
-                   for r in _step_clock.pending_rows(ctx)]
+    rows = rows + _step_clock.claim_pending(ctx, task["id"])
     try:
         journal = _journal_io.read_all(ctx["project"], ctx.get("config"))
     except Exception as exc:                                   # noqa: BLE001
@@ -8320,7 +8338,7 @@ def held_run(ctx, task, status):
     if run.get("status") != status and not (status == GATE_PASSED and run.get(
             "status") == GATE_EMPTY):
         return None
-    asked = ctx.get(FRESH_ASKED) or {}
+    asked = ctx.get(UNHELD) or {}
     if run["runId"] in _fr.start_marks(fresh, RERUN_MARK) \
             or run["runId"] in _fr.start_marks(fresh, SPENT_MARK) \
             or asked.get(task["id"], False) == run["runId"]:
@@ -8386,12 +8404,24 @@ def rerun_owed(ctx, task):
 # asked over, None for a start with no run yet}`: a measurement the same call
 # makes needs no record, and a start with no run has none to set aside.
 FRESH_ASKED = "freshAsked"
+# The runs this call no longer reads as a task's verdict, in the same shape
+# (`unhold_run`): every run `FRESH_ASKED` holds, and the run a widened scope
+# let go of while still letting the next run repeat one.
+UNHELD = "unheld"
 
 
 def measure_fresh(ctx, task):
     """Ask this call's next run of `task`'s gate to measure afresh, over the
     run it holds now - which `held_run` no longer reads as its verdict."""
+    unhold_run(ctx, task)
     ctx.setdefault(FRESH_ASKED, {})[task["id"]] = newest_run_id(plan_task(ctx, task))
+
+
+def unhold_run(ctx, task):
+    """Have `held_run` no longer read the run `task` holds now as its verdict,
+    for this call - its next gate run may still repeat one (`measure_fresh`
+    asks that it does not)."""
+    ctx.setdefault(UNHELD, {})[task["id"]] = newest_run_id(plan_task(ctx, task))
 
 
 def ask_rerun(ctx, task):
@@ -9497,6 +9527,16 @@ def regate_moved_green(ctx, manifest, phase, task, tree=None, gate=True):
     if stop is not None or not gate:
         return stop
     return gate_step(ctx, manifest, phase, task, tree)
+
+
+def list_reading(row, measured):
+    """The row whose `testedState` answers for the declared files `row`'s
+    verdict covers, of `row` and the run it measured (`held_and_measured`): a
+    repeat over a grown list read the declared files itself, so it answers -
+    as the commit's binding reads it (`_evidence_io.reading_row`) - and not
+    the shorter list's run it copies; any other row is answered by `measured`.
+    The steps, the coverage and the HEAD are still the measured run's."""
+    return row if _evio.owns_reading(row) else measured
 
 
 def held_and_measured(ctx, run_id):
@@ -12260,8 +12300,8 @@ def scope_run_current(ctx, manifest, phase, task):
     held = held_run(ctx, fresh, GATE_PASSED)
     if held is None:
         return _tree_stamp.MOVED, "no green is held for the start"
-    _row, measured, _why = held_and_measured(ctx, held["runId"])
-    tested = (measured or {}).get("testedState") or {}
+    row, measured, _why = held_and_measured(ctx, held["runId"])
+    tested = (list_reading(row, measured) or {}).get("testedState") or {}
     digest, basis = claim_digest(ctx, fresh, held.get("tree"))
     # `declared` as `digest_binding` computes it: a task whose declared files
     # are all paths the recorder writes itself declares nothing a digest could
@@ -12296,10 +12336,15 @@ def scope_gate(ctx, manifest, phase, task, tree=None):
     A GREEN RECORDED UNDER THE OLD LIST IS NOT ONE TO CLOSE ON. The commit binds
     the run's declared-scope digest, so a `close` accepted over it was refused
     three steps later with a sentence about digests, and the orchestrator
-    re-recorded the gate by hand. The run is measured afresh (`--no-reuse`): a
-    repeated verdict stands on the run it repeats, which recorded the old
-    list - asked of this call alone, so a first run still in the background
-    notes nothing on each poll (`measure_fresh`).
+    re-recorded the gate by hand. The held run is let go of for this call
+    (`unhold_run`) and the gate run again, which may repeat a run over a list
+    that only grew: that repeat reads the declared files itself, so it holds
+    the digest of the list as it stands and the next reading agrees. With no
+    green held, or one that is itself a repeat and still does not agree, or
+    one that recorded no digest, the gate is measured afresh (`--no-reuse`,
+    `measure_fresh`) -
+    asked of this call alone, so a first run still in the background notes
+    nothing on each poll.
 
     A DIGEST NO RUN CAN TAKE IS A STOP THAT SAYS WHY, never a run on every
     `next`: a run that recorded none over the list as it stands is what the
@@ -12316,8 +12361,23 @@ def scope_gate(ctx, manifest, phase, task, tree=None):
                         % (task["id"], why))
     if word == _tree_stamp.UNANSWERABLE:
         ctx["did"].append("%s: %s, so the gate is measured again" % (task["id"], why))
-    measure_fresh(ctx, task)
+    if word == _tree_stamp.MOVED and held_measured(ctx, task):
+        unhold_run(ctx, task)
+    else:
+        measure_fresh(ctx, task)
     return gate_step(ctx, manifest, phase, task, tree)
+
+
+def held_measured(ctx, task):
+    """Whether `task` holds a green for its start (`held_run`) that measured
+    the gate itself, rather than repeating another run's verdict - the one
+    green a repeat over a list that only grew may come from. False when none
+    is held."""
+    held = held_run(ctx, plan_task(ctx, task), GATE_PASSED)
+    if held is None:
+        return False
+    row, _measured, _why = held_and_measured(ctx, held["runId"])
+    return isinstance(row, dict) and row.get(_evio.VERDICT_SOURCE) != _evio.REUSED
 
 
 # The scope a human - or a widening the drive made on a recorded basis - accepted
@@ -14716,12 +14776,14 @@ def close_carrying(ctx, task, args, send=None):
     `_verb_with_text` call the caller writes; else `_verb_or_stop`. None once
     closed, the queue dropped with the task's timing entry; else the stop.
     Every stage is read again from its record by the close asked again - the
-    sessions', the kept proofs', the base run's - but the commit's length was
+    sessions', the kept proofs', the base run's, then the step log's, cut
+    against all of those (`queue_step_stages`) - but the commit's length was
     timed by this call alone, and no write may come between a commit and its
     close: a refused close says its commit stage is not recorded."""
     for key in ("writer", REVIEWER_KEY):
         queue_recorded_stages(ctx, task, key)
     queue_base_stage(ctx, task)
+    queue_step_stages(ctx, task)
     done_args = _task_args(ctx, "done", task["id"], *args) + stage_args(ctx, task)
     if send is None:
         _out, stop = _verb_or_stop(ctx, "audit-task.py", done_args)
@@ -15248,7 +15310,6 @@ def close_task(ctx, phase, task, intent_basis=None):
     # the close as well - else an override answered over a refused close, or
     # over a commit that then landed, would meet the same refusal there.
     extra = ["--commit", sha, "--from-return"] + override_args(override)
-    queue_step_stages(ctx, task)
     if intent_basis is None:
         stop = close_carrying(ctx, task, extra)
     else:
@@ -19972,9 +20033,10 @@ def moved_facts(ctx, fresh, record, act, now):
     if not held or now is None:
         return None, None
     newest = newest_run_id(fresh)
-    _row, measured, _why = held_and_measured(ctx, newest) if newest \
+    row, measured, _why = held_and_measured(ctx, newest) if newest \
         else (None, None, None)
-    if ((measured or {}).get("testedState") or {}).get("scopeDigest") != now:
+    if ((list_reading(row, measured) or {}).get("testedState") or {}).get(
+            "scopeDigest") != now:
         return None, NOT_YET
     seen, _added, integrated = claim_moved_by(ctx, fresh, record)
     if seen is None:

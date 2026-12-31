@@ -21,7 +21,9 @@ metric that adds work to what it measures measures itself.
 A STEP REACHES THE TASK THROUGH THE WRITE THE CLOSE ALREADY MAKES.
 `task_stages` reads the step log back for one task when the drive closes it,
 with the steps the closing call timed so far (`cut` ends the call's envelope
-there), and turns them into timing stages the close carries through `--stage`:
+there; `claim_pending` makes those that named no task the closing task's, in
+the rows the log is then written from, so one step is one task's), and turns
+them into timing stages the close carries through `--stage`:
 
   * every step the clock timed for the task, under its own kind;
   * `decision` - each stop about the task, from the journal's stop row to the
@@ -99,8 +101,19 @@ DECISION_BASIS = ("journal drive.stop ts -> drive.answer ts, less every stage "
                   "the task already holds")
 
 
+# THE CLOCK NEVER STEPS BACK. A step's length is the difference of two
+# readings, and a wall clock the system sets back between them makes that
+# difference negative, or a parent's own time longer than its span - a stage
+# the close refuses. So a reading is the epoch moment this process started at,
+# plus the monotonic time since: an epoch stamp for the log, a length that
+# only grows.
+_EPOCH_AT_START = time.time()
+_MONO_AT_START = time.monotonic()
+
+
 def _now_ms():
-    return int(round(time.time() * 1000))
+    return int(round((_EPOCH_AT_START + (time.monotonic() - _MONO_AT_START))
+                     * 1000))
 
 
 def now_ms():
@@ -133,8 +146,13 @@ def _clock(ctx):
 
 
 def _row(kind, task, start, end, ms, reason=None):
+    """One step's log row. Its length is held inside its span, and its end is
+    never before its start, whatever clock gave the readings - so no row this
+    writes is one `_task_timing.stage_problems` refuses for its span."""
+    end = max(end, start)
     row = {"kind": kind, "task": task, "startedAt": _task_timing.iso_ms(start),
-           "endedAt": _task_timing.iso_ms(end), "ms": max(0, int(ms))}
+           "endedAt": _task_timing.iso_ms(end),
+           "ms": min(max(0, int(ms)), end - start)}
     if reason:
         row["reason"] = reason
     return row
@@ -289,6 +307,20 @@ def pending_rows(ctx):
     return list(clock["rows"]) if clock else []
 
 
+def claim_pending(ctx, task_id):
+    """The rows the running call timed so far, each naming no task given
+    `task_id` in place - the close of that task reads them, and `end_call`
+    then writes them under it rather than under the call's subject, so a row
+    is one task's time and never two tasks'."""
+    clock = _clock(ctx)
+    if clock is None:
+        return []
+    for row in clock["rows"]:
+        if row.get("task") is None:
+            row["task"] = task_id
+    return list(clock["rows"])
+
+
 # --- reading it back for a task ---------------------------------------------------
 def read_log(path):
     """`(rows, problem)`: every JSON object line of the step log at `path`;
@@ -328,8 +360,10 @@ def _calls(rows):
         end = _task_timing.epoch_ms(row.get("endedAt"))
         if start is None or end is None or end < start:
             continue
+        members = row.get("members")
         out.append((start, end, row.get("task"), row.get("step") or "a step",
-                    [m for m in row.get("members") or [] if isinstance(m, str)]))
+                    [m for m in members if isinstance(m, str)]
+                    if isinstance(members, list) else []))
     return sorted(out, key=lambda c: c[0])
 
 
@@ -384,11 +418,14 @@ def task_stages(task, rows, phase_id, held, journal_rows, until, where):
     out = []
     for row in rows:
         span = _span(row)
-        if row.get("task") != tid or span is None \
+        ms = _task_timing.whole_ms(row.get("ms"))
+        if row.get("task") != tid or span is None or ms is None \
                 or row.get("kind") not in _task_timing.DRIVE_KINDS:
             continue
+        # A row an older clock wrote may hold more than its span; the length
+        # is the span's time less what was timed inside it, so never more.
         out.append(_task_timing.make_stage(
-            row["kind"], row["startedAt"], max(0, int(row.get("ms") or 0)),
+            row["kind"], row["startedAt"], min(ms, span[1] - span[0]),
             (CALL_BASIS % (row["call"], where)) if row.get("call")
             else STEP_BASIS % (where,), ended_at=row["endedAt"],
             reason=row.get("reason")))

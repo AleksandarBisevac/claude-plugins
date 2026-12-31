@@ -1229,8 +1229,13 @@ def record_verdict_binding(task, verdict, digest_of=None, declared=None):
                       "with a graded digest - the verdict is `%s` and binds no "
                       "gate run%s" % (record.get("round"), verdict.get("state"),
                                       _unclaimed_said(record))), False
-    graded = (row.get("testedState") or {}).get("scopeDigest")
-    run = row.get("runId")
+    # The digest the declared files were graded at is read off the verdict's
+    # `reading`: a repeat over a list that grew read them itself, and the run
+    # it copies read the shorter list.
+    reading = verdict.get("reading") if isinstance(verdict.get("reading"),
+                                                   dict) else row
+    graded = (reading.get("testedState") or {}).get("scopeDigest")
+    run = reading.get("runId")
     if graded is None and record.get("scopeDigest") is None:
         return None, ("the writer's claim record (round %s) is bound to run %s "
                       "as far as a digest can bind it - the task declares no "

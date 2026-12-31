@@ -272,11 +272,102 @@ def _fold_cases(check):
           read == [{"kind": "drive"}] and problem is None and missing == ([], None))
 
 
+def _backwards_cases(check):
+    """A wall clock set back while a step runs, and a log row nobody wrote
+    whole: neither may leave a stage the close refuses."""
+    class _Wall(object):
+        """`time` with a wall clock stepping back an hour on every read and
+        the real monotonic clock."""
+        def __init__(self):
+            self.at = 1767225600.0
+
+        def time(self):
+            self.at -= 3600.0
+            return self.at
+
+        def monotonic(self):
+            return time_monotonic()
+
+    import time as _time
+    time_monotonic = _time.monotonic
+    held = C.time
+    C.time = _Wall()
+    try:
+        readings = [C._now_ms() for _i in range(5)]
+    finally:
+        C.time = held
+    check("sc14 the clock never steps back: readings taken while the wall "
+          "clock is set back an hour each time still only grow: %r"
+          % (readings,),
+          all(b >= a for a, b in zip(readings, readings[1:])))
+
+    def stepped(clock):
+        ctx = {"phase": "P7"}
+        C.begin_call(ctx)
+        with C.region(ctx, "claim", "P7.1"):
+            clock.at += 4000
+            with C.region(ctx, "explain", "P7.1"):
+                clock.at += 1000
+                clock.at -= 6000        # the wall clock is set back
+            clock.at += 8000
+        return C.pending_rows(ctx)
+    rows = _with_clock(stepped)
+    task = {"id": "P7.1", "timing": {"firstStartedAt": _stamp(-1000)}}
+    stages = C.task_stages(task, rows, "P7", [], [], BASE + 10000, "log")
+    spans = [T.epoch_ms(r["endedAt"]) - T.epoch_ms(r["startedAt"]) for r in rows]
+    check("sc15 a nested step whose end reads before its start, and the step "
+          "around it whose own time would then exceed its span: each row ends "
+          "no earlier than it starts and holds no more than its span, so every "
+          "stage read from them grades: %r / %r" % (rows, stages),
+          len(rows) == 2 and len(stages) == 2
+          and all(0 <= r["ms"] <= span for r, span in zip(rows, spans))
+          and all(T.stage_problems(st) == [] for st in stages))
+
+    old = [{"kind": "judge", "task": "P7.1", "startedAt": _stamp(0),
+            "endedAt": _stamp(1000), "ms": 5000},
+           {"kind": "judge", "task": "P7.1", "startedAt": _stamp(2000),
+            "endedAt": _stamp(3000), "ms": "a lot"},
+           dict(_call_row(4000, 5000, "P7.2", "dispatch-writer"), members=7)]
+    got = C.task_stages(task, old, "P7", [], [], BASE + 10000, "log")
+    judged = [g for g in got if g["kind"] == "judge"]
+    check("sc16 a row an older clock wrote with more time than its span comes "
+          "back held to its span, one whose length is not a number is skipped, "
+          "and a call row whose members are not a list reads as none: %r"
+          % (got,),
+          [(g["startedAt"], g["ms"]) for g in judged] == [(_stamp(0), 1000)]
+          and all(T.stage_problems(g) == [] for g in got))
+
+    def claiming(clock):
+        ctx = {"phase": "P7"}
+        C.begin_call(ctx)
+        with C.region(ctx, "judge"):
+            clock.at += 2000
+        claimed = C.claim_pending(ctx, "P7.1")
+        with C.region(ctx, "explain"):
+            clock.at += 500
+        return ctx, claimed
+    tmp = tempfile.mkdtemp()
+    try:
+        ctx, claimed = _with_clock(claiming)
+        _with_clock(lambda clock: C.end_call(ctx, {"signal": {
+            "subject": "P7.2", "step": "dispatch-writer"}}, "P7", tmp))
+        logged, _unread = C.read_log(C.log_path(tmp, "P7"))
+    finally:
+        shutil.rmtree(tmp)
+    by = dict((r["kind"], r["task"]) for r in logged)
+    check("sc17 the rows a close claimed for its task are written to the log "
+          "under that task, not under the subject the call printed; a row "
+          "timed after the claim is the subject's: %r" % (logged,),
+          [r["task"] for r in claimed] == ["P7.1"]
+          and by == {"judge": "P7.1", "explain": "P7.2", "drive": "P7.2"})
+
+
 def _selftest():
     def body(check):
         _clock_cases(check)
         _decorator_cases(check)
         _fold_cases(check)
+        _backwards_cases(check)
     return _harness.run(body)
 
 
