@@ -374,6 +374,45 @@ def _um_cases(check):
           any("unsupported" in p or "quotes no clause" in p for p in unsupported)
           and held == [] and diverges == [])
 
+    own = {"id": "P9.1", "title": "Retire the stale sweep lock",
+           "description": "Delete the `sweep_lock` handling from the runner and "
+                          "keep `run_all` unchanged.",
+           "tests": {"add": ["tests/test_x.py: a held lock is refused with its "
+                             "owner named"]}}
+
+    def _graded(note):
+        return M.return_problems("reviewer", {
+            "findings": [], "verdict": "clean",
+            "intent": {"answer": "matches", "note": note}}, own)
+
+    by_title = _graded("the diff retires nothing else - Retire the stale sweep "
+                       "lock is what it does")
+    by_unmarked = _graded("it removes the sweep lock handling from the runner")
+    by_tests_add = _graded("a held lock is refused with the owner named, as "
+                           "the case asks")
+    check("um4 a `matches` note quoting four words of the task's TITLE, one "
+          "quoting a description clause without the backticks the description "
+          "carries, and one quoting a `tests.add` clause are each accepted: %r"
+          % ((by_title, by_unmarked, by_tests_add),),
+          by_title == [] and by_unmarked == [] and by_tests_add == [])
+
+    rule = M.clause_quote_rule()
+    paraphrase = _graded("drops the old lock logic from the sweep runner")
+    # The over-fire twin of um4: three words of the title is below the span,
+    # and a stemmed spelling of its last four is not the words verbatim.
+    short_quote = _graded("the diff does retire the stale thing")
+    stemmed = _graded("retires the stale sweeps locks")
+    check("um5 a pure paraphrase is refused with `clause_quote_rule()` held "
+          "verbatim in the refusal, and so are a three-word quote and a "
+          "stemmed one: %r" % ((paraphrase, short_quote, stemmed),),
+          len(paraphrase) == 1 and rule in paraphrase[0]
+          and len(short_quote) == 1 and rule in short_quote[0]
+          and len(stemmed) == 1 and rule in stemmed[0])
+    check("um6 the rule is built from the span and the text it grades against: "
+          "%r" % (rule,),
+          str(M.CLAUSE_QUOTE_SPAN) in rule and M.CLAUSE_QUOTE_TEXT in rule
+          and rule.count(".") == 1 and M.CLAUSE_QUOTE_SPAN == 4)
+
 
 def _held_cases(check):
     """The per-task review's key, read once per phase and kept by the task, and

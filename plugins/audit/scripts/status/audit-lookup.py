@@ -2133,11 +2133,9 @@ def _filed_obj(text):
 # bytes of `measure-context.py --gate`'s ceiling, and this text is per-brief,
 # not loaded on every reviewer start.
 CLAUSE_QUOTING_LINES = [
-    "Quote each clause of the task's own title and description (below, "
-    "labelled `## Task`) and judge the diff against THAT clause - never against the "
-    "executor's restatement or its test titles. A scope difference between "
-    "a clause and the diff is `diverges`, quoted both sides, even when the "
-    "executor's own note agrees with its narrowed scope.",
+    _fr.clause_quote_rule() + " Judge the diff against that text, never the "
+    "executor's restatement or test titles; a scope difference is `diverges`, "
+    "quoted both sides, even if the note agrees.",
     "Answer two things, not one: does the diff do what the clause asked, "
     "and separately, does the executor's claim (labelled `## Claim under "
     "review` below) describe the diff in front of you - `intent.note` "

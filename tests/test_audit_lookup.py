@@ -5241,6 +5241,18 @@ def _task_named_cases(check):
               and not [ln for ln in bare if ln.startswith(("- ", "changed",
                                                            "unchanged"))]
               and any("contracts" in ln for ln in bare))
+        rule = _fr.clause_quote_rule()
+        intent_at = text.split("\n## The intent question\n", 1)
+        intent = intent_at[1].split("\n## ", 1)[0] if len(intent_at) == 2 else ""
+        check("tn11 the reviewer brief's intent section holds `clause_quote_rule()` "
+              "verbatim exactly once, in the first entry the constant prints, "
+              "and the entries stay within the bytes the section had when the "
+              "rule was one hand-written sentence: %r"
+              % ((rule, intent[:400]),),
+              intent.count(rule) == 1 and M.CLAUSE_QUOTING_LINES[0].startswith(rule)
+              and intent.strip().split("\n") == M.CLAUSE_QUOTING_LINES
+              and sum(len(ln.encode("utf-8")) for ln in M.CLAUSE_QUOTING_LINES)
+              <= 828)
         diff = ["`git diff HEAD -- a b`:", "```diff",
                 "diff --git a/pkg/mod.py b/pkg/mod.py\n--- a/pkg/mod.py\n"
                 "+++ b/pkg/mod.py\n@@ -1,3 +1,3 @@ def kept_in_hunk_head():\n"

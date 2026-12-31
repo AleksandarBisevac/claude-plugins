@@ -121,6 +121,7 @@ _output.install_path()
 
 import _machine_paths  # noqa: E402  (what a committed file may not say, and its redaction)
 import _decide  # noqa: E402  (DRIVE_KEY: where the drive's record sits on a phase)
+import _clause_coverage  # noqa: E402  (task_clauses: the clause texts a note may quote)
 
 
 # --- the vocabulary ---------------------------------------------------------------
@@ -394,41 +395,71 @@ def fix_leg_problem(red):
     return None
 
 
-def _clause_quoted(description, note, span=4):
-    """Whether `note` quotes a run of `span` consecutive words from
-    `description` verbatim (case/whitespace folded only, no stemming or
-    synonym matching). Probe 2 (24 reviewer runs, Opus/Sonnet/Haiku, the real
-    P5.3 brief section) found that judging `matches` against the executor's
-    restatement alone found 0/3 divergences on every phrasing tried; only
-    requiring the note to quote the task's own clause found the planted
-    divergence on all three models. A description shorter than `span` words
-    is quoted only by containing it whole."""
-    d_words = (description or "").lower().split()
-    note_n = " ".join((note or "").lower().split())
-    if not d_words:
-        return False
-    if len(d_words) < span:
-        return " ".join(d_words) in note_n
-    return any(" ".join(d_words[i:i + span]) in note_n
-              for i in range(len(d_words) - span + 1))
+# How many consecutive words of the task's own text a `matches` note must
+# quote, and what that text is. `clause_quote_rule()` states both for the brief
+# and the refusal, so the sentence a reviewer is told and the grade it meets are
+# one constant.
+CLAUSE_QUOTE_SPAN = 4
+CLAUSE_QUOTE_TEXT = "the task's title, description or a numbered clause"
+# Marks that carry no wording and that a note drops or adds as it copies:
+# folded to a space on both sides before the words are compared.
+_QUOTE_FOLD = dict((ord(c), " ") for c in "`'\"*_()[]{}\u2018\u2019\u201c\u201d")
 
 
-def unsupported_match_basis(description, note):
+def clause_quote_rule():
+    """The one sentence of the quoting rule: the span, the text it is graded
+    against, and what is and is not folded when words are compared."""
+    return ("A `matches` note quotes %d consecutive words verbatim from %s "
+            "(case, spacing and markdown marks fold away; wording does not)."
+            % (CLAUSE_QUOTE_SPAN, CLAUSE_QUOTE_TEXT))
+
+
+def _quote_words(text):
+    """`text` lower-cased, with `_QUOTE_FOLD`'s marks read as spaces, as words."""
+    return text.lower().translate(_QUOTE_FOLD).split() \
+        if isinstance(text, str) else []
+
+
+def task_quote_texts(task):
+    """The texts a `matches` note may quote: the task's title, its description
+    and the text of every clause `_clause_coverage.task_clauses` numbers."""
+    texts = [task.get("title"), task.get("description")]
+    texts += [c["text"] for c in _clause_coverage.task_clauses(task)]
+    return [t for t in texts if isinstance(t, str) and t.strip()]
+
+
+def _clause_quoted(texts, note, span=CLAUSE_QUOTE_SPAN):
+    """Whether `note` quotes a run of `span` consecutive words from one of
+    `texts` verbatim (case, spacing and the `_QUOTE_FOLD` marks folded only, no
+    stemming or synonym matching). Requiring the note to quote the task's own
+    clause found a planted divergence on every model tried, where judging
+    `matches` against the executor's restatement alone found none. When no text
+    holds `span` words, a text is quoted only by containing it whole."""
+    note_n = " ".join(_quote_words(note))
+    runs = [w for w in (_quote_words(t) for t in texts) if w]
+    if any(len(w) >= span for w in runs):
+        return any(" ".join(w[i:i + span]) in note_n
+                   for w in runs for i in range(len(w) - span + 1))
+    return any(" ".join(w) in note_n for w in runs)
+
+
+def unsupported_match_basis(description, note, also=()):
     """None, or why a `matches` intent is unsupported: `note` quotes no
-    clause of the task's own `description`, so the answer is graded against
-    the executor's restatement alone rather than against what was asked -
-    exactly the gap P5.3 fell through (its text said a card's `src` is set
-    when it ENTERS the viewport; the executor's note said only that a 200px
-    `rootMargin` makes the card load, and a reviewer handed that restatement
-    alone answered `matches`)."""
+    clause of the task's own text - `description` and the `also` texts (its
+    title and clauses) - so the answer is graded against the executor's
+    restatement alone rather than against what was asked. A card whose text
+    said `src` is set when it ENTERS the viewport was read `matches` from a note
+    saying only that a 200px `rootMargin` makes the card load. The refusal ends
+    with `clause_quote_rule()`."""
     if not isinstance(description, str) or not description.strip():
         return None
     if not isinstance(note, str) or not note.strip():
         return None
-    if _clause_quoted(description, note):
+    if _clause_quoted([description] + list(also), note):
         return None
-    return ("quotes no clause of the task's own description - note: %r; "
-            "description: %r" % (note.strip(), description.strip()))
+    return ("quotes no clause of the task's own text - note: %r; "
+            "description: %r. %s" % (note.strip(), description.strip(),
+                                     clause_quote_rule()))
 
 
 # The report fields a task with no text of its own is read with, in print order.
@@ -761,7 +792,8 @@ def _reviewer_problems(body, task=None, root=None):
                         % (intent.get("answer"), ", ".join(REVIEW_ANSWERS)))
     elif intent.get("answer") == "matches" and isinstance(task, dict):
         unsupported = unsupported_match_basis(task.get("description"),
-                                              intent.get("note"))
+                                              intent.get("note"),
+                                              task_quote_texts(task))
         if unsupported:
             problems.append("`intent.answer` is `matches` but `intent.note` %s"
                             % (unsupported,))
