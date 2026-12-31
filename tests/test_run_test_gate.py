@@ -18535,6 +18535,67 @@ def _no_row_cases(check):
             _harness.remove_tree(path)
 
 
+def _widened_reuse_cases(check):
+    """(wru) A task's declared list that only GREW after a green run - a file
+    already in the tree, added to `files` - repeats that run when it is named,
+    rather than measuring the same suites over the same bytes; the repeat
+    reads the declared files itself, so the committer binds it to the list as
+    it stands. A list that dropped a file is measured."""
+    root, mp, shard = _lr_repo()
+    try:
+        with open(os.path.join(root, "src", "b.py"), "w") as fh:
+            fh.write("later = 1\n")
+        _harness.git(root, "add", "--", "src", prefix=_PLAIN_GIT)
+
+        def ask(*extra):
+            lines = []
+            code = M.main([mp, "P1", "--project-dir", root, "--record",
+                           "--task", "P1.1"] + list(extra), out=lines.append)
+            return code, "\n".join(lines)
+
+        def declare(files):
+            _raw, body = _lr_read(shard)
+            _lr_subject(body, "P1.1")["files"] = list(files)
+            with open(shard, "w") as fh:
+                json.dump(body, fh)
+
+        first, text = ask("--no-reuse")
+        names = _reuse_only(_recorded_names(text))
+        declare(["src/a.py", "src/b.py"])
+        code, grown = ask(*names)
+        rows = _ev_io.read_rows(root, manifest_path=mp)["rows"]
+        newest = _ev_io.newest_row(rows)
+        manifest = json.loads(json.dumps(_lr_read(mp)[1]))
+        _raw, body = _lr_read(shard)
+        manifest["phases"] = [body]
+        bound = _verdict_binding.task_binding(root, mp, manifest, body,
+                                 _lr_subject(body, "P1.1"), "record it", "none")
+        check("wru1 a list that grew by a file already in the tree repeats the "
+              "named green run, carrying no reach read over the shorter list, "
+              "and the committer "
+              "binds the repeat to the list as it stands: %r"
+              % ((first, code, grown[-300:],
+                  newest.get(_ev_io.GATE_REACH_NOT_ASKED_KEY),
+                  bound.get("state"),
+                  bound.get("sentence", "")[:200]),),
+              first == M.E_OK and code == M.E_OK
+              and "verdict reused from run" in grown
+              and newest.get(_ev_io.VERDICT_SOURCE) == _ev_io.REUSED
+              and "before the list grew" in str(newest.get(
+                  _ev_io.GATE_REACH_NOT_ASKED_KEY))
+              and isinstance(newest.get("testedState"), dict)
+              and bound.get("state") == "bound")
+        names = _reuse_only(_recorded_names(text) + _recorded_names(grown))
+        declare(["src/b.py"])
+        code, dropped = ask(*names)
+        check("wru2 THE TWIN: a list that DROPPED a file it declared is "
+              "measured, not repeated: %r" % ((code, dropped[-300:]),),
+              code == M.E_OK and "verdict reused" not in dropped
+              and "GATE GREEN: ok, tree unchanged" in dropped)
+    finally:
+        _harness.remove_tree(root)
+
+
 def _named_reuse_cases(check):
     """(nqr) A recorded verdict is repeated only from a run its caller NAMES by
     run id and record digest: a row written into the plan by hand - copied off
@@ -21094,6 +21155,7 @@ STAGES = (("grl-block", "_gate_resource_cases"),
           ("frr-block", "_full_record_cases"),
           ("rpt-block", "_record_repeat_gate_cases"),
           ("nqr-block", "_named_reuse_cases"),
+          ("wru-block", "_widened_reuse_cases"),
           ("rwd-block", "_record_wording_cases"),
           ("rpr-block", "_record_part_reuse_cases"),
           ("gte-block", "_gate_task_env_cases"),

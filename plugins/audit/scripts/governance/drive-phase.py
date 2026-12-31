@@ -8069,7 +8069,7 @@ def red_outdated(ctx, manifest, task_id, held):
         rows = recorded_runs(ctx)["rows"]
     except Exception:                                          # noqa: BLE001
         return None
-    measured = _evio.measured_row(rows, _evio.row_by_run(rows, held.get("runId")))
+    measured = _evio.reading_row(rows, _evio.row_by_run(rows, held.get("runId")))
     if not isinstance(measured, dict):
         return None
     answer = _vb.digest_binding(
@@ -9325,7 +9325,7 @@ def held_green_moved(ctx, manifest, task, tree=None):
         rows = recorded_runs(ctx)["rows"]
     except Exception:                                          # noqa: BLE001
         return None
-    measured = _evio.measured_row(rows, _evio.row_by_run(rows, run_id))
+    measured = _evio.reading_row(rows, _evio.row_by_run(rows, run_id))
     if not isinstance(measured, dict):
         return None
     # The files as the plan declares them now, not as the caller's `task` was

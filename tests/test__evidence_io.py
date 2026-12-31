@@ -14211,7 +14211,61 @@ def _full_identity_cases(check):
           and M.REUSE_IDENTITY_VERSION == _tree_stamp.IDENTITY_VERSION)
 
 
+
+def _widened_candidate_cases(check):
+    """(wc) `widened_candidate` repeats a run over a declared list that only
+    grew, and only when nothing else could make the verdict differ: the run
+    moved nothing in the tree, no mute excused it, its files are all still
+    declared, and it is the subject's newest word or the newest is a repeat of
+    it. `reading_row` answers a repeat carrying its own reading with itself."""
+    def row(run_id, ts, **over):
+        out = {"runId": run_id, "ts": ts, "scope": "task", "taskId": "P1.1",
+               "phaseId": "P1", "status": "passed", "treeMutated": [],
+               M.REUSE_KEY: "k-%s" % (run_id,),
+               M.REUSE_SCOPE_KEY: {"key": "wide", "files": ["a.py"]}}
+        out.update(over)
+        return out
+
+    ids = {"taskId": "P1.1", "phaseId": "P1"}
+    base = row("R1", "2026-12-01T00:00:00Z")
+
+    def pick(rows, files=("a.py", "b.py")):
+        got = M.widened_candidate(rows, "task", ids, "wide", list(files),
+                                  ("passed", "failed"))
+        return None if got is None else got["runId"]
+    repeat = {"runId": "R2", "ts": "2026-12-02T00:00:00Z", "scope": "task",
+              "taskId": "P1.1", "phaseId": "P1", "status": "passed",
+              M.VERDICT_SOURCE: M.REUSED, "reusedFrom": {"runId": "R1"},
+              M.REUSE_KEY: "k-R2"}
+    newer = row("R3", "2026-12-03T00:00:00Z", **{M.REUSE_KEY: "k-other",
+                                                M.REUSE_SCOPE_KEY: {
+                                                    "key": "other",
+                                                    "files": ["a.py"]}})
+    got = [pick([base]), pick([base, repeat]),
+           pick([dict(base, treeMutated=["x.py"])]),
+           pick([dict(base, treeMutated=None)]),
+           pick([dict(base, muted=[{"test": "t"}])]),
+           pick([base], files=("b.py",)),
+           pick([base, newer]),
+           pick([dict(base, status="could-not-run")]),
+           pick([dict(base, taskId="P1.2")])]
+    check("wc1 a measured run whose files are all still declared is the "
+          "candidate, and stays it behind a repeat of itself: %r" % (got[:2],),
+          got[:2] == ["R1", "R1"])
+    check("wc2 a run that moved the tree or cannot say, a muted one, a list "
+          "that dropped its file, a newer run of the subject, a word no "
+          "repeat may carry and another subject's run each give none: %r"
+          % (got[2:],), got[2:] == [None] * 7)
+    own = dict(repeat, testedState={"scopeDigest": "d"})
+    check("wc3 `reading_row` answers a repeat carrying its own reading with "
+          "itself, and one without with the run it repeats: %r"
+          % ([M.reading_row([base, own], own)["runId"],
+              M.reading_row([base, repeat], repeat)["runId"]],),
+          M.reading_row([base, own], own) is own
+          and M.reading_row([base, repeat], repeat) is base)
+
 STAGES = (("rd-block", "_record_digest_cases"),
+          ("wc-block", "_widened_candidate_cases"),
           ("wh-block", "_withheld_cases"), ("rf-block", "_read_field_cases"),
           ("ho-block", "_holder_cases"), ("hs-block", "_held_by_subject_cases"),
           ("bb-block", "_black_box_cases"), ("nu-block", "_newest_unreadable_cases"),

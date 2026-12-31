@@ -4957,6 +4957,24 @@ an unnamed run or a digest that differs. Only the reuse with no runner call, `he
 stays bound to the exact head. `--full` and `--base-of` runs do not repeat
 through this path at all.
 
+**A declared list that only grew repeats the run it grew after.** The identity holds the files
+the work declares, and a scope widened after a green run - the task's own changelog fragment, a
+document it reads - changed that part while every byte the gate reads stayed the same, so the
+same suites were measured again over the same tree. A measured task or phase row therefore also
+carries the identity with the declared files left out and the files beside it
+(`_evidence_io.REUSE_SCOPE_KEY`). When no row matches the full identity, `widened_candidate()`
+takes the subject's newest measured row matching that key whose declared files are all still
+declared, whose run moved nothing in the tree (`treeMutated` an empty list), and which no mute
+excused, and the recorder repeats it under the same `--reuse-only` naming. The declared files reach
+the verdict only through the paths a run moved and through a red that names an undeclared dirty
+file, so with nothing moved and a list that only grew the word cannot differ; a list that dropped
+a file is measured. The repeat reads the declared files itself (`run-test-gate.widened_result()`
+writes its own `testedState`), and the committer's digest binding, the drive's `red_outdated` and
+`held_green_moved` read that reading (`reading_row()`), so the repeat binds to the list as it
+stands; it carries no reach copied from the shorter list. `wru1` and `wru2` in
+`tests/test_run_test_gate.py` hold the repeat and the dropped-file twin, the `wc` cases in
+`tests/test__evidence_io.py` each refusal.
+
 **The plan-movement row is the second of C4's two events.** `task.testEvidence` /
 `phase.testEvidence` is written **only after the pointer lands**, naming both ends of the move; a
 refused write returns before reaching it, so the chain can never assert a transition that did not

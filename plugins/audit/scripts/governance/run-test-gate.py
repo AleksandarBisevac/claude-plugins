@@ -4109,7 +4109,10 @@ def reuse_identity(project, manifest_path, manifest, commands, owns, group=None,
                 "grading": grading, "unexcluded": unexcluded}
     parts = _ev.reuse_parts(content, gate, scope, meta_part(manifest),
                             group=group)
+    wide = _ev.reuse_key(_ev.reuse_parts(content, gate, _ev.ANY_SCOPE,
+                                         meta_part(manifest), group=group))
     return {"key": _ev.reuse_key(parts),
+            "wide": ({"key": wide, "files": scope} if wide else None),
             "basis": "%s; over that, the %d gate command(s) this manifest "
                      "declares, the plan's meta and the %d file(s) the work "
                      "under test declares"
@@ -4258,6 +4261,52 @@ def reused_result(identity, row, elapsed_ms, newer=None):
         "coverageBasis": ("no command ran, so no runner named a path here; the "
                           "run named above is where that question was asked"),
     }
+
+
+# --- a repeat over a declared list that grew -----------------------------------
+# A scope widened after a run - a task's own changelog fragment, a document it
+# reads - changes the identity's declared-files part and nothing the gate reads,
+# so the same suites over the same bytes were measured again. The run is
+# repeated when the identity with the declared files left out matches and the
+# files declared now hold every file it declared (`_evidence_io.widened_candidate`
+# says why that cannot change the verdict). The repeat reads the declared files
+# itself (`testedState`), so the committer binds it to the list as it stands, and
+# it carries no copied reach: that reading was made over the shorter list.
+def widened_repeat(ledger, source, ids, wide, named):
+    """`(candidate, refusal)` - the run a repeat over a grown declared list
+    may come from (`_evidence_io.widened_candidate`) and `reuse_refusal`'s
+    answer for it under `named`."""
+    candidate = _ev.widened_candidate(ledger, source, ids, wide.get("key"),
+                                      wide.get("files"), REUSABLE_STATUS)
+    return candidate, _ev.reuse_refusal(candidate, named)
+
+
+def widened_result(res, source, identity, where, owns, recorded, tree_key=None):
+    """`res`, a repeat of `source`, as a repeat over a declared list that grew:
+    its own `testedState` read now over `owns` in `where` (with `tree_key` when
+    the gate runs in a tree of its own), the files the list gained named in its
+    basis, and no reach copied from a run that read fewer files."""
+    was = [str(f) for f in ((source.get(_ev.REUSE_SCOPE_KEY) or {})
+                            .get("files") or [])]
+    gained = [f for f in (identity.get("wide") or {}).get("files") or []
+              if f not in was]
+    state = _tree_stamp.tested_state(where, owns, _tree_stamp.porcelain(where),
+                                     excluded=recorded, dirty_excluded=recorded)
+    if tree_key is not None:
+        state["tree"] = {"key": tree_key}
+    out = dict(res)
+    out["testedState"] = state
+    out["reuseBasis"] = (
+        "%s; run %s declared %d file(s) and the work declares %d more now (%s) - "
+        "the identity with the declared files left out matches, run %s moved "
+        "nothing in the tree, and every file it declared is still declared"
+        % (identity.get("basis"), source.get("runId"), len(was), len(gained),
+           _output.some_of(gained, budget=SAMPLE_BUDGET), source.get("runId")))
+    out[_ev.GATE_REACH_KEY] = None
+    out[_ev.GATE_REACH_NOT_ASKED_KEY] = (
+        "repeated run %s read the reach over the %d file(s) it declared, before "
+        "the list grew, so it is not carried" % (source.get("runId"), len(was)))
+    return out
 
 
 # --- a gate repeated in part ---------------------------------------------------
@@ -9103,6 +9152,7 @@ def _answer(args, out):
                     "matched by a later one." % (path, why))
         prior = None
         newer = None
+        widened = None
         if identity.get("grading"):
             # THE ONE SUBJECT THIS IDENTITY CANNOT SPEAK FOR. Driven before this
             # line existed: a gate whose single entry validates the plan reported
@@ -9137,6 +9187,12 @@ def _answer(args, out):
             refused = _ev.reuse_refusal(candidate, named)
             if refused is None:
                 prior = candidate
+            elif refused == "none" and identity.get("wide"):
+                candidate, refused = widened_repeat(
+                    ledger, source, subject_ids(args.phase, args.task, source),
+                    identity["wide"], named)
+                if refused is None:
+                    prior, widened = candidate, candidate
             _say_refused(args, out, candidate, refused, named)
             newer = _ev.newer_for_identity(ledger, identity["key"], prior)
     # LAST ROUND'S REDS, AS A STAGE OF THEIR OWN (`red_first_stage`): a
@@ -9181,6 +9237,11 @@ def _answer(args, out):
         res = reused_result(identity, prior,
                             int((ended - selection_started) * 1000) - chose,
                             newer=newer)
+        if widened is not None:
+            res = widened_result(res, widened, identity, tree or project, owns,
+                                 _ev.recorded_paths(project, args.manifest)[0],
+                                 tree_key=(_ev.tree_key(tree) if tree is not None
+                                           else None))
         res[_ev.SELECTION_KEY] = chose
     else:
         # ARMED AROUND THE MEASUREMENT AND NOWHERE ELSE. This is the window a stop
@@ -9238,6 +9299,7 @@ def _answer(args, out):
         # had its chance to rewrite one.
         res[_ev.REUSE_KEY] = identity["key"]
         res["reuseBasis"] = identity["basis"]
+        res[_ev.REUSE_SCOPE_KEY] = identity.get("wide")
         if tree is not None and isinstance(res.get("testedState"), dict):
             res["testedState"]["tree"] = {"key": _ev.tree_key(tree)}
         # PHASE-SCOPE ONLY, and asked of THIS run's own steps - a task-scope

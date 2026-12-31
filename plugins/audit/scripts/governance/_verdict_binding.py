@@ -694,8 +694,12 @@ def binding(project, ids, entries, source, owns, manifest_path, record,
                            % (who, VERDICT_PASSED, run, mismatch, record))
         out["arm"] = ARM_GATE_CHANGED
         return out
-    answer = digest_binding(project, manifest_path, who, owns, config, measured,
-                            run, record, digest_root=digest_root)
+    # A REPEAT OVER A DECLARED LIST THAT GREW read the declared files itself
+    # (`_evidence_io.reading_row`): the run it copies read a shorter list, so
+    # the digest is checked against the repeat's own reading.
+    answer = digest_binding(project, manifest_path, who, owns, config,
+                            _evidence_io.reading_row(ledger["rows"], last)
+                            or measured, run, record, digest_root=digest_root)
     # A ROW THAT REPEATED PART OF ITS GATE took its own reading of the tree and
     # its digest, so it binds as a measured row does; what the sentence owes
     # the reader is which of its steps it copied, and from which run.
