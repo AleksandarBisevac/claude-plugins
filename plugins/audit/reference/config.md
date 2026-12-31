@@ -205,7 +205,13 @@ and the count of the drive's own answers by decision and subject is kept under
 the decision is printed instead, and so is any answer the verbs would refuse.
 A widen - and a reader a start refusal owes - is answered only for paths on the
 allowlist `_autonomy.widen_class` reads, and never for one another task holds:
-running, picked into the wave, or holding a tree. A sign-off is taken only over a
+running, picked into the wave, or holding a tree. One widen is taken at the edit
+instead, inside a writer session: the plan gate (`require-plan.py`) asks
+`widen-in-session.py`, which widens the running task by a source file in the
+directory of a source file it declares, held by no other live task and off the
+drive's never list, at most `_autonomy.SESSION_WIDEN_BOUND` times per task,
+counted from the journal; `false` turns that off too, and the edit is refused
+as before. A sign-off is taken only over a
 clean review (or none due), or once the review's only findings are carried lows. `false` prints every decision, as
 before the key existed; the decision record (`next --signal --json`) carries the
 default and its reason either way.

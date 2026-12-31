@@ -182,7 +182,7 @@ commit and the command above does not.
 | `guard-secrets-read` | PreToolUse Read/Grep/Bash/MCP | **ask** (manual approval prompt, loud) | allow if caught, **blocks** if not | 10 s, **blocks** |
 | `guard-edits` | PreToolUse edits | **ask** | allow if caught, **blocks** if not | 10 s, **blocks** |
 | `guard-history-rewrite` | PreToolUse Bash | **ask** | allow if caught, **blocks** if not | 10 s, **blocks** |
-| `require-plan` | PreToolUse edits | **ask** | allow if caught, **blocks** if not | 10 s, **blocks** |
+| `require-plan` | PreToolUse edits | **ask** | allow if caught, **blocks** if not; an error in a writer session's in-session widen is a refusal, never a widen | 30 s, **blocks** |
 | `guard-capabilities` | PreToolUse Skill/Task/Agent/MCP | **ask** | allow if caught, **blocks** if not | 10 s, **blocks** |
 | `require-plan` (state commit) | PostToolUse edits | silent | no-op | 10 s, lets the call through |
 | `guard-bash-writes` | PostToolUse Bash + edits | silent | no-op | 10 s, lets the call through |
@@ -737,6 +737,29 @@ disk, task absent from that plan or not `in_progress` there — refuses every ed
 rather than falling back to the worktree's own plan: this is a guard, not an advisory path. The
 one place it skips instead is the phase-tree scan, which passes over a sibling marker it cannot
 read; that tree fails loud on its own first edit.
+
+**The plan gate can widen a task, inside a bound the drive's policy sets.** A runner-started
+writer session (`AUDIT_WRITER_SESSION` is `writer`, `AUDIT_SESSION_SUBJECT` names its task) whose
+edit its task does not cover makes `require-plan` ask `widen-in-session.py` before it refuses, in a
+task worktree and in a phase tree alike. The policy is `_autonomy.session_widen`, and it widens
+only a **source file in the directory of a source file the task already declares**, held by no
+other live task (running, in the wave in flight, or holding a task tree), off the drive's never
+list (`.claude/`, `.github/`, `hooks/`, `commands/`, `agents/`, `skills/`, `reference/`,
+`CLAUDE.md`, `AGENTS.md`, `SECURITY.md`), with `executor.autonomy` on, and at most
+`_autonomy.SESSION_WIDEN_BOUND` times per task, counted off the journal's `drive.stop` rows the
+script writes - so a journal that is off or unread widens nothing. Who decides is that policy,
+not the writer: the writer can only make the edit, and the script reads the task, its status and
+the session's marks from the plan and the environment. Each widen is recorded as `audit-task.py
+scope --files +<path>` records it and journaled as the drive's own answer (`drive.stop`, then
+`drive.answer` with `mode: in-session`). The edit is allowed only when the script exits 0 and
+says `"widened": true`; a refusal, a crash, a timeout or output that will not parse is not a
+widen, and the edit meets the refusal it met before, worded for the writer: ask for the file in
+the closing JSON object and finish the rest of the task. A reviewer session, a dispatched agent
+and the orchestrator never reach the script. What this does not hold: the marks are the
+environment the runner set, which a same-user process can set too - the widen it can obtain is
+the one the policy would grant the writer anyway. And a script the hook kills at its timeout after the scope verb
+started may still leave the file declared and the widen counted while that edit is refused; the
+writer's next edit of it is then covered - the direction in which no edit passes unrecorded.
 
 `remind-tdd` asks the same question for a reason worth stating separately: its nudge is a
 CLAIM about a file rather than a decision about one, and it was also spending the session's

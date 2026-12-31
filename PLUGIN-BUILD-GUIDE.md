@@ -197,6 +197,7 @@ claude-plugins/                           # this repo (personal, public)
           run-test-gate.py                # runs a phase's gate bracketed by a tree snapshot; counts what ran; states what it touched
           propose-gates.py                # a plan proposal from what evidence history caught, not the tree alone - and says which it drew on
           record-risk-confirmation.py     # the high-risk gate answered BEFORE the run, bounded to named task ids and written to the trail
+          widen-in-session.py             # the plan gate's question at a writer's refused edit: widen its running task by this file now? _autonomy.session_widen decides; widened = audit-task.py scope --files +PATH plus drive.stop/drive.answer rows, exit 0 with "widened": true
           drive-phase.py                  # the step driver: `next <phase>` runs every due step that needs no judgement through the existing verbs, as subprocesses, and prints one instruction - dispatch, decide or done; a refused verb stops it with the verb's own words. Sign-off is the phase review's dispatch, one triage decision, then gate, invariants, sign-off verb, commit, landing and lock release as one step. `submit` files a session's last message: the stamp, the red-first helper and the filing in one call
           _decide.py                      # what the drive decides, as one table and one pure function: every decision with its answers and the ones that need --reason, each step's verb, the code of each outcome of `next` and the process exit it leaves - decide(facts) opens no file and starts no process
           _carry.py                       # where a filed task's work is carried: the refs/audit/carry/<id> naming, the git runner for refs, and read, move, push and drop of one - the remote only under ci.pushCarry; each answers (result, why) and writes no did-line
@@ -209,7 +210,7 @@ claude-plugins/                           # this repo (personal, public)
           _clause_coverage.py             # the ONE numbering of a task's clauses (tests.add entries, then the description's Acceptance items - or, with no Acceptance marker, the title and the description's imperative sentences, capped by DERIVED_CLAUSE_CAP - read parenthesised, line-numbered or as one prose item and said how) and whether a writer's last JSON object answers every one, citing a file the diff touches - a missing or unreadable object is a gap of every clause
           _step_clock.py                  # the drive's own steps inside a next call, timed in-process (integrate, claim, judge, explain, ciPoll, the rest as drive) and appended to the phase's step log once per call; read back at a close into the task's stages, with the time it sat queued behind a sibling or a wave barrier and each decision stop about it
           _wave.py                        # which ready tasks may run together (declared files and outputs provably disjoint; an empty declaration runs alone) and what an overlap between two is - mergeable, or a lockfile that is not
-          _autonomy.py                    # which decisions the drive answers itself under executor.autonomy, and each one's default: verdict(pending, options, facts) names the default, whether a human is needed and why; record() is the decision as data that --signal --json and --explain print - opens no file
+          _autonomy.py                    # which decisions the drive answers itself under executor.autonomy, and each one's default: verdict(pending, options, facts) names the default, whether a human is needed and why; record() is the decision as data that --signal --json and --explain print; session_widen() is the one widen a writer's session takes at the edit - opens no file
           _verdict_binding.py             # the ONE rule for whether a recorded gate verdict binds the declared work now - a task commit's, a sign-off's, and whether `done` or close-phase may close over the newest verdict (one that no longer holds refuses)
           _trail_audit.py                 # whether the trail is complete, computed: every session, gate run, CI run, drive stop and answer, and writer's claim the plan holds, read against the journal for its row - gaps older than meta.trailSince returned apart, and a plan holding no event says it looked at nothing
           stamp-verification.py           # the CLI over it: take a stamp, or grade one - current / stale (naming the field) / unestablished; `red` proves a red-first in a throwaway tree
@@ -608,9 +609,18 @@ from config (`manifestPath`, `exemptGlobs`, `enforce`, `trivialLineThreshold`, `
 **A writer or reviewer session the runner started gets the subagent's verdict.** Such a session is
 a top-level `claude -p` session, so its payloads carry no `agent_id`; `_as_subagent` asks
 `_config.is_subagent` or `_config.writer_role`, and the manifest refusal and the stop-and-report
-plan-gate refusal both read it. With no mark in the environment the answer is `is_subagent`'s
+plan-gate refusal both read it - except that a writer session's plan-gate refusal on PreToolUse,
+which follows a widen it was refused, is worded for the writer instead (below). With no mark in the environment the answer is `is_subagent`'s
 alone, so an orchestrator session's verdicts are unchanged. `guard-secrets-read.py`'s shell
 manifest refusal asks the same pair.
+**A WRITER session's uncovered edit is offered a widen first** (`_session_widen`, step 3c, and
+before the bound task's refusal in a task worktree): on PreToolUse the hook runs
+`widen-in-session.py` (by `_config.find_script`) for the session's task
+(`_config.session_subject`) and allows the edit only on exit 0 with `"widened": true` - a
+refusal, a crash, a timeout (`WIDEN_TIMEOUT_SECONDS`, under the registration's own) or a line
+that will not parse is not widened, and the refusal it then meets tells the writer why and to
+ask in its closing JSON object's `scope` key and finish the rest of the task
+(`_WRITER_NOT_WIDENED`). A reviewer session, a dispatched agent and the orchestrator ask nothing.
 `--selftest`.
 
 ### `plugins/audit/hooks/detect-plan-skip.py`
@@ -8162,8 +8172,11 @@ replaced bytes on every rerun. `up5b` holds the planner's two arms and `wl7` dri
 path, red after the filing to a commit over round 2.
 
 **A writer that needs a file its task does not declare asks for it, and the drive widens and
-resumes.** The plan gate refuses the writer's edit of an undeclared file, and the writer cannot
-widen the scope itself, so the JSON object its last message ends with carries a scope request
+resumes - unless the plan gate widened it at the edit.** A source file in the directory of a
+source file the task declares is widened inside the writer's session: `require-plan` asks
+`widen-in-session.py`, whose policy is `_autonomy.session_widen` (see that script's section),
+and the edit goes through with no request at all. Any other undeclared file the plan gate
+refuses, and the writer cannot widen the scope itself, so the JSON object its last message ends with carries a scope request
 beside the clause entries: `"scope": {"files": [<path>, ...], "reason": "<why>"}`
 (`SCOPE_REQUEST_KEY`, spelled once in `_clause_coverage`), which clause coverage reads as a key
 no clause carries and leaves alone. The driven writer brief (`audit-lookup.py`'s
@@ -8193,8 +8206,10 @@ request as before, and so does one listed file under `REUSE_WIDEN_NEVER` - `plug
 `.claude/` and `tests/`, tested by `never_reuse_widened`: the widen exists so a writer can call an
 existing helper, which never needs a guard or a suite opened for editing, while a one-word name
 match lists files there as readily as anywhere. The parked question then carries
-`REUSE_WIDEN_NEVER_SAID`, naming the files kept out and why. The resume counts toward `MAX_RESUME_ROUNDS` like every
-other; with no round left the request is not offered - it is noted on the task, and the round
+`REUSE_WIDEN_NEVER_SAID`, naming the files kept out and why. The resume spends no writer round:
+`resume_writer` hands a `FREE_RESUME_KINDS` kind out as round 0, as a review's sendback is, so
+the rounds of `MAX_RESUME_ROUNDS` stay for the reds they budget. A request is still offered only
+while a round is left; with none left it is not offered - it is noted on the task, and the round
 is settled as it stands, its declined clauses filed as declined. The `wsr` cases in
 `tests/test_drive_phase.py` drive the asked and the named paths, with a driver that does not
 read the request as the twin that files the round undelivered; the `wrw` cases drive the listed path, an
@@ -8736,7 +8751,36 @@ lows carried only to the configured
 `review.carryLowsTo`; a triage's fix is a human's. `record(...)` is the decision as
 data - kind, subject, options, the answers needing a reason, the default, whether a human is
 needed, the reason, the command that answers it - which `next --signal --json` prints and
-`--explain` carries as its `decision:` line. Its cases are `tests/test__autonomy.py`.
+`--explain` carries as its `decision:` line. **One widen is taken inside the writer's session**
+(`session_widen(path, facts)`, asked by `widen-in-session.py`): a source file
+(`_filed_returns.is_source_path`) in the directory of a source file the task declares
+(`sibling_of`), off the same never list, held by no other live task, with the setting on and
+fewer than `SESSION_WIDEN_BOUND` such widens already counted for the task - each condition
+refusing with its own reason, and a count nobody could take refusing too. Who holds a path is
+one reading for both widens: `live_others` names the tasks beside the running ones whose tree
+may edit it (a wave member not yet terminal, a marked tree), and `held_by_others` reads both
+halves of every such declaration against the paths. Its cases are `tests/test__autonomy.py`.
+
+### `plugins/audit/scripts/governance/widen-in-session.py`
+The plan gate's one question to the plan at a writer's refused edit.
+
+`widen-in-session.py --project-dir DIR --task ID --path REL`, run by `hooks/require-plan.py`
+(found by basename through `_config.find_script`, since a hook may not import `scripts/`) when a
+runner-started writer session edits a file its task does not cover. It refuses unless the task
+is `in_progress` in the plan at `DIR` and the process is that task's writer session
+(`AUDIT_WRITER_SESSION` is `writer`, `AUDIT_SESSION_SUBJECT` the task). The facts it hands
+`_autonomy.session_widen` are read here: `executor.autonomy`, the widens already taken (its own
+`drive.stop` rows of `scope-gap` with `mode: in-session`, read through
+`_journal_io.read_all_reporting` with a filter on that mode, so a journal that is off or has a
+file it cannot read counts nothing and widens nothing), and who else holds the path
+(`_worktrees.task_trees` for the marked trees, the phase's wave in flight, and
+`_config.declared_task_map` / `declared_outputs`, read through `_autonomy.held_by_others`). A
+widen appends the `drive.stop` row first - the count reads it, so a widen that fails after it
+still counts, the direction that takes fewer - then runs `audit-task.py scope <task> --files
++<path>`, the record the owner's own widen makes, then appends the `drive.answer` row
+(`word: widen`, the reason opening `the drive's own answer (in session):`). It prints one JSON
+object and exits 0 only when widened; the hook reads nothing else as an allow, so a crash, a
+timeout or a line that will not parse refuses. Its cases are `tests/test_widen_in_session.py`.
 
 ### `plugins/audit/scripts/governance/_decide.py`
 What the drive decides, made on values alone.

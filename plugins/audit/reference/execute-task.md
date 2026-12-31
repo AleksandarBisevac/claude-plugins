@@ -816,14 +816,22 @@ verb writes and refuses, and what the run commands leave behind, is
      attempt, and the brief is the record of what the attempt ANSWERED.
 
    - The writer session does **not** commit — the orchestrator commits (step 4).
-   - **A writer session that needs a file its task does not declare asks for it, and saves no
-     patch.** Whether the task's own text names the file or the plan gate refused the edit, the
-     writer stops editing it, answers the clauses it could not deliver with
+   - **A source file beside one the task declares is widened at the edit, inside the writer's
+     session.** When the writer edits a source file in the same directory as a source file its
+     task declares, the plan gate asks `widen-in-session.py` before refusing; within
+     `executor.autonomy`, off the never list, held by no other live task and at most
+     `_autonomy.SESSION_WIDEN_BOUND` times per task, the task is widened there - recorded as
+     `audit-task.py scope --files +<path>` records it and journaled as the drive's own answer -
+     and the edit goes through, with no request and no resume. Anything else is refused, the
+     refusal saying why and telling the writer to ask as below and finish the rest of the task.
+   - **A writer session that needs any other file its task does not declare asks for it, and
+     saves no patch.** Whether the task's own text names the file or the plan gate refused the
+     edit, the writer stops editing it, answers the clauses it could not deliver with
      `{"delivered": false, "reason": ...}`, and adds to the JSON object its last message ends
      with `"scope": {"files": ["<path>", ...], "reason": "<why the work needs them>"}`. The drive
      reads that key (`drive-phase.py`'s `scope_request_step`, before the round's red-first proof)
      and asks `scope-gap`: `widen` declares the files through `audit-task.py scope` and resumes
-     the same session, a round under the resume cap, to finish the edit in its own tree; `block`
+     the same session, spending no writer round, to finish the edit in its own tree; `block`
      keeps the task. A file the task's text names is widened by the drive itself, its journal
      row naming the clause. So is a request whose every file holds a reuse candidate the writer
      brief of this start listed, the row naming the candidates and the brief - unless a file

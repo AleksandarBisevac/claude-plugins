@@ -2419,6 +2419,7 @@ def _cases(check):
     _harness.stage(check, "dp", _declared_predicate_cases)
     _harness.stage(check, "ur", _unreadable_plan_cases)
     _harness.stage(check, "pc", _pre_confirm_cases)
+    _harness.stage(check, "rs", _session_widen_cases)
 
 
 # One plan whose `files` and `fileIndex` reach paths every way a declaration can
@@ -2868,6 +2869,226 @@ def _unreadable_plan_cases(check):
             os.environ["CLAUDE_PROJECT_DIR"] = held
         for root in roots:
             _harness.remove_tree(str(root))
+
+
+# --- a writer session's widen at the edit ---------------------------------------
+# The two marks the runner sets on the session it starts, spelled out for the
+# reason `WRITER_MARKER` is.
+SUBJECT_MARKER = "AUDIT_SESSION_SUBJECT"
+_RS_BIG = "".join("line %d\n" % n for n in range(200))
+
+
+def _rs_plan():
+    tasks = [{"id": "P1.1", "title": "a", "status": "in_progress",
+              "files": ["src/pkg/a.py", "hooks/run.py"]},
+             {"id": "P1.2", "title": "b", "status": "in_progress",
+              "files": ["src/pkg/held.py"]}]
+    index = {}
+    for task in tasks:
+        for path in task["files"]:
+            index.setdefault(path, []).append(task["id"])
+    return {"meta": {"version": 3, "developmentBranch": "main"},
+            "fileIndex": index,
+            "phases": [{"id": "P1", "title": "p", "status": "in_progress",
+                        "tasks": tasks}]}
+
+
+def _rs_project(name):
+    root = Path(_harness.fixture_root("require-plan-rs-%s-" % name))
+    (root / "src" / "pkg").mkdir(parents=True)
+    (root / "docs" / "audit").mkdir(parents=True)
+    (root / ".claude").mkdir(parents=True)
+    (root / "src" / "pkg" / "a.py").write_text("A = 1\n", encoding="utf-8")
+    (root / ".claude" / "audit.config.json").write_text("{}", encoding="utf-8")
+    (root / "docs" / "audit" / "audit-plan.json").write_text(
+        json.dumps(_rs_plan(), indent=2), encoding="utf-8")
+    return root
+
+
+def _rs_files(root, task_id="P1.1"):
+    plan = json.loads((Path(root) / "docs" / "audit" / "audit-plan.json")
+                      .read_text(encoding="utf-8"))
+    return [t.get("files") for t in plan["phases"][0]["tasks"]
+            if t["id"] == task_id][0]
+
+
+def _as_session(role, subject, fn):
+    """`fn()` with the runner's two marks set to `role` and `subject` - None
+    for absent - and the caller's own values put back after."""
+    held = dict((k, os.environ.get(k)) for k in (WRITER_MARKER, SUBJECT_MARKER))
+    try:
+        for key, value in ((WRITER_MARKER, role), (SUBJECT_MARKER, subject)):
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        return fn()
+    finally:
+        for key, value in held.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+def _rs_edit(root, rel, role="writer", subject="P1.1", event="PreToolUse",
+             sid="rs-writer"):
+    data = {"tool_name": "Write", "session_id": sid, "cwd": str(root),
+            "hook_event_name": event,
+            "tool_input": {"file_path": str(Path(root) / rel),
+                           "content": _RS_BIG}}
+    ok, got = _as_session(role, subject, lambda: _harness.attempt(
+        M.decide, data, event=event))
+    return got if ok else ("raised", str(got))
+
+
+def _rs_fake_script(root, body):
+    path = Path(root) / ("fake-widen-%d.py" % len(os.listdir(str(root))))
+    path.write_text(body, encoding="utf-8")
+    return str(path)
+
+
+def _session_widen_cases(check):
+    """(rs) A writer session's edit of a file its task does not cover is
+    offered a widen at the edit: a source file beside a declared one is
+    widened there and the edit allowed; anything else - a never-widened path,
+    a session that is not a writer's, an error of any kind in the widen - is
+    refused, the plan untouched."""
+    import _clause_coverage
+    check("rs0 the hook's scope key is the one the drive parses: %r %r"
+          % (M.SCOPE_REQUEST_KEY, _clause_coverage.SCOPE_REQUEST_KEY),
+          M.SCOPE_REQUEST_KEY == _clause_coverage.SCOPE_REQUEST_KEY)
+    root = _rs_project("widen")
+    held = os.environ.get("CLAUDE_PROJECT_DIR")
+    os.environ["CLAUDE_PROJECT_DIR"] = str(root)
+    try:
+        took = _rs_edit(root, "src/pkg/b.py")
+        post = _rs_edit(root, "src/pkg/b.py", event="PostToolUse")
+        check("rs1 a writer session's large write of a source file beside "
+              "its declared one is widened at the edit and allowed, the plan "
+              "now declaring it, and its Post pass finds it covered: %r %r %r"
+              % (took, post, _rs_files(root)),
+              took[0] == "allow" and "widened in session" in took[1]
+              and "src/pkg/b.py" in _rs_files(root) and post[0] == "allow"
+              and "covered" in post[1])
+        never = _rs_edit(root, "hooks/new.py")
+        check("rs2 a never-widened path is refused, the plan untouched, the "
+              "refusal telling the writer why, to ask in its closing JSON "
+              "object and to finish the rest - not the subagent's stop: %r"
+              % (never,),
+              never[0] == "block" and "hooks/new.py" not in _rs_files(root)
+              and "Not widened in this session" in never[1]
+              and '"scope" key' in never[1]
+              and "Finish the rest of the task" in never[1]
+              and "YOU ARE A SUBAGENT" not in never[1])
+        for role, subject, why in ((None, None, "the orchestrator"),
+                                   ("reviewer", "P1.1", "a reviewer session"),
+                                   ("writer", None, "a writer with no task")):
+            said = _rs_edit(root, "src/pkg/c.py", role=role, subject=subject,
+                            sid="rs-%s" % (role,))
+            check("rs3 %s asks no widen: the edit is refused as before and "
+                  "nothing is declared: %r" % (why, said),
+                  said[0] == "block" and "src/pkg/c.py" not in _rs_files(root)
+                  and "Not widened" not in said[1])
+        real = M._config.find_script
+        fakes = (
+            ("exits non-zero saying widened",
+             'import sys\nprint(\'{"widened": true}\')\nsys.exit(3)\n'),
+            ("prints a line that will not parse", 'print("widened")\n'),
+            ("crashes", 'raise RuntimeError("boom")\n'),
+            ("says widened as a string", 'print(\'{"widened": "true"}\')\n'))
+        for name, body in fakes:
+            fake = _rs_fake_script(root, body)
+            M._config.find_script = (
+                lambda name, _p=fake: _p if name == M.WIDEN_SCRIPT
+                else real(name))
+            try:
+                said = _rs_edit(root, "src/pkg/d.py")
+            finally:
+                M._config.find_script = real
+            check("rs4 a widen that %s is no widen: the edit is refused and "
+                  "nothing is declared: %r" % (name, said),
+                  said[0] == "block" and "src/pkg/d.py" not in _rs_files(root)
+                  and "Not widened in this session" in said[1])
+        fake = _rs_fake_script(
+            root, 'print(\'{"widened": true, "reason": "the fake said so"}\')\n')
+        M._config.find_script = (
+            lambda name, _p=fake: _p if name == M.WIDEN_SCRIPT else real(name))
+        try:
+            twin = _rs_edit(root, "src/pkg/d.py")
+        finally:
+            M._config.find_script = real
+        check("rs4b THE TWIN: the same substitution answering exit 0 with "
+              "\"widened\": true is allowed on its word, so rs4 reached the "
+              "substitute: %r" % (twin,),
+              twin[0] == "allow" and "the fake said so" in twin[1])
+        M._config.find_script = (
+            lambda name: None if name == M.WIDEN_SCRIPT else real(name))
+        try:
+            gone = _rs_edit(root, "src/pkg/e.py")
+        finally:
+            M._config.find_script = real
+        check("rs5 a widen script that is not installed widens nothing: %r"
+              % (gone,),
+              gone[0] == "block" and "not installed" in gone[1]
+              and "src/pkg/e.py" not in _rs_files(root))
+    finally:
+        if held is None:
+            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+        else:
+            os.environ["CLAUDE_PROJECT_DIR"] = held
+        _harness.remove_tree(str(root))
+    _rs_bound_cases(check)
+
+
+def _rs_bound_cases(check):
+    """(rs6) In a task worktree bound to the writer's task, the widen is
+    asked of the PHASE tree's plan - the one the binding reads - and the edit
+    of a sibling is allowed there, where without it the bound task's refusal
+    holds."""
+    base = os.path.realpath(_harness.fixture_root("require-plan-rs-bound-"))
+    main = os.path.join(base, "main")
+    wt = os.path.join(base, "wt")
+    os.makedirs(os.path.join(main, "src", "pkg"))
+    os.makedirs(os.path.join(main, "docs", "audit"))
+    os.makedirs(os.path.join(main, ".claude"))
+    with open(os.path.join(main, "src", "pkg", "a.py"), "w",
+              encoding="utf-8") as fh:
+        fh.write("A = 1\n")
+    with open(os.path.join(main, ".gitignore"), "w", encoding="utf-8") as fh:
+        fh.write(".claude/\n")
+    with open(os.path.join(main, ".claude", "audit.config.json"), "w",
+              encoding="utf-8") as fh:
+        fh.write("{}")
+    with open(os.path.join(main, "docs", "audit", "audit-plan.json"), "w",
+              encoding="utf-8") as fh:
+        json.dump(_rs_plan(), fh, indent=2)
+    for argv in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "init"],
+                 ["worktree", "add", "-q", "--detach", wt]):
+        _harness.git(main, *argv, prefix=_harness.GIT, timeout=30)
+    admin = _harness.git(wt, "rev-parse", "--git-dir", prefix=_harness.GIT,
+                         timeout=30).strip()
+    with open(os.path.join(admin, "audit-worktree.json"), "w",
+              encoding="utf-8") as fh:
+        json.dump({"createdBy": "audit", "phaseId": "P1", "taskId": "P1.1",
+                   "base": "x", "phaseTree": main, "at": "t"}, fh)
+    held = os.environ.get("CLAUDE_PROJECT_DIR")
+    os.environ["CLAUDE_PROJECT_DIR"] = main
+    try:
+        other = _rs_edit(wt, "src/pkg/b.py", subject="P1.2", sid="rs-b1")
+        took = _rs_edit(wt, "src/pkg/b.py", sid="rs-b2")
+        check("rs6 in a worktree bound to P1.1, P1.1's writer is widened by a "
+              "sibling through the phase tree's plan and allowed; a writer "
+              "of another task meets the bound task's refusal: %r %r %r"
+              % (other, took, _rs_files(main)),
+              other[0] == "block" and "bound to" in other[1]
+              and took[0] == "allow" and "widened in session" in took[1]
+              and "src/pkg/b.py" in _rs_files(main))
+    finally:
+        if held is None:
+            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+        else:
+            os.environ["CLAUDE_PROJECT_DIR"] = held
 
 
 def _selftest():

@@ -318,8 +318,12 @@ What the writer wrote stays a claim: only whether each clause was answered and
 whether the cited file changed is checked. A `scope` entry beside the clause
 entries is the writer asking for files its task does not declare, read before
 the round's proof (`scope_request_step`): the `scope-gap` decision, whose
-`widen` declares them and resumes the session that asked - or the drive's own
-`widen` when the task's text names every one of them.
+`widen` declares them and resumes the session that asked, a resume that spends
+no writer round (`FREE_RESUME_KINDS`) - or the drive's own `widen` when the
+task's text names every one of them. A source file beside one the task declares
+is mostly widened before any request: the plan gate widens the task by it at the
+edit, inside the session, within the bound `_autonomy.session_widen` holds
+(`widen-in-session.py`).
 Without `executor.writerBudgetUsd` nothing is dispatched: the preflight
 stops the run before a task starts.
 

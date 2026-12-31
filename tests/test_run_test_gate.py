@@ -21372,10 +21372,14 @@ def _demo_recorder_env_cases(check):
           bool(marked) and marked == plain
           and "YOU ARE A SUBAGENT" not in marked
           and cap.refusal_shape_problems(marked) == [])
+    # A writer session's uncovered edit is offered a widen first, and the
+    # refusal after a refused one is worded for the writer - ask in the
+    # closing JSON object, finish the rest - not as the subagent's stop.
     check("dre2 THE TWIN: the same hook, handed the marks directly, answers as "
-          "a subagent, so the fixture is one the marks can change: %r"
-          % ((direct.stdout or "")[:80],),
-          direct.returncode == 0 and "YOU ARE A SUBAGENT" in direct.stdout)
+          "the writer session they name, so the fixture is one the marks can "
+          "change: %r" % ((direct.stdout or "")[:400],),
+          direct.returncode == 0 and "Not widened in this session" in direct.stdout
+          and "YOU ARE A SUBAGENT" not in direct.stdout)
     env = cap.hook_env("/x", dict(marks, PATH="/bin", CLAUDE_PROJECT_DIR="/old"))
     check("dre3 hook_env drops exactly the two marks, keeps the rest and "
           "points the project at the fixture: %r" % (sorted(env),),
