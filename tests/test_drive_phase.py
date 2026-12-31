@@ -35683,6 +35683,8 @@ def _skill_units(check):
           "not added with an empty name: %r" % ((bare,),),
           _flag(bare, "--role") == "writer" and "--skill" not in bare)
     _session_mcp_units(check, M, task_u, writer)
+    _trace_units(check, M, ctx, task_u, writer)
+    _step_fold_units(check, M)
     _writer_effort_units(check, M, task_u)
     _review_skill_session_units(check, M)
     _skill_invoked_units(check, M)
@@ -35691,6 +35693,81 @@ def _skill_units(check):
     _phase_review_lost_state_units(check, M)
     _phase_review_refused_units(check, M)
     _phase_review_resumed_units(check, M)
+
+
+def _trace_units(check, M, ctx, task_u, writer):
+    """Every session command the drive builds names the task's W3C trace, so
+    the spans each `claude -p` exports join one trace per task; the parent span
+    is read off the dispatch's record, so one dispatch prints one command."""
+    import _task_timing as _tt
+    wargv = _caught(M.writer_argv, ctx, task_u, writer, "/p", "/r")
+    again = _caught(M.writer_argv, ctx, task_u, writer, "/p", "/r")
+    other = _caught(M.writer_argv, ctx, task_u, writer, "/p", "/r2")
+    rargv = _caught(M.writer_argv, ctx, task_u, writer, "/p", "/r", role="reviewer")
+    trace = _tt.task_trace_id(task_u)
+    parent = _flag(wargv, "--traceparent") or ""
+    check("trc1 the writer's and the reviewer's commands carry --traceparent "
+          "naming the task's trace, a W3C header; the same dispatch prints the "
+          "same one, another dispatch another parent span in the same trace: %r"
+          % ((parent, _flag(other, "--traceparent")),),
+          _tt.traceparent_problem(parent) is None
+          and parent.split("-")[1] == trace
+          and _flag(again, "--traceparent") == parent
+          and _flag(other, "--traceparent") != parent
+          and (_flag(other, "--traceparent") or "").split("-")[1] == trace
+          and (_flag(rargv, "--traceparent") or "").split("-")[1] == trace)
+    check("trc2 a node with no id gets no --traceparent, never one over an "
+          "empty trace: %r" % (M.trace_args({"title": "x"}, "/r"),),
+          M.trace_args({"title": "x"}, "/r") == [])
+
+
+def _step_fold_units(check, M):
+    """At a close the drive reads the phase's step log back for the task and
+    queues what it gives - the task's own steps, the time it sat queued behind
+    a sibling - to ride the close's `--stage`, each once."""
+    import _step_clock as _sc
+    import _task_timing as _tt
+    where = os.path.realpath(_harness.fixture_root("drive-step-fold-"))
+    ctx = _step_ctx(project=where, gitRoot=where,
+                    stateDir=os.path.join(where, "state"))
+    base = _tt.epoch_ms("2026-03-01T00:00:00Z")
+    task_u = _step_task(timing={"firstStartedAt": "2026-03-01T00:00:00Z",
+                                "stages": []})
+    _step_rig(M, _step_phase([task_u]))
+
+    def call(start, end, subject):
+        return {"kind": "drive", "task": subject, "ms": (end - start) * 1000,
+                "startedAt": _tt.iso_ms(base + start * 1000),
+                "endedAt": _tt.iso_ms(base + end * 1000),
+                "call": _tt.iso_ms(base + start * 1000), "step": "dispatch-writer",
+                "members": []}
+    os.makedirs(_sc.log_dir(ctx["stateDir"]), exist_ok=True)
+    with open(_sc.log_path(_sc.log_dir(ctx["stateDir"]), ctx["phase"]), "w",
+              encoding="utf-8") as fh:
+        for row in (call(0, 5, "P1.1"), call(5, 9, "P1.2")):
+            fh.write(json.dumps(row) + "\n")
+    held_clock = _sc._now_ms
+    _sc._now_ms = lambda: base + 30000
+    try:
+        _sc.begin_call(ctx, now=base + 20000)
+        M.queue_step_stages(ctx, task_u)
+        M.queue_step_stages(ctx, task_u)
+    finally:
+        _sc._now_ms = held_clock
+    pending = M._timing_of(ctx, task_u).get("pending") or []
+    kinds = sorted((st["kind"], st.get("reason", "")[:10]) for st in pending)
+    check("sf1 the close queues the task's own call and the closing call's part "
+          "so far as drive stages, and the time the drive spent on the sibling - "
+          "in its call and after it - as queued behind it, each once however "
+          "often it is read: %r" % (kinds,),
+          kinds == [("drive", ""), ("drive", ""), ("queued", "behind P1."),
+                    ("queued", "behind P1.")]
+          and all(_tt.stage_problems(st) == [] for st in pending))
+    words = M.stage_args(ctx, task_u)
+    check("sf2 ...and they ride the close's own write as --stage words: %r"
+          % (words[:2],),
+          words.count("--stage") == len(pending) and len(pending) == 4)
+    ctx.pop(_sc.CLOCK_KEY, None)
 
 
 def _writer_effort_units(check, M, task_u):

@@ -1938,6 +1938,11 @@
           "$ref": "#/$defs/timingStamp",
           "description": "ISO timestamp of the FIRST start of this task, set once by `/audit:task start` and never moved. `startedAt` beside it is re-stamped by every restart, so it cannot open the task's window; this does. Because it never moves, a task reopened after it was done has a window from this start to its new completion, the time it sat closed inside it as unattributed time."
         },
+        "traceId": {
+          "type": "string",
+          "pattern": "^(?!0{32}$)[0-9a-f]{32}$",
+          "description": "The W3C trace id of this task: 32 lowercase hex digits, not all zero, set beside `firstStartedAt` by the first start and never moved - `_task_timing.trace_id_for` derives it from the task id and that first start, so a task started before the field existed has the same id derived. Every headless session the drive starts for the task is handed `TRACEPARENT` naming it, so the spans Claude Code exports for its `claude -p` runs, when its telemetry is on, join one trace per task. `_task_timing.trace_id_problem` refuses what this pattern refuses."
+        },
         "stages": {
           "type": "array",
           "description": "One entry per measured stretch of the task's work, appended in the order they were recorded.",
@@ -1984,7 +1989,7 @@
       "description": "One measured stretch of a task's work: what it was, when it began, how long it took, and the record the length was read from.",
       "properties": {
         "kind": {
-          "description": "A closed list, the same one `_task_timing.KINDS` holds: writer (a writer round), proof (the red-first run that shows a new test fails without the fix), gate (a recorded gate run), selection (choosing what a gate runs), base (a base measurement), reviewer (the review), commit (the record commit), wait (the time a handed-out step waited before it started).",
+          "description": "A closed list, the same one `_task_timing.KINDS` holds: writer (a writer round), proof (the red-first run that shows a new test fails without the fix), gate (a recorded gate run), selection (choosing what a gate runs), base (a base measurement), reviewer (the review), commit (the record commit), wait (the time a handed-out step waited before it started), queued (the task waited on the drive while it served a sibling, or behind a wave barrier), decision (a decision stop about the task stayed open, stop to answer), drive (the drive's own work in a `next` call not split below), integrate (integrating a wave member), claim (filing the writer's claim), judge (judging a review), explain (writing the step's text or a decision), ciPoll (asking CI). The last six are timed by the drive's step clock inside its own calls (`_step_clock`).",
           "enum": [
             "writer",
             "proof",
@@ -1993,7 +1998,15 @@
             "base",
             "reviewer",
             "commit",
-            "wait"
+            "wait",
+            "queued",
+            "decision",
+            "drive",
+            "integrate",
+            "claim",
+            "judge",
+            "explain",
+            "ciPoll"
           ]
         },
         "startedAt": {
@@ -2021,6 +2034,16 @@
           "minLength": 1,
           "pattern": "\\S",
           "description": "The recorded run this stage measured, when it measured one (a gate run's ledger id). Absent when it measured none; never empty or blank, which `_task_timing.stage_problems` refuses."
+        },
+        "endedAt": {
+          "$ref": "#/$defs/timingStamp",
+          "description": "ISO timestamp the stage's span ended, for a stage whose span holds time that is not its own: a `next` call timed from start to end, whose `ms` is that span less the steps timed inside it. Absent, the stage spans `startedAt` plus `ms`. `_task_timing.stage_problems` refuses one before `startedAt`, or a span shorter than `ms` by more than a stamp's step."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "What a wait waited on: the sibling or wave a `queued` stage was behind, the decision a `decision` stage held open. Required on those two kinds, which `_task_timing.REASON_KINDS` names and `_task_timing.stage_problems` enforces; optional on the rest."
         }
       }
     },

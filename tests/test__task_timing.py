@@ -147,7 +147,9 @@ def _cases(check):
           % (list(T.KINDS), _schema_kinds()),
           list(T.KINDS) == _schema_kinds()
           and list(T.KINDS) == ["writer", "proof", "gate", "selection", "base",
-                                "reviewer", "commit", "wait"])
+                                "reviewer", "commit", "wait", "queued",
+                                "decision", "drive", "integrate", "claim",
+                                "judge", "explain", "ciPoll"])
     # A proof stage (the red-first run) is a stage like any other: it passes
     # the validator, it lands in the per-kind totals, and the schema's enum
     # names it. Each half is asserted apart so a list that gained the word in
@@ -175,9 +177,9 @@ def _cases(check):
     check("tt10b ...and so are the keys of the record and of a stage, the "
           "vocabulary the validator's unknown-key warning reads: %r" % (keys,),
           all(mine == theirs for mine, theirs in keys.values())
-          and keys["stage"][0] == ["basis", "kind", "ms", "round", "runId",
-                                   "startedAt"]
-          and keys["timing"][0] == ["firstStartedAt", "stages"])
+          and keys["stage"][0] == ["basis", "endedAt", "kind", "ms", "reason",
+                                   "round", "runId", "startedAt"]
+          and keys["timing"][0] == ["firstStartedAt", "stages", "traceId"])
 
     # --- the writers: append, and the first start ---
     before = copy.deepcopy(task)
@@ -246,7 +248,8 @@ def _cases(check):
           "given: kept=%r born=%r" % (kept.get("firstStartedAt"), born),
           kept.get("firstStartedAt") == "2026-01-01T00:00:00Z"
           and kept.get("stages") == task["timing"]["stages"]
-          and born == {"firstStartedAt": "2026-02-02T00:00:00Z", "stages": []})
+          and born == {"firstStartedAt": "2026-02-02T00:00:00Z", "stages": [],
+                       "traceId": T.trace_id_for("P0.3", "2026-02-02T00:00:00Z")})
 
 
 def _background_gate_case(check):
@@ -689,8 +692,194 @@ def _phase_stage_cases(check):
           [g["seconds"] for g in got] == [450])
 
 
+def _tiled_task(stages, completed="2026-01-01T00:10:00Z", tid="P0.9"):
+    return {"id": tid, "title": "t", "status": "done",
+            "startedAt": "2026-01-01T00:00:00Z", "completedAt": completed,
+            "timing": {"firstStartedAt": "2026-01-01T00:00:00Z",
+                       "stages": stages}}
+
+
+def _timeline_cases(check):
+    """The timeline gives every millisecond of the window to one stage, so its
+    rows and the unattributed row add up to the window exactly whatever the
+    record holds. The fixtures pick lengths no other figure equals, so a
+    timeline that dropped a row, or counted an overlap twice, is red."""
+    exact = _tiled_task([
+        _stage("writer", "2026-01-01T00:00:00Z", 263000),
+        _stage("gate", "2026-01-01T00:04:23Z", 131000, run_id="g1"),
+        _stage("drive", "2026-01-01T00:06:34Z", 97000,
+               ended_at="2026-01-01T00:08:11Z"),
+        _stage("queued", "2026-01-01T00:08:11Z", 109000,
+               reason="behind P0.2: a next call about it (dispatch-writer)")])
+    tl = T.timeline(exact)
+    total = sum(tl["byKind"].values()) + (tl["unattributedMs"] or 0)
+    check("tl1 a fixture task whose stages tile its window: each step holds its "
+          "own length, nothing is unattributed, and the steps sum to the window "
+          "exactly: %r" % ({k: tl[k] for k in ("byKind", "unattributedMs",
+                                               "windowMs", "missing")},),
+          tl["missing"] == [] and tl["windowMs"] == 600000
+          and tl["byKind"] == {"writer": 263000, "gate": 131000,
+                               "queued": 109000, "drive": 97000}
+          and tl["unattributedMs"] == 0 and total == 600000)
+    check("tl1b ...a row per stage in the order they began, each naming the "
+          "task, its start and end, its recorded and held length, and a wait's "
+          "reason: %r" % (tl["rows"],),
+          [r["kind"] for r in tl["rows"]] == ["writer", "gate", "drive", "queued"]
+          and all(r["task"] == "P0.9" for r in tl["rows"])
+          and tl["rows"][1]["endedAt"] == "2026-01-01T00:06:34.000Z"
+          and [r["attributedMs"] for r in tl["rows"]]
+          == [263000, 131000, 97000, 109000]
+          and tl["rows"][3]["reason"].startswith("behind P0.2")
+          and "reason" not in tl["rows"][0])
+    gap = _tiled_task([
+        _stage("writer", "2026-01-01T00:00:00Z", 263000),
+        _stage("gate", "2026-01-01T00:05:00Z", 131000, run_id="g1")])
+    tg = T.timeline(gap)
+    check("tl2 a gap between stages, and the tail after the last, are the "
+          "unattributed row - 37 s + 169 s, a figure no stage has - and the "
+          "parts still sum to the window: %r" % ({k: tg[k] for k in (
+              "byKind", "unattributedMs", "windowMs")},),
+          tg["unattributedMs"] == 206000
+          and tg["byKind"] == {"writer": 263000, "gate": 131000}
+          and sum(tg["byKind"].values()) + tg["unattributedMs"] == 600000)
+    nested = _tiled_task([
+        _stage("drive", "2026-01-01T00:00:00Z", 240000,
+               ended_at="2026-01-01T00:07:00Z"),
+        _stage("gate", "2026-01-01T00:01:00Z", 120000, run_id="g1"),
+        _stage("proof", "2026-01-01T00:02:00Z", 120000),
+        _stage("integrate", "2026-01-01T00:05:00Z", 60000,
+               ended_at="2026-01-01T00:06:00Z")])
+    tn = T.timeline(nested)
+    sm = T.summarize(nested)
+    check("tl3 stages that overlap - a call's span holding a gate, a proof "
+          "launched beside the gate, a step timed inside the call - give each "
+          "millisecond to the innermost: the proof takes the minute it shares "
+          "with the gate, the call keeps what no step inside claimed, and the "
+          "sum is the window, where the record's sum runs past it: %r / "
+          "summed %r" % (tn["byKind"], sm.get("attributedMs")),
+          tn["byKind"] == {"gate": 60000, "proof": 120000, "drive": 180000,
+                           "integrate": 60000}
+          and tn["unattributedMs"] == 180000
+          and sum(tn["byKind"].values()) + tn["unattributedMs"] == 600000
+          and sm["attributedMs"] == 540000)
+    late = _tiled_task([_stage("writer", "2026-01-01T00:08:00Z", 300000)])
+    tlate = T.timeline(late)
+    check("tl4 a stage running past the completion holds only the window's "
+          "part of it: %r" % ({k: tlate[k] for k in ("byKind", "unattributedMs")},),
+          tlate["byKind"] == {"writer": 120000}
+          and tlate["unattributedMs"] == 480000)
+    opened = _tiled_task([_stage("writer", "2026-01-01T00:00:00Z", 1000)],
+                         completed=None)
+    to = T.timeline(opened)
+    check("tl5 a task with no completion has no window: the figures are None, "
+          "never 0, the source it lacks is named, and its stages are listed "
+          "unheld: %r" % (to,),
+          to["windowMs"] is None and to["unattributedMs"] is None
+          and to["missing"] == ["completedAt"]
+          and [r["attributedMs"] for r in to["rows"]] == [None])
+    good = _stage("drive", "2026-01-01T00:00:00Z", 5000,
+                  ended_at="2026-01-01T00:00:09Z")
+    probs = {
+        "queued with no reason": T.stage_problems(
+            _stage("queued", "2026-01-01T00:00:00Z", 5000)),
+        "decision with no reason": T.stage_problems(
+            _stage("decision", "2026-01-01T00:00:00Z", 5000)),
+        "blank reason": T.stage_problems(dict(good, reason="  ")),
+        "end before start": T.stage_problems(
+            dict(good, endedAt="2026-01-01T00:00:00Z", startedAt="2026-01-01T00:00:05Z",
+                 ms=0)),
+        "ms past the span": T.stage_problems(dict(good, ms=11000)),
+        "end not a stamp": T.stage_problems(dict(good, endedAt="later")),
+    }
+    check("tl6 a wait with no reason, a blank reason, an end before the start, "
+          "a length longer than its span by more than a stamp's step and an "
+          "unreadable end are each refused with a sentence; a sound drive "
+          "stage is not: %r" % (probs,),
+          all(len(v) == 1 for v in probs.values())
+          and "reason" in probs["queued with no reason"][0]
+          and "before" in probs["end before start"][0]
+          and "more than" in probs["ms past the span"][0]
+          and T.stage_problems(good) == []
+          and T.stage_problems(dict(good, ms=9900)) == [])
+    first = T.first_start({"id": "P0.9"}, "2026-01-01T00:00:00Z")
+    again = T.first_start({"id": "P0.9", "timing": first}, "2026-03-01T00:00:00Z")
+    tid = first.get("traceId")
+    check("tl7 the first start records the task's W3C trace id, derived from "
+          "the id and the first start, and a restart keeps it; a task started "
+          "before the field existed derives the same id: %r" % (first,),
+          T.trace_id_problem(tid) is None
+          and tid == T.trace_id_for("P0.9", "2026-01-01T00:00:00Z")
+          and tid != T.trace_id_for("P0.10", "2026-01-01T00:00:00Z")
+          and again["traceId"] == tid
+          and T.task_trace_id({"id": "P0.9", "timing": {
+              "firstStartedAt": "2026-01-01T00:00:00Z"}}) == tid
+          and T.task_trace_id({"title": "no id"}) is None)
+    parent = T.traceparent(tid, "00f067aa0ba902b7")
+    check("tl7b the traceparent names the trace and the parent span, version "
+          "00, sampled; a malformed trace id, span id or header is refused: %r"
+          % (parent,),
+          parent == "00-%s-00f067aa0ba902b7-01" % (tid,)
+          and T.traceparent_problem(parent) is None
+          and T.traceparent_problem(T.traceparent(tid)) is None
+          and T.traceparent(tid, "xyz") is None
+          and T.traceparent("0" * 32, "00f067aa0ba902b7") is None
+          and T.traceparent_problem("01-%s-00f067aa0ba902b7-01" % (tid,))
+          is not None
+          and T.timing_problems({"traceId": "ABC", "stages": []})
+          and T.timing_problems({"traceId": tid, "stages": []}) == [])
+    steps = T.phase_steps({"a": tl, "b": tg, "c": to})
+    check("tl8 the phase summary sums the tasks with a window (the open one is "
+          "left out): a step's median and mean are over the tasks that "
+          "recorded it, its share is over the summed windows, the unattributed "
+          "row is over every task, and the overhead ratio is (wall - writer) / "
+          "writer: %r" % (steps,),
+          steps["tasks"] == 2 and steps["windowMs"] == 1200000
+          and steps["steps"]["writer"]["medianMs"] == 263000
+          and steps["steps"]["queued"]["tasks"] == 1
+          and steps["steps"]["queued"]["meanMs"] == 109000
+          and steps["steps"]["gate"]["share"] == round(262000 / 1200000.0, 4)
+          and steps["unattributed"]["medianMs"] == 103000
+          and steps["unattributed"]["tasks"] == 2
+          and steps["overheadRatio"] == round((1200000 - 526000) / 526000.0, 3))
+    bare = T.phase_steps({"a": T.timeline(_tiled_task([
+        _stage("gate", "2026-01-01T00:00:00Z", 1000, run_id="g")]))})
+    check("tl8b ...with no writer time anywhere there is no ratio, and the "
+          "basis says why rather than a 0 or an infinity: %r" % (bare,),
+          bare["overheadRatio"] is None and "no writer" in bare["overheadBasis"]
+          and T.phase_steps({"c": to}) is None)
+    check("tl9 minus takes the covered parts out of each piece, in order: %r"
+          % (T.minus([(0, 100), (200, 300)], [(10, 20), (90, 210), (250, 260)]),),
+          T.minus([(0, 100), (200, 300)], [(10, 20), (90, 210), (250, 260)])
+          == [(0, 10), (20, 90), (210, 250), (260, 300)]
+          and T.minus([(5, 6)], []) == [(5, 6)]
+          and T.minus([(5, 6)], [(0, 10)]) == [])
+
+    def row(action, ts, subject):
+        return {"action": action, "ts": ts, "details": {
+            "phaseId": "P9", "decision": "gate-red", "subject": subject}}
+    spans = T.task_decision_spans([
+        row("drive.stop", "2026-12-01T10:00:00Z", "P9.1"),
+        row("drive.stop", "2026-12-01T10:01:00Z", "P9.2"),
+        row("drive.answer", "2026-12-01T10:02:00Z", "P9.2"),
+        row("drive.answer", "2026-12-01T10:07:30Z", "P9.1")], "P9", "P9.1")
+    check("tl10 a task's decision spans are its own stops, stop to answer, and "
+          "a sibling's stop is not one of them: %r" % (spans,),
+          len(spans) == 1 and spans[0][1] - spans[0][0] == 450000
+          and spans[0][2] == "gate-red")
+    found, unread = _schema_findings("timingStage", _stage(
+        "queued", "2026-01-01T00:00:00Z", 1000, ended_at="2026-01-01T00:00:01Z",
+        reason="behind P0.2"))
+    trace, unread_trace = _schema_findings("timing", {"traceId": "Z" * 32,
+                                                      "stages": []})
+    check("tl11 the schema takes a queued stage with its end and reason, and "
+          "refuses a trace id the Python check refuses: %r / %r"
+          % (found, trace),
+          not found and not unread and bool(trace) and not unread_trace)
+
+
 def _selftest():
     def body(check):
+        _timeline_cases(check)
         _cases(check)
         _resolution_cases(check)
         _unreadable_cases(check)

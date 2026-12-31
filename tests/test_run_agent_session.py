@@ -100,7 +100,8 @@ record = {
     "skills_path": None,
     "env": {k: v for k, v in os.environ.items()
             if k.startswith(("CLAUDE", "AUDIT_"))
-            or k in ("PATH", "HOME", "ORCH_KEEP_Q81Z", "TEMP", "TMP")},
+            or k in ("PATH", "HOME", "ORCH_KEEP_Q81Z", "TEMP", "TMP",
+                     "TRACEPARENT")},
 }
 argv = sys.argv[1:]
 if "--agents" in argv:
@@ -746,6 +747,31 @@ def _cases(check):
               "the subject: %r" % (child.get(SUBJECT_NAME),),
               SUBJECT_NAME in subject_env and SUBJECT_NAME not in child
               and child.get("PATH") == subject_env.get("PATH"))
+
+        # --- the task's trace ------------------------------------------------------
+        # The drive names the task's W3C trace with --traceparent, and the session's
+        # TRACEPARENT is set to it over whatever the parent had, so the spans the
+        # session exports join the task's trace and not the orchestrator's.
+        mine = "00-%s-00f067aa0ba902b7-01" % ("4bf92f3577b34da6a3ce929d0e0e4736",)
+        theirs = "00-%s-b7ad6b7169203331-01" % ("0af7651916cd43dd8448eb211c80319c",)
+        traced = _run(root, bindir, "writer", tag="tp1",
+                      extra=["--traceparent", mine],
+                      env_extra={"TRACEPARENT": theirs})
+        passed = _run(root, bindir, "writer", tag="tp2",
+                      env_extra={"TRACEPARENT": theirs})
+        bad = _run(root, bindir, "writer", tag="tp3",
+                   extra=["--traceparent", "00-xyz-01"])
+        check("tp1 --traceparent sets the session's TRACEPARENT over the parent's: "
+              "%r" % (((traced[3] or {}).get("env") or {}).get("TRACEPARENT"),),
+              traced[0] == 0
+              and ((traced[3] or {}).get("env") or {}).get("TRACEPARENT") == mine)
+        check("tp2 ...without it the parent's TRACEPARENT passes through as any "
+              "other variable does: %r"
+              % (((passed[3] or {}).get("env") or {}).get("TRACEPARENT"),),
+              ((passed[3] or {}).get("env") or {}).get("TRACEPARENT") == theirs)
+        check("tp3 a malformed --traceparent is a usage refusal naming the flag, "
+              "and no session starts: %r" % (bad[:3],),
+              bad[0] == 2 and "--traceparent" in bad[2] and bad[3] is None)
 
         # --- the session TMPDIR lies outside every checkout ------------------------
         # The drive keeps the task's scratch INSIDE the project, so a TMPDIR made under

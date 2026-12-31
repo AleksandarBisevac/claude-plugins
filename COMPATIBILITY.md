@@ -440,7 +440,10 @@ current. Neither is legacy, and a mutating command does not nudge you off either
   switching on it needs a default arm. The `timing` block of `/audit:status --json` **may gain
   keys** and keeps the ones it has. `--gate` reads no timing figure, only the validator's
   verdict on the record: a malformed record is a finding, so the default `invalid` condition
-  can trip on it, as on any other malformed key.
+  can trip on it, as on any other malformed key. The record's `traceId` and a stage's
+  `endedAt` and `reason` keys are additive too: a record without them validates as before,
+  and `traceId` is written only with the first start, so a task started before the key
+  existed gets none later and its readers derive the same id from its id and first start.
 - **A phase's `stageTiming` key is additive.** A plan that never writes it validates and
   behaves exactly as before. The key name is promised; each entry is `kind`, `startedAt`,
   `endedAt`, `seconds`, `basis` and, when the step ran at a known commit, `head`. `seconds` is

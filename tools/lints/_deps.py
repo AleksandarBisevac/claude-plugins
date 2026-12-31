@@ -476,6 +476,11 @@ LAYERS = (
      # is not a downward edge. Its consumers are the driver and the integration
      # step, both entry points.
      "_wave",
+     # `_step_clock` times the drive's own steps inside a `next` call and reads
+     # its step log back into a task's timing stages. It reaches `_task_timing`
+     # below it for the stage shape, the intervals and the decision pairs, and
+     # nothing else; its one consumer is the driver, an entry point.
+     "_step_clock",
      # `_status_facts` is `audit-status.py`'s machine-readable half: the rollup,
      # readiness, the submodule preflight and the gate. Same reasoning and the same
      # floor - `_manifest_io`/`_areas` below it, `_panel_state` above it.
@@ -3260,6 +3265,10 @@ OTHER_WRITERS = (
      "drive-phase.write_json_atomic",
      "a background gate's launch hand-out, beside the session hand-outs under "
      "the drive's `<state-dir>/sessions/drive/` - never a plan file"),
+    ("scripts/governance/_step_clock.py", "end_call", "<write>",
+     "the phase's step log, `<phase>.steps.jsonl` in the log directory its "
+     "caller names (`log_dir`, under the state dir), appended once per next "
+     "call - local timing state, never a plan file"),
     ("scripts/governance/run-agent-session.py", "_run",
      "run-agent-session._in_session",
      "the spawned session's stream and its stderr file, both under "
