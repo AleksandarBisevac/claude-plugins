@@ -1438,6 +1438,15 @@ REPLAY_LINE = ("stage pool: %d blocks run by the sweep, each a job of its own, "
 REPLAY_PART_LINE = ("stage pool: %d of the suite's %d blocks run by this part of "
                     "a sharded sweep, replayed here; the other %d ran in other "
                     "parts and are replayed there\n")
+# ...and when every block left out was left out by the sweep's `--blocks`, the
+# cut a task gate runs: those blocks ran nowhere, and the line says so. The
+# words are the sweep's `NOT_CHOSEN`, held twice because the sweep runs this
+# file and may not import it.
+NOT_CHOSEN = "not chosen by this sweep's --blocks"
+REPLAY_CHOSEN_LINE = ("stage pool: %d of the suite's %d blocks chosen by the "
+                      "sweep's --blocks, replayed here; the other %d were not "
+                      "chosen and did not run - the full run is the phase "
+                      "gate's\n")
 
 
 def replayed(stages, entries):
@@ -1503,9 +1512,12 @@ def replay_selftest(stages, namespace, path):
             return
         results, strays, twice = replayed(stages, entries)
         away = len(stages) - len(results)
+        chosen = away > 0 and all(
+            e.get("elsewhere") == NOT_CHOSEN for e in entries
+            if isinstance(e, dict) and e.get("elsewhere"))
         if away > 0:
-            sys.stdout.write(REPLAY_PART_LINE % (len(results), len(stages),
-                                                 away))
+            sys.stdout.write((REPLAY_CHOSEN_LINE if chosen else REPLAY_PART_LINE)
+                             % (len(results), len(stages), away))
         else:
             sys.stdout.write(REPLAY_LINE % (len(results),))
         replay_results(check, results)
@@ -3023,6 +3035,17 @@ def _stage_runner_cases(check):
           and "PASS y1 " not in out
           and out.count(REPLAY_PART_LINE % (1, 2, 1)) == 1
           and REPLAY_LINE % (1,) not in out)
+    # A sweep whose `--blocks` chose `a-block` alone: `b-block` is not run
+    # anywhere, and the line says so rather than pointing at another part.
+    code, out, _err = replay([a_entry, {"label": "b-block",
+                                        "elsewhere": NOT_CHOSEN}])
+    fails = [line for line in out.splitlines() if line.startswith("FAIL ")]
+    check("sr20b ...and a block the sweep's --blocks did not choose is neither "
+          "replayed nor failed, and the pool line says it did not run, never "
+          "that another part ran it: exit %r, %r" % (code, out[-400:]),
+          code == 0 and fails == [] and out.count("PASS x1 ") == 1
+          and out.count(REPLAY_CHOSEN_LINE % (1, 2, 1)) == 1
+          and REPLAY_PART_LINE % (1, 2, 1) not in out)
     # The part that ran `d-block` alone: `e-block`, the other block claiming
     # `z1`, ran in another part, so no call site this replay collects names
     # it twice - the source does.
