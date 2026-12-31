@@ -15436,7 +15436,8 @@
       "P233.17",
       "P234.5",
       "P234.12",
-      "P238.3"
+      "P238.3",
+      "P232.27-ehn"
     ],
     "plugins/audit/tests/test__filed_returns.py": [
       "P118.3",
@@ -17610,7 +17611,8 @@
       "P234.5",
       "P234.12",
       "P231.39-t0r",
-      "P238.3"
+      "P238.3",
+      "P232.27-ehn"
     ],
     "tests/test__fmt.py": [
       "P131.1",
@@ -27786,6 +27788,22 @@
       "files": [],
       "taskId": "P231.147-t0r",
       "fixedIn": "18ac1c9eec83",
+      "notes": null
+    },
+    {
+      "id": "BUG-195-ehn",
+      "title": "A hand-back the revalidation finds no longer owed cannot close --no-change once another task changed its declared files",
+      "status": "open",
+      "severity": "med",
+      "reportedAt": "2026-12-31T07:01:42Z",
+      "reportedBy": null,
+      "description": "drive-phase.py revalidated_fix closes a re-opened task --no-change when every handed-back finding was dropped (resolved, held elsewhere, or withdrawn by the validation pass). When the finding was fixed by another task's commit to a file this task also declares - the usual way it stops being owed - audit-task.py done refuses the close: the task's newest gate verdict was measured before that commit, so the declared files' scopeDigest no longer matches ('cannot close over its newest gate verdict'). The drive then stops and relays the refusal, so a human still runs the gate and closes by hand, though no writer session is spent. Either the step runs the task gate before the close, or a no-change close whose declared files moved only by other tasks' recorded commits is not held to the older verdict.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
       "notes": null
     }
   ],
