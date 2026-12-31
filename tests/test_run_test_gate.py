@@ -20622,12 +20622,16 @@ def _gate_resource_cases(check):
     # plan's e2e entry.
     scripts = {step: os.path.join(stamps, "window-%s.py" % (step,))
                for step in ("lint", "e2e")}
-    # `meet`: record the window once both runs' steps have started, so the
-    # two windows share that instant. `signal`: hold until the waiter's
-    # report appears, then a little longer, so the waiter has visibly waited
-    # whenever the lock is exclusive. Either gives up after a bound and
-    # records what it has, so a broken lock is red. `pause`: record the
-    # window after sleeping `sync` seconds.
+    # `meet`: wait at a barrier until both runs' steps have started, then
+    # hold a fixed half second before recording the window, so each window
+    # spans the barrier by that margin however coarse the clock and however
+    # loaded the runner - two unlocked steps overlap by construction, and a
+    # lock that serializes them leaves the first waiting out the bound below
+    # with no overlap. `signal`: hold until the waiter's report appears, then
+    # a little longer, so the waiter has visibly waited whenever the lock is
+    # exclusive. Either gives up after a bound and records what it has, so a
+    # broken lock is red. `pause`: record the window after sleeping `sync`
+    # seconds.
     source = ("import os, sys, time\n"
               "mode, out, sync = sys.argv[1:4]\n"
               "start = time.time()\n"
@@ -20641,6 +20645,7 @@ def _gate_resource_cases(check):
               "    while len(os.listdir(sync)) < 2 and time.time() < "
               "limit:\n"
               "        time.sleep(0.05)\n"
+              "    time.sleep(0.5)\n"
               "else:\n"
               "    while not os.path.exists(sync) and time.time() < "
               "limit:\n"
