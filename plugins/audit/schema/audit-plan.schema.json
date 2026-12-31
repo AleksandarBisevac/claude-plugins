@@ -1220,7 +1220,6 @@
         "reviewTaskRisk": {
           "description": "The config's `review.taskReviewRisk` as it read when this phase's first task started, written by `audit-task.py start`: the task risks whose tasks get a per-task reviewer. Each task copies it at its own first start. Once written, the live config is no longer read for this phase, so a list rewritten partway through skips no review the phase owes. Absent means nothing recorded it yet, and the live config is read.",
           "type": "array",
-          "uniqueItems": true,
           "items": {
             "enum": [
               "low",
@@ -1576,7 +1575,6 @@
         "reviewTaskRisk": {
           "description": "The `review.taskReviewRisk` list this task's work began under, copied from its phase at its first `audit-task.py start` and kept by later starts. The step driver reads this value first, then the phase's, then the live config's, when it decides whether the task's recorded risk gets a per-task reviewer.",
           "type": "array",
-          "uniqueItems": true,
           "items": {
             "enum": [
               "low",

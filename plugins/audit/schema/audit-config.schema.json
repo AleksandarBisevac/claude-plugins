@@ -595,7 +595,6 @@
         "taskReviewRisk": {
           "type": "array",
           "items": {"type": "string", "enum": ["low", "med", "high"]},
-          "uniqueItems": true,
           "default": ["med", "high"],
           "description": "The task risks (as audit-task.py add --risk records them) whose tasks get a per-task reviewer before they close, under every review.perTask value. A task whose risk is not listed closes without one: the step driver notes the reason on its start, and under 'always' or 'signals' the close records the intent `not-asked` with that reason as its basis; under 'phase' the phase review still answers it at sign-off. A task with no risk recorded is reviewed. [\"low\", \"med\", \"high\"] reviews every task, the behaviour before this key existed; [] reviews none. Anything but a list of those words is refused, not read as the default."
         },
