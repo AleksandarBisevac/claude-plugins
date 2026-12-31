@@ -8055,14 +8055,15 @@ def _leg_store_cases(check):
         return ({"code": None, "text": "", "problem": "the run timed out: no "
                  "time was left of the deadline", "seconds": 0.0}, [])
 
-    M.reuse_or_run(timed, lambda: dict(base), run_timed, allowed=9.0)
-    M.reuse_or_run(timed, lambda: dict(base), run_timed, allowed=9.0)
+    M.reuse_or_run(timed, lambda: dict(base), run_timed, allowed=lambda: 9.0)
+    M.reuse_or_run(timed, lambda: dict(base), run_timed, allowed=lambda: 9.0)
     check("lr4 a leg whose deadline was spent before it ran is not kept and so "
           "not replayed: calls=%r files=%r" % (len(calls), os.listdir(timed)),
           len(calls) == 2 and os.listdir(timed) == [])
 
-    # A RUN KILLED AT ITS TIMEOUT is kept as one, and the same inputs with no
-    # more time are answered with it rather than run again; more time runs it.
+    # A RUN KILLED AT ITS TIMEOUT is kept as one, and once it timed out twice
+    # the same inputs with no more time are answered with it rather than run
+    # again; more time runs it, and so do other inputs.
     killed = _harness.fixture_root("stamp-legs-killed-")
     calls[:] = []
 
@@ -8072,35 +8073,80 @@ def _leg_store_cases(check):
                  "480 s and its process group was torn down", "seconds": 480.0},
                 [])
 
-    first = M.reuse_or_run(killed, lambda: dict(base), run_killed,
-                           allowed=480.0)[0]
-    again = M.reuse_or_run(killed, lambda: dict(base), run_killed,
-                           allowed=470.0)[0]
-    other = M.reuse_or_run(killed, lambda: dict(base, argv=["u"]), run_killed,
-                           allowed=470.0)[0]
-    more = M.reuse_or_run(killed, lambda: dict(base), run_killed,
-                          allowed=900.0)[0]
-    check("lr4t a leg killed at its timeout is not run again over the same "
-          "inputs with no more time - the answer says it timed out on these "
-          "same inputs - while other inputs, or more time, run it: calls=%r %r"
+    def ask(store, seconds, inputs=None, **kw):
+        return M.reuse_or_run(store, lambda: dict(inputs or base), run_killed,
+                              allowed=lambda: seconds, **kw)[0]
+
+    first = ask(killed, 480.0)
+    second = ask(killed, 470.0)
+    again = ask(killed, 470.0)
+    other = ask(killed, 470.0, inputs=dict(base, argv=["u"]))
+    more = ask(killed, 900.0)
+    check("lr4t a leg killed at its timeout is measured once more before it is "
+          "trusted, then not run again over the same inputs with no more time "
+          "- the answer says it timed out twice on these same inputs - while "
+          "other inputs, or more time, run it: calls=%r %r"
           % (len(calls), again.get("problem")),
-          len(calls) == 3 and first.get("code") is None
+          len(calls) == 4 and first.get("code") is None
+          and "timedOut" not in second
           and again.get("code") is None and "timedOut" in again
-          and "on these same inputs" in str(again.get("problem"))
+          and "timed out 2 times on these same inputs" in str(again.get("problem"))
           and "timedOut" not in other and "timedOut" not in more)
+
+    # ONE TIMEOUT UNDER LOAD IS NOT TRUSTED: a run the machine starved times
+    # out once and the next ask, given the same seconds, finishes - and that
+    # finished run is what is kept, never the timeout.
+    starved = _harness.fixture_root("stamp-legs-starved-")
+    calls[:] = []
+    ask(starved, 480.0)
+    recovered = M.reuse_or_run(starved, lambda: dict(base), run_one,
+                               allowed=lambda: 480.0)[0]
+    after = M.reuse_or_run(starved, lambda: dict(base), run_one,
+                           allowed=lambda: 480.0)[0]
+    check("lr4c a timeout seen once is measured again with the same seconds: "
+          "the run that finishes is the answer and the one kept, and the "
+          "timeout never answers: calls=%r %r %r" % (len(calls), recovered,
+                                                     after),
+          len(calls) == 2 and "timedOut" not in recovered
+          and recovered.get("code") == 1 and "reused" in after)
+
+    # THE SECONDS A TIMEOUT KEEPS ARE READ AFTER THE BUILD: `ready` stands for
+    # the throwaway's build, which here takes 300 of a 480-second deadline, so
+    # the run had 180 s; a later ask with 470 s from its start runs again.
+    built = _harness.fixture_root("stamp-legs-built-")
+    calls[:] = []
+    clock = {"left": 480.0}
+
+    def build():
+        clock["left"] -= 300.0
+    for _round in range(2):
+        clock["left"] = 480.0
+        M.reuse_or_run(built, lambda: dict(base), run_killed, ready=build,
+                       allowed=lambda: clock["left"])
+    kept = M._timeout_entry(built, M.leg_key(base))
+    clock["left"] = 470.0
+    late = M.reuse_or_run(built, lambda: dict(base), run_killed,
+                          allowed=lambda: clock["left"])[0]
+    check("lr4b a timeout keeps the seconds its run had after the build - "
+          "not the deadline before it - so an ask whose run would have more "
+          "runs again: kept=%r calls=%r" % (kept, len(calls)),
+          kept is not None and kept[0] == 180.0 and kept[1] == 2
+          and len(calls) == 3 and "timedOut" not in late)
+
     fixed = _harness.fixture_root("stamp-legs-fixed-")
     calls[:] = []
-    M.reuse_or_run(fixed, lambda: dict(base), run_killed, allowed=480.0,
-                   passes=False)
-    held = M.reuse_or_run(fixed, lambda: dict(base), run_killed, allowed=480.0,
-                          passes=False)[0]
-    M.reuse_or_run(fixed, lambda: dict(base, leg="f2"), run_one, passes=False)
-    M.reuse_or_run(fixed, lambda: dict(base, leg="f2"), run_one, passes=False)
-    check("lr4u a leg whose pass is never replayed still keeps its timeout, "
-          "and never its pass: calls=%r files=%r" % (len(calls),
-                                                    os.listdir(fixed)),
-          len(calls) == 3 and "timedOut" in held
-          and len(os.listdir(fixed)) == 1)
+    for _round in range(3):
+        M.reuse_or_run(M.leg_store_for(fixed, "fix"), lambda: dict(base),
+                       run_killed, allowed=lambda: 480.0)
+    M.reuse_or_run(M.leg_store_for(fixed, "fix"), lambda: dict(base, leg="f2"),
+                   run_one)
+    M.reuse_or_run(M.leg_store_for(fixed, "fix"), lambda: dict(base, leg="f2"),
+                   run_one)
+    check("lr4u a leg whose result is never replayed keeps nothing - neither "
+          "its timeout nor its pass - and every ask runs it; another leg keeps "
+          "its store: calls=%r files=%r" % (len(calls), os.listdir(fixed)),
+          len(calls) == 5 and os.listdir(fixed) == []
+          and M.leg_store_for(fixed, "task") == fixed)
 
     # Newest N: the oldest entry goes, the newest stays.
     ring = _harness.fixture_root("stamp-legs-ring-")

@@ -4190,19 +4190,26 @@ LEG_KEY_VERSION = 2
 # test replays them. Every other leg lays the working tree's implementation
 # over HEAD too and stays keyed on bytes.
 CODE_KEYED_LEGS = ("task", "task-held", "task-support")
-# The legs `red` always runs and never keeps. The fix leg runs the working tree's
-# implementation over the linked dependency directories, which a leg's key names
-# by their plan, not their contents: an upgrade under them keeps the key, and a
-# replayed pass of the fix leg is the one replay that turns a red into `proved`.
+# The legs `red` always runs and never keeps - neither a finished run nor a
+# timeout (`leg_store_for`). The fix leg runs the working tree's implementation
+# over the linked dependency directories, which a leg's key names by their
+# plan, not their contents: an upgrade under them keeps the key, so nothing
+# kept under it speaks for the directories as they are, and a replayed pass of
+# the fix leg is the one replay that turns a red into `proved`.
 UNREPLAYED_LEGS = ("fix",)
 # The opening of the problem a run that was started and then killed at its
 # timeout carries (`_timed_run`). Such a leg is kept as a TIMEOUT under its
-# inputs (`_save_timeout`), every leg alike - a timeout is never a pass - and a
-# later ask over the same inputs that would be given no more seconds is answered
-# with it instead of being run again: the same tree and the same cases timed out
-# with at least that much time already. A deadline spent before the run started
-# ("no time was left") says nothing about the run and is not kept.
+# inputs (`_save_timeout`) with the seconds the run had - read once the
+# throwaway was built, as the run started - and a later ask over the same
+# inputs whose run would be given no more seconds, read at that same point, is
+# answered with it instead of being run again (`reuse_or_run`). A deadline spent before the run
+# started ("no time was left") says nothing about the run and is not kept.
 RUN_TIMED_OUT = "the run timed out after "
+# How many timeouts over one key a timeout entry must hold before it answers
+# for a run: a run the machine starved - another gate, another proof, a build -
+# times out once with the same inputs a quiet machine finishes, so one timeout
+# is measured again before it is trusted.
+TIMEOUT_CONFIRMATIONS = 2
 # The modules whose code decides what a leg does with its inputs: the isolation,
 # the lay-over and the run live here, the process group's teardown beside it.
 HELPER_MODULES = ("stamp-verification.py", "_proc_group.py")
@@ -4311,11 +4318,10 @@ def _load_leg(store, key):
                        "seconds": float(seconds)}}, list(copied)
 
 
-def _load_timeout(store, key, allowed):
-    """The record answering a leg kept under `key` as a timeout
-    (`RUN_TIMED_OUT`), when the run now would be given `allowed` seconds or
-    fewer - no more than the one that timed out had - else None: a miss, and
-    the leg runs. `allowed` None is unknown, so the leg runs."""
+def _timeout_entry(store, key):
+    """`(given, runs, recordedAt)` of the timeout entry kept under `key`, or
+    None when there is none or it is not a whole one. An entry naming no run
+    count - kept before timeouts were confirmed - counts as one."""
     try:
         with open(os.path.join(store, key + ".json"), "r",
                   encoding="utf-8") as fh:
@@ -4326,21 +4332,43 @@ def _load_timeout(store, key, allowed):
             or not isinstance(entry.get("timedOut"), dict):
         return None
     timed = entry["timedOut"]
-    given, at = timed.get("given"), entry.get("recordedAt")
+    given, runs, at = timed.get("given"), timed.get("runs", 1), entry.get("recordedAt")
     if isinstance(given, bool) or not isinstance(given, (int, float)) \
-            or not isinstance(at, str) or allowed is None \
-            or isinstance(allowed, bool) or allowed > given:
+            or isinstance(runs, bool) or not isinstance(runs, int) \
+            or not isinstance(at, str):
+        return None
+    return given, runs, at
+
+
+def _load_timeout(store, key, allowed):
+    """The record answering a leg kept under `key` as a timeout
+    (`RUN_TIMED_OUT`), when it timed out `TIMEOUT_CONFIRMATIONS` times and
+    the run now would be given `allowed` seconds or fewer - no more than the
+    least any of those runs had - else None: a miss, and the leg runs.
+    `allowed` None is unknown, so the leg runs."""
+    held = _timeout_entry(store, key)
+    if held is None or allowed is None or isinstance(allowed, bool):
+        return None
+    given, runs, at = held
+    if runs < TIMEOUT_CONFIRMATIONS or allowed > given:
         return None
     return {"code": None, "text": "", "seconds": 0.0,
-            "problem": ("the run timed out after %s s on these same inputs at %s "
-                        "(the same tree and the same cases), and is not run "
-                        "again with %d s or less" % (given, at, int(allowed))),
-            "timedOut": {"key": key, "recordedAt": at, "given": given}}
+            "problem": ("the run timed out %d times on these same inputs (the "
+                        "same tree and the same cases), with at least %s s "
+                        "from its start each time, the last at %s, and is not "
+                        "run again with %d s or less"
+                        % (runs, given, at, int(allowed))),
+            "timedOut": {"key": key, "recordedAt": at, "given": given,
+                         "runs": runs}}
 
 
 def _save_timeout(store, key, given):
-    """Keep `key` as a leg that timed out after `given` seconds."""
-    _write_entry(store, {"key": key, "timedOut": {"given": given},
+    """Keep `key` as a leg that timed out with `given` seconds from its start:
+    one more timeout over it, holding the fewest seconds any of them had."""
+    held = _timeout_entry(store, key)
+    given, runs = (given, 1) if held is None else (min(held[0], given),
+                                                   held[1] + 1)
+    _write_entry(store, {"key": key, "timedOut": {"given": given, "runs": runs},
                          "recordedAt": _utc_now()})
 
 
@@ -4374,7 +4402,13 @@ def _write_entry(store, entry):
         pass
 
 
-def reuse_or_run(store, read_inputs, run, allowed=None, passes=True):
+def leg_store_for(store, tag):
+    """The store the leg `tag` is kept in and replayed from: `store`, or None
+    for a leg of `UNREPLAYED_LEGS`, which keeps nothing."""
+    return None if tag in UNREPLAYED_LEGS else store
+
+
+def reuse_or_run(store, read_inputs, run, ready=None, allowed=None):
     """`(record, copied)` of one leg: the kept one when the inputs `read_inputs()`
     returns hash to a key the `store` holds, else `run()`'s, which is kept under
     that key only when it finished (a code and no problem) AND the inputs read
@@ -4385,28 +4419,40 @@ def reuse_or_run(store, read_inputs, run, allowed=None, passes=True):
     that answers a record of None (no tree could be built) keeps nothing.
 
     A RUN KILLED AT ITS TIMEOUT is kept as a timeout under the same rule, and
-    answers a later ask whose run would be given `allowed` seconds or fewer
-    (`_load_timeout`); `passes` False keeps and replays only that - the legs
-    whose finished result may not be replayed (`UNREPLAYED_LEGS`)."""
+    answers a later ask (`_load_timeout`). Both sides of that comparison are
+    read at one point: after `ready()` - what `run()` does before it starts
+    the command, the throwaway's build - `allowed()` gives the seconds the run
+    has from there, which is what a timeout keeps and what a later ask is
+    measured against; a build that waited on another leg's is outside both.
+    Inputs that read otherwise after the build than before it - a throwaway
+    that checked out a HEAD that moved - are no key's: the leg runs and
+    nothing is kept or replayed."""
     before = read_inputs() if store else None
     if before is None:
         return run()
     key = leg_key(before)
-    hit = (_load_leg(store, key) if passes else None) \
-        or _load_timeout(store, key, allowed)
+    hit = _load_leg(store, key)
     if hit is not None:
-        return hit if isinstance(hit, tuple) else (hit, [])
+        return hit
+    if ready is not None:
+        ready()
+        now = read_inputs()
+        if now is None or leg_key(now) != key:
+            return run()
+    budget = allowed() if allowed is not None else None
+    timed = _load_timeout(store, key, budget)
+    if timed is not None:
+        return timed, []
     record, copied = run()
     finished = (record is not None and record.get("problem") is None
                 and record.get("code") is not None)
     timed_out = (record is not None and record.get("code") is None
                  and str(record.get("problem") or "").startswith(RUN_TIMED_OUT))
-    if (finished and passes) or timed_out:
+    if finished or (timed_out and budget is not None):
         after = read_inputs()
         if after is not None and leg_key(after) == key:
             if timed_out:
-                _save_timeout(store, key, allowed if allowed is not None
-                              else record.get("seconds"))
+                _save_timeout(store, key, budget)
             else:
                 _save_leg(store, key, record, copied)
     return record, copied
@@ -5124,17 +5170,18 @@ def run_red(args, cmd, out):
         # Keyed on the commit the leg runs on: `head` until the throwaway
         # exists, its own HEAD after - so a leg made after HEAD moved reads
         # other inputs after than before, and is not kept under either.
-        # The fix leg is never replayed: its linked dependencies are keyed by
-        # their plan, not their contents, so an upgrade under them would
-        # replay a pass the tree no longer gives - and that pass is what
-        # turns a red into `proved`.
+        # The fix leg is never kept nor replayed (`leg_store_for`): its linked
+        # dependencies are keyed by their plan, not their contents, so an
+        # upgrade under them would replay a result the tree no longer gives.
+        # The timeout memo is read once the throwaway is built (`ready`), so
+        # the seconds it compares are the run's own.
         return reuse_or_run(
-            store,
+            leg_store_for(store, tag),
             lambda: leg_inputs(root, where["head"] if where["tried"] else head,
                                tag, cmd, rels, stubs, state["absent"], texts,
                                deps, env), make,
-            allowed=max(0, limit - time.time()),
-            passes=tag not in UNREPLAYED_LEGS)
+            ready=lambda: ensure_tree(where),
+            allowed=lambda: max(0, limit - time.time()))
 
     def leg(tag, rels, limit, stubs=(), texts=None):
         """`made_leg` in the throwaway every leg but the baseline runs in, with

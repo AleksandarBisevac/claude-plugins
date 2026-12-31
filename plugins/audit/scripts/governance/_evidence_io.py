@@ -7093,16 +7093,22 @@ def widened_candidate(rows, scope, ids, wide_key, files, statuses):
     return chosen
 
 
+def owns_reading(row):
+    """Whether `row` is a repeat that took its own reading of the declared
+    files: a `testedState` holding the list digest, written when it repeated
+    a run over a list that grew. Any other repeat's `testedState` is empty, or
+    names only its tree."""
+    state = row.get("testedState") if isinstance(row, dict) else None
+    return isinstance(state, dict) and row.get(VERDICT_SOURCE) == REUSED \
+        and "scopeListDigest" in state
+
+
 def reading_row(rows, row):
     """The row whose `testedState` speaks for the bytes `row`'s verdict covers:
-    a repeat that took its own reading of the declared files (a `testedState`
-    holding the list digest, written when it repeated a run over a list that
-    grew) is its own answer, since the run it copies read a shorter list; any
-    other repeat - whose `testedState` is empty, or names only its tree - is
-    answered by the run it repeats (`measured_row`)."""
-    state = row.get("testedState") if isinstance(row, dict) else None
-    if isinstance(state, dict) and row.get(VERDICT_SOURCE) == REUSED \
-            and "scopeListDigest" in state:
+    a repeat that took its own reading (`owns_reading`) is its own answer,
+    since the run it copies read a shorter list; any other repeat is answered
+    by the run it repeats (`measured_row`)."""
+    if owns_reading(row):
         return row
     return measured_row(rows, row)
 
