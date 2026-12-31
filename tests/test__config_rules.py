@@ -50,6 +50,7 @@ import _config_rules as M                          # noqa: E402
 # --- cases --------------------------------------------------------------------
 def _cases(check):
     _review_budget_cases(check)
+    _task_review_risk_cases(check)
     _task_gate_paths_cases(check)
     _gate_resources_cases(check)
     f, w = M.validate_config({})
@@ -934,6 +935,55 @@ def _review_budget_cases(check):
     check("rb7 a dispatch whose setting carries no budgetBasis prints no "
           "budget-source note: %r" % (plain["signal"]["notes"],),
           not any("is read from" in n for n in plain["signal"]["notes"]))
+
+
+def _task_review_risk_cases(check):
+    """(trk) `review.taskReviewRisk`: the task risks a per-task reviewer reads,
+    shipped as med and high, read in `TASK_RISKS` order, refused - by the
+    reading and by the validator - when it is no list of those words; and the
+    skip it makes of a task's recorded risk (`task_review_skip`)."""
+    _hcfg = _loader.load_hooks_config(modname="audit__config_trk")
+    shipped = (_hcfg.DEFAULTS.get("review") or {}).get("taskReviewRisk")
+    check("trk1 the hooks ship review.taskReviewRisk med and high, and the "
+          "reading with no config is that shipped value: %r"
+          % ((shipped, M.review_task_risk_setting({})),),
+          shipped == ["med", "high"]
+          and M.review_task_risk_setting({}) == (("med", "high"), None)
+          and M.review_task_risk_setting(None) == (("med", "high"), None))
+    every = M.review_task_risk_setting(
+        {"review": {"taskReviewRisk": ["high", "low", "med"]}})
+    none = M.review_task_risk_setting({"review": {"taskReviewRisk": []}})
+    check("trk2 a set list is read as set, in TASK_RISKS order, and an empty "
+          "list is read as no risk reviewed, not as the default: %r"
+          % ((every, none),),
+          every == (("low", "med", "high"), None) and none == ((), None))
+    for _bad in ("med", ["medium"], ["low", "low"], [None], None, {"med": 1}):
+        cfg = {"review": {"taskReviewRisk": _bad}}
+        got = M.review_task_risk_setting(cfg)
+        f, _w = M.validate_config(cfg)
+        check("trk3 review.taskReviewRisk %r is refused by name - by the "
+              "reading and by the validator - never read as the default: %r"
+              % (_bad, (got, f)),
+              got[0] is None and "review.taskReviewRisk" in (got[1] or "")
+              and any("review.taskReviewRisk" in x for x in f))
+    f, w = M.validate_config({"review": {"taskReviewRisk": ["low", "high"]}})
+    check("trk4 a list of risk words validates clean and is a known key: %r"
+          % ((f, w),), not f and not w)
+    pair = ("med", "high")
+    low = M.task_review_skip("low", pair)
+    kept = [M.task_review_skip(r, pair) for r in ("med", "high")]
+    unknown = [M.task_review_skip(r, pair) for r in (None, "", "medium")]
+    every_kept = M.task_review_skip("low", ("low", "med", "high"))
+    check("trk5 a risk the list leaves out is skipped with a reason naming the "
+          "risk and the key; a listed risk is not, and neither is a task with "
+          "no risk recorded - a missing risk is no basis for a skip - nor any "
+          "risk once every one is listed: %r"
+          % ((low, kept, unknown, every_kept),),
+          low is not None and "risk low" in low
+          and "review.taskReviewRisk [med, high]" in low
+          and kept == [None, None] and unknown == [None, None, None]
+          and every_kept is None
+          and M.task_review_skip("high", ()) is not None)
 
 
 def _task_gate_paths_cases(check):

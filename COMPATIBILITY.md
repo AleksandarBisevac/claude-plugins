@@ -865,6 +865,13 @@ is still true of a nested key.
   refused, and no key read before stops being read. `review.carryLowsTo` absent carries
   nothing. A task's own changelog fragment is now declared implicitly, which widens what the
   plan gate and the task commit accept and refuses nothing they accepted.
+  **`review.taskReviewRisk` is an additive config key, and it changes what an unset config
+  does.** With it absent the step driver now dispatches a per-task reviewer only for a task
+  whose recorded risk is `med` or `high`; a `low` task closes without one - under `always`
+  and `signals` its intent is `not-asked` with the key's reason as the basis, under `phase`
+  the phase review answers it as before. A config that writes `["low", "med", "high"]` gets a
+  reviewer for every task, as before. No config accepted before is refused, and no key read
+  before stops being read.
 - **When two keys can express the same thing, which one wins is written down.**
   `planGate` beats `enforce`, and that precedence does not change without a major
   release. A superseded key is kept and documented, never silently reinterpreted.
