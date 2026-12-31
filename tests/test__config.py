@@ -62,10 +62,11 @@ import json
 import os
 import shlex
 import sys
+import threading
 import time
 from pathlib import Path
 
-import _harness                                    # sets sys.path for scripts/ + hooks/
+import _harness                                   # sets sys.path for scripts/ + hooks/
 import _output                                     # noqa: E402  (PLUGIN_ROOT, the anchor)
 from _output import safe_stdio                     # noqa: E402
 import _config as M                                # noqa: E402  (the module under test)
@@ -6305,6 +6306,56 @@ def _standing_sighting_cases(check):
               "passed, and the record is left as it was: %r" % (state,),
               state["armed"] is False and state["future"] == [href]
               and record(hush) == {"%064x" % (45,): now})
+        # -- fsn9..fsn11: two readers writing the record at once ---------------
+        race_dir = root / "race"
+        race = str(race_dir / M.STANDING_SIGHTINGS_FILE)
+        race_lock = str(race_dir / M.STANDING_SIGHTINGS_LOCK)
+        ha, hb = "%064x" % (46,), "%064x" % (47,)
+        real_read = M._read_sightings
+        entered = {"done": False, "writer": None}
+
+        def read_then_let_b_write(path):
+            result = real_read(path)
+            if not entered["done"]:
+                entered["done"] = True
+                entered["writer"] = threading.Thread(
+                    target=M._add_sightings, args=(race, race_lock, {}, [hb], now + 5))
+                entered["writer"].start()
+                entered["writer"].join(0.3)
+            return result
+        M._read_sightings = read_then_let_b_write
+        try:
+            M._add_sightings(race, race_lock, {}, [ha], now)
+            entered["writer"].join(10)
+        finally:
+            M._read_sightings = real_read
+        settled = json.loads(Path(race).read_text(encoding="utf-8"))["rows"]
+        check("fsn9 a second reader that starts writing while the first sits "
+              "between its re-read and its write loses nothing: both sightings "
+              "are in the record, each at its own moment: %r" % (settled,),
+              settled == {ha: now, hb: now + 5})
+        held, _href = repo_with("held", "2026-12-31T23:00:00Z", 48)
+        held_path = str(held / ".claude" / "state"
+                        / M.STANDING_SIGHTINGS_FILE)
+        fd = M._lock_sightings(str(held / ".claude" / "state"
+                                  / M.STANDING_SIGHTINGS_LOCK))
+        real_wait = M.SIGHTINGS_LOCK_WAIT
+        M.SIGHTINGS_LOCK_WAIT = 0.1
+        try:
+            state = M.standing_approval_across(str(held), now=now)
+        finally:
+            M.SIGHTINGS_LOCK_WAIT = real_wait
+            os.close(fd)
+        check("fsn10 a reader that cannot take the record's lock in time reads "
+              "the arming as not armed, naming the first-seen record, and "
+              "writes nothing: %r" % (state,),
+              state["armed"] is False and len(state["unread"]) == 1
+              and "held by another reader" in state["unread"][0]
+              and not os.path.exists(held_path))
+        state = M.standing_approval_across(str(held), now=now)
+        check("fsn11 THE TWIN OF fsn10: once the lock is released the same "
+              "arming arms and its sighting is written: %r" % (state,),
+              state["armed"] is True and os.path.exists(held_path))
     finally:
         _harness.remove_tree(str(root))
 

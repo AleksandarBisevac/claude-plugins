@@ -5434,6 +5434,10 @@ def read_tree_journals(project, config=None, own=None):
 # The reading tree's record of when it first saw each owner-written arming
 # row, under its own state directory: `{"rows": {row hash: epoch}}`.
 STANDING_SIGHTINGS_FILE = "standing-first-seen.json"
+# The file a writer of that record holds an exclusive lock on, beside it.
+STANDING_SIGHTINGS_LOCK = "standing-first-seen.json.lock"
+# How long a writer waits for that lock before reading the record as unwritable.
+SIGHTINGS_LOCK_WAIT = 5.0
 
 
 def _read_sightings(path):
@@ -5466,11 +5470,12 @@ def standing_sightings(project, config, rows, now, write=True):
     out, which `standing_approval` reads as a row first seen at the reading
     clock, the moment a writing reading would have entered.
 
-    The record only ever gains a hash or keeps the earlier of two moments, so
-    a reader racing another loses no earlier sighting it re-reads first."""
-    path = os.path.join(str(project), str((config or {}).get("stateDir")
-                                          or DEFAULTS["stateDir"]),
-                        STANDING_SIGHTINGS_FILE)
+    The record only ever gains a hash or keeps the earlier of two moments, and
+    the re-read and the write happen under one lock, so a reader racing another
+    loses no sighting."""
+    state_dir = os.path.join(str(project), str((config or {}).get("stateDir")
+                                               or DEFAULTS["stateDir"]))
+    path = os.path.join(state_dir, STANDING_SIGHTINGS_FILE)
     record, problem = _read_sightings(path)
     if problem is not None:
         return None, "the first-seen record %s could not be read: %s" % (
@@ -5483,27 +5488,74 @@ def standing_sightings(project, config, rows, now, write=True):
     if not new or not write:
         return record, None
     try:
-        return _add_sightings(path, record, new, now), None
+        return _add_sightings(
+            path, os.path.join(state_dir, STANDING_SIGHTINGS_LOCK), record,
+            new, now), None
     except (OSError, ValueError) as exc:
         return None, "the first-seen record %s could not be written: %s" % (
             path, exc)
 
 
-def _add_sightings(path, record, new, now):
+def _try_lock(fd):
+    """True when this process now holds the exclusive lock on `fd`, False when
+    another holds it. `flock` where the platform has it, else `msvcrt`'s byte
+    lock; both are released by the kernel when the holder dies."""
+    try:
+        import fcntl
+    except ImportError:
+        import msvcrt
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            return True
+        except OSError:
+            return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+def _lock_sightings(lock):
+    """The open descriptor holding the exclusive lock on the file `lock`, taken
+    within `SIGHTINGS_LOCK_WAIT` seconds. Raises OSError when it cannot be
+    opened or is still held at the deadline."""
+    os.makedirs(os.path.dirname(lock) or ".", exist_ok=True)
+    fd = os.open(lock, os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0),
+                 0o600)
+    deadline = time.monotonic() + SIGHTINGS_LOCK_WAIT
+    try:
+        while not _try_lock(fd):
+            if time.monotonic() >= deadline:
+                raise OSError("the lock %s is held by another reader" % lock)
+            time.sleep(0.01)
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def _add_sightings(path, lock, record, new, now):
     """The record at `path` re-read, merged with `record` and with each hash of
     `new` entered at `now`, every hash keeping its earliest moment, and written
-    back. Raises OSError when the re-read or the write fails."""
-    fresh, problem = _read_sightings(path)
-    if problem is not None:
-        raise OSError(problem)
-    merged = dict(record)
-    for ref, moment in fresh.items():
-        merged[ref] = min(moment, merged.get(ref, moment))
-    for ref in new:
-        merged[ref] = min(now, merged.get(ref, now))
-    atomic_write_text(path, json.dumps({"rows": merged}, indent=1,
-                                       sort_keys=True) + "\n")
-    return merged
+    back, the re-read and the write under one exclusive lock on the file `lock`
+    so a concurrent writer's sighting is in the re-read or is written after
+    this one. Raises OSError when the lock, the re-read or the write fails."""
+    fd = _lock_sightings(lock)
+    try:
+        fresh, problem = _read_sightings(path)
+        if problem is not None:
+            raise OSError(problem)
+        merged = dict(record)
+        for ref, moment in fresh.items():
+            merged[ref] = min(moment, merged.get(ref, moment))
+        for ref in new:
+            merged[ref] = min(now, merged.get(ref, now))
+        atomic_write_text(path, json.dumps({"rows": merged}, indent=1,
+                                           sort_keys=True) + "\n")
+        return merged
+    finally:
+        os.close(fd)
 
 
 def standing_approval_across(project, config=None, grant="high-risk",

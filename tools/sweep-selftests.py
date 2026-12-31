@@ -910,12 +910,13 @@ CLAUDE_LIVE_WRITES = (
      "(CLI_JOURNAL_WRITER in scripts/governance/_journal_io.py) and by `panel` "
      "for the panel (PANEL_JOURNAL_WRITER in scripts/panel/_panel_write.py); "
      "the file name is PLUGIN_WRITE_SIDECAR in the same _journal_io.py"),
-    ("^state/(?:standing-first-seen\\.json"
+    ("^state/(?:standing-first-seen\\.json(?:\\.lock)?"
      "|\\.standing-first-seen\\.json\\.[0-9a-f]{16}\\.tmp)$",
      "state/standing-first-seen.json",
      "the reading tree's first sighting of each standing arming row, written "
      "by a drive, status or doctor reading the standing grants, with the "
-     "temporary file its atomic write renames (STANDING_SIGHTINGS_FILE in "
+     "temporary file its atomic write renames and the lock file its writers "
+     "hold (STANDING_SIGHTINGS_FILE and STANDING_SIGHTINGS_LOCK in "
      "hooks/_config.py)"),
     ("^state/tdd-reminder-" + _SID + "\\.json$",
      "state/tdd-reminder-0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.json",
@@ -3768,7 +3769,8 @@ def _claude_watch_cases(check):
                  "BRIEFS_DIRNAME"),
                 ("plugins/audit/scripts/manifest/_filed_returns.py",
                  "DRIVE_DIRNAME")]
-        fixed = [(hooks_cfg, "STANDING_SIGHTINGS_FILE")]
+        fixed = [(hooks_cfg, "STANDING_SIGHTINGS_FILE"),
+                 (hooks_cfg, "STANDING_SIGHTINGS_LOCK")]
         unread = [(rel, name) for rel, name in wanted + keys + dirs + fixed
                   if not isinstance(constant(rel, name), str)]
         derived = []
