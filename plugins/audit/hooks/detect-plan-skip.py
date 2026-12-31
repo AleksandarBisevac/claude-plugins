@@ -36,8 +36,10 @@ UserPromptSubmit hook — plan-first opt-out logger + config-error surfacing.
    prompt arms it and `#revoke-high-risk` revokes it (`_config.owner_prompt`
    reads the `prompt` of a UserPromptSubmit payload and nothing else, and
    answers nothing for a subagent or a runner-started writer session). Each is
-   one journal row with the prompt's words in it, which is the only record
-   `drive-phase.py` reads before letting a high-risk commit through unasked.
+   one journal row with the prompt's words in it, written in the main
+   worktree's journal whichever checkout the session is in, which is the only
+   record `drive-phase.py` reads before letting a high-risk commit through
+   unasked.
    `#approve-diverges` / `#revoke-diverges` arm and revoke the standing
    review-diverges grant the same way, from the same prompt only.
 
@@ -180,26 +182,37 @@ def _arm_bypass(state_dir, logs_dir, session_id,
 
 
 # --- the standing high-risk approval -------------------------------------------
-def _record_standing(root, cfg, data, session_id, act, grant="high-risk"):
+def _record_standing(root, data, session_id, act, grant="high-risk"):
     """Journal the owner's arming or revoking prompt; returns the systemMessage.
 
     The words go into the row as typed - the journal is where an approval has
     to be answerable for, and an approval with no words behind it is one
     nobody can hold to what was said. The row is the whole record: when it
     does not land, nothing is armed or revoked, and the message says so rather
-    than reporting a state the reader will not find. The append is claimed for
-    this session the way the journal-writes hook claims its own, so the next
-    shell command is not told the plugin's write was a hand edit."""
+    than reporting a state the reader will not find.
+
+    The row goes into the main worktree's journal (`_config.standing_home`),
+    under the main worktree's own config, whichever checkout the session is
+    in: every reading reads that journal, so an arming or a revocation typed
+    in one phase checkout reaches a drive in another and the main checkout's
+    reading alike. When the main worktree cannot be named, nothing is
+    written. The append is claimed for this session in the tree it landed in,
+    the way the journal-writes hook claims its own, so the next shell command
+    is not told the plugin's write was a hand edit."""
     armed = act == "arm"
     lib = _config.journal_lib()
-    if lib is None:
+    home, why = _config.standing_home(str(root))
+    if home is None:
+        path, why = False, "the main worktree could not be named: %s" % (why,)
+    elif lib is None:
         path, why = False, "the journal module could not be loaded"
     else:
+        home_cfg = _config.load(home)
         entry = _config.standing_entry(act, _config.owner_prompt(data),
                                        session_id, _config.agent_of(data), grant)
-        path, why = lib.append_why(str(root), entry, config=cfg)
+        path, why = lib.append_why(home, entry, config=home_cfg)
         if path:
-            lib.record_plugin_write(str(root), cfg, session_id, path)
+            lib.record_plugin_write(home, home_cfg, session_id, path)
     if grant == "diverges":
         return _diverges_message(armed, path, why)
     if not path:
@@ -390,8 +403,8 @@ def main():
         for grant in ("high-risk", "diverges"):
             act = _config.standing_prompt_act(data, grant)
             if act:
-                messages.append(_record_standing(root, cfg, data, session_id,
-                                                 act, grant))
+                messages.append(_record_standing(root, data, session_id, act,
+                                                 grant))
 
         # --- 2c. the owner's typed answer to an open drive stop -------------
         # Read through `_config.owner_prompt` as well: only a word the owner

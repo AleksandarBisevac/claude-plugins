@@ -933,10 +933,92 @@ def _stop_row_cases(check):
     check("sr6 a stop with no at sets no bound: %r" % (got,), got == ref("e"))
 
 
+def _tree_armed(tree):
+    """`(armed, tree)` of the standing high-risk reading a drive in `tree`
+    takes: its own journal and the main worktree's, recording nothing."""
+    state = _config.standing_approval_across(str(tree), record=False)
+    return state["armed"], state["tree"], state["unread"]
+
+
+def _cross_tree_cases(check):
+    """A standing grant typed in one checkout is read in every other: the row
+    goes to the main worktree's journal, which every reading reads, and a
+    repository with no main worktree gets no row and a message saying so."""
+    root = Path(_harness.fixture_root("dps-trees-"))
+    try:
+        main, tree_a, tree_b = root / "main", root / "phase-a", root / "phase-b"
+        main.mkdir(parents=True)
+        _harness.git(str(main), "init", "-q", prefix=("git",), timeout=20)
+        _harness.git(str(main), "-c", "user.email=t@t.t", "-c", "user.name=t",
+                     "commit", "-q", "--allow-empty", "-m", "base",
+                     prefix=("git",), timeout=20)
+        for tree, branch in ((tree_a, "a"), (tree_b, "b")):
+            _harness.git(str(main), "worktree", "add", "-q", str(tree), "-b",
+                         branch, prefix=("git",), timeout=30)
+        before = (_tree_armed(tree_a)[0], _tree_armed(main)[0])
+        rc0, out0 = _prompt_hook(main, _owner_payload(ARM_WORD))
+        armed = (_tree_armed(tree_a)[0], _tree_armed(main)[0])
+        check("ct0 nothing is armed before any prompt, and an arming typed in "
+              "the main checkout is read by a drive in a phase checkout and by "
+              "the main reading: %r" % ((before, rc0, armed, out0),),
+              before == (False, False) and rc0 == 0 and armed == (True, True)
+              and "ARMED" in out0)
+        rc1, out1 = _prompt_hook(tree_b, _owner_payload(REVOKE_WORD))
+        after_a, after_main, after_b = (_tree_armed(tree_a), _tree_armed(main),
+                                        _tree_armed(tree_b))
+        check("ct1 a revocation typed in phase checkout B stops a drive "
+              "reading from phase checkout A and the main reading, and B's own "
+              "reading agrees: %r" % ((rc1, after_a, after_main, after_b, out1),),
+              rc1 == 0 and after_a[0] is False and after_main[0] is False
+              and after_b[0] is False and after_a[2] == []
+              and after_main[2] == [] and "REVOKED" in out1
+              and _standing_rows(tree_b) == []
+              and len(_standing_rows(main)) == 2)
+        # Revoked in the main checkout too, so the arming below is the only
+        # live row anywhere and ct2 reads it, not ct0's.
+        _prompt_hook(main, _owner_payload(REVOKE_WORD))
+        quiet = _tree_armed(tree_a)[0]
+        rc2, out2 = _prompt_hook(tree_b, _owner_payload(ARM_WORD))
+        rearmed = (_tree_armed(tree_a), _tree_armed(main))
+        check("ct2 an arming typed in phase checkout B is read by a drive in "
+              "phase checkout A, naming the main worktree's tree: %r"
+              % ((quiet, rc2, rearmed, out2),),
+              quiet is False and rc2 == 0 and rearmed[0][0] is True and rearmed[1][0] is True
+              and rearmed[0][1] == rearmed[1][1]
+              and rearmed[0][1] not in ("a", "b"))
+        # The diverges grant goes the same way - one rule for both grants.
+        rc3, _out3 = _prompt_hook(tree_b, _owner_payload(DIVERGES_ARM))
+        dv_a = _config.standing_approval_across(str(tree_a), grant="diverges",
+                                                record=False)["armed"]
+        check("ct3 a diverges arming typed in phase checkout B is read in phase "
+              "checkout A: %r" % ((rc3, dv_a),), rc3 == 0 and dv_a is True)
+        # A repository whose common directory is not `.git` has no main
+        # worktree, so no place every reader reads.
+        sep = root / "separate"
+        sep.mkdir()
+        _harness.git(str(sep), "init", "-q", "--separate-git-dir",
+                     str(root / "sep-gitdata"), prefix=("git",), timeout=20)
+        rc4, out4 = _prompt_hook(sep, _owner_payload(ARM_WORD))
+        rows4 = _standing_rows(sep)
+        check("ct4 with no main worktree the arming writes nothing and says the "
+              "grant was NOT changed and why: %r" % ((rc4, rows4, out4),),
+              rc4 == 0 and rows4 == [] and "NOT armed" in out4
+              and "main worktree could not be named" in out4
+              and "ARMED (" not in out4)
+        rc5, out5 = _prompt_hook(sep, _owner_payload(REVOKE_WORD))
+        check("ct5 ...and a revocation there is NOT revoked either, never an "
+              "unqualified REVOKED: %r" % ((rc5, out5),),
+              rc5 == 0 and _standing_rows(sep) == [] and "NOT revoked" in out5
+              and "REVOKED (" not in out5)
+    finally:
+        _harness.remove_tree(str(root))
+
+
 def _all_cases(check):
     _cases(check)
     _stop_row_cases(check)
     _standing_cases(check)
+    _cross_tree_cases(check)
     _diverges_cases(check)
     _owner_answer_cases(check)
     _bypass_cases(check)

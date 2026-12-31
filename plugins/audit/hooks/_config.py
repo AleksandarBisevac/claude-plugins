@@ -5320,6 +5320,36 @@ def standing_trees(project):
     the HEAD file in its git directory, or its directory's name when it is on
     none - never an absolute path, which a committed row would carry off the
     machine. A `project` in no repository at all is its own only tree."""
+    trees, why, _missing = _standing_places(project)
+    return trees, why
+
+
+def standing_home(project):
+    """`(path, why)`: the one place the prompt hook writes a standing grant row
+    (arming and revocation alike), or `(None, reason)` when it has none.
+
+    Every standing reading reads the main worktree (`standing_trees`), so a row
+    written there is read by a drive in any checkout and by the main
+    checkout's own reading; a row written in a linked tree is read in that tree
+    alone. The main worktree is named the way the reading names it - the
+    parent of the common directory `project`'s own git names. A `project` in
+    no repository is its own only tree and the row goes there; a repository
+    with no main working tree (a bare common directory or a separate git
+    directory) has no place every reader reads, so the reason is returned."""
+    trees, why, missing = _standing_places(project)
+    if why:
+        return None, why
+    if len(trees) > 1:
+        return trees[-1][0], None
+    if missing:
+        return None, missing
+    return trees[0][0], None
+
+
+def _standing_places(project):
+    """`standing_trees`' answer plus the reason the main worktree was left out
+    because the repository has none (None when it was named, is this tree, or
+    there is no repository)."""
     import subprocess
     here = os.path.abspath(project)
     try:
@@ -5328,23 +5358,27 @@ def standing_trees(project):
                               capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=10)
     except (OSError, subprocess.SubprocessError) as exc:
-        return [], "git could not be run: %s" % (exc,)
+        return [], "git could not be run: %s" % (exc,), None
     lines = done.stdout.splitlines() if done.returncode == 0 else []
     if len(lines) != 3:
         if not _inside_a_repository(here):
-            return [(here, os.path.basename(here))], None
+            return [(here, os.path.basename(here))], None, None
         return [], ("git rev-parse refused: %s"
-                    % ((done.stderr or "").strip() or "no reason given"))
+                    % ((done.stderr or "").strip() or "no reason given")), None
     top, common, gitdir = [os.path.normpath(os.path.join(here, x.strip()))
                            for x in lines]
     trees = [(here, _head_label(top, os.path.join(gitdir, "HEAD")))]
     main = os.path.dirname(common)
-    if os.path.basename(common) != ".git" or _same_tree(main, top):
-        return trees, None
+    if os.path.basename(common) != ".git":
+        return trees, None, ("the repository's common git directory is not "
+                             "named .git, so it has no main worktree")
+    if _same_tree(main, top):
+        return trees, None, None
     rel = os.path.relpath(os.path.realpath(here), os.path.realpath(top))
     path = main if rel == os.curdir else _native_worktree_path(
         os.path.join(main, rel))
-    return trees + [(path, _head_label(main, os.path.join(common, "HEAD")))], None
+    return (trees + [(path, _head_label(main, os.path.join(common, "HEAD")))],
+            None, None)
 
 
 def _standing_actions():
@@ -5566,10 +5600,10 @@ def standing_approval_across(project, config=None, grant="high-risk",
     either journal, or this tree's first-seen record, could not be read.
 
     The approval is the owner's answer for the repository, while each tree
-    keeps its own journal: the hook writes the arming row in the session's
-    tree, so a drive sees an arming made in its own tree or in the main
-    worktree and in no other. The rows are pooled
-    (`read_tree_journals`) and read by `standing_approval`, whose
+    keeps its own journal: the hook writes every arming and revoking row in
+    the main worktree (`standing_home`), which every reading reads, while a
+    row that stands in a linked tree is seen by that tree's readings alone.
+    The rows are pooled (`read_tree_journals`) and read by `standing_approval`, whose
     `journal.last_words` ordering rule holds across trees as within one: each
     tree is a writer of its own. A tree whose journal cannot be read, or trees
     that cannot be listed, read as NOT armed: a revocation could be in the

@@ -1170,9 +1170,16 @@ point:
     task tree's admin directory is likewise the `worktrees/<name>` entry under the common
     directory git names, never the one the tree's `.git` file points at, and a common directory
     found inside the tree itself names none, so `task_binding` refuses rather than reading the
-    tree unbound. The residual: a same-user process writing raw bytes into the main
-    worktree's or the drive's own tree's journal is not stopped here; the writer-session
-    sandbox is what closes that.
+    tree unbound. **Where the prompt hook writes.** Every arming and every revocation, of
+    both grants, goes into the main worktree's journal, whichever checkout the owner's session
+    is in: the main worktree is named the same way (`_config.standing_home`), and the journal
+    is placed by the main worktree's own config. Since every reading reads that journal, a
+    revocation typed in one phase checkout stops a drive in another and the main checkout's
+    reading alike. When the main worktree cannot be named — a repository whose common
+    directory is not `.git` — or its journal cannot be written, the hook writes nothing and
+    says the grant was NOT armed or NOT revoked, and why. The residual: a same-user process
+    writing raw bytes into the main worktree's or the drive's own tree's journal is not
+    stopped here; the writer-session sandbox is what closes that.
   - **Which rows.** Only rows whose actor is kind `owner` and via `owner-prompt`. Every
     `audit-journal.py` verb that writes a row it did not compose refuses one carrying that via
     or an arm/revoke action, through one predicate that compares the spelling with spaces and
@@ -1194,10 +1201,16 @@ point:
   A diverges answered this way writes a `review.diverges.used` row naming the task and the
   arming row, and closes none of the review's findings: they stay open for sign-off triage,
   where a med or high one gets a fix task. What this does not hold: the grants hold against
-  every plugin verb, but a process with raw write access to the main or a phase tree — today
-  including an unsandboxed writer session — can still write the bytes of an arming row into
-  that tree's journal file directly, stamp included, and the writer session's write boundary
-  is tracked as its own work. The same process can edit or delete the first-seen record in a
+  the `audit-journal.py` verbs, which refuse an owner-prompt row, and against a writer session
+  that carries the runner's writer-session marker, for which the prompt hook answers nothing.
+  They do not hold against the same user. Any same-user process — today including an
+  unsandboxed writer session — can run the shipped prompt hook itself with the writer-session
+  marker removed from its environment and a payload carrying `#approve-high-risk`, or call the
+  journal library the hook calls, and arm a grant stamped at the current time with one
+  command; every check under *Which order* passes, because the row is the hook's own. Such a
+  process can equally write the bytes of an arming row into a tree's journal file directly,
+  stamp included. This is the same residual as the raw write, and the same thing closes it:
+  the writer session's write boundary, which is tracked as its own work. The same process can edit or delete the first-seen record in a
   tree's `.claude/state`: a deleted record reads as empty, so a row first seen after that gets
   a later first sighting, and one stamped ahead can then read as seen after its stamp.
   The hash chain proves a row was not edited after the next row was chained to it, and that the
