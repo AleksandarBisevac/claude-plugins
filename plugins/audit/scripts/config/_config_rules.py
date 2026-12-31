@@ -94,7 +94,7 @@ KNOWN_EXECUTOR = {"runsGate", "maxHours", "waveWidth", "worktreeSetup",
                   "writerEffort", "phaseGateOnly", "driveWithoutModel", "autonomy",
                   "sessionMcp",
                   "taskGateAlways", "taskGateRequired", "commitSeconds",
-                  "gateResources"}
+                  "gateResources", "taskGateBlockShare"}
 # Mirror of `run-agent-session.EFFORTS`, the values its `--effort` takes: this
 # layer imports no entry point, so `executor.writerEffort` carries its own copy
 # and `we6` in `tests/test__config_rules.py` holds the two equal. The effort a
@@ -611,6 +611,30 @@ def task_gate_required_setting(config):
     return executor_paths(config, "taskGateRequired")
 
 
+# The share of a staged suite's blocks past which a task gate's cut of it is
+# said to be most of the suite (`executor.taskGateBlockShare`). Half: past it
+# the cut saves less of the suite than it leaves, which a reader deciding
+# whether the task gate measured much is owed. It changes only that line - the
+# cut runs either way, and the phase gate runs the suite whole.
+TASK_GATE_BLOCK_SHARE_DEFAULT = 0.5
+
+
+def task_gate_block_share_setting(config):
+    """`(share, problem)` for `executor.taskGateBlockShare`: a number above 0
+    and at most 1, `TASK_GATE_BLOCK_SHARE_DEFAULT` when absent; `(None,
+    problem)` for any other value, which is refused rather than read as the
+    default."""
+    block = (config or {}).get("executor") if isinstance(config, dict) else None
+    if not isinstance(block, dict) or "taskGateBlockShare" not in block:
+        return TASK_GATE_BLOCK_SHARE_DEFAULT, None
+    value = block["taskGateBlockShare"]
+    if isinstance(value, bool) or not isinstance(value, (int, float)) \
+            or not 0 < value <= 1:
+        return None, ("executor.taskGateBlockShare is %r, which is not a "
+                      "number above 0 and at most 1" % (value,))
+    return value, None
+
+
 def _command_words(text):
     """The words of a command or an entry, quotes off and each reduced to its
     basename, so `"./scripts/verify.sh"` and `verify.sh` are the same word."""
@@ -1051,6 +1075,12 @@ def _check_executor(executor, findings, warnings):
                             "value outside this vocabulary is refused rather "
                             "than read as the default, the same shape "
                             "executor.runsGate uses above")
+    if "taskGateBlockShare" in executor:
+        _share, problem = task_gate_block_share_setting({"executor": executor})
+        if problem:
+            findings.append(problem + " - the share of a staged suite's "
+                            "blocks past which a task gate's cut is said to be "
+                            "most of the suite")
     if ("commitSeconds" in executor
             and commit_seconds_setting({"executor": executor}) is None):
         findings.append("executor.commitSeconds must be a positive number of "

@@ -5098,6 +5098,11 @@ _FILES_ALONE_EXEMPT = (
     ("_held_reading.py", "declared_rels", False,
      "one task's `files` spelled as git-root paths, the seed the held "
      "reading calls; each caller is held by its own row"),
+    ("_block_culprit.py", "fix_task", False,
+     "a fix task's scope, written as the plan spells it: the culprit task's "
+     "enumerated `files` copied as they stand and the red suite added once, "
+     "both project-relative; the membership test keeps the suite from "
+     "repeating and nothing is read as declared or covered"),
     ("audit-task.py", "_adoption", False,
      _WORK_NAMES + "a start's `--adopt` may claim only a path an enumerated "
      "entry covers: adopting takes a path's uncommitted change as this "
