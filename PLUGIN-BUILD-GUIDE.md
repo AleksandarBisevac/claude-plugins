@@ -8198,7 +8198,8 @@ no file - the helper resets a throwaway tree of its own to HEAD, the gate runs i
 so the step after a writer round may launch both at once: `writer_settle` asks `proof_step`, which
 launches the gate with the proof as its second `run:` line, both under one launch token
 (`launch_beside`, the verb `drive-phase.py prove-beside`), when `beside_due` allows it. Without
-that, the proof is made in the step, ahead of the gate, as before. `beside_due` allows it only
+that, the proof still runs ahead of the gate, but never inside `next` (*the proof alone in the
+background*, below). `beside_due` allows it only
 where nothing but the schedule moves:
 a serial step under `auto`, a proof the helper would run (`proof_owed`), a command that fits
 beside the gate, and every step `advance` takes between this one and the launch quiet - no stale
@@ -8209,13 +8210,13 @@ make that stays ahead of the gate for any of these reasons - the cores below inc
 which, on the step's did-line and in one `redfirst.ahead` journal row holding the task and the
 reason (`beside_reading` finds it, `proof_ahead` writes both), because the did-line is the step's
 output and nothing keeps it: a measurement of a run could see a proof ahead of its gate and not
-why. A proof launched beside the gate and then made in the step says so the same way, once,
+why. A proof launched beside the gate and then launched alone says so the same way, once,
 from the step that makes it (`proof_step`): one its child left (a run at one job that ended
 other than `proved` or `not-attempted`), one whose child never started, and one whose child is
 gone without its result (that one's line is the step's warning). Under `next` the proof's place ahead is the schedule itself, and nothing is written. The
 `rfa1` cases hold the measured shape - a sweep over a staged suite, under a full gate and under a
 narrow selected gate, both due in the background - each writing exactly one row, and the twin
-over an unstaged suite going beside and writing none; `rfa3` the three proofs made in the step
+over an unstaged suite going beside and writing none; `rfa3` the three proofs launched alone
 after a launch, one row each and none from the child. The child (`prove_beside`) makes the
 proof as `prove_and_hold` does, through `proof_reading`, decides nothing, and writes its outcome
 on a mark kept on the writer's hand-out beside the proof it holds (`keep_beside`); it asks the helper for the fix leg
@@ -8254,7 +8255,7 @@ on (`beside_wait`), the mark and the gate's launch kept. A child that started an
 before it wrote an outcome, and its exit halted the gate as a refusal's does: the gate is spent the
 same way, the proof is made in that step, and the next step launches the gate afresh. A mark the
 child never started on - a decision taken before `auto_run` began the runs - spends nothing while
-the proof holds: it is made in the step and the gate's launch is left for the gate step. Under `next` the main loop starts the runs and nothing could
+the proof holds: it is launched alone and the gate's launch is left for the gate step. Under `next` the main loop starts the runs and nothing could
 stop the gate's, so the proof stays ahead of the launch there. THE CORES ARE CAPPED BY
 ADMISSION (`beside_fits`), on what each command's program and flags show (`command_pools`,
 `pool_runner`). Never on a CI runner, where the gate's sweep takes every core. The proof's own
@@ -8300,6 +8301,35 @@ run that ended first, a held `could-not-prove` with and without its digests (ove
 reading), a child never started, alive and gone, the halt in both directions, the cap - a real
 derived sweep through the real cap, its staged twin, a capped proof left to the step and an uncapped one held, and a
 left proof refused in the step spending the gate, with its mark and without - and the serial fix leg made up front.
+
+**The proof alone in the background.** A proof that runs the helper is never made inside
+`next`, beside the gate or not. Where it cannot go beside the gate - under `next`, in a wave
+member's tree, over a staged sweep the helper runs whole, or any reason `beside_reading` names -
+`prove_and_hold` launches it alone (`launch_alone`): a `dispatch-proof` step whose one `run:`
+line is the same child, `drive-phase.py prove-beside`, under a mark of its own on the writer's
+hand-out (`ALONE_FIELD`, naming the token, the writer round, when it was asked and the member's
+tree), and `next` returns at once. The child (`prove_alone`) makes the proof as the step made
+it - at the command's own width, its fix leg left to the gate where the gate may stand for it -
+holds it, and marks itself done with its outcome and did-lines; it decides nothing. The step
+after its exit folds the mark (`alone_step`): a held proof is taken as this round's proof, as one
+made in the step was, its proof stage queued on that step; a refusal asks exactly the
+`red_refused` decision a proof made in the step asked, and its mark is kept, `folded`, for the
+rest of that writer round at the same HEAD, so each later step asks the same decision without a
+second child and an answer given to it meets it (`answer_meets`); every answer to it starts
+another round or blocks the task, and a new round's seq drops the mark (`alone_mark`). A child still running, or one never
+started, is a `wait-proof` step `auto` polls, its `run:` line printed again (in the plain print
+too while nothing marked it started); one that started and is gone without an outcome is warned
+of and launched again under a new token; a mark of an older writer round is dropped unread.
+`proof_step` reads an alone mark before anything else, so nothing is launched beside the gate
+while one is out, and `advance` folds one right after the round's settle, so a proof launched by
+the filing or a set-aside is folded before anything reads the proof - a set-aside whose proof
+went to the background notes the gate's rerun on the start first (`ask_rerun`), so the gate the
+advance reaches measures the set-aside tree afresh. A proof with no command to run starts no
+process and is answered in the step. The fix leg the filing makes after the gate when the gate
+cannot stand for it (`fix_leg_proof`) and the re-proof after the drive's own act moved a locked
+test (`relock_moved_proof`) still run in the step. The `pba` cases hold the launch, the waits, the
+relaunch, the fold both ways, the older round, the beside launch held back, the member's tree,
+the fold in `advance`, the set-aside's rerun and the kept refusal.
 
 **A fix leg the proof left to the gate runs beside the gate, too.** A proof made ahead of the gate
 - a staged suite's sweep above that the helper runs whole, or any command that does not fit - leaves

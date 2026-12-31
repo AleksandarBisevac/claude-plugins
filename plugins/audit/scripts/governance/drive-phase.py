@@ -675,6 +675,15 @@ STEPS = {
         "rule": ("Started: wait for it to exit, then next. Killed or not "
                  "started: run the run: line --explain prints, in the "
                  "background.",)},
+    "dispatch-proof": {
+        "line": "dispatch drive-phase.py prove-beside %(task)s: the red-first "
+                "proof, made alone in the background",
+        "rule": (WRITER_RULE,)},
+    "wait-proof": {
+        "line": "wait %(task)s: the red-first proof was handed out at "
+                "%(since)s; no outcome written since",
+        "rule": ("Started: wait for it to exit, then next. Not started: run "
+                 "the run: line --explain prints, in the background.",)},
     "dispatch-base": {
         "line": "dispatch drive-phase.py base-run %(task)s: the base of red run "
                 "%(run)s, measured in the background",
@@ -1089,6 +1098,9 @@ STARTS_BY_STEP = {
     "wait-gate": ("a gate run", "the run's record"),
     "dispatch-base": ("a base measurement", "its progress and result records"),
     "wait-base": ("a base measurement", "its progress and result records"),
+    "dispatch-proof": ("a red-first proof",
+                       "its outcome on the writer's hand-out"),
+    "wait-proof": ("a red-first proof", "its outcome on the writer's hand-out"),
     "dispatch-wave": ("one process per member, each a session or a gate run",
                       "each member's record, and a session's files in its own "
                       "tree"),
@@ -10118,7 +10130,15 @@ def prove_and_hold(ctx, manifest, phase, task, when, tree=None, beside=False):
     says which do). A proof
     that no longer proves what the held one did, or that the helper will not
     grade, is `red_refused`. None, or the decision - or the stop spending the
-    gate could not note.
+    gate could not note - or the launch of the proof, or the wait on it.
+
+    A PROOF THAT RUNS THE HELPER IS NEVER MADE INSIDE `next`. It is launched
+    alone in the background (`launch_alone`, the verb `prove-beside` under a
+    mark of its own, `ALONE_FIELD`), `next` returns at once, and its outcome
+    is folded at the step after it exits, as a proof beside the gate is
+    (`alone_step`). What is made here runs no helper: a proof already held
+    over this tree, or one with no command to run (`writer_prove`'s
+    `not-attempted` and `could-not-prove` arms).
 
     `beside` says the caller is the step that may have launched a gate beside
     a proof for this writer round (`proof_step`). There a proof that does not
@@ -10130,12 +10150,177 @@ def prove_and_hold(ctx, manifest, phase, task, when, tree=None, beside=False):
     standing would be read back by the gate step after the writer's fix, and
     the run it started - over the tree the refusal sent back - would stand as
     the verdict on the new one."""
+    mark = read_beside(ctx, task, ALONE_FIELD)
+    if mark is not None:
+        said, folded, why = alone_step(ctx, task, mark)
+        if said is not None:
+            return said
+        # What the child made is this round's proof, as one made in the step
+        # was: it is not asked again here, held or refused.
+        if folded:
+            return None if why is None else refused_proof(ctx, task, why,
+                                                          beside)
+    if helper_owed(ctx, manifest, phase, task, tree):
+        return launch_alone(ctx, task, when, tree)
     why = proof_reading(ctx, manifest, phase, task, when, tree)
     if why is None:
         return None
+    return refused_proof(ctx, task, why, beside)
+
+
+def refused_proof(ctx, task, why, beside=False):
+    """`red_refused` over `why`, with any gate launch standing for the task
+    spent first under `beside` (`prove_and_hold` says why); the stop a spend
+    that could not be noted is, instead."""
     stop = (spend_beside_gate(ctx, task)
             if beside and isinstance(read_launch(ctx, task), dict) else None)
     return red_refused(ctx, task, why) if stop is None else stop
+
+
+def helper_owed(ctx, manifest, phase, task, tree=None):
+    """Whether making `task`'s proof now would run the helper: a proof is
+    owed (`proof_owed`) and a command derives to run it over
+    (`writer_test_command`) - with none, `writer_prove` answers in the step
+    without a process."""
+    if not proof_owed(ctx, task, tree):
+        return False
+    cmd, _basis = writer_test_command(manifest, phase, task,
+                                      suite_project(ctx, tree))
+    return cmd is not None
+
+
+# --- the red-first proof alone in the background ------------------------------------
+# A proof that cannot go beside the gate (`beside_reading` says why) is still not
+# made inside `next`: it is launched alone, as the child the beside launch starts
+# (`prove-beside`), under a mark of its own on the writer's hand-out, and the step
+# after its exit folds what it left. Its command runs at its own width - no gate
+# shares the cores - and its fix leg is left to the gate where the gate may stand
+# for it (`proof_outcome`'s `by_gate`), as a proof made in the step left it.
+ALONE_FIELD = "proofAlone"
+
+
+def round_seq(ctx, task):
+    """The seq of `task`'s newest writer dispatch, or None with none handed
+    out: the round a proof launched now is made for."""
+    dispatches = writer_state(ctx, task).get("dispatches") or []
+    return dispatches[-1].get("seq") if dispatches else None
+
+
+def alone_mark(ctx, task):
+    """The mark of a proof launched alone for `task`'s current writer round,
+    else None - a mark of an older round is dropped unread here, so the
+    caller goes on as if none had been launched."""
+    mark = read_beside(ctx, task, ALONE_FIELD)
+    if mark is not None and mark.get("seq") != round_seq(ctx, task):
+        keep_beside(ctx, task, None, ALONE_FIELD)
+        return None
+    return mark
+
+
+def launch_alone(ctx, task, when, tree=None):
+    """Mark the proof `task`'s round owes as launched alone - the token, the
+    moment, the round, `when` it is asked and the member's `tree` - and print
+    its dispatch, the child's `run:` line the one line. The mark is written
+    before the print."""
+    token = launch_token()
+    keep_beside(ctx, task, {"launch": token, "at": _utc_stamp(),
+                            "seq": round_seq(ctx, task), "when": when,
+                            "head": tree_head(ctx, tree),
+                            "memberTree": tree or None}, ALONE_FIELD)
+    ctx["did"].append("%s: red-first proof launched alone in the background, "
+                      "in its own throwaway tree at HEAD" % (task["id"],))
+    return alone_said(ctx, task["id"], proof_argv(ctx, task, token))
+
+
+def alone_said(ctx, task_id, argv):
+    """The dispatch of `task_id`'s red-first proof launched alone, `argv` -
+    the child's command - its one `run:` line."""
+    return background_dispatch(
+        "dispatch-proof", task_id, argv,
+        step_text("dispatch-proof", task=task_id),
+        "the red-first proof of %s, made alone in the background" % (task_id,))
+
+
+def alone_step(ctx, task, mark):
+    """`(print, folded, why)` over the mark of a proof launched alone:
+    `(wait, False, None)` while its child runs or was never started.
+    `folded` says the child finished, `why` its refusal or None for a proof
+    it held; a child that left nothing, and a mark of another writer round
+    or another HEAD, fold nothing, and the proof is launched again.
+
+    A REFUSAL IS KEPT FOR ITS ROUND. The mark of a held proof is dropped once
+    folded; a refusal's stays, marked `folded`, so every later step of the
+    same writer round at the same HEAD asks the same decision again without
+    a second child - which is what lets an answer meet it (`answer_meets`):
+    each answer to it starts another round or blocks the task, and the next
+    round's seq drops the mark."""
+    if mark.get("seq") != round_seq(ctx, task) or (
+            mark.get("folded") and mark.get("head")
+            != tree_head(ctx, mark.get("memberTree") or None)):
+        keep_beside(ctx, task, None, ALONE_FIELD)
+        return None, False, None
+    if mark.get("folded"):
+        return None, True, str(mark.get("refused"))
+    if mark.get("done") is not True:
+        if not mark.get("started") or _locks.pid_alive(mark.get("pid")):
+            return alone_wait(ctx, task, mark), False, None
+        keep_beside(ctx, task, None, ALONE_FIELD)
+        warn(ctx, "%s: the red-first proof launched alone in the background "
+                  "left no result - its child (pid %s) ended before it wrote "
+                  "one; launched again" % (task["id"], mark.get("pid")))
+        return None, False, None
+    refused = str(mark["refused"]) if mark.get("refused") else None
+    keep_beside(ctx, task, None if refused is None else dict(mark, folded=True),
+                ALONE_FIELD)
+    ctx["did"].extend(str(d) for d in mark.get("did") or [])
+    # The child kept its proof stage on the hand-out; this step carries it.
+    queue_kept_stages(ctx, task, writer_state(ctx, task))
+    return None, True, refused
+
+
+def alone_wait(ctx, task, mark):
+    """The wait on a proof launched alone that has written no outcome: its
+    `run:` line printed again - in the plain print too while no child marked
+    it started, so a main loop that never ran it can."""
+    return alone_wait_said(ctx, task["id"], proof_argv(ctx, task, mark.get("launch")),
+                           mark.get("at"), mark.get("pid")
+                           if mark.get("started") else None)
+
+
+def alone_wait_said(ctx, task_id, argv, since, pid=None):
+    """The wait on `task_id`'s proof launched alone at `since`, its command
+    `argv`; `pid` the child's when one marked it started, else None."""
+    lines = step_text("wait-proof", task=task_id, since=since)
+    said = ("started: its child (pid %s) is running" % (pid,)
+            if pid is not None else "not started: no child has marked it started")
+    return background_wait(
+        "wait-proof", task_id, lines[:1] + ["  %s" % (said,)] + lines[1:],
+        "no outcome from the red-first proof of %s since %s" % (task_id, since),
+        "wait for the proof to exit, then next %s --signal" % (drive_target(ctx),),
+        argv, show=pid is None)
+
+
+def prove_alone(ctx, manifest, phase, task, mark):
+    """`(code, text)` for `prove-beside` over the mark `launch_alone` wrote:
+    the proof made and held as the step made it, at its command's own width
+    and in the member's tree when the mark names one, its outcome kept on
+    the mark for the next step to fold (`alone_step`). It decides nothing.
+    E_OK when the proof is held, E_STOPPED when it did not hold."""
+    ctx.setdefault("did", [])
+    mark = dict(mark, started=_utc_stamp(), pid=os.getpid())
+    keep_beside(ctx, task, mark, ALONE_FIELD)
+    why = proof_reading(ctx, manifest, phase, task,
+                        mark.get("when") or "in the background",
+                        mark.get("memberTree") or None)
+    keep_beside(ctx, task, dict(mark, done=True, refused=why,
+                                ended=_utc_stamp(), did=list(ctx["did"])),
+                ALONE_FIELD)
+    if why is None:
+        return E_OK, ("%s %s: red-first proof of %s held in the background"
+                      % (PREFIX, ctx["phase"], task["id"]))
+    return _stop_text(ctx, "verb-refusal", (
+        "%s %s: the red-first proof of %s did not hold - %s"
+        % (PREFIX, ctx["phase"], task["id"], _clip(why, 300))))
 
 
 def proof_owed(ctx, task, tree=None):
@@ -11009,7 +11194,8 @@ def beside_fits(cmd, gate_commands=(), environ=None, cpus=None):
 def beside_due(ctx, manifest, phase, task, tree=None):
     """Why the task's gate goes to the background, when the proof the writer's
     round owes may be launched beside it (`launch_beside`); else None, and the
-    proof is made in this step, ahead of the gate, as it always was.
+    proof runs ahead of the gate, launched alone in the background when it
+    runs the helper (`prove_and_hold`).
 
     BESIDE ONLY WHERE NOTHING BUT THE SCHEDULE MOVES: a serial step under
     `auto` (`auto_run` is what stops the gate when the proof does not hold); a
@@ -11033,9 +11219,9 @@ def beside_due(ctx, manifest, phase, task, tree=None):
 
 def beside_reading(ctx, manifest, phase, task, tree=None):
     """`(why, None)` - `beside_due`'s answer when the proof goes beside the
-    gate - or `(None, ahead)`, `ahead` the reason it is made in this step
+    gate - or `(None, ahead)`, `ahead` the reason it runs ahead of the gate
     instead, None when nothing is worth saying: not under `auto`, whose `next`
-    schedule always makes it here, or no helper run owed at all."""
+    schedule always runs it ahead, or no helper run owed at all."""
     if not ctx.get("auto"):
         return None, None
     if not proof_owed(ctx, task, tree):
@@ -11109,7 +11295,7 @@ def proof_ahead(ctx, task, reason, leg="proof", where=None, printed=False):
 
 
 # Where a proof launched beside the gate is made when its child did not hold it.
-MADE_IN_STEP = "made in this step"
+MADE_ALONE = "made alone in the background"
 
 
 def proof_argv(ctx, task, token):
@@ -11135,7 +11321,9 @@ def launch_beside(ctx, phase, task, seq, when, why):
 def proof_step(ctx, manifest, phase, task, seq, when, tree=None):
     """The red-first proof writer dispatch `seq` owes: read back from the child
     launched beside the gate when one was (`prove_beside`), launched beside the
-    gate when it may be (`beside_due`), else made here (`prove_and_hold`).
+    gate when it may be (`beside_due`), else made by `prove_and_hold` - which
+    launches one that runs the helper alone in the background ("made here"
+    below means that).
     None once the proof is held, else the decision or the launch's print.
 
     A CHILD THAT DID NOT HOLD ASKS WHAT A PROOF MADE HERE ASKS: `red_refused`
@@ -11166,7 +11354,14 @@ def proof_step(ctx, manifest, phase, task, seq, when, tree=None):
     kept. One whose child is gone ended before it wrote an outcome, and its
     exit halted the gate as a refusal's does, so the gate is spent the same
     way, the proof made here, and the next step launches the gate afresh. A
-    mark of another dispatch is dropped unread."""
+    mark of another dispatch is dropped unread.
+
+    "MADE HERE" IS `prove_and_hold`, WHICH RUNS NO HELPER IN THE STEP: a proof
+    that runs one is launched alone in the background (`launch_alone`) and
+    folded once its child exits, so a proof launched alone is read first, and
+    nothing is launched beside the gate while it is out."""
+    if alone_mark(ctx, task) is not None:
+        return prove_and_hold(ctx, manifest, phase, task, when, tree, beside=True)
     mark = read_beside(ctx, task)
     if isinstance(mark, dict) and mark.get("seq") == seq \
             and mark.get("done") is not True and mark.get("started") \
@@ -11182,13 +11377,13 @@ def proof_step(ctx, manifest, phase, task, seq, when, tree=None):
             if mark.get("left"):
                 proof_ahead(ctx, task, "its run beside the gate was not held "
                             "and is made at the command's own width: %s"
-                            % (mark["left"],), where=MADE_IN_STEP)
+                            % (mark["left"],), where=MADE_ALONE)
             return prove_and_hold(ctx, manifest, phase, task, when, tree,
                                   beside=True)
         if not done and not mark.get("started"):
             proof_ahead(ctx, task, "the proof launched beside the gate never "
                         "started; the gate's launch is left as it is unless "
-                        "the proof does not hold", where=MADE_IN_STEP)
+                        "the proof does not hold", where=MADE_ALONE)
             return prove_and_hold(ctx, manifest, phase, task, when, tree,
                                   beside=True)
         stop = spend_beside_gate(ctx, task)
@@ -11198,8 +11393,8 @@ def proof_step(ctx, manifest, phase, task, seq, when, tree=None):
             gone = ("its child (pid %s) ended before it wrote a result; the "
                     "gate is launched again after it" % (mark.get("pid"),))
             warn(ctx, "%s: the red-first proof launched beside the gate left no "
-                      "result - %s; made here instead" % (task["id"], gone))
-            proof_ahead(ctx, task, gone, where=MADE_IN_STEP, printed=True)
+                      "result - %s; launched alone instead" % (task["id"], gone))
+            proof_ahead(ctx, task, gone, where=MADE_ALONE, printed=True)
             return prove_and_hold(ctx, manifest, phase, task, when, tree,
                                   beside=True)
         return red_refused(ctx, task, str(mark["refused"]))
@@ -11271,6 +11466,12 @@ def prove_beside(ctx, task_id, token):
     if task is None:
         return E_USAGE, "%s %s: no task %s" % (PREFIX, ctx["phase"], task_id)
     mark = read_beside(ctx, task)
+    alone = read_beside(ctx, task, ALONE_FIELD)
+    if not (isinstance(mark, dict) and mark.get("launch") == token
+            and mark.get("done") is not True) \
+            and isinstance(alone, dict) and alone.get("launch") == token \
+            and alone.get("done") is not True:
+        return prove_alone(ctx, manifest, phase, task, alone)
     if not (isinstance(mark, dict) and mark.get("launch") == token
             and mark.get("done") is not True):
         return E_USAGE, ("%s %s: no red-first proof of %s is launched beside its "
@@ -14077,6 +14278,15 @@ def settle_aside(ctx, phase, task, paths, code, text):
     stop = prove_and_hold(ctx, manifest, phase_now, task_now,
                           "after the set-aside")
     if stop is not None:
+        # A proof sent to the background leaves this step before the gate is
+        # measured again, so the rerun is noted on the start: the gate the
+        # advance reaches once the proof is folded measures the set-aside tree
+        # afresh rather than holding the run it replaced.
+        out = read_beside(ctx, task_now, ALONE_FIELD)
+        if out is not None and not out.get("folded"):
+            noted = ask_rerun(ctx, task_now)
+            if noted is not None:
+                return noted
         return stop
     measure_fresh(ctx, task_now)
     return gate_step(ctx, manifest, phase_now, task_now)
@@ -15574,6 +15784,17 @@ def advance(ctx, manifest, phase, task, tree=None):
     settled = writer_settle(ctx, manifest, phase, task, tree)
     if settled is not None:
         return settled
+    # A PROOF LAUNCHED ALONE IS FOLDED BEFORE ANYTHING READS THE PROOF, from
+    # whichever step launched it - the round's settle, the filing, a set-aside
+    # - so no filing and no commit goes past a proof still out or refused. A
+    # mark of an older writer round is dropped unread, and nothing launched.
+    alone = alone_mark(ctx, task)
+    if alone is not None:
+        stop = prove_and_hold(ctx, manifest, phase, task,
+                              alone.get("when") or "in the background", tree,
+                              beside=True)
+        if stop is not None:
+            return stop
     executor, problem = filed(ctx, task, "executor")
     if problem:
         return _stopped(ctx, "environment", problem)

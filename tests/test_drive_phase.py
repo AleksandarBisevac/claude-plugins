@@ -757,6 +757,9 @@ _GATE_DISPATCH = re.compile(r"^dispatch run-test-gate\.py (?:--task )?(\S+)")
 # `--role` (`writer` is the executor's seat) and the subject after `--task`.
 _SESSION_DISPATCH = re.compile(
     r"^dispatch run-agent-session\.py --role (\S+) --task (\S+)")
+# A red-first proof the drive launches alone in the background: its subject is
+# the task after the verb.
+_PROOF_DISPATCH = re.compile(r"^dispatch drive-phase\.py prove-beside (\S+):")
 
 
 def instruction(text):
@@ -773,6 +776,9 @@ def instruction(text):
         gate = _GATE_DISPATCH.match(line)
         if gate:
             return ("dispatch", "gate", gate.group(1))
+        proof = _PROOF_DISPATCH.match(line)
+        if proof:
+            return ("dispatch", "proof", proof.group(1))
         session = _SESSION_DISPATCH.match(line)
         if session:
             role = "executor" if session.group(1) == "writer" else "reviewer"
@@ -867,6 +873,16 @@ def drive(M, root, mpath, on_dispatch=None, cap=40, returns=None,
                     _signal_raw(M, root, mpath)
                     _c, block = _explain_of(M, root, mpath, tid)
                     ran, _out = _play_gate(root, _run_argv(block) or [])
+                    if ran is None:
+                        break
+                    continue
+                if role == "proof":
+                    # A proof the drive launched alone is run to its end, as
+                    # the orchestrator's background Bash runs it, and `next`
+                    # folds what it left; it is no agent dispatch either.
+                    _signal_raw(M, root, mpath)
+                    _c, block = _explain_of(M, root, mpath, tid)
+                    ran, _out = _play_proof(M, root, _run_argv(block) or [])
                     if ran is None:
                         break
                     continue
@@ -1350,6 +1366,50 @@ def _signal_raw(M, root, mpath, *extra):
     return code, "\n".join(said)
 
 
+# The proof the drive launched alone, in either print: the signal line's
+# basis, or the plain print's dispatch line.
+_ALONE_PROOF = re.compile(
+    r"the red-first proof of (\S+), made alone in the background"
+    r"|^dispatch drive-phase\.py prove-beside (\S+):", re.M)
+
+
+def _alone_proof_task(text):
+    """The task whose red-first proof `text` launches alone, else None."""
+    found = _ALONE_PROOF.search(text or "")
+    return (found.group(1) or found.group(2)) if found else None
+
+
+def _dispatch_subject(text):
+    """The subject a signal line dispatches (`audit P1 dispatch P1.1 ...`),
+    else None - its basis may be clipped, the subject never is."""
+    head = (text or "").split(" | ", 1)[0].split()
+    return head[3] if len(head) >= 4 and head[2] == "dispatch" else None
+
+
+def _past_alone_proof(M, root, mpath, code, text, again):
+    """`(code, text)` past a red-first proof the print launched alone: its
+    `run:` line run to its end in `M`, as the orchestrator's background Bash
+    runs it, and `again()` - the same `next` the case took - taken for the
+    step that folds it. A case about what follows the proof reads that step;
+    the `pba` cases read the launch itself. Bounded, and a print whose `run:`
+    line is not the proof alone is left as it came."""
+    for _round in range(3):
+        task = (_alone_proof_task(text) or _dispatch_subject(text)) \
+            if code == 0 else None
+        if task is None:
+            break
+        _c, block = _explain_of(M, root, mpath, task)
+        runs = [shlex.split(ln[len("run: "):]) for ln in block.splitlines()
+                if ln.startswith("run: ")]
+        if len(runs) != 1:
+            break
+        ran, _out = _play_proof(M, root, runs[0])
+        if ran is None:
+            break
+        code, text = again()
+    return code, text
+
+
 def _signal_steps(M, root, mpath, *extra):
     """`_signal_raw`, with a task gate the drive dispatches played as the
     orchestrator plays it - its `run:` line run to its end, then `next` again -
@@ -1360,6 +1420,8 @@ def _signal_steps(M, root, mpath, *extra):
     code, line = _signal_raw(M, root, mpath, *extra)
     blocks = []
     for _round in range(3):
+        code, line = _past_alone_proof(M, root, mpath, code, line,
+                                       lambda: _signal_raw(M, root, mpath))
         head = (line or "").split(" | ", 1)[0].split()
         if code != 0 or len(head) < 4 or head[2] != "dispatch" \
                 or "run-test-gate.py" not in line:
@@ -1376,6 +1438,8 @@ def _signal_steps(M, root, mpath, *extra):
         for argv in runs:
             _play_gate(root, argv)
         code, line = _signal_raw(M, root, mpath)
+    code, line = _past_alone_proof(M, root, mpath, code, line,
+                                   lambda: _signal_raw(M, root, mpath))
     return code, line, blocks
 
 
@@ -3334,6 +3398,20 @@ def _play_gate(root, argv, timeout=120):
                               capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=timeout)
     return done.returncode, done.stdout + done.stderr
+
+
+def _play_proof(M, root, argv):
+    """Run a printed red-first proof command - the drive's `prove-beside` over
+    a proof it launched alone - in `M` itself, under the drive's session, so
+    the verbs it calls are the ones the case stubbed: `(code, output)`. Any
+    other command is refused as `(None, why)`, as `_play_gate` refuses one."""
+    if len(argv) < 3 or os.path.basename(argv[1]) != "drive-phase.py" \
+            or argv[2] != M.PROOF_VERB:
+        return None, "not a proof command, so not run: %r" % (argv[:3],)
+    with _Env(root):
+        said = []
+        code = M.main(list(argv[2:]), out=said.append)
+    return code, "\n".join(said)
 
 
 def _measured_rows(root, mpath, task_id):
@@ -7535,7 +7613,8 @@ def _writer_refused_cases(check, M, bindir, log):
           "the writer path asks red-refused-writer rather than stopping, files "
           "nothing, and resume sends the helper's words to the session that "
           "wrote it: %r" % ((code_p, line_p, resumed_code, resumed, fed_text[:200]),),
-          code_p == 0 and "red-refused-writer" in line_p and " stop " not in line_p
+          code_p == 0 and "red-refused-writer" in line_p
+          and line_p.split()[2:3] != ["stop"]
           and _filed_body(mpath_p, "P1.1") is None
           and _flag(again, "--resume") == WRITER_SESSION
           and "red-first" in fed_text)
@@ -12617,13 +12696,11 @@ def _next(M, root, mpath, *extra):
     """`(code, text)` of one `next` with `extra` flags, a did-line the print
     fitted to the bound read whole (`_whole_did`); a case about the print's
     size reads a print `fitted_did` leaves whole (sp2) or `drive`'s `raw`.
-    Past the per-task reviews `_past_task_reviews` plays."""
-    with _Env(root):
-        said = []
-        code = M.main(["next", PHASE, mpath, "--project-dir", root] + list(extra),
-                      out=said.append)
-    return _past_task_reviews(M, root, mpath, code, _whole_did(
-        root, _above_change_line("\n".join(said))), keep=True)
+    Past a proof launched alone (`_past_alone_proof`) and the per-task reviews
+    `_past_task_reviews` plays."""
+    code, text = _past_alone_proof(M, root, mpath, *_next_plain(M, root, mpath, *extra),
+                                   again=lambda: _next_plain(M, root, mpath))
+    return _past_task_reviews(M, root, mpath, code, text, keep=True)
 
 
 def _above_change_line(text):
@@ -12636,8 +12713,9 @@ def _above_change_line(text):
 
 
 def _next_plain(M, root, mpath, *extra):
-    """`_next` with no per-task review played: one `next`, read whole, for a case
-    that steps the drive by hand and files each review itself."""
+    """`_next` with no per-task review and no proof played: one `next`, read
+    whole, for a case that steps the drive by hand and files each review
+    itself."""
     with _Env(root):
         said = []
         code = M.main(["next", PHASE, mpath, "--project-dir", root] + list(extra),
@@ -14273,13 +14351,18 @@ def _next_wave(M, root, mpath, by_submit=False, play=True, keep=False):
     """`(code, text)` of one plain `next`, a did-line the print fitted to the
     bound read whole from what `--explain` keeps (`_whole_did`), past the
     per-task reviews `_past_task_reviews` plays."""
-    said = []
-    with _Env(root):
-        code = M.main(["next", PHASE, mpath, "--project-dir", root], out=said.append)
-    return _past_task_reviews(M, root, mpath, code,
-                              _whole_did(root, "\n".join(said)), keep=keep,
-                              by_submit=by_submit) if play else (
-        code, _whole_did(root, "\n".join(said)))
+    def once():
+        said = []
+        with _Env(root):
+            ran = M.main(["next", PHASE, mpath, "--project-dir", root],
+                         out=said.append)
+        return ran, _whole_did(root, "\n".join(said))
+    code, text = once()
+    if not play:
+        return code, text
+    code, text = _past_alone_proof(M, root, mpath, code, text, once)
+    return _past_task_reviews(M, root, mpath, code, text, keep=keep,
+                              by_submit=by_submit)
 
 
 def _phase_keyed(root):
@@ -20542,6 +20625,13 @@ def _signal_corpus(M, mpath):
                  "/a/long/manifest/path/plan.json", "P125", "--task", "P125.55-0h5",
                  "--record", "--project-dir", "/a/long/project/path"]
     out.append(("dispatch-gate", M.gate_said(ctx, "P125.55-0h5", gate_argv), {}))
+    proof_argv = ["python3", "/a/long/plugin/path/" * 8 + "drive-phase.py",
+                  "prove-beside", "P125.55-0h5", "20261014T182420Z-" + "f" * 40]
+    out.append(("dispatch-proof", M.alone_said(ctx, "P125.55-0h5", proof_argv), {}))
+    out.append(("wait-proof", M.alone_wait_said(
+        ctx, "P125.55-0h5", proof_argv, "2026-10-14T18:24:20Z"), {}))
+    out.append(("wait-proof", M.alone_wait_said(
+        ctx, "P125.55-0h5", proof_argv, "2026-10-14T18:24:20Z", pid=4242), {}))
     out.append(("wait-gate", M.gate_wait_said(
         ctx, "P125.55-0h5", "2026-10-14T18:24:20Z", gate_argv), {}))
     base_argv = ["python3", "/a/long/plugin/path/" * 8 + "drive-phase.py",
@@ -25738,6 +25828,24 @@ def _caught(call, *args, **kwargs):
         return ("raised", "%s: %s" % (type(exc).__name__, exc))
 
 
+def _alone(M, call, ctx, plan, phase, task, *rest, **kwargs):
+    """`_caught(call, ctx, plan, phase, task, ...)` - `prove_and_hold` or
+    `proof_step` - with a proof it launched alone in the background played as
+    the orchestrator plays it: its child (`prove_alone`) run to its end under
+    a context of its own, then the same call made again, which folds what the
+    child left. A call that launched no such proof is returned as it is."""
+    out = _caught(call, ctx, plan, phase, task, *rest, **kwargs)
+    mark = M.read_beside(ctx, task, M.ALONE_FIELD)
+    if not (isinstance(out, dict) and isinstance(mark, dict)
+            and (out.get("signal") or {}).get("step") == "dispatch-proof"):
+        return out
+    child = dict((k, v) for k, v in ctx.items()
+                 if k not in ("did", "log", "timing", "auto", "warnings"))
+    child.update(did=[], log=[])
+    _caught(M.prove_alone, child, plan, phase, task, mark)
+    return _caught(call, ctx, plan, phase, task, *rest, **kwargs)
+
+
 def _step_task(tid="P1.1", **extra):
     """A task in progress under one start, its gate `true`."""
     task_u = {"id": tid, "title": "task %s" % (tid,), "status": "in_progress",
@@ -27444,7 +27552,7 @@ def _proof_stage_units(check):
         M.run_verb, _calls = _verb_rig({("stamp-verification.py", "red"): answer})
         _memory_writer(M)
         ctx = _step_ctx()
-        out = _caught(M.prove_and_hold, ctx, plan_u, phase, task_u,
+        out = _alone(M, M.prove_and_hold, ctx, plan_u, phase, task_u,
                       "round 1")
         results[name] = (out, _proof_stages(ctx),
                          ((ctx.get("timing") or {}).get("P1.1") or {}).get("seen"))
@@ -27482,7 +27590,7 @@ def _proof_stage_units(check):
     M.writer_test_command = lambda manifest, phase_, task_, project=None: (None, None)
     M.run_verb, calls_u = _verb_rig()
     ctx_u = _step_ctx()
-    _caught(M.prove_and_hold, ctx_u, plan_u, phase, unowed, "r")
+    _alone(M, M.prove_and_hold, ctx_u, plan_u, phase, unowed, "r")
     check("pq5 ALLOW: a task that owes no proof runs no helper and queues no "
           "stage: %r" % ((_scripts(calls_u), _proof_stages(ctx_u)),),
           _proof_stages(ctx_u) == [] and ("stamp-verification.py", "red")
@@ -27623,7 +27731,7 @@ def _comment_only_reproof_units(check, M):
                          "testCode": held_code}
         M.keep_writer(_step_ctx(), task_u, "writer", held)
         ctx = _step_ctx()
-        out = _caught(M.prove_and_hold, ctx, plan_u, phase, task_u,
+        out = _alone(M, M.prove_and_hold, ctx, plan_u, phase, task_u,
                       "resume round 2")
         # The note's text reaches the verb on stdin (`--text -`).
         notes = [" ".join(a) + " " + str(i or "") for s, a, i in calls
@@ -27653,6 +27761,319 @@ def _comment_only_reproof_units(check, M):
           and "test files changed" in notes_k[0]
           and "task leg ran" in notes_k[0]
           and not any(said in d for d in did_k))
+
+
+def _proof_alone_units(check):
+    """A RED-FIRST PROOF THAT RUNS THE HELPER IS NEVER MADE INSIDE `next`
+    (`pba` cases). Where it cannot go beside the gate - here under `next`,
+    which never launches one beside - `prove_and_hold` launches it alone in
+    the background (`launch_alone`) and returns at once; the step after its
+    child (`prove_alone`) exits folds what the child left, held or refused,
+    exactly the decision `red_refused` asks over the same reading."""
+    M, why = _unit_driver("drive_phase_proof_alone")
+    check("pba0 the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    rel = "tests/test_mine.py"
+    task_u = _step_task(files=["src/mine.py", rel], tests={
+        "mode": "tdd", "add": [rel + ": new1"], "gate": ["true"],
+        "expectRedFirst": True})
+    phase = _step_phase([task_u])
+    plan_u = _step_plan(phase)
+    M.writer_test_command = lambda manifest, phase_, task_, project=None: (
+        ["true"], None)
+    M.tree_head = lambda ctx, tree=None: "abc1234"
+    M.tree_since_proof = lambda ctx, task_, tree=None: ([], [])
+    M.wave_row = lambda ctx, action, summary, details: None
+    M.run_verb, calls = _verb_rig({
+        ("stamp-verification.py", "red"): (0, _PROOF_PAYLOAD, "")})
+    _memory_writer(M)
+    ctx = _step_ctx()
+    out = _caught(M.prove_and_hold, ctx, plan_u, phase, task_u, "round 1")
+    sig = (out.get("signal") or {}) if isinstance(out, dict) else {}
+    runs = list(sig.get("runs") or [])
+    mark = M.read_beside(ctx, task_u, M.ALONE_FIELD) or {}
+    check("pba1 a due proof under `next` runs no helper in the step: it is one "
+          "dispatch-proof whose one run: line is the child under the mark's "
+          "token, the mark naming the round and when it was asked: %r"
+          % ((sig.get("step"), runs, mark, _red_argv(calls)),),
+          sig.get("step") == "dispatch-proof" and len(runs) == 1
+          and M.PROOF_VERB in runs[0] and mark.get("launch")
+          and runs[0].endswith(mark["launch"]) and mark.get("when") == "round 1"
+          and "seq" in mark and _red_argv(calls) == []
+          and M.SIGNAL_VERBS.get("dispatch-proof") == "dispatch")
+    again = _caught(M.prove_and_hold, ctx, plan_u, phase, task_u, "round 1")
+    asig = (again.get("signal") or {}) if isinstance(again, dict) else {}
+    check("pba2 a proof handed out and never started is waited on, its run: "
+          "line printed again in the plain print too, and nothing launched "
+          "twice: %r" % ((asig.get("step"), asig.get("runs"), asig.get("shows")),),
+          asig.get("step") == "wait-proof" and asig.get("runs") == runs
+          and asig.get("shows") == runs and _red_argv(calls) == []
+          and (M.read_beside(ctx, task_u, M.ALONE_FIELD) or {}).get("launch")
+          == mark["launch"])
+    M.keep_beside(ctx, task_u, dict(mark, started="t", pid=os.getpid()),
+                  M.ALONE_FIELD)
+    alive = _caught(M.prove_and_hold, ctx, plan_u, phase, task_u, "round 1")
+    lsig = (alive.get("signal") or {}) if isinstance(alive, dict) else {}
+    check("pba3 a proof whose child still runs is waited on, the run: line not "
+          "in the plain print: %r" % ((lsig.get("step"), lsig.get("shows")),),
+          lsig.get("step") == "wait-proof" and not lsig.get("shows"))
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    M.keep_beside(ctx, task_u, dict(mark, started="t", pid=gone.pid),
+                  M.ALONE_FIELD)
+    ctx_g = _step_ctx()
+    relaunched = _caught(M.prove_and_hold, ctx_g, plan_u, phase, task_u,
+                         "round 1")
+    rsig = (relaunched.get("signal") or {}) if isinstance(relaunched, dict) else {}
+    fresh = M.read_beside(ctx_g, task_u, M.ALONE_FIELD) or {}
+    check("pba4 a child that started and is gone with no outcome is warned of "
+          "and the proof launched again under a new token: %r"
+          % ((rsig.get("step"), fresh.get("launch"), ctx_g.get("warnings")),),
+          rsig.get("step") == "dispatch-proof" and fresh.get("launch")
+          and fresh["launch"] != mark["launch"]
+          and any("left no result" in w for w in ctx_g.get("warnings") or []))
+    child = _step_ctx()
+    code, _text = _caught(M.prove_alone, child, plan_u, phase, task_u,
+                          fresh) or (None, None)
+    done = M.read_beside(ctx_g, task_u, M.ALONE_FIELD) or {}
+    ctx_f = _step_ctx()
+    folded = _caught(M.prove_and_hold, ctx_f, plan_u, phase, task_u, "round 1")
+    held = (M.writer_state(ctx_f, task_u).get("proof") or {}).get("block") or {}
+    check("pba5 the child makes the proof once, holds it and marks itself done "
+          "with its did-lines; the step after it folds the mark - no helper "
+          "asked again, the mark dropped, the child's lines carried, its proof "
+          "stage queued on this step: %r"
+          % ((code, done.get("done"), folded, len(_red_argv(calls)),
+              held.get("status"), ctx_f["did"]),),
+          code == M.E_OK and done.get("done") is True and done.get("pid")
+          and folded is None and len(_red_argv(calls)) == 1
+          and held.get("status") == "proved"
+          and M.read_beside(ctx_f, task_u, M.ALONE_FIELD) is None
+          and any(d.startswith("red-first proved") for d in ctx_f["did"])
+          and len(_proof_stages(ctx_f)) == 1)
+    # THE REFUSAL: a child the helper refused leaves the decision a proof made
+    # in the step asked, word for word.
+    refusal = (2, "", "refused: tests/test_mine.py is not in the tree\n")
+    M.run_verb, calls = _verb_rig({("stamp-verification.py", "red"): refusal})
+    _memory_writer(M)
+    del M.computed[:]
+    M.proof_reading(_step_ctx(), plan_u, phase, task_u, "round 1")
+    _memory_writer(M)
+    step_ctx = _step_ctx()
+    _caught(M.red_refused, step_ctx, task_u, M.proof_reading(
+        step_ctx, plan_u, phase, task_u, "round 1"))
+    today = [(d.get("decision"), d.get("why")) for d in M.computed]
+    _memory_writer(M)
+    del M.computed[:]
+    ctx_r = _step_ctx()
+    _caught(M.prove_and_hold, ctx_r, plan_u, phase, task_u, "round 1")
+    rmark = M.read_beside(ctx_r, task_u, M.ALONE_FIELD) or {}
+    rcode, _t = _caught(M.prove_alone, _step_ctx(), plan_u, phase, task_u,
+                        rmark) or (None, None)
+    _caught(M.prove_and_hold, _step_ctx(), plan_u, phase, task_u, "round 1")
+    alone = [(d.get("decision"), d.get("why")) for d in M.computed]
+    check("pba6 a child whose proof did not hold exits non-zero and the step "
+          "after it asks exactly the decision `red_refused` asks over the same reading: "
+          "%r" % ((today[-1:], alone, rcode),),
+          today and alone == today[-1:] and rcode == M.E_STOPPED
+          and alone[0][0] in ("red-refused", "red-refused-writer"))
+    # A task with no command to run is answered in the step: nothing to launch.
+    M.writer_test_command = lambda manifest, phase_, task_, project=None: (
+        None, None)
+    M.run_verb, calls = _verb_rig()
+    _memory_writer(M)
+    ctx_n = _step_ctx()
+    unowed = _step_task(tests={"mode": "gate-only", "add": [], "gate": ["true"],
+                               "expectRedFirst": False})
+    plain = _caught(M.prove_and_hold, ctx_n, plan_u, phase, unowed, "round 1")
+    block = (M.writer_state(ctx_n, unowed).get("proof") or {}).get("block") or {}
+    check("pba7 THE TWIN: a proof with no command to run starts no process - "
+          "it is answered in the step, nothing launched: %r"
+          % ((plain, block.get("status"),
+              M.read_beside(ctx_n, unowed, M.ALONE_FIELD)),),
+          plain is None and block.get("status") == "not-attempted"
+          and M.read_beside(ctx_n, unowed, M.ALONE_FIELD) is None
+          and _red_argv(calls) == [])
+    # A mark of an older writer round is dropped unread, and the proof this
+    # round owes is launched.
+    M.writer_test_command = lambda manifest, phase_, task_, project=None: (
+        ["true"], None)
+    kept = _memory_writer(M)
+    kept[("P1.1", "writer")] = {"dispatches": [{"seq": 2, "record": "r"}]}
+    ctx_o = _step_ctx()
+    M.keep_beside(ctx_o, task_u, {"launch": "OLD", "seq": 1, "done": True,
+                                  "refused": "an older round's refusal"},
+                  M.ALONE_FIELD)
+    del M.computed[:]
+    older = _caught(M.prove_and_hold, ctx_o, plan_u, phase, task_u, "round 2")
+    osig = (older.get("signal") or {}) if isinstance(older, dict) else {}
+    check("pba8 a mark of an older writer round is dropped unread - its refusal "
+          "asks nothing - and this round's proof is launched: %r"
+          % ((osig.get("step"), M.computed,
+              M.read_beside(ctx_o, task_u, M.ALONE_FIELD)),),
+          osig.get("step") == "dispatch-proof" and not M.computed
+          and (M.read_beside(ctx_o, task_u, M.ALONE_FIELD) or {}).get("seq") == 2)
+    # Under `auto`, a proof launched alone is read before anything is
+    # launched beside the gate.
+    M.beside_due = lambda *a, **k: "it would go beside"
+    stepped = _caught(M.proof_step, _step_ctx(auto=True), plan_u, phase, task_u,
+                      2, "round 2")
+    ssig = (stepped.get("signal") or {}) if isinstance(stepped, dict) else {}
+    check("pba9 a step that finds a proof out alone waits on it and launches "
+          "nothing beside the gate: %r" % ((ssig.get("step"), ssig.get("runs")),),
+          ssig.get("step") == "wait-proof"
+          and not any("run-test-gate.py" in r for r in ssig.get("runs") or []))
+    # The child in a member's tree proves there.
+    seen = []
+    M.proof_reading = lambda ctx_, manifest, phase_, task_, when, tree=None, \
+        by_gate=True: seen.append(tree)
+    _caught(M.prove_alone, _step_ctx(), plan_u, phase, task_u,
+            {"launch": "T", "seq": 2, "when": "round 2",
+             "memberTree": "/trees/P1.1"})
+    check("pba10 the child of a wave member's proof makes it in the member's "
+          "tree the mark names: %r" % (seen,), seen == ["/trees/P1.1"])
+    _proof_alone_folded_first(check)
+    _proof_alone_set_aside(check)
+    _proof_alone_kept(check)
+
+
+def _proof_alone_kept(check):
+    """`pba13`: a refusal folded from a proof launched alone is asked again by
+    every later step of the same writer round at the same HEAD, with no
+    second child - so an answer given to it meets it; `pba13h`, THE TWIN: at
+    another HEAD the kept refusal is dropped and the proof launched again;
+    `pba13r`: a new writer round drops it the same way."""
+    M, _why = _unit_driver("drive_phase_pba13")
+    task_u = _step_task(files=["src/mine.py", "tests/test_mine.py"], tests={
+        "mode": "tdd", "add": ["tests/test_mine.py: new1"], "gate": ["true"],
+        "expectRedFirst": True})
+    phase = _step_phase([task_u])
+    plan_u = _step_plan(phase)
+    M.writer_test_command = lambda manifest, phase_, task_, project=None: (
+        ["true"], None)
+    heads = {"now": "abc1234"}
+    M.tree_head = lambda ctx, tree=None: heads["now"]
+    M.wave_row = lambda ctx, action, summary, details: None
+    M.run_verb, calls = _verb_rig()
+    kept = _memory_writer(M)
+    kept[("P1.1", "writer")] = {"dispatches": [{"seq": 1, "record": "r"}]}
+    ctx = _step_ctx()
+    M.keep_beside(ctx, task_u, {"launch": "T", "seq": 1, "done": True,
+                                "head": "abc1234", "refused": "no block",
+                                "did": ["child line"]}, M.ALONE_FIELD)
+    del M.computed[:]
+    first = _caught(M.prove_and_hold, ctx, plan_u, phase, task_u, "r")
+    ctx_2 = _step_ctx()
+    second = _caught(M.prove_and_hold, ctx_2, plan_u, phase, task_u, "r")
+    asked = [d.get("decision") for d in M.computed]
+    check("pba13 a folded refusal is asked again by the next step of its round "
+          "at the same HEAD, and no child is launched for it; the child's "
+          "lines are said once, by the step that folded them: %r"
+          % ((asked, first, second, ctx["did"], ctx_2["did"]),),
+          len(asked) == 2 and asked[0] == asked[1]
+          and "child line" in ctx["did"] and "child line" not in ctx_2["did"]
+          and asked[0] in ("red-refused", "red-refused-writer")
+          and not (isinstance(second, dict)
+                   and (second.get("signal") or {}).get("step") == "dispatch-proof"))
+    heads["now"] = "def5678"
+    moved = _caught(M.prove_and_hold, _step_ctx(), plan_u, phase, task_u, "r")
+    msig = (moved.get("signal") or {}) if isinstance(moved, dict) else {}
+    check("pba13h THE TWIN: at another HEAD the kept refusal is dropped and the "
+          "proof launched again: %r" % (msig.get("step"),),
+          msig.get("step") == "dispatch-proof")
+    M.keep_beside(ctx, task_u, {"launch": "T", "seq": 1, "done": True,
+                                "head": "def5678", "refused": "no block",
+                                "folded": True}, M.ALONE_FIELD)
+    kept[("P1.1", "writer")] = {"dispatches": [{"seq": 2, "record": "r"}]}
+    del M.computed[:]
+    fresh = _caught(M.prove_and_hold, _step_ctx(), plan_u, phase, task_u, "r")
+    fsig = (fresh.get("signal") or {}) if isinstance(fresh, dict) else {}
+    check("pba13r a new writer round drops the kept refusal unread and launches "
+          "its own proof: %r" % ((fsig.get("step"), M.computed),),
+          fsig.get("step") == "dispatch-proof" and not M.computed)
+
+
+def _proof_alone_folded_first(check):
+    """`pba11`: a proof launched alone by a step past the round's settle - the
+    filing, a set-aside - is folded by `advance` before anything reads the
+    proof, so a refusal it left is asked before the filing and the commit;
+    `pba11t`, THE TWIN: a mark of an older writer round is dropped there
+    unread, and the advance goes on to what it would ask without one."""
+    got = {}
+    for case, seq in (("pba11", 1), ("pba11t", 0)):
+        M, _why = _unit_driver("drive_phase_%s" % (case,))
+        task_u = _step_task()
+        phase = _step_phase([task_u])
+        calls = _step_rig(M, phase)
+        kept = _memory_writer(M)
+        kept[("P1.1", "writer")] = {"dispatches": [{"seq": 1, "record": "r"}]}
+        ctx = _step_ctx()
+        M.keep_beside(ctx, task_u, {"launch": "T", "seq": seq, "done": True,
+                                    "refused": "the proof did not hold here",
+                                    "did": ["child line"]}, M.ALONE_FIELD)
+        del M.computed[:]
+        said = _caught(M.advance, ctx, _step_plan(phase), phase, task_u)
+        got[case] = ([d.get("decision") for d in M.computed],
+                     M.read_beside(ctx, task_u, M.ALONE_FIELD),
+                     [a[0] for s_, a, _i in calls if s_ == "audit-task.py"],
+                     said if not isinstance(said, dict) else said.get("kind"))
+    check("pba11 advance folds a proof launched alone before it reads the "
+          "proof: the refusal it left is the step's decision, the mark kept "
+          "folded for its round, nothing filed: %r" % (got["pba11"],),
+          got["pba11"][0][:1] in (["red-refused"], ["red-refused-writer"])
+          and (got["pba11"][1] or {}).get("folded") is True
+          and "file-return" not in got["pba11"][2])
+    check("pba11t THE TWIN: a mark of an older writer round is dropped unread "
+          "and asks nothing: %r" % (got["pba11t"],),
+          not any(d in ("red-refused", "red-refused-writer")
+                  for d in got["pba11t"][0])
+          and got["pba11t"][1] is None)
+
+
+def _proof_alone_set_aside(check):
+    """`pba12`: a set-aside whose proof goes to the background notes the gate's
+    rerun on the start before it leaves the step, so the gate the advance
+    reaches once the proof is folded measures the set-aside tree afresh;
+    `pba12t`, THE TWIN: a set-aside whose proof is held measures the gate in
+    the same step and notes no rerun, as before."""
+    got = {}
+    for case, launched in (("pba12", True), ("pba12t", False)):
+        M, _why = _unit_driver("drive_phase_%s" % (case,))
+        task_u = _step_task()
+        phase = _step_phase([task_u])
+        _step_rig(M, phase)
+        _memory_writer(M)
+        M.plugin_owned_paths = lambda ctx_, paths: []
+        M.aside_plan_paths = lambda ctx_, paths: list(paths)
+        M.aside_gap = lambda ctx_, phase_, task_, paths: None
+        M.set_aside = lambda ctx_, task_, paths: ("/p/aside.patch", None)
+        M.note_task = lambda ctx_, task_, text, stages=(): None
+        M.project_relative = lambda ctx_, path: "aside.patch"
+        reruns, gated = [], []
+        M.ask_rerun = lambda ctx_, task_: reruns.append(task_["id"])
+        M.gate_step = lambda ctx_, manifest, phase_, task_, tree=None: (
+            gated.append(task_["id"]))
+
+        def prove(ctx_, manifest, phase_, task_, when, tree=None, beside=False,
+                  launch=launched):
+            if not launch:
+                return None
+            M.keep_beside(ctx_, task_, {"launch": "T", "seq": None},
+                          M.ALONE_FIELD)
+            return {"kind": "dispatch", "lines": ["dispatch proof"]}
+        M.prove_and_hold = prove
+        said = _caught(M.settle_aside, _step_ctx(), phase, task_u, ["x.txt"],
+                       1, "refused")
+        got[case] = (said if not isinstance(said, dict) else said.get("kind"),
+                     reruns, gated)
+    check("pba12 a set-aside whose proof goes to the background notes the "
+          "rerun before it leaves, and measures no gate in that step: %r"
+          % (got["pba12"],),
+          got["pba12"] == ("dispatch", ["P1.1"], []))
+    check("pba12t THE TWIN: a set-aside whose proof holds measures the gate "
+          "in the same step and notes no rerun: %r" % (got["pba12t"],),
+          got["pba12t"] == (None, [], ["P1.1"]))
 
 
 def _red_argv(calls):
@@ -29182,8 +29603,11 @@ def _review_beside_after_proof(check, ctx):
             "status": status, "basis": "b"}}}
         kept[("P1.1", M.REVIEWER_KEY)] = {"dispatches": [{"argv": ["x"]}]}
         marks = {"m": {"launch": "T9", "seq": 1, "when": "round 1"}}
-        M.read_beside = lambda ctx_, task_: marks["m"]
-        M.keep_beside = lambda ctx_, task_, mark: marks.__setitem__("m", mark)
+        # The beside mark only: no proof is launched alone here.
+        M.read_beside = lambda ctx_, task_, field=M.BESIDE_FIELD: (
+            marks["m"] if field == M.BESIDE_FIELD else None)
+        M.keep_beside = lambda ctx_, task_, mark, field=M.BESIDE_FIELD: (
+            marks.__setitem__("m", mark))
         M.proof_outcome = lambda *a, **k: (None, None)
         M.write_launch(ctx, task_u, {"launch": "T9", "argv": ["gate"],
                                      "at": "2026-01-01T00:00:00Z"})
@@ -29427,7 +29851,7 @@ def _beside_stubs(M, plan_u, phase, src, rel):
         check=lambda *a, **k: {"covered": True, "declined": []},
         parse_answer=lambda message: (None, "no answer object"))
     M.beside_fits = lambda cmd, environ=None, cpus=None: (True, None)
-    # A proof made in the step writes a journal row saying why; these cases
+    # A proof launched alone writes a journal row saying why; these cases
     # have no project to keep one in, and the `rfa` cases read the rows.
     M.wave_row = lambda ctx, action, summary, details: None
     # The review a held proof makes due starts from the child too
@@ -29471,7 +29895,7 @@ def _proof_beside_filing(check, M, task_u, phase, plan_u, state):
         ("audit-task.py", "file-return"): (0, "filed\n", "")})
     _memory_writer(M)
     ctx = _step_ctx(auto=True, stateDir=state)
-    launched = _caught(M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
+    launched = _alone(M, M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
     sig = (launched.get("signal") or {}) if isinstance(launched, dict) else {}
     runs, halts = list(sig.get("runs") or []), list(sig.get("halts") or [])
     mark = M.read_beside(ctx, task_u) or {}
@@ -29479,7 +29903,7 @@ def _proof_beside_filing(check, M, task_u, phase, plan_u, state):
     code, _text = _caught(M.prove_beside, _step_ctx(stateDir=state),
                           task_u["id"], mark.get("launch")) or (None, None)
     child = _red_argv(calls)[before:]
-    after = _caught(M.proof_step, _step_ctx(auto=True, stateDir=state), plan_u,
+    after = _alone(M, M.proof_step, _step_ctx(auto=True, stateDir=state), plan_u,
                     phase, _put_green(task_u, "R7"), 1, "round 1")
     filed = _caught(M.file_writer_return, _step_ctx(stateDir=state), plan_u,
                     phase, task_u)
@@ -29549,13 +29973,13 @@ def _proof_beside_refused(check, M, task_u, phase, plan_u, state):
         {("stamp-verification.py", "red"): refusal})[0], {task_u["id"]: task_u})
     _memory_writer(M)
     del M.computed[:]
-    _caught(M.prove_and_hold, _step_ctx(stateDir=state), plan_u, phase, task_u,
+    _alone(M, M.prove_and_hold, _step_ctx(stateDir=state), plan_u, phase, task_u,
             "round 1")
     today = [dict(d) for d in M.computed if d.get("task") == task_u["id"]]
     _memory_writer(M)
     del M.computed[:]
     ctx = _step_ctx(auto=True, stateDir=state)
-    _caught(M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
+    _alone(M, M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
     token = (M.read_beside(ctx, task_u) or {}).get("launch")
     # The gate ends first: its run is recorded on the task, carrying the
     # launch's token, before the proof refuses.
@@ -29566,7 +29990,7 @@ def _proof_beside_refused(check, M, task_u, phase, plan_u, state):
     _put_green(task_u, "RG1")
     code, _text = _caught(M.prove_beside, _step_ctx(stateDir=state),
                           task_u["id"], token) or (None, None)
-    _caught(M.proof_step, _step_ctx(auto=True, stateDir=state), plan_u, phase,
+    _alone(M, M.proof_step, _step_ctx(auto=True, stateDir=state), plan_u, phase,
             task_u, 1, "round 1")
     beside = [dict(d) for d in M.computed if d.get("task") == task_u["id"]]
     spent = _fr.start_marks(task_u, M.SPENT_MARK)
@@ -29622,7 +30046,7 @@ def _proof_beside_cannot(check, M, task_u, phase, plan_u, state):
     `could-not-prove`, and neither the step nor the filing asks again: one
     `red` in all. `pb8`: a child that ended without writing its outcome (its
     exit halted the gate) leaves no launch marked - the gate is launched afresh
-    after the proof is made in the step."""
+    after the proof is launched alone."""
     # A helper run that could not prove still records the digests the drift
     # reading compares - the test files', and the implementation's for a proof
     # making its own fix leg - which is what lets it cover the tree (`pb9`
@@ -29649,12 +30073,12 @@ def _proof_beside_cannot(check, M, task_u, phase, plan_u, state):
             ("audit-task.py", "file-return"): (0, "filed\n", "")})
         _memory_writer(M)
         ctx = _step_ctx(auto=True, stateDir=state)
-        _caught(M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
+        _alone(M, M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
         token = (M.read_beside(ctx, task_u) or {}).get("launch")
         code, _text = _caught(M.prove_beside, _step_ctx(stateDir=state),
                               task_u["id"], token) or (None, None)
         left = (M.read_beside(ctx, task_u) or {}).get("left")
-        after = _caught(M.proof_step, _step_ctx(auto=True, stateDir=state),
+        after = _alone(M, M.proof_step, _step_ctx(auto=True, stateDir=state),
                         plan_u, phase, task_u, 1, "round 1")
         filed = _caught(M.file_writer_return, _step_ctx(stateDir=state),
                         plan_u, phase, task_u)
@@ -29665,7 +30089,7 @@ def _proof_beside_cannot(check, M, task_u, phase, plan_u, state):
     try:
         code, left, after, filed, status, asked = schedule(_PB_SWEEP)
         check("pb7 a beside proof over a sweep the cap put at one job that "
-              "ended `could-not-prove` is left, made once more in the step at "
+              "ended `could-not-prove` is left, launched alone once more at "
               "its own width, and that `could-not-prove`, held over a tree that "
               "did not move, is not made again by the filing - the return files "
               "it: %r" % ((code, left, asked, after, filed, status),),
@@ -29709,7 +30133,7 @@ def _proof_beside_unmarked(check, M, task_u, phase, plan_u, state):
         _memory_writer(M)
         del M.computed[:]
         ctx = _step_ctx(auto=True, stateDir=state)
-        _caught(M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
+        _alone(M, M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
         token = (M.read_launch(ctx, task_u) or {}).get("launch")
         # Killed during the step's own proof: the mark is gone, the launch
         # stands, and the gate's run ended and recorded under its token.
@@ -29720,7 +30144,7 @@ def _proof_beside_unmarked(check, M, task_u, phase, plan_u, state):
                "testedState": {"head": "abc1234"}}
         M.recorded_runs = lambda ctx_: {"rows": [dict(row)]}
         _put_green(task_u, "RG14")
-        _caught(M.proof_step, _step_ctx(auto=True, stateDir=state), plan_u,
+        _alone(M, M.proof_step, _step_ctx(auto=True, stateDir=state), plan_u,
                 phase, task_u, 1, "round 1")
         decided = [d.get("decision") for d in M.computed
                    if d.get("task") == task_u["id"]]
@@ -29773,10 +30197,10 @@ def _proof_beside_left_refused(check, M, task_u, phase, plan_u, state):
         M.run_verb = _recording_verbs(M, _verb_rig(
             {("stamp-verification.py", "red"): lambda args: answers.pop(0)})[0],
             {task_u["id"]: task_u})
-        _memory_writer(M)
+        kept = _memory_writer(M)
         del M.computed[:]
         ctx = _step_ctx(auto=True, stateDir=state)
-        _caught(M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
+        _alone(M, M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
         token = (M.read_beside(ctx, task_u) or {}).get("launch")
         code, _text = _caught(M.prove_beside, _step_ctx(stateDir=state),
                               task_u["id"], token) or (None, None)
@@ -29789,15 +30213,20 @@ def _proof_beside_left_refused(check, M, task_u, phase, plan_u, state):
                "testedState": {"head": "abc1234"}}
         M.recorded_runs = lambda ctx_: {"rows": [dict(row)]}
         _put_green(task_u, "RG13")
-        _caught(M.proof_step, _step_ctx(auto=True, stateDir=state), plan_u,
+        _alone(M, M.proof_step, _step_ctx(auto=True, stateDir=state), plan_u,
                 phase, task_u, 1, "round 1")
         decided = [d.get("decision") for d in M.computed
                    if d.get("task") == task_u["id"]]
         spent = _fr.start_marks(task_u, M.SPENT_MARK)
         held = _caught(M.held_run, _step_ctx(stateDir=state), task_u, "passed")
         launch_after = M.read_launch(_step_ctx(stateDir=state), task_u)
-        # The writer's resume round fixed the work; its proof now holds.
-        resumed = _caught(M.proof_step, _step_ctx(auto=True, stateDir=state),
+        # The writer's resume round fixed the work; its proof now holds. The
+        # round is a dispatch of its own, as the resume hands one out.
+        held_writer = kept.get((task_u["id"], "writer")) or {}
+        kept[(task_u["id"], "writer")] = dict(
+            held_writer, dispatches=list(held_writer.get("dispatches") or [])
+            + [{"seq": 2, "record": "r2"}])
+        resumed = _alone(M, M.proof_step, _step_ctx(auto=True, stateDir=state),
                           plan_u, phase, task_u, 2, "round 2")
         sig = (resumed.get("signal") or {}) if isinstance(resumed, dict) else {}
         fresh = (M.read_launch(_step_ctx(stateDir=state), task_u) or {}) \
@@ -29829,28 +30258,28 @@ def _proof_beside_left_refused(check, M, task_u, phase, plan_u, state):
 
 def _proof_beside_unfinished(check, M, task_u, phase, plan_u, state, cannot):
     """A mark with no outcome, read by the child's own word. `pb8`: never
-    started - the proof is made in the step and the gate's launch is left for
+    started - the proof is launched alone and the gate's launch is left for
     the gate step, nobody's run discarded. `pb8a`: started, its child still
     running - the step waits, asking the helper nothing, the mark and the launch
     kept. `pb8b`: started, its child gone - the gate it halted is spent and the
-    proof made in the step."""
+    proof launched alone."""
     def launched_mark(extra):
         M.spend_launch(_step_ctx(stateDir=state), task_u)
         M.run_verb, calls = _verb_rig({
             ("stamp-verification.py", "red"): (0, cannot, "")})
         _memory_writer(M)
         ctx = _step_ctx(auto=True, stateDir=state)
-        _caught(M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
+        _alone(M, M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
         launched = isinstance(M.read_launch(ctx, task_u), dict)
         if extra:
             M.keep_beside(ctx, task_u, dict(M.read_beside(ctx, task_u) or {},
                                             **extra))
         ctx2 = _step_ctx(auto=True, stateDir=state)
-        out = _caught(M.proof_step, ctx2, plan_u, phase, task_u, 1, "round 1")
+        out = _alone(M, M.proof_step, ctx2, plan_u, phase, task_u, 1, "round 1")
         return launched, out, ctx2, calls
     launched, out, ctx2, calls = launched_mark({})
     check("pb8 a proof launched beside the gate whose child never started is "
-          "made in the step, and the gate's launch is left for the gate step "
+          "launched alone, and the gate's launch is left for the gate step "
           "to wait on or read back - no run anybody started is spent: %r"
           % ((launched, out, len(_red_argv(calls)),
               isinstance(M.read_launch(ctx2, task_u), dict),
@@ -29876,7 +30305,7 @@ def _proof_beside_unfinished(check, M, task_u, phase, plan_u, state, cannot):
         {"started": _STEP_START, "pid": gone.pid})
     check("pb8b a proof child that started and is gone without its outcome "
           "leaves no gate launch marked - the gate it halted is spent, the proof "
-          "is made in the step, and the next step launches the gate afresh: %r"
+          "is launched alone, and the next step launches the gate afresh: %r"
           % ((launched, out, M.read_launch(ctx2, task_u) is None,
               len(_red_argv(calls)), ctx2.get("warnings")),),
           launched and out is None and M.read_launch(ctx2, task_u) is None
@@ -29925,7 +30354,7 @@ def _proof_cover_units(check):
         drift = _caught(M.tree_since_proof, ctx, task_u)
         M.run_verb, calls = _verb_rig({("stamp-verification.py", "red"): (
             0, whole, "")})
-        out = _caught(M.prove_and_hold, ctx, plan_u, phase, task_u, "round 1")
+        out = _alone(M, M.prove_and_hold, ctx, plan_u, phase, task_u, "round 1")
         check("pb9 a digest-less `could-not-prove` held over a tree whose suite "
               "was written since at the same HEAD - which the drift reading "
               "cannot see - is proved again: %r"
@@ -29942,7 +30371,7 @@ def _proof_cover_units(check):
                      {"implementationDigest": impl_now})
         M.run_verb, calls = _verb_rig({("stamp-verification.py", "red"): (
             0, whole, "")})
-        out = _caught(M.prove_and_hold, ctx, plan_u, phase, task_u, "round 1")
+        out = _alone(M, M.prove_and_hold, ctx, plan_u, phase, task_u, "round 1")
         check("pb9t THE TWIN: the same status recording the digests of the files "
               "as they stand covers the tree - the helper is not asked: %r"
               % ((_caught(M.tree_since_proof, ctx, task_u), out,
@@ -29956,7 +30385,7 @@ def _proof_cover_units(check):
                                    "basis": "the fix run timed out"})
         M.run_verb, calls = _verb_rig({("stamp-verification.py", "red"): (
             0, whole, "")})
-        out = _caught(M.prove_and_hold, ctx, plan_u, phase, task_u, "round 1")
+        out = _alone(M, M.prove_and_hold, ctx, plan_u, phase, task_u, "round 1")
         check("pb9u a `could-not-prove` that made its own fix leg and kept no "
               "implementation digest is proved again: %r"
               % ((out, len(_red_argv(calls))),),
@@ -29970,7 +30399,7 @@ def _proof_cover_units(check):
                                    "basis": "the gate's run could not stand"})
         M.run_verb, calls = _verb_rig({("stamp-verification.py", "red"): (
             0, whole, "")})
-        out = _caught(M.prove_and_hold, ctx, plan_u, phase, task_u, "round 1")
+        out = _alone(M, M.prove_and_hold, ctx, plan_u, phase, task_u, "round 1")
         check("pb9v a `could-not-prove` that left its fix leg to the gate and "
               "kept no test digest is proved again: %r"
               % ((out, len(_red_argv(calls))),),
@@ -30013,7 +30442,7 @@ def _serial_fix_leg_units(check):
         M.run_verb, calls = _verb_rig({("stamp-verification.py", "red"): (
             0, whole, "")})
         ctx = _step_ctx()
-        out = _caught(M.prove_and_hold, ctx, plan_u, phase, task_u, "round 1")
+        out = _alone(M, M.prove_and_hold, ctx, plan_u, phase, task_u, "round 1")
         asked = _red_argv(calls)
         results[name] = (out, [("--fix-by-gate" in _helper_flags(a)) for a in asked],
                          any("fix leg made with the proof" in d
@@ -30057,9 +30486,9 @@ def _proof_beside_sweep(check):
     `one_job_proof` and `beside_fits` (the host pinned: off CI, ten cores),
     and the child hands the helper that sweep at one job. `pb11t`, the twin: a
     sweep naming a staged suite, which the cap would cost its narrowing, is
-    made in the step at its own width and the step says why. `pb12`: a proof
+    launched alone at its own width and the step says why. `pb12`: a proof
     at one job that ends `could-not-prove` is not held - the gate is not
-    halted - and the next step makes it at the command's own width."""
+    halted - and the next step launches it alone at the command's own width."""
     M, why = _unit_driver("drive_phase_beside_sweep")
     check("pb11- the driver loads: %r" % (why,), M is not None)
     if M is None:
@@ -30162,7 +30591,7 @@ def _proof_ahead_row(check):
             _memory_writer(M)
             ctx = _step_ctx(auto=True, project=proj, gitRoot=proj, stateDir=proj)
             M.spend_launch(ctx, task_u)
-            out = _caught(M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
+            out = _alone(M, M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
             sig = (out.get("signal") or {}) if isinstance(out, dict) else {}
             due = real_background(ctx, names)[0]
             said = [d for d in ctx.get("did") or [] if "not beside it" in d]
@@ -30190,7 +30619,7 @@ def _proof_ahead_row(check):
           "the gate and writes no such row: %r" % (twin,),
           len(twin) == 1 and twin[0][2] == 2 and twin[0][3] == []
           and twin[0][4] == [])
-    check("rfa3 a proof launched beside the gate and then made in the step - a "
+    check("rfa3 a proof launched beside the gate and then launched alone - a "
           "capped run that ended could-not-prove and was left, a child that never "
           "started, and a child gone without its result - writes exactly ONE "
           "journal row naming why, and the step says it once (the left child "
@@ -30289,7 +30718,7 @@ def _proof_beside_cut(check):
                                                "audit-plan.json"))
             ctx = _step_ctx(auto=True, **where)
             M.spend_launch(ctx, task_u)
-            out = _caught(M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
+            out = _alone(M, M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
             sig = (out.get("signal") or {}) if isinstance(out, dict) else {}
             mark = M.read_beside(ctx, task_u) or {}
             code = None
@@ -30320,7 +30749,7 @@ def _proof_beside_cut(check):
              "case and no STAGES table", "holds no STAGES table")):
         one = [g for g in got if g[0] == shape]
         check("%s: the helper runs the sweep whole, so the proof stays ahead of "
-              "the gate, made in the step at its own width, and says the "
+              "the gate, launched alone at its own width, and says the "
               "helper's reason: %r" % (label, one),
               len(one) == 1 and one[0][1] == 0 and one[0][2] is None
               and one[0][3] == [sweep + [rel]]
@@ -30358,7 +30787,7 @@ def _proof_fell_back(M, task_u, phase, plan_u, proj, rows, sweep, whole):
         ctx = _step_ctx(auto=True, project=proj, gitRoot=proj, stateDir=proj)
         M.spend_launch(ctx, task_u)
         M.keep_beside(ctx, task_u, None)
-        _caught(M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
+        _alone(M, M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
         mark = M.read_beside(ctx, task_u) or {}
         del rows[:]
         if extra is None and mark.get("launch"):
@@ -30370,7 +30799,7 @@ def _proof_fell_back(M, task_u, phase, plan_u, proj, rows, sweep, whole):
         child = len(rows)
         del rows[:]
         ctx2 = _step_ctx(auto=True, project=proj, gitRoot=proj, stateDir=proj)
-        _caught(M.proof_step, ctx2, plan_u, phase, task_u, 1, "round 1")
+        _alone(M, M.proof_step, ctx2, plan_u, phase, task_u, 1, "round 1")
         said = [d for d in ctx2.get("did") or [] if "not beside it" in d] + [
             w for w in ctx2.get("warnings") or [] if "left no result" in w]
         out.append((kind, child, list(rows), len(said), word))
@@ -30546,7 +30975,7 @@ def _proof_beside_sweep_runs(check, M, task_u, phase, plan_u, proj):
         _memory_writer(M)
         ctx = _step_ctx(auto=True, project=proj, gitRoot=proj, stateDir=proj)
         M.spend_launch(ctx, task_u)
-        out = _caught(M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
+        out = _alone(M, M.proof_step, ctx, plan_u, phase, task_u, 1, "round 1")
         mark = M.read_beside(ctx, task_u) or {}
         code = None
         if mark.get("launch"):
@@ -30584,7 +31013,7 @@ def _proof_beside_sweep_runs(check, M, task_u, phase, plan_u, proj):
     held_then = (M.writer_state(_step_ctx(stateDir=proj), task_u).get("proof")
                  or {}).get("block")
     ctx2 = _step_ctx(auto=True, project=proj, gitRoot=proj, stateDir=proj)
-    after = _caught(M.proof_step, ctx2, plan_u, phase, task_u, 1, "round 1")
+    after = _alone(M, M.proof_step, ctx2, plan_u, phase, task_u, 1, "round 1")
     asked = [_sweep_command(a) for a in _red_argv(calls)]
     check("pb12 a proof at one job that ends could-not-prove is left, not held - "
           "the child exits clean, so the gate runs on - and the next step makes "
@@ -40866,6 +41295,7 @@ STAGES = (("rwt-block", "_resource_wait_cases"),
           ("gw-block", "_wave_rule_cases"),
           ("rv-block", "_reviewer_session_cases"),
           ("trr-block", "_task_review_risk_cases"),
+          ("pba-block", "_proof_alone_units"),
           ("rrr-block", "_reviewer_refused_cases"),
           ("rnj-block", "_reviewer_unread_cases"),
           ("tr-block", "_task_review_sendback_cases"),
