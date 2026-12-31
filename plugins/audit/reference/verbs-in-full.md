@@ -957,6 +957,9 @@ What it writes — exactly the fields step 4 prescribes, and nothing besides:
   carries it along, and a close of a task nothing recorded it on takes its phase's, else the
   config's now, and writes it there — so switching the config mid-phase changes nothing
   for a phase already under way. Set `review.perTask: always` to keep the rule above.
+  `start` records `review.taskReviewRisk` the same way (`reviewTaskRisk`, the phase's list
+  copied onto each task), and the step driver reads the task's list, then the phase's,
+  before the config, so a list rewritten mid-phase skips no per-task review.
 - **journal** → one `task.done` row carrying the SHA in its summary and `details`.
   It is deliberately **not** `task.complete`: that action and `task.commit` are derived
   by `hooks/journal-writes.py` from the write itself when `journal.enabled` is true, and step 4c forbids appending them

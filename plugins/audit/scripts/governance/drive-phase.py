@@ -122,8 +122,9 @@ WHERE THE TEXT COMES FROM. Every line the model is shown is rendered from
 step rather than read from a reference document beforehand.
 
 WHERE THE PER-TASK REVIEWER IS DECIDED: `reviewer_due`, alone. First by
-risk: a task whose recorded risk `review.taskReviewRisk` does not list gets
-none under any key (`review_risk_skip`), the reason noted once on its start
+risk: a task whose recorded risk `review.taskReviewRisk` does not list - the
+list as the task or its phase recorded it at its start, before the config -
+gets none under any key (`review_risk_skip`), the reason noted once on its start
 (`REVIEW_SKIPPED`), and a close under `always` or `signals` records `not-asked`
 with that reason. Past that, a task whose
 own red-first did not come back `proved` - could-not-prove, not-attempted,
@@ -788,6 +789,13 @@ STEPS = {
                  "outside the work stops the gate. rerun launches it once more "
                  "with the count started again; block stops the task with the "
                  "reason. Find what kills the run first.",)},
+    "decide-proof-lost": {
+        "line": "decide proof-lost %(task)s: the red-first proof's child %(why)s",
+        "rule": ("No outcome was written and no attempt or round is spent: "
+                 "something outside the work stops the child. rerun launches "
+                 "the proof once more with the count started again; block "
+                 "stops the task with the reason. Find what kills the child "
+                 "first - its did-lines name each loss.",)},
     "decide-phase-gate-cancelled": {
         "line": "decide phase-gate-cancelled %(phase)s: the phase gate's %(why)s",
         "rule": ("No verdict was reached: something outside the work stops the "
@@ -2483,15 +2491,22 @@ def reviewer_due(key, executor, skipped=None):
 REVIEW_SKIPPED = "reviewSkipped"
 
 
-def review_risk_skip(ctx, task):
+def review_risk_skip(ctx, phase, task):
     """`(reason, problem)` - why `task` gets no per-task reviewer under
     `review.taskReviewRisk` (`_config_rules.task_review_skip` over its
-    recorded risk), else `(None, None)`; `(None, problem)` for a setting the
-    config holds outside the vocabulary, which is refused rather than read as
-    the default."""
-    risks, problem = _config_rules.review_task_risk_setting(ctx.get("config"))
-    if problem:
-        return None, problem
+    recorded risk), else `(None, None)`. The list is the one the task
+    recorded at its start, else its phase's (`_fr.review_risk`), as
+    `review_key` reads `review.perTask`: the config is read only where
+    neither records one, so a config rewritten mid-task - a writer's shell
+    can reach it, and the task commit leaves it out - skips no review.
+    `(None, problem)` for a live setting outside the vocabulary, which is
+    refused rather than read as the default."""
+    risks, source = _fr.review_risk(task, phase, None)
+    if source == "config":
+        risks, problem = _config_rules.review_task_risk_setting(
+            ctx.get("config"))
+        if problem:
+            return None, problem
     return _config_rules.task_review_skip(task.get("risk"), risks), None
 
 
@@ -7559,7 +7574,7 @@ def launch_base(ctx, task, row, tree, why, cut=None):
                  "said": "launched", "verdict": None,
                  "run": None, "atBase": [], "introduced": [],
                  "background": True,
-                 "at": at, "launch": "%s-%s" % (at, os.urandom(4).hex()),
+                 "at": at, "launch": launch_token(),
                  "argv": argv, "memberTree": tree or None,
                  "ran": False, "done": False,
                  BOUND_KEY: bound, BOUND_BASIS_KEY: basis},
@@ -10162,7 +10177,8 @@ def prove_and_hold(ctx, manifest, phase, task, when, tree=None, beside=False):
             return None if why is None else refused_proof(ctx, task, why,
                                                           beside)
     if helper_owed(ctx, manifest, phase, task, tree):
-        return launch_alone(ctx, task, when, tree)
+        return proof_lost_stop(ctx, task, tree) or launch_alone(
+            ctx, task, when, tree)
     why = proof_reading(ctx, manifest, phase, task, when, tree)
     if why is None:
         return None
@@ -10198,6 +10214,86 @@ def helper_owed(ctx, manifest, phase, task, tree=None):
 # shares the cores - and its fix leg is left to the gate where the gate may stand
 # for it (`proof_outcome`'s `by_gate`), as a proof made in the step left it.
 ALONE_FIELD = "proofAlone"
+# THE PROOF CHILDREN LOST IN ONE WRITER ROUND AT ONE HEAD ARE COUNTED. A child
+# beside the gate or alone that ended with no outcome - killed, or raising,
+# which it says on its own mark (`ended_child`) - leaves the proof owed, and the
+# step launches it again. Each loss is counted on the writer's hand-out under
+# this key with the round and the HEAD it was lost at (`note_proof_lost`), and
+# a loss at another round or HEAD counts from one again - the key is carried
+# onto a later round's hand-out with the rest of the kept state, so the round
+# it names is what scopes it; at `_decide.CANCELLED_BOUND` losses the drive asks `proof-lost` instead of
+# launching it again (`proof_lost_stop`), as it asks `gate-cancelled` of a gate.
+PROOF_LOST_FIELD = "proofLost"
+
+
+def proof_lost(ctx, task, tree=None):
+    """`(count, why)` - the proof children of `task`'s current writer round
+    lost at the HEAD `tree` names now (`PROOF_LOST_FIELD`), and the newest
+    one's reason; `(0, None)` with none, or with losses at another round or
+    another HEAD."""
+    lost = writer_state(ctx, task).get(PROOF_LOST_FIELD)
+    if not isinstance(lost, dict) or lost.get("seq") != round_seq(ctx, task) \
+            or lost.get("head") != tree_head(ctx, tree):
+        return 0, None
+    return int(lost.get("count") or 0), lost.get("why")
+
+
+def note_proof_lost(ctx, task, tree, why):
+    """Count one more proof child of `task`'s round lost at the HEAD `tree`
+    names, for `why`, and warn of it; the count, as written."""
+    count = proof_lost(ctx, task, tree)[0] + 1
+    held = writer_state(ctx, task)
+    held[PROOF_LOST_FIELD] = {"seq": round_seq(ctx, task),
+                              "head": tree_head(ctx, tree), "count": count,
+                              "why": why, "at": _utc_stamp()}
+    keep_writer(ctx, task, "writer", held)
+    warn(ctx, "%s: the red-first proof launched in the background left no "
+              "result - %s (%d lost in a row at this round and HEAD, asked at "
+              "%d)" % (task["id"], why, count, CANCELLED_BOUND))
+    return count
+
+
+def proof_lost_stop(ctx, task, tree=None):
+    """The `proof-lost` decision once `task`'s round has lost
+    `_decide.CANCELLED_BOUND` proof children in a row at this HEAD
+    (`proof_lost`), else None and the proof is launched again. The ask stays
+    open - every later step computes it again - until `rerun` drops the count
+    or `block` stops the task."""
+    count, why = proof_lost(ctx, task, tree)
+    if _decide.decide({"point": "no-verdict", "cancelled": count,
+                       "replaced": 0})["arm"] == "rerun":
+        return None
+    return decision(ctx, "proof-lost", task,
+                    "%s - %d lost in a row at this writer round and HEAD "
+                    "(asked at %d)" % (why, count, CANCELLED_BOUND),
+                    {"lost": count})
+
+
+def ended_child(ctx, task, mark, field, run):
+    """`run()` for a background child that marked itself started with `mark`
+    (`field` on the writer's hand-out). Any exception - a defect, an
+    interrupt, an exit - first leaves the mark done with `lost` naming it,
+    then is raised as it was: the step after reads the child as ended with
+    no outcome by its own word, rather than only once its pid reads dead. A
+    kill runs no handler at all, and the pid is what tells that one."""
+    try:
+        return run()
+    except BaseException as exc:
+        try:
+            keep_beside(ctx, task, dict(
+                mark, done=True, ended=_utc_stamp(), lost="%s: %s" % (
+                    type(exc).__name__, _clip(str(exc), 300))), field)
+        except Exception:                                      # noqa: BLE001
+            pass
+        raise
+
+
+def lost_why(mark):
+    """Why the child under `mark` left no outcome: its own word when it
+    raised (`ended_child`), else that its pid ended first."""
+    if mark.get("lost"):
+        return "its child (pid %s) raised %s" % (mark.get("pid"), mark["lost"])
+    return ("its child (pid %s) ended before it wrote one" % (mark.get("pid"),))
 
 
 def round_seq(ctx, task):
@@ -10247,7 +10343,9 @@ def alone_step(ctx, task, mark):
     `(wait, False, None)` while its child runs or was never started.
     `folded` says the child finished, `why` its refusal or None for a proof
     it held; a child that left nothing, and a mark of another writer round
-    or another HEAD, fold nothing, and the proof is launched again.
+    or another HEAD, fold nothing, and the proof is launched again - a child
+    that left nothing counted first (`note_proof_lost`), so the launch after
+    it may be the `proof-lost` ask instead (`proof_lost_stop`).
 
     A REFUSAL IS KEPT FOR ITS ROUND. The mark of a held proof is dropped once
     folded; a refusal's stays, marked `folded`, so every later step of the
@@ -10262,13 +10360,13 @@ def alone_step(ctx, task, mark):
         return None, False, None
     if mark.get("folded"):
         return None, True, str(mark.get("refused"))
-    if mark.get("done") is not True:
-        if not mark.get("started") or _locks.pid_alive(mark.get("pid")):
+    if mark.get("done") is not True or mark.get("lost"):
+        if mark.get("done") is not True and (
+                not mark.get("started") or _locks.pid_alive(mark.get("pid"))):
             return alone_wait(ctx, task, mark), False, None
         keep_beside(ctx, task, None, ALONE_FIELD)
-        warn(ctx, "%s: the red-first proof launched alone in the background "
-                  "left no result - its child (pid %s) ended before it wrote "
-                  "one; launched again" % (task["id"], mark.get("pid")))
+        note_proof_lost(ctx, task, mark.get("memberTree") or None,
+                        lost_why(mark))
         return None, False, None
     refused = str(mark["refused"]) if mark.get("refused") else None
     keep_beside(ctx, task, None if refused is None else dict(mark, folded=True),
@@ -10310,9 +10408,9 @@ def prove_alone(ctx, manifest, phase, task, mark):
     ctx.setdefault("did", [])
     mark = dict(mark, started=_utc_stamp(), pid=os.getpid())
     keep_beside(ctx, task, mark, ALONE_FIELD)
-    why = proof_reading(ctx, manifest, phase, task,
-                        mark.get("when") or "in the background",
-                        mark.get("memberTree") or None)
+    why = ended_child(ctx, task, mark, ALONE_FIELD, lambda: proof_reading(
+        ctx, manifest, phase, task, mark.get("when") or "in the background",
+        mark.get("memberTree") or None))
     keep_beside(ctx, task, dict(mark, done=True, refused=why,
                                 ended=_utc_stamp(), did=list(ctx["did"])),
                 ALONE_FIELD)
@@ -11371,7 +11469,7 @@ def proof_step(ctx, manifest, phase, task, seq, when, tree=None):
     if mark is not None:
         keep_beside(ctx, task, None)
     if isinstance(mark, dict) and mark.get("seq") == seq:
-        done = mark.get("done") is True
+        done = mark.get("done") is True and not mark.get("lost")
         if done:
             ctx["did"].extend(str(d) for d in mark.get("did") or [])
         if done and not mark.get("refused"):
@@ -11391,10 +11489,9 @@ def proof_step(ctx, manifest, phase, task, seq, when, tree=None):
         if stop is not None:
             return stop
         if not done:
-            gone = ("its child (pid %s) ended before it wrote a result; the "
-                    "gate is launched again after it" % (mark.get("pid"),))
-            warn(ctx, "%s: the red-first proof launched beside the gate left no "
-                      "result - %s; launched alone instead" % (task["id"], gone))
+            gone = "%s; the gate is launched again after it" % (lost_why(mark),)
+            note_proof_lost(ctx, task, tree, "beside the gate, %s" % (
+                lost_why(mark),))
             proof_ahead(ctx, task, gone, where=MADE_ALONE, printed=True)
             return prove_and_hold(ctx, manifest, phase, task, when, tree,
                                   beside=True)
@@ -11481,9 +11578,9 @@ def prove_beside(ctx, task_id, token):
     ctx.setdefault("did", [])
     mark = dict(mark, started=_utc_stamp(), pid=os.getpid())
     keep_beside(ctx, task, mark)
-    why, left = proof_outcome(ctx, manifest, phase, task,
-                              mark.get("when") or "beside the task gate", None,
-                              by_gate=False, beside=True)
+    why, left = ended_child(ctx, task, mark, BESIDE_FIELD, lambda: proof_outcome(
+        ctx, manifest, phase, task, mark.get("when") or "beside the task gate",
+        None, by_gate=False, beside=True))
     # A proof left here is said once, by the step that makes it
     # (`proof_step`, through `proof_ahead`), on its did-line and in the journal.
     done = dict(mark, done=True, refused=why, left=left, ended=_utc_stamp(),
@@ -11623,9 +11720,12 @@ def fix_leg_beside(ctx, task_id, token):
     ctx.setdefault("did", [])
     mark = dict(mark, started=_utc_stamp(), pid=os.getpid())
     keep_beside(ctx, task, mark, FIX_BESIDE_FIELD)
-    block, payload, refused = writer_prove(ctx, manifest, phase, task, None,
-                                           by_gate=False)
-    queue_proof_stage(ctx, task)
+
+    def leg():
+        got = writer_prove(ctx, manifest, phase, task, None, by_gate=False)
+        queue_proof_stage(ctx, task)
+        return got
+    block, payload, refused = ended_child(ctx, task, mark, FIX_BESIDE_FIELD, leg)
     kept = dict((k, (payload or {}).get(k)) for k in
                 ("implementationDigest", "testCodeDigest", "run"))
     # The suite's printed labels are the child's own `ctx["printed"]`, which
@@ -11652,9 +11752,11 @@ def fix_made_beside(ctx, task, tree=None):
     if mark is None:
         return None
     keep_beside(ctx, task, None, FIX_BESIDE_FIELD)
-    if mark.get("done") is not True:
+    if mark.get("done") is not True or mark.get("lost"):
         ctx["did"].append("%s: the red-first fix leg launched beside the gate "
-                          "left no answer; made here" % (task["id"],))
+                          "left no answer%s; made here" % (task["id"], (
+                              " - %s" % (lost_why(mark),)) if mark.get("lost")
+                          else ""))
         return None
     block = mark.get("block") if isinstance(mark.get("block"), dict) else {}
     payload = mark.get("payload") if isinstance(mark.get("payload"), dict) else {}
@@ -11787,7 +11889,7 @@ def review_owed_by_proof(ctx, phase, task):
     key, problem = review_key(ctx, phase, task)
     if problem:
         return False
-    skipped, problem = review_risk_skip(ctx, task)
+    skipped, problem = review_risk_skip(ctx, phase, task)
     if problem:
         return False
     return bool(task_mark(ctx, task, REVIEW_SENT_BACK)
@@ -15892,7 +15994,7 @@ def advance(ctx, manifest, phase, task, tree=None):
     # holds, whatever the signals of that round say: the commit binds it. Past
     # that, a risk `review.taskReviewRisk` does not list keeps the reviewer
     # away, and the start notes why once.
-    skipped, problem = review_risk_skip(ctx, task)
+    skipped, problem = review_risk_skip(ctx, phase, task)
     if problem:
         return _stopped(ctx, "environment", problem)
     due = reviewer_due(key, executor, skipped) or asked
@@ -16596,6 +16698,15 @@ SHARE_CORES_FLAG = "--share-cores"
 def launch_token():
     """A token no other launch carries: the moment, and four random bytes."""
     return "%s-%s" % (_utc_stamp(), os.urandom(4).hex())
+
+
+# The shape `launch_token` mints - a UTC stamp, a dash, eight hex digits - as
+# it reads in a word and in a file name made of it (`receipt_path` writes each
+# colon as an underscore). `auto` reads a `run:` line with every one of them
+# taken out (`auto_progress_key`): a relaunch mints a new token and changes
+# nothing else, so a token left in would make every relaunch a new command.
+LAUNCH_TOKEN_SHAPE = re.compile(
+    r"\d{4}-\d{2}-\d{2}T\d{2}[:_]\d{2}[:_]\d{2}Z-[0-9a-f]{8}")
 
 
 def with_launch(argv, token, receipt=None):
@@ -21191,6 +21302,16 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
         spend_launch(ctx, task)
         ctx["did"].append("gate of %s to be launched once more"
                           % (task["id"] if task else phase["id"],))
+        return None
+    if pending["decision"] == "proof-lost" and answer == "rerun":
+        # The count goes, and any mark a lost child left with it: the next
+        # `next` launches the proof once more, counting from zero.
+        held = writer_state(ctx, task)
+        held.pop(PROOF_LOST_FIELD, None)
+        held.pop(ALONE_FIELD, None)
+        keep_writer(ctx, task, "writer", held)
+        ctx["did"].append("red-first proof of %s to be launched once more"
+                          % (task["id"],))
         return None
     if pending["decision"] in PHASE_DECISIONS:
         return apply_phase_answer(ctx, manifest, phase, pending, answer,
@@ -26871,10 +26992,11 @@ def run_brief(args, out):
 # and the wait on a child sees the flag and tears the group down, so the task stays
 # in progress with its state whole for `next` to resume.
 AUTO_DONE, AUTO_STOP, AUTO_NEEDS_MODEL = E_OK, E_STOPPED, 3
-# How many times one command - the same step, subject and run: lines - is run in
-# one `auto` before the next sight of it is a stop. A resumed session or a
-# re-gate carries a command of its own, or is short of this; the same words past
-# it are a drive making no progress.
+# How many times one command - the same step, subject and run: lines, launch
+# tokens aside, with nothing moved between (`auto_progress_key`) - is run in one
+# `auto` before the next sight of it is a stop. A resumed session carries a
+# command of its own and a re-gate follows a moved writer round; the same words
+# past it, over the same round and HEAD, are a drive making no progress.
 AUTO_REPEAT_BOUND = 3
 AUTO_POLL_SECONDS = 0.1
 AUTO_CI_POLL_SECONDS = 60
@@ -26925,6 +27047,47 @@ def auto_command_key(command):
     without `SHARE_CORES_FLAG`, which says how wide the run is and not which
     run it is."""
     return tuple(with_shared_cores(shlex.split(command), False))
+
+
+def auto_progress_key(ctx, said):
+    """The key `auto` counts a step's repeats under (`AUTO_REPEAT_BOUND`): its
+    step and subject, its `run:` lines as `auto_command_key` reads them with
+    every launch token taken out (`LAUNCH_TOKEN_SHAPE`), and what the drive
+    has moved since (`auto_progress_mark`).
+
+    A TOKEN IS NOT PROGRESS. Every background child a dispatch starts - a
+    gate, the phase's gate, a red-first proof beside the gate or alone, its
+    fix leg, a reviewer beside the gate - carries the token its launch minted
+    (`--launch`, and the gate's receipt path named after it), and a child
+    that dies is launched again under a new one; keyed with the token, the
+    same launch repeated forever never repeated. What tells a new launch of
+    the same command from a relaunch is the mark: a writer round, a review, a
+    retry or a commit moves it, and a relaunch moves none of them."""
+    runs = tuple(tuple(LAUNCH_TOKEN_SHAPE.sub("<launch>", word)
+                       for word in auto_command_key(command))
+                 for command in said["runs"])
+    return (said["step"], said["subject"], runs, auto_progress_mark(ctx, said))
+
+
+def auto_progress_mark(ctx, said):
+    """What the drive has moved, as far as a repeated command can tell: the
+    project's HEAD, and for each task the step names - its subject and a
+    wave's members - its start and the newest writer and reviewer dispatch
+    of that start. Read as it stands; a plan that does not read leaves the
+    tasks out, and HEAD alone is the mark."""
+    try:
+        by_id = _mio.tasks_by_id(load_phase(ctx)[0])
+    except (OSError, ValueError):
+        by_id = {}
+    tasks = []
+    for subject in said.get("subjects") or [said["subject"]]:
+        task = by_id.get(subject)
+        if task is None:
+            continue
+        seqs = tuple((writer_state(ctx, task, key).get("dispatches") or [{}])[-1]
+                     .get("seq") for key in ("writer", REVIEWER_KEY))
+        tasks.append((subject, start_key(task)) + seqs)
+    return git_head(ctx), tuple(tasks)
 
 
 def auto_answer(said, ran, running=()):
@@ -27293,7 +27456,7 @@ def auto_loop(args, out, interrupted, pool):
             return auto_end(ctx, out, said, "auto-interrupted", (
                 "%s arrived before %s %s started; %s" % (
                     interrupted[0], said["step"], said["subject"], again)), warned)
-        key = (said["step"], said["subject"], tuple(said["runs"]))
+        key = auto_progress_key(ctx, said)
         if seen.get(key, 0) >= AUTO_REPEAT_BOUND:
             return auto_end(ctx, out, said, "auto-no-progress", (
                 "%s %s came back with the same command after %d runs of it; %s"

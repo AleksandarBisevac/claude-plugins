@@ -92,6 +92,12 @@ DECISIONS = {
     # more, `decline` is the human's no to signing the phase off over a gate
     # that never reached a verdict, as for sign-off's other decisions.
     "phase-gate-cancelled": (("rerun", "decline"), ("decline",)),
+    # A task's red-first proof whose background children ended with no
+    # outcome `CANCELLED_BOUND` times in a row in one writer round at one HEAD
+    # (`proof_lost_stop`): `rerun` launches it once more with the count
+    # started again, `block` stops the task with the reason. No attempt or
+    # round is spent: a lost child is not the work's fault.
+    "proof-lost": (("rerun", "block"), ("block",)),
     "no-executor-return": (("resume", "retry", "block"), ("block",)),
     # A writer session round that left no result - the runner could not run
     # it, or it ended with no result event: nothing to prove or file.
@@ -282,6 +288,7 @@ SIGNAL_VERBS = {
     "decide-gate-red-writer": "judge",
     "decide-gate-red-base": "ask", "decide-gate-red-base-unknown": "ask",
     "decide-gate-cancelled": "ask", "decide-phase-gate-cancelled": "ask",
+    "decide-proof-lost": "ask",
     "wait-writer": "wait", "decide-writer-committed": "ask",
     "dispatch-gate": "dispatch", "wait-gate": "wait",
     "dispatch-base": "dispatch", "wait-base": "wait",
@@ -544,7 +551,8 @@ def _no_verdict_turn(facts):
     """A gate run that reached no verdict - cancelled, or replaced before it
     was read back - counted in a row with this one (`cancelled`, `replaced`):
     run again below `CANCELLED_BOUND` of both, else ask, since the same
-    no-verdict again is a cause outside the work."""
+    no-verdict again is a cause outside the work. A red-first proof child
+    that ended with no outcome is counted as `cancelled` here too."""
     if facts["cancelled"] < CANCELLED_BOUND and facts["replaced"] < CANCELLED_BOUND:
         return {"arm": "rerun"}
     return {"arm": "ask"}

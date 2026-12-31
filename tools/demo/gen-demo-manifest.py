@@ -1476,6 +1476,14 @@ SCHEMA_EXEMPTIONS = {
     "task.reviewPerTask":
         "the same value copied onto the task at its first start, for the same "
         "reason as the phase's.",
+    "phase.reviewTaskRisk":
+        "the config's review.taskReviewRisk as it read at the phase's first "
+        "start, read only by the step driver when it decides whether a task "
+        "gets a per-task reviewer - no rendered surface, and nothing in a "
+        "generated fixture is driven.",
+    "task.reviewTaskRisk":
+        "the same list copied onto the task at its first start, for the same "
+        "reason as the phase's.",
     "task.fixes":
         "the review findings a task was added to fix, written by `add --fixes` "
         "beside each finding's fixTask; read only by `done` and the landing "

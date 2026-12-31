@@ -2294,6 +2294,14 @@ KEY_PHASE = "phase"
 INTENT_DEFERRED = "deferred"
 
 
+# `review.taskReviewRisk` - the task risks whose tasks get a per-task reviewer -
+# is recorded the same way and read the same way, so a config rewritten after the
+# phase began, by a writer's own shell among others, changes no review the phase
+# owes. An empty list is a recorded value (no task gets one), so a key that is
+# present is recorded, however it reads as a truth value.
+REVIEW_RISK_FIELD = "reviewTaskRisk"
+
+
 def review_key(task, phase, live):
     """`(value, source)` - the task's recorded key, else its phase's, else
     `live`, the config's reading now; `source` is `task`, `phase` or `config`.
@@ -2302,6 +2310,17 @@ def review_key(task, phase, live):
         return task[REVIEW_KEY_FIELD], "task"
     if isinstance(phase, dict) and phase.get(REVIEW_KEY_FIELD):
         return phase[REVIEW_KEY_FIELD], "phase"
+    return live, "config"
+
+
+def review_risk(task, phase, live):
+    """`(risks, source)` - `review.taskReviewRisk` as the task recorded it at
+    its start, else as its phase did, else `live`, the config's reading now;
+    `source` is `task`, `phase` or `config`. A recorded value is a tuple."""
+    for node, source in ((task, "task"), (phase, "phase")):
+        if isinstance(node, dict) and isinstance(node.get(REVIEW_RISK_FIELD),
+                                                 list):
+            return tuple(node[REVIEW_RISK_FIELD]), source
     return live, "config"
 
 

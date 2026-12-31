@@ -243,7 +243,13 @@ verb writes and refuses, and what the run commands leave behind, is
         `fixLeg: task-gate`. No derivable command
         is `could-not-prove` with that basis. A red the helper will not grade, or a
         re-proof that stops proving, is `red-refused-writer`: `resume` sends the helper's
-        words to the session.
+        words to the session. A proof that runs the helper is made by a background child
+        (`dispatch-proof`, beside the gate or alone); a child that ends with no outcome -
+        killed, or raising, which it marks on its way out - is launched again, and once
+        `CANCELLED_BOUND` of them are lost in a row in one writer round at one HEAD
+        (`drive-phase.py`'s `proof_lost_stop`) it stops as `proof-lost`, an `ask` that stays
+        open until answered: `rerun` launches it once more, `block` stops the task with the
+        reason.
      3. **The recorded gate.** A gate step whose recorded mean outlives the Bash
         tool's foreground bound, or that no run has measured, is dispatched to the
         background (`dispatch-gate`, then `wait-gate`) and decided from its recorded

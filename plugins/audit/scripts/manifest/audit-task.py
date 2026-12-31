@@ -7297,6 +7297,10 @@ def _locked_start(args, project, config, mpath, tid, out):
     if refusal:
         out(refusal)
         return E_USAGE
+    start_risk, _source, refusal = _review_risk_for(config, phase)
+    if refusal:
+        out(refusal)
+        return E_USAGE
 
     git_root = os.path.abspath(os.path.join(project,
                                             (config or {}).get("gitRoot") or "."))
@@ -7397,6 +7401,9 @@ def _locked_start(args, project, config, mpath, tid, out):
         # mid-phase, or a task moved to a phase that reads otherwise, keeps the
         # reading its work began under.
         _record_key(node, phase, start_key)
+        # `review.taskReviewRisk` the same way: the drive reads the task's
+        # recorded list before the config (`_fr.review_risk`).
+        _record_key(node, phase, list(start_risk), _fr.REVIEW_RISK_FIELD)
         # WHAT THE TREE HELD WHEN THIS ATTEMPT BEGAN, which is the one thing
         # that tells a commit its own change from older dirt afterwards -
         # written on the task by this same write. Advisory to it: without one
@@ -8786,14 +8793,29 @@ def _review_key_for(config, task, phase):
     return live, source, None
 
 
-def _record_key(task, phase, key):
-    """Write `key` onto `task` and onto `phase` where either records none; the
+def _review_risk_for(config, phase):
+    """`(risks, source, refusal)` - `_fr.review_risk` of `phase`, the live
+    config read only where the phase records none, and a config value
+    outside the vocabulary refused rather than read as the default."""
+    risks, source = _fr.review_risk(None, phase, None)
+    if source != "config":
+        return risks, source, None
+    live, problem = _config_rules.review_task_risk_setting(config)
+    if problem:
+        return None, source, ("[audit-task] REFUSED: %s. Nothing written."
+                              % (problem,))
+    return live, source, None
+
+
+def _record_key(task, phase, key, field=_fr.REVIEW_KEY_FIELD):
+    """Write `key` as `field` onto `task` and onto `phase` where either
+    records none - an empty value is none, but an empty list is a value; the
     `changes` rows for what moved."""
     rows = []
     for node, kind in ((phase, "phase"), (task, "task")):
-        if not node.get(_fr.REVIEW_KEY_FIELD):
-            node[_fr.REVIEW_KEY_FIELD] = key
-            rows.append({"id": node.get("id"), "field": _fr.REVIEW_KEY_FIELD,
+        if node.get(field) is None or node.get(field) == "":
+            node[field] = key
+            rows.append({"id": node.get("id"), "field": field,
                          "from": None, "to": key})
     return rows
 
