@@ -5695,7 +5695,7 @@ def _dropped_work_refusal(project, git_root, node, dropped):
     the answer is unknown, and a drop is refused rather than taken blind."""
     if not dropped or not node.get("startedAt"):
         return None
-    lead = os.path.relpath(os.path.abspath(project), git_root)
+    lead = _output.posix_rel(os.path.abspath(project), git_root)
     to_git = dict((f, _vocab._strip_line_suffix(f) if lead == "."
                    else os.path.normpath(os.path.join(
                        lead, _vocab._strip_line_suffix(f))).replace(os.sep, "/"))
