@@ -28,6 +28,16 @@ import _utc_stamp as M                             # noqa: E402
 CLOCK_TOLERANCE = 5     # seconds between the stamp and the reading beside it
 
 
+def _bracketed_stamp():
+    """`(low, stamp, high)`: a no-epoch stamp between two readings of the clock it reads."""
+    # Both bounds come from the argument-less gmtime() the helper reads, not from
+    # time.time(): the two clocks can sit on either side of a second boundary.
+    low = calendar.timegm(time.gmtime())
+    got = M.utc_stamp()
+    high = calendar.timegm(time.gmtime())
+    return low, got, high
+
+
 def _cases(check):
     check("us1 a fixed epoch gives the plan's one UTC spelling, read off a "
           "literal: %r" % (M.utc_stamp(1700000000),),
@@ -49,6 +59,28 @@ def _cases(check):
           "%ds either side of a reading taken beside it: %r (%s s off)"
           % (CLOCK_TOLERANCE, got, offset),
           shaped and -CLOCK_TOLERANCE <= offset <= CLOCK_TOLERANCE)
+
+    # time.time() one second ahead of the argument-less gmtime(), as across a
+    # second boundary: the bounds must follow gmtime().
+    instant = 1700000000
+    real_time = time.time
+    real_gmtime = time.gmtime
+    time.gmtime = lambda *args: real_gmtime(*(args or (instant,)))
+    time.time = lambda: float(instant + 1)
+    try:
+        low, stubbed, high = _bracketed_stamp()
+        wall_clock_bound = int(time.time())
+    finally:
+        time.time = real_time
+        time.gmtime = real_gmtime
+    check("us6 a clock one second ahead of the one the helper reads cannot fail "
+          "the bracket: low %r, stamp %r, high %r" % (low, stubbed, high),
+          low == high == instant and stubbed == "2023-11-14T22:13:20Z"
+          and M.utc_stamp(low) <= stubbed <= M.utc_stamp(high))
+    check("us6b the fixture tells the clocks apart: a bound read from time.time() "
+          "would be %r, past the stamp" % (wall_clock_bound,),
+          wall_clock_bound == instant + 1
+          and M.utc_stamp(wall_clock_bound) > stubbed)
 
     instant = 1234567890
     aware = (datetime.datetime.fromtimestamp(instant, datetime.timezone.utc)

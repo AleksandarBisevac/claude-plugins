@@ -139,9 +139,12 @@ ALL_SLICES="$PER_RUN_SLICES $RELEASE_SLICES"
 # name for the OS the run is on - so the selector is derived from PER_RUN_SLICES and this
 # table, never written out beside them. A row with no reason is refused by
 # tools/gate-parity.py, as is a per-run slice the selector neither reaches nor a row
-# declares here. `os` is `posix` or `windows`; `VERIFY_OS` names one for a run that asks
-# what another OS would be handed (`--list`, `--ci-only`), and is read nowhere else.
+# declares here. `os` is `posix` or `windows`; `VERIFY_OS` names the OS class
+# `--per-run-here` selects for (alone or with `--list`). `--list` and `--ci-only` print
+# the same under either, and `--ci-only` exits before the value is read. Every other
+# run refuses a value naming neither class with exit 2.
 CI_ONLY="selftests-cp1252|posix|a Windows cell's leg: selftests-stress runs the same code-page pass over the whole tree on POSIX, a superset of the suites this one selects
+selftests-floor|windows|CI runs the floor leg on Linux alone; a Windows cell runs the one interpreter every other cell does
 selftests-stress|windows|the sweep refuses --spaced on Windows, whose runner does not grant the symlinks it needs; CI runs this leg on Linux alone"
 
 verify_os() {

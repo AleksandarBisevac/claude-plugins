@@ -2899,6 +2899,15 @@ def _alive(pid):
     return True
 
 
+def _beat_count(root):
+    """Lines in the hook's heartbeat file, 0 while it has written none."""
+    try:
+        with open(os.path.join(root, "hook.beat")) as fh:
+            return len(fh.read().split())
+    except OSError:
+        return 0
+
+
 def _commit_bound_cases(check):
     """(cb1-cb3) A landing's state commit is bounded by `executor.commitSeconds`,
     enforced on git and its hook by the verb, inside close-phase's backstop."""
@@ -2918,7 +2927,11 @@ def _commit_bound_cases(check):
             "closephase-commit-bound-stop", commit_seconds,
             "echo $$ > \"$PWD/hook.pid\"\n"
             "trap 'echo term > \"$PWD/hook.term\"; exit 1' TERM\n"
-            "sleep %d & wait $!\n"
+            "i=0\n"
+            "while [ $i -lt %d ]; do\n"
+            "  i=$((i+1)); echo $i >> \"$PWD/hook.beat\"\n"
+            "  sleep 1 & wait $!\n"
+            "done\n"
             "echo end > \"$PWD/hook.end\"\n" % hook_seconds)
         git = _fixture_git(root)
         head_before = git("rev-parse", "HEAD").stdout
@@ -2928,11 +2941,18 @@ def _commit_bound_cases(check):
         took = time.time() - started
         time.sleep(0.5)
         head_unchanged = git("rev-parse", "HEAD").stdout == head_before
+        # The hook beats once a second for as long as it runs, far past the
+        # verb's return, so a count that still grows after the verb returned is
+        # a hook nobody stopped - on every platform, TERM trap or not.
+        beats = _beat_count(root)
+        time.sleep(1.5)
+        stopped = beats > 0 and _beat_count(root) == beats
         portable = (answer is None and why is not None
                     and "refused" in why and "backstop" not in why
                     and ceiling < min(backstop, hook_seconds)
                     and took < ceiling
                     and head_unchanged
+                    and stopped
                     and not os.path.exists(os.path.join(root, "hook.end"))
                     and not os.path.exists(
                         os.path.join(root, ".git", "index.lock")))
@@ -2943,7 +2963,8 @@ def _commit_bound_cases(check):
               "through the verb's own bound - its refusal, not the backstop - "
               "inside the bound plus two teardown graces (%gs), well short of "
               "both the backstop (%gs) and the hook's own %ds, HEAD unchanged, "
-              "the hook's end marker never written and no index.lock left; "
+              "the hook's heartbeat stopped growing once the verb returned, its end "
+              "marker never written and no index.lock left; "
               "this run proves %s: answer %r, why %r, took %.1fs" % (
                   commit_seconds, ceiling, backstop, hook_seconds, half,
                   answer, why, took),

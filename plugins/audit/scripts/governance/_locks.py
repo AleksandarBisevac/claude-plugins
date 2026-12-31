@@ -125,6 +125,7 @@ import platform
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 # The path bootstrap: byte-identical in every `.py` under `scripts/`, counted by
@@ -2021,6 +2022,9 @@ def collect(project):
 # kernel frees it when its holder dies, so no claim is ever left to judge.
 RESOURCE_POLL_SECONDS = 0.2
 UNNAMED_HOLDER = "a holder that has not named itself"
+# Between a waiter and a thread ident in a wait record's name; `_resource_slug`
+# never keeps it, so no waiter's records start with another waiter's name.
+WAIT_THREAD_MARK = "@"
 
 
 def _resource_slug(resource):
@@ -2034,11 +2038,30 @@ def resource_paths(ld, resource):
     return stem + ".lock", stem + ".holder"
 
 
-def resource_wait_path(ld, waiter):
-    """The record a run waiting for a resource keeps while it waits, named by
-    `waiter`: the launch token a drive handed the run, else its pid."""
-    return os.path.join(ld, "resource-waits",
-                        "%s.json" % (_resource_slug(str(waiter)),))
+def resource_wait_path(ld, waiter, thread=None):
+    """The record one thread of a run keeps while it waits for a resource,
+    named by `waiter` - the launch token a drive handed the run, else its pid
+    - and by `thread`, the waiting thread's ident (the calling thread's when
+    None). Threads of one run wait under one `waiter`, so a record named by
+    the waiter alone would be emptied by whichever thread acquired first
+    while another still waited. A record is emptied (`_drop`), never removed,
+    so the directory holds one small file per thread that ever waited."""
+    thread = threading.get_ident() if thread is None else thread
+    return os.path.join(ld, "resource-waits", "%s%s%s.json" % (
+        _resource_slug(str(waiter)), WAIT_THREAD_MARK, thread))
+
+
+def resource_wait_records(ld, waiter):
+    """The paths of every wait record `waiter` keeps in `ld`, one per thread
+    that ever waited under it, in name order."""
+    prefix = _resource_slug(str(waiter)) + WAIT_THREAD_MARK
+    folder = os.path.join(ld, "resource-waits")
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return []
+    return [os.path.join(folder, n) for n in names
+            if n.startswith(prefix) and n.endswith(".json")]
 
 
 def _read_text(path):
@@ -2065,14 +2088,10 @@ def _drop(path):
         pass
 
 
-def resource_wait_of(project, waiter):
-    """The wait record `waiter` (a launch token or a pid) keeps -
-    `{resource, holder, since, pid}` - while the process that wrote it is
-    alive and still waiting for a resource, else None."""
-    ld = lock_dir(project)
-    if ld is None or waiter is None or isinstance(waiter, bool):
-        return None
-    text = _read_text(resource_wait_path(ld, waiter))
+def _live_wait(path):
+    """The wait record at `path` - `{resource, holder, since, pid}` - while
+    the process that wrote it is alive, else None."""
+    text = _read_text(path)
     if not text:
         return None
     try:
@@ -2085,6 +2104,20 @@ def resource_wait_of(project, waiter):
     if not isinstance(pid, int) or isinstance(pid, bool):
         return None
     return got if pid_alive(pid) is True else None
+
+
+def resource_wait_of(project, waiter):
+    """The wait `waiter` (a launch token or a pid) is in - `{resource, holder,
+    since, pid}`, from the first record in name order of any of its threads
+    whose writer is alive and still waiting for a resource - else None."""
+    ld = lock_dir(project)
+    if ld is None or waiter is None or isinstance(waiter, bool):
+        return None
+    for path in resource_wait_records(ld, waiter):
+        got = _live_wait(path)
+        if got is not None:
+            return got
+    return None
 
 
 def _take_resource(fd, ld, resource, holder, on_wait, poll, waiter):
@@ -2132,7 +2165,7 @@ def resource_lock(project, resource, holder, on_wait=None,
     """Hold `resource` of `project`'s repository for the body of a `with`,
     waiting while another process holds it. Yields `_take_resource`'s answer:
     None when it was free, else the wait. `holder` is the text a waiter reads
-    back; `waiter` names the wait record (`resource_wait_path`) a drive reads
+    back; `waiter` names the wait records (`resource_wait_path`) a drive reads
     the wait from, the process's pid when None. Raises OSError when the
     repository has no git common dir."""
     ld = lock_dir(project)

@@ -188,9 +188,9 @@ LAYERS = (
      # honoured one reaches, and it holds the one rule for a declared path
      # (`covers`, `strip_line_suffix`). `hooks/_config.py` resolves it by path
      # on the per-tool-call plan-gate path, so the smaller the module it loads
-     # there the better; it began inside `_manifest_vocab` and was moved out
-     # because that module carries a premise, held by a case, that nothing on
-     # the hook path reaches it. It reaches nothing but `_output` and
+     # there the better. Nothing on the hook path may reach `_manifest_vocab`
+     # (a case holds that premise), so the path rule lives here, in a module the
+     # hook loads. It reaches nothing but `_output` and
      # `fnmatch`, and it sits at the floor because `_areas` and
      # `_manifest_vocab`, one layer up, both read that path rule from it, and a
      # same-layer edge is not a downward edge.

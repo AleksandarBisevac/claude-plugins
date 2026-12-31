@@ -2777,7 +2777,7 @@ def _unattributed_note_cases(check, man, phase, task):
     for cid, where, lines, lead in (
             ("un5", "fresh brief", brief, M.OPERATOR_NOTES_LEAD),
             ("un5b", "resume", resume, drive.CORRECTIONS_LEAD),
-            ("un5c", "cold send-back", cold, drive.CORRECTIONS_LEAD)):
+            ("un5c", "cold send-back", cold, drive.FRESH_CORRECTIONS_LEAD)):
         at = lines.index(unrec) if unrec in lines else -1
         check("%s an origin-less note is in the %s once, under the "
               "author-not-recorded heading, below the operator notes and "
@@ -2842,6 +2842,30 @@ def _skill_reading_cases(check):
           "established and the writer's claim stays unchecked: %r" % (blind,),
           "is not established" in blind and "unchecked" in blind
           and "Discrepancy" not in blind)
+    seen = {"declared": ["writing-python"], "invoked": ["writing-python"],
+            "why": None}
+    unclaimed = "\n".join(lines(["writing-python"], seen, []))
+    matched = "\n".join(lines(["writing-python"], seen, ["writing-python"]))
+    check("sk6 a skill the runner saw invoked and the return does not claim is "
+          "named as invoked but not claimed, and the twin - the same skill "
+          "claimed - carries no discrepancy: %r" % (unclaimed,),
+          "claimed but never invoked: none; invoked but not claimed: "
+          "writing-python." in unclaimed
+          and "Discrepancy" not in matched
+          and "invoked but not claimed" not in matched)
+    unread = {"declared": ["writing-python"], "invoked": None,
+              "why": "its record carries no skillsInvoked"}
+    told = "\n".join(lines(["writing-python"], unread, ["writing-python"]))
+    silent = "\n".join(lines(["writing-python"], dict(unread, why=None),
+                              ["writing-python"]))
+    check("sk7 a reading the runner could not make says why, and the writer's "
+          "claim is unchecked; with no why recorded the section names none "
+          "and still leaves the claim unchecked: %r" % (told,),
+          "recorded no reading of the writer's Skill tool calls (declared: "
+          "writing-python): its record carries no skillsInvoked." in told
+          and told.count("unchecked") == 1
+          and "(declared: writing-python)." in silent
+          and "carries no" not in silent and silent.count("unchecked") == 1)
     _skill_brief_cases(check)
 
 

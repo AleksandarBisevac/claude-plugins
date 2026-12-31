@@ -238,6 +238,48 @@ def fixture_root(prefix):
     return root
 
 
+def python3_shim(parent):
+    """`parent/shim-python3`: a directory holding one executable `python3` that
+    runs `sys.executable`, returned as a PATH entry.
+
+    The interpreter running a suite is not always reachable as `python3`: it may
+    sit under a directory holding no `python3` (a versioned name, a virtualenv
+    `bin`), and its absolute path is not a safe thing to hand a command a plan
+    records, because a path under the home directory is redacted to a token
+    there. A PATH that must resolve an interpreter puts this directory on it
+    instead. The single quotes keep a backslash in a windows path from being
+    read as an escape by the shell.
+    """
+    shim = os.path.join(parent, "shim-python3")
+    os.makedirs(shim)
+    exe = os.path.join(shim, "python3")
+    with open(exe, "w", newline="\n") as fh:
+        fh.write("#!/bin/sh\nexec '%s' \"$@\"\n"
+                 % (sys.executable.replace("'", "'\\''"),))
+    os.chmod(exe, 0o755)
+    return shim
+
+
+@contextlib.contextmanager
+def python3_on_path():
+    """Yield a `python3_shim` directory that is also first on this process's
+    PATH, so a gate step spelled `python3 ...` and every child that inherits the
+    environment find the running interpreter. The PATH and the directory are put
+    back in `finally`."""
+    parent = tempfile.mkdtemp(prefix="py3-shim-")
+    held = os.environ.get("PATH")
+    shim = python3_shim(parent)
+    os.environ["PATH"] = shim + os.pathsep + held if held else shim
+    try:
+        yield shim
+    finally:
+        if held is None:
+            os.environ.pop("PATH", None)
+        else:
+            os.environ["PATH"] = held
+        remove_tree(parent)
+
+
 def running_plan(running, files, other):
     """A manifest running phase `running` (its one task declares `files`), with
     phase `other` pending beside it - so the two trees of `worktree_pair` hold
@@ -1984,6 +2026,30 @@ def _labels(text):
             if line.startswith("PASS ") or line.startswith("FAIL ")]
 
 
+def _shim_cases(check):
+    _held = os.environ.get("PATH")
+    with python3_on_path() as _shim:
+        _during = os.environ.get("PATH", "").split(os.pathsep)[0]
+        _probe = None
+        if os.path.exists("/bin/sh"):
+            # PATH holds the shim alone: the only way `python3` resolves is the shim.
+            _probe = subprocess.run(
+                ["/bin/sh", "-c", "python3 -c 'import sys; print(sys.executable)'"],
+                env={"PATH": _shim}, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    check("py3sh1 a PATH holding only the shim directory resolves `python3` to the "
+          "interpreter running the suite, wherever that interpreter lives: %r"
+          % (_probe,),
+          _probe is None
+          or (_probe.returncode == 0
+              and os.path.realpath(_probe.stdout.decode().strip())
+              == os.path.realpath(sys.executable)))
+    check("py3sh2 ...and the PATH it set and the directory it made are gone when the "
+          "block ends: first entry %r, restored %r, shim kept %r"
+          % (_during, os.environ.get("PATH") == _held, os.path.exists(_shim)),
+          _during == _shim and os.environ.get("PATH") == _held
+          and not os.path.exists(_shim))
+
+
 def _cases(check):
     # -- path setup ------------------------------------------------------------
     check("h1 scripts/ and hooks/ are both on sys.path after import - a test may "
@@ -2005,6 +2071,7 @@ def _cases(check):
           "this becomes the no-op it was while the tree was flat. Four suites went "
           "red on the first real move and two stayed green only by import order",
           _subdirs and all(os.path.isdir(d) for d in _subdirs))
+    _shim_cases(check)
     check("h3 _install_paths is idempotent - importing twice must not grow "
           "sys.path, and 'already there' is the answer, not 'insert again'",
           _install_paths((SCRIPTS_DIR, HOOKS_DIR)) == [])

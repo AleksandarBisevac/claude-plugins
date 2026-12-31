@@ -2097,21 +2097,27 @@ def _cases(check):
         # which is the window -- and the seam is `anchor_verdict`, the same
         # patch-the-module idiom k5-k8 use, restored in a `finally`.
         #
-        # WHAT MAKES IT DETERMINISTIC rather than a hopeful sleep: the seam
-        # WATCHES THE FILE. On the broken code nothing blocks the child, so its
-        # row appears and the watch returns at once -- the row is provably on
-        # disk before the grading reads a thing, which is the losing
-        # interleaving, arranged rather than hoped for. With the lock held
-        # across the grade the row cannot appear and the watch runs out. Either
-        # way the case asserts one thing: a row the appender said it wrote is
-        # still in the file afterwards.
+        # WHAT MAKES IT DETERMINISTIC rather than a hopeful sleep: a HANDSHAKE,
+        # and no wait in the case is a window the outcome depends on. The
+        # appender runs through a small wrapper that stamps a marker file the
+        # first time `_acquire` is refused and about to wait -- the one moment
+        # that proves the lock is held and the appender is queued behind it. The
+        # seam, standing inside the grading, waits for EITHER that marker OR the
+        # appender's exit, however long a loaded machine takes to start it:
+        # - marker first: the lock excluded the appender while the grader ran,
+        #   and its row cannot be on disk (asserted, not assumed);
+        # - exit first: nothing blocked it, so its row went in before the grading
+        #   read a thing -- the losing interleaving, arranged rather than hoped
+        #   for, on any platform.
+        # Neither branch reads a clock to decide, so a slow Windows start-up
+        # delays the case and cannot change what it says.
         #
-        # THE WATCH IS SHORTER THAN `LOCK_WAIT_SECONDS` AND DERIVED FROM IT.
-        # The child gives up on the lock that long after it first tries, so a
-        # watch that outlasted it would turn the fixed code's honest wait into
-        # a refused append and prove nothing -- which is exactly what a flat
-        # timeout longer than the product's own patience did on the first run
-        # of this case.
+        # THE APPENDER'S PATIENCE IS RAISED IN THE WRAPPER, not left at
+        # `LOCK_WAIT_SECONDS`. That patience runs from the appender's own first
+        # attempt, and the merge still has to write and release after the seam
+        # returns; with the stock figure a slow tail declined the append and the
+        # case read a missing row as a lost one. The refusal path is the real
+        # `_acquire`, so what is exercised is still the product's lock.
         #
         # THE MONTH IS THE CURRENT ONE because the appender cannot be given a
         # timestamp -- `append` has no --ts -- so a fixture written in a fixed
@@ -2135,7 +2141,29 @@ def _cases(check):
         mhput(mrside, "yours", mrmonth + "-01T00:00:02Z", action="task.commit")
         mrtheirs = M.journal_files(M.journal_dir(mrside, mhcfg))[0]
         mrstate = {"child": None, "atgrade": "the grader never ran"}
+        mrmark = os.path.join(tmp, "raced-queued")
         _mr_real = M.anchor_verdict
+        # Argv: the scripts directory, the marker, the real script, then its own
+        # arguments. Stamping goes through a stand-in for the module's `time`
+        # whose `sleep` is the only difference -- `_acquire` sleeps only after a
+        # refusal it is going to retry.
+        _mr_wrapper = (
+            "import runpy, sys, types\n"
+            "scripts, marker, script = sys.argv[1:4]\n"
+            "sys.path.insert(0, scripts)\n"
+            "import _output\n"
+            "_output.install_path()\n"
+            "import _journal_io\n"
+            "real = _journal_io.time\n"
+            "stand_in = types.SimpleNamespace(**vars(real))\n"
+            "def queued(seconds):\n"
+            "    open(marker, 'w').close()\n"
+            "    real.sleep(seconds)\n"
+            "stand_in.sleep = queued\n"
+            "_journal_io.time = stand_in\n"
+            "_journal_io.LOCK_WAIT_SECONDS = 120\n"
+            "sys.argv = [script] + sys.argv[4:]\n"
+            "runpy.run_path(script, run_name='__main__')\n")
 
         def _mr_landed():
             try:
@@ -2147,22 +2175,25 @@ def _cases(check):
         def _mr_seam(committed, working):
             if mrstate["child"] is None:
                 mrstate["child"] = subprocess.Popen(
-                    [sys.executable, _loader.script_path("audit-journal.py"),
+                    [sys.executable, "-c", _mr_wrapper, _output.SCRIPTS_DIR,
+                     mrmark, _loader.script_path("audit-journal.py"),
                      "append", "--action", "task.note",
                      "--summary", "raced-append", "--session", "s-hand",
                      "--project", mr],
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-                mrstate["atgrade"] = "its row had not landed"
-                deadline = time.time() + M.LOCK_WAIT_SECONDS * 0.6
-                while time.time() < deadline:
-                    if _mr_landed():
-                        mrstate["atgrade"] = "its row was ALREADY on disk"
+                while True:
+                    if os.path.exists(mrmark):
+                        mrstate["atgrade"] = (
+                            "queued behind the lock with its row "
+                            + ("ALREADY on disk" if _mr_landed()
+                               else "not on disk"))
                         break
                     if mrstate["child"].poll() is not None:
-                        mrstate["atgrade"] = ("gone, exit %d"
-                                              % mrstate["child"].returncode)
+                        mrstate["atgrade"] = (
+                            "its row was ALREADY on disk" if _mr_landed()
+                            else "gone, exit %d" % mrstate["child"].returncode)
                         break
-                    time.sleep(0.02)
+                    time.sleep(0.01)
             return _mr_real(committed, working)
 
         try:
@@ -2187,14 +2218,16 @@ def _cases(check):
               code == 0 and "raced-append" in mrsums
               and mrstate["child"].returncode == 0
               and "could not append" not in mrout
-              and mrsums[:3] == ["shared", "mine", "yours"], txt)
+              and mrsums[:3] == ["shared", "mine", "yours"],
+              "%s\nappender: %s" % (txt, mrout))
         check("mr2 ...and the losing interleaving really was ATTEMPTED rather "
               "than having quietly not happened: when the grading ran, the "
-              "appender's row %s. A run where the child had already landed it "
-              "is the broken code; a run where the child never started would "
-              "assert nothing at all, and both are named apart from this one"
-              % (mrstate["atgrade"],),
-              mrstate["atgrade"] == "its row had not landed"
+              "appender was %s. A run where the child had already landed its "
+              "row is the broken code; a run where the child never queued "
+              "would assert nothing at all, and both are named apart from this "
+              "one" % (mrstate["atgrade"],),
+              mrstate["atgrade"] == "queued behind the lock with its row not "
+                                    "on disk"
               and mrstate["child"] is not None, repr(mrstate["atgrade"]))
         mrres = M.verify(mr, mhcfg)
         mrmarker = mrrows[-2] if len(mrrows) > 1 else {}

@@ -627,7 +627,6 @@ def _resolution_cases(check):
           and s.get("windowMs") == 3521)
 
 
-
 def _phase_stage_cases(check):
     def row(action, ts, decision="land", subject="P9", phase="P9"):
         return {"ts": ts, "action": action,
@@ -670,6 +669,25 @@ def _phase_stage_cases(check):
     held = T.append_phase_stage(T.append_phase_stage([], s1), dict(s1))
     check("ps6 appending a stage already held keeps one: %r" % (held,),
           held == [s1])
+    reprinted = row("drive.stop", "2026-12-01T10:03:00Z")
+    got = T.decision_open_stages([stop, reprinted, answer], "P9")
+    check("ps7 two stops of one decision and subject followed by one answer "
+          "give one stage, from the stop the answer answered (the newer): %r"
+          % (got,),
+          len(got) == 1 and got[0]["startedAt"] == "2026-12-01T10:03:00Z"
+          and got[0]["endedAt"] == "2026-12-01T10:07:30Z"
+          and got[0]["seconds"] == 270)
+    again = row("drive.stop", "2026-12-01T10:20:00Z")
+    last = row("drive.answer", "2026-12-01T10:21:00Z")
+    got = T.decision_open_stages([stop, answer, again, last], "P9")
+    check("ps8 THE TWIN: a stop after an answered one is a new stop and has "
+          "its own stage; an answer closes at most one stop, never none of "
+          "the stops after it: %r" % (got,),
+          [g["seconds"] for g in got] == [450, 60])
+    got = T.decision_open_stages([stop, answer, answer], "P9")
+    check("ps9 a second answer with no stop open closes nothing: %r" % (got,),
+          [g["seconds"] for g in got] == [450])
+
 
 def _selftest():
     def body(check):

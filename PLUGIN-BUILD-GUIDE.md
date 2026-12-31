@@ -6486,8 +6486,8 @@ runnable gate, so it gets the same exit 0, with the entries it left out named.
 **A red run is learned from, and still blocks.** After a non-zero exit this file reads the run
 the runner recorded, the plan's full-run record as `_evidence_io.read_rows` reads it back
 (`_evidence_io.row_by_run`, with the id off the runner's own `evidence: recorded`
-line; with no such line, the newest full run stamped since it started the run — never an earlier
-run at the same head) and files what it taught through `audit-task.py`, as subprocesses: a
+line; with no such line, the full run carrying the launch token the script handed the runner —
+never an earlier run at the same head, nor another run stamped in the same second) and files what it taught through `audit-task.py`, as subprocesses: a
 `couple` and a `bug-add` per `selectionMiss` entry, and a `couple --caught` per suite the plan
 already coupled that the runner named failing — pinned by `_evidence_io.resolve_named`, so a name
 that fits several coupled suites credits none of them. A suite the row lists in its own

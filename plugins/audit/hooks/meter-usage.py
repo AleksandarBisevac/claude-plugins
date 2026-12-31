@@ -476,19 +476,14 @@ def meter(data, ul=None, cfg=None, root=None, notices=None):
     # messages print.
     resolved_pricing = _pricing(ul, manifest, root)
     table = resolved_pricing["table"]
-    rows, cursor = ul.scan_transcripts(
-        transcript, session_id, cursor, manifest,
-        {
+    # The pricing options come from the one helper the backfill calls too: the
+    # table's own date, row dates, source and basis are stamped onto every row
+    # written below alongside the rate itself (see `scan_transcripts`), so a
+    # later price change can never rewrite what an OLD row claims it was
+    # priced at.
+    scan_opts = ul.scan_pricing_opts(resolved_pricing)
+    scan_opts.update({
             "repo": os.path.basename(str(root)) or "repo",
-            "pricing": table,
-            # The table's own date/source, stamped onto every row written
-            # below alongside the rate itself (see `scan_transcripts`) - so a
-            # later price change can never rewrite what an OLD row claims it
-            # was priced at.
-            "pricingAsOf": resolved_pricing.get("asOf"),
-            "pricingRowAsOf": resolved_pricing.get("rowAsOf"),
-            "pricingSource": resolved_pricing.get("source"),
-            "pricingBasis": resolved_pricing.get("basis"),
             "backfillOnFirstRun": bool(ucfg.get("backfillOnFirstRun", True)),
             # `if is None`, NOT `or`, and the difference is a setting the user can
             # write and this hook could not read. `_config_rules` accepts a
@@ -513,7 +508,9 @@ def meter(data, ul=None, cfg=None, root=None, notices=None):
             # The task or phase this session was started for, when something
             # started it for one. Only readable here, inside the session.
             "sessionSubject": _config.session_subject(),
-        })
+    })
+    rows, cursor = ul.scan_transcripts(
+        transcript, session_id, cursor, manifest, scan_opts)
 
     written = ul.append_rows(ledger, rows)
 

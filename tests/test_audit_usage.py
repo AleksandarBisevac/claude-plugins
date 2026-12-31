@@ -1969,11 +1969,52 @@ def _bw_spanning_cases(check, root):
           and _bw_month_out(ledger, _BW_SID, _BW_PRIOR) == prior
           and _bw_month_out(ledger, _BW_SID, _BW_MONTH) == _BW_ENTRIES)
 
+    _backfill_row_date_cases(check)
     _config_only_pricing_cases(check)
     _cli_cost_like_with_like_cases(check)
     _read_time_pricing_cases(check)
     _session_place_cases(check)
     _place_sessions_cases(check)
+
+
+# --- a backfilled row is dated by its own price row (bd) ------------------------
+def _backfill_row_date_cases(check):
+    """`--backfill` through `main`, over one transcript holding a model whose
+    shipped price row is dated apart from the table (newer) and one dated with
+    the table. The dates are typed, not read off the table, so a drift in the
+    table cannot move the expectation along with the stamp."""
+    import contextlib
+    import io
+    import shutil
+    import tempfile
+    root = tempfile.mkdtemp(prefix="bd-")
+    try:
+        project = os.path.join(root, "proj")
+        tdir = os.path.join(root, "transcripts")
+        ledger = os.path.join(project, ".claude", "usage")
+        os.makedirs(tdir)
+        os.makedirs(project)
+        with open(os.path.join(tdir, "S-BD.jsonl"), "w", encoding="utf-8") as fh:
+            for i, model in enumerate(["claude-opus-5-6", "claude-opus-5-5"]):
+                entry = _bw_entry("S-BD", "S-BD-m%d" % i, 10 + i)
+                entry["message"]["model"] = model
+                fh.write(json.dumps(entry) + "\n")
+        sink = io.StringIO()
+        with contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+            code = M.main(["--backfill", "--project-dir", project,
+                           "--transcript-dir", tdir, "--ledger-dir", ledger,
+                           "--author-mode", "none"])
+        stamps = dict((r.get("model"), r.get("rateAsOf"))
+                      for r in M.ul.read_ledger(ledger))
+        check("bd1 --backfill stamps a model whose price row is dated apart from "
+              "the table with the ROW's date: code=%r stamps=%r out=%r"
+              % (code, stamps, sink.getvalue()[-200:]),
+              code == 0 and stamps.get("claude-opus-5-6") == "2026-12-23")
+        check("bd2 ...and its twin, a model dated with the table, keeps the "
+              "table's date: stamps=%r" % (stamps,),
+              stamps.get("claude-opus-5-5") == "2026-10-10")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
 
 
 # --- every printed cost is priced at read time (ua) -----------------------------

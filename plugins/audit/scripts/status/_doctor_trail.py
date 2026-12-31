@@ -184,11 +184,10 @@ def unpriced_model_totals(rows, pricing, ul):
     dollar figure - `[(model, tokenCount, turnCount), ...]` (turns are the
     rows' `msgs`) in first-seen order, so
     the message does not reshuffle between runs over an unchanged ledger.
-    A row is one when `ul.rates_for` has no row for its model, OR when the row
-    itself carries `unpriced: True` or a `rate` stamp of None: a stamped row is
-    never priced again by a read, so adding the table row does not rescue it
-    (only `/audit:usage --backfill` rewrites it). An id that names no model
-    (`<synthetic>`, see `ul.is_model_id`) is not a finding either."""
+    A row is one when `ul.rates_for` has no row for its model. A row metered
+    while its model had no price carries no `rate` stamp, so a read prices it
+    once the table names the model and it is no finding then. An id that names
+    no model (`<synthetic>`, see `ul.is_model_id`) is not a finding either."""
     totals = {}
     turns = {}
     order = []
@@ -196,9 +195,7 @@ def unpriced_model_totals(rows, pricing, ul):
         model = row.get("model")
         if not ul.is_model_id(model):
             continue
-        stamped_out = row.get("unpriced") is True or (
-            "rate" in row and row["rate"] is None)
-        if ul.rates_for(model, pricing) is not None and not stamped_out:
+        if ul.rates_for(model, pricing) is not None:
             continue
         tokens = sum(int(row.get(k) or 0) for k in ul.TOKEN_KEYS)
         if model not in totals:
@@ -255,27 +252,18 @@ def check_unpriced_models(rep, project, cfg, manifest_rel,
         rep.ok("unpriced models", "every model in the ledger has a price row")
         return
     for model, tokens, turns in unpriced:
-        if ul.rates_for(model, pricing) is None:
-            rep.warn("unpriced models",
-                     "%s has %d turn(s), %d token(s), recorded with no price "
-                     "row, so its spend is left out of every dollar figure "
-                     "this ledger prints (%s)" % (
-                         model, turns, tokens, ul.unpriced_reason(
-                             model, pricing, table_name="this project's "
-                             "pricing table")),
-                     "run /audit:version to refresh the published price "
-                     "table, or declare usage.pricing.%s in "
-                     ".claude/audit.config.json; then run /audit:usage "
-                     "--backfill: a row already stamped unpriced is not "
-                     "priced again by a read" % (model,))
-            continue
         rep.warn("unpriced models",
-                 "%s has %d turn(s), %d token(s), in rows stamped unpriced "
-                 "although the table prices it now, so that spend is still "
-                 "left out of every dollar figure this ledger prints"
-                 % (model, turns, tokens),
-                 "run /audit:usage --backfill to price the stamped rows "
-                 "again")
+                 "%s has %d turn(s), %d token(s), recorded with no price "
+                 "row, so its spend is left out of every dollar figure "
+                 "this ledger prints (%s)" % (
+                     model, turns, tokens, ul.unpriced_reason(
+                         model, pricing, table_name="this project's "
+                         "pricing table")),
+                 "run /audit:version to refresh the published price "
+                 "table, or declare usage.pricing.%s in "
+                 ".claude/audit.config.json; rows already recorded for "
+                 "it are priced at read once the table names the model, "
+                 "so no backfill is needed" % (model,))
     if unknown_flag:
         rep.warn("unpriced models",
                  "the CLI's own cost-state for this session also reports "

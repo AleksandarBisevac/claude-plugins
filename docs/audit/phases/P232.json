@@ -1368,6 +1368,11 @@
           "reader": "tests/test__manifest_phases.py",
           "reads": "plugins/audit/scripts/manifest/_manifest_phases.py",
           "text": "declared to answer a reading: tests/test__manifest_phases.py reads plugins/audit/scripts/manifest/_manifest_phases.py - its own suite"
+        },
+        {
+          "at": "2026-12-29T01:36:38Z",
+          "text": "REQUIREMENT FROM THE MECHANISM AUDIT (two cases this task must cover). (1) A deferred-suite finding's identity is (phase, suite), not its text: the deferred finding text embeds the head and the case lines (drive-phase.py deferred finding issue ~24631-24634, \"%s is red at %s, introduced by ...\"), and findings_held/_finding_key (~20799-20820) compare every field but id, so the same red suite rerun at a later head files a NEW finding, fold_deferred (~24141) asks deferred-red again with no live-fix check, and fix adds a duplicate fix task while the first is still pending. held_by must read a deferred finding as held when an open finding for the same suite exists (sameAs it), and the fold must not raise deferred-red when every failing suite already has a pending fix task holding its finding. Also: a fix-answered deferred finding is settled today as soon as its fix task has a commit (open_findings excludes fixTask and commit) before any rerun shows the suite green - resolve it on the green fold, as queued does. Case: red at H1 files Sa and Sb, both fixed-answered; the Sa fix lands, the rerun at H2 is still red on Sb; no new finding, no decision, no third fix task. (2) The reverse link for bugs: a bug filed by hand for a red that the drive's own fix task then fixes stays open (nothing links them unless the bug's taskId is that task), and an open high bug blocks the CI preflight. When held_by links a finding to an open bug ('bug' or 'lines' kind) and the holder fix task lands, the bug's link must move so effective_bug_status reads it closed (bug.taskId to the fix task, or fixedIn recorded), with a journal row naming the basis.",
+          "origin": "operator"
         }
       ]
     },

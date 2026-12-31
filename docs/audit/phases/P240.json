@@ -1,0 +1,628 @@
+{
+  "id": "P240",
+  "title": "A writer session can write only inside its own task tree, enforced by the platform",
+  "status": "pending",
+  "description": "Prior art and measurements are in the study. Claude Code sandboxes Bash, PowerShell and Monitor (macOS Seatbelt, Linux/WSL2 bubblewrap+socat, no native Windows); file tools are limited by permissions.blockWritesOutsideWorkingDirectories; hooks, MCP servers and Claude Code's own git run outside the sandbox. In a linked worktree the common .git stays writable unless denied (docs), and a shared object store a writer can write lets it pre-plant a blob the drive will write later - so the common git directory is denied whole; a writer never commits (the drive does). Tasks: one policy and its session settings; the config keys; posture and fail-closed; a probe of the real CLI; verification from the session's record; files run outside the sandbox; the drive's own runs under the policy; identity never from writer-writable bytes; the doctor; SECURITY.md and COMPATIBILITY.md.",
+  "desiredOutcome": "Writer and reviewer sessions start under Claude Code's OS sandbox with one policy the plugin derives: a writer writes its task tree, its session temp directory and the paths the project declares, and nothing else - not the common git directory (objects, refs, every worktree's admin directory), not its own .git file, not the plugin's in-tree state, not any in-tree file a process outside the sandbox runs; the file tools refuse writes outside the tree in every mode; unsandboxed retries are refused. The drive's own runs of task-tree code (gate repeat, red-first, base runs, commit hooks) run under the same policy. On a platform with no sandbox, or under settings that widen it, no session starts: the drive raises a decision naming the reason; a session whose own record shows an unsandboxed shell call is not taken. The doctor prints which tier holds and why; SECURITY.md states the threat model that is now enforced and what still is not.",
+  "testGate": [
+    "python3 tools/sweep-selftests.py",
+    "python3 tools/sweep-selftests.py tests/test__session_sandbox.py tests/test_run_agent_session.py tests/test__config_rules.py tests/test_validate_config.py tests/test_drive_phase.py tests/test__decide.py tests/test_run_test_gate.py tests/test__scoped_commit.py tests/test__config.py tests/test_require_plan.py tests/test__doctor_setup.py tests/test_audit_doctor.py",
+    "python3 tools/probe-session-sandbox.py --selftest",
+    "python3 tools/check-git-pipeline.py",
+    "python3 tools/bench-hooks.py --gate",
+    "python3 tools/measure-context.py --gate"
+  ],
+  "blockedBy": [
+    "P239"
+  ],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P240.1",
+      "title": "Writer and reviewer sessions start with one derived sandbox policy passed inline as --settings: write the task tree, the session temp and declared paths; the common git directory, the tree's .git file, the plugin's in-tree state and the plugin dir denied; unsandboxed retries refused",
+      "status": "pending",
+      "description": "DEFECT. run-agent-session.py session_argv (~411) starts every writer and reviewer as `claude -p --permission-mode auto ...` with no sandbox and no write limit: Bash writes anywhere the user can, the file tools write anywhere auto mode approves, and the plugin's guards inspect text after or before the fact. An adversarial check wrote the phase tree's plan and journal raw, created worktrees and rewrote a tree's .git file.\n\nPRIOR ART (documented; read the pages before writing): code.claude.com/docs/en/sandboxing, /sandbox-reference, /sandbox-admin-config, /settings-reference (sections sandbox.*, permissions.blockWritesOutsideWorkingDirectories). Sandbox covers Bash, PowerShell, Monitor and their children; Read/Edit/Write run outside it and follow permissions; hooks and MCP servers run outside it. Default writes: working directories, $TMPDIR / per-user temp, /tmp/claude, <home>/.npm/_logs. denyWrite beats allowWrite. In a linked worktree the common .git stays writable unless denied (sandbox-reference, \"Git data written inside the sandbox\"). allowUnsandboxedCommands false set through --settings makes Claude Code ignore repository allowWrite, Edit allow rules, additionalDirectories and excludedCommands entries. permissions.blockWritesOutsideWorkingDirectories (CLI 2.1.314+) makes Write/Edit/NotebookEdit refuse paths outside the working directories in every mode. Codex CLI's workspace-write keeps .git read-only inside the workspace - the same idea.\n\nWHY THE COMMON GIT DIRECTORY IS DENIED WHOLE. A writer never commits: the drive commits a writer's work and a writer's own commit is the writer-committed decision (drive-phase.py ~817). A writable shared object store would let a writer plant a loose object at the id of a blob the drive writes later, with other bytes - git only checks that the object exists - and objects/info/commit-graph can be rewritten to lie about parents. The admin directory (<common>/worktrees/<name>) holds audit-worktree.json, the binding the plan gate reads, and the journal-writer token; both must exist before launch (create the token in the drive before the session if absent) and neither is writer-writable. Observed with a raw sandbox-exec profile on this machine: git status in a task tree still works with the admin dir read-only (its index refresh fails quietly) and git commit is refused at <admin>/index.lock.\n\nREQUIRED.\n1. New helper plugins/audit/scripts/governance/_session_sandbox.py: policy(role, tree, session_tmp, extra_paths, config) -> {\"write\": [...], \"deny\": [...]} with absolute, realpath'd entries; settings_json(policy) -> the --settings JSON text. The deny list is DERIVED: the common git dir from git itself, the in-tree state dirs from the config readers that already resolve stateDir/logsDir/usage, the plugin dir from _output.PLUGIN_ROOT. Create each in-tree deny directory before launch (on Linux a denyWrite path that does not exist cannot be bound).\n2. session_argv takes the settings text and appends `--settings <text>`. INLINE, never a file: Claude Code reloads settings files that change, and a file in the session temp would be writer-writable.\n3. The child env sets PYTHONPYCACHEPREFIX=<session temp>/pycache (the plugin dir is not writable, so its scripts would otherwise recompile on every run).\n4. The writer brief the drive builds (drive-phase.py, the function that assembles the writer's prompt) gains one sentence: temporary files go under $TMPDIR, the tree and $TMPDIR are the only writable places, and a refused write outside them is the boundary, not a fault to work around. Observed: in a sample of recent writer sessions most temporary files were written to a literal /tmp path, which the sandbox refuses.\n5. Reviewer purposes get the reviewer policy (the tree denied).\n\nDEPENDANTS you answer for: every caller of session_argv (the runner's main and its resume path), the runner's suite cases that pin argv shape (each one, by name), the drive's dispatch line text that prints the argv, measure-context's ceiling on what the drive prints (the dispatch line must not grow by the JSON - print the policy's digest, not the text), the TMPDIR removal in _run's finally (unchanged).\n\nCASES (red first): drop allowUnsandboxedCommands from settings_json and the third case goes red; pass the settings as a path and the fourth goes red; hard-code \".claude/state\" instead of deriving it and a case with a non-default stateDir goes red (add it).\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks/ may not import scripts/. A new .py under scripts/ owes its tests/test_<name>.py suite, safe_stdio() first in __main__ (entry points), the PATH_PREAMBLE, a _deps.LAYERS row and a PLUGIN-BUILD-GUIDE.md tree line and section. Every number you write into prose carries the command that re-derives it or is not written. Every fact about Claude Code behaviour you rely on in code or prose names its source: a docs page (code.claude.com/docs/en/...) and the CLI version, or a probe you ran, with the version - documented and observed are said apart. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (`python3 tools/measure-context.py --gate` shows it), so no edit may make it longer; document in the reference file this description names. Every decision or answer word you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, withheld when an answer can be dead, and the decision list in reference/execute-task.md. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). This phase may run beside another phase editing plugins/audit/scripts/governance/drive-phase.py and tests/test_drive_phase.py: keep every edit there local to the functions named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/_session_sandbox.py",
+        "plugins/audit/scripts/governance/run-agent-session.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tools/lints/_deps.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test__session_sandbox.py",
+        "tests/test_run_agent_session.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__session_sandbox.py: policy() for a writer in a linked-worktree fixture returns write roots [task tree, session temp, /tmp/claude, declared paths] and deny paths holding the repository's common git directory (git rev-parse --git-common-dir, resolved), the tree's .git file, the plugin's in-tree state, logs and usage directories (derived from stateDir, logsDir and usage config, not literal names) and the plugin dir; red at the phase head (no module)",
+          "tests/test__session_sandbox.py: policy() for a reviewer denies the tree itself and leaves the session temp as its only write root besides /tmp/claude - the reviewer twin",
+          "tests/test__session_sandbox.py: settings_json(policy) holds sandbox.enabled true, failIfUnavailable true, allowUnsandboxedCommands false, autoAllowBashIfSandboxed false, filesystem.allowWrite and denyWrite as absolute paths, permissions.blockWritesOutsideWorkingDirectories true and one Edit(//<abs>) deny rule per denied path; red when any of the four sandbox booleans is dropped",
+          "tests/test_run_agent_session.py: session_argv for writer and for each reviewer purpose carries --settings followed by an inline JSON string (never a path) equal to settings_json of the policy for that role, and the child env sets PYTHONPYCACHEPREFIX under the session temp; red at the phase head (no --settings)",
+          "tests/test_run_agent_session.py: no argv the runner builds carries --add-dir, and a resumed argv carries the same --settings value as its first round; red when --settings is left off the resume"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__session_sandbox.py tests/test_run_agent_session.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_run_agent_session.py",
+          "reads": "plugins/audit/scripts/governance/run-agent-session.py",
+          "at": "2026-12-30T18:21:19Z",
+          "text": "declared to answer a reading: tests/test_run_agent_session.py reads plugins/audit/scripts/governance/run-agent-session.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P240.2",
+      "title": "executor.sessionSandbox (required | off) and executor.sessionWritePaths are validated keys, read only from the tree the drive runs in, never from a task tree; a write path inside any worktree or the common git directory is refused",
+      "status": "pending",
+      "description": "The boundary's two knobs. Precedent: executor.sessionMcp (_config_rules.session_mcp_setting ~495, its shape problem ~477, validated ~1075).\n\nREQUIRED.\n- executor.sessionSandbox: \"required\" (default) | \"off\". \"off\" is the owner's choice to run sessions unsandboxed; the drive prints it on every dispatch line (the posture task) and the doctor calls the boundary unenforced (the doctor task).\n- executor.sessionWritePaths: absolute directories a sandboxed session may also write (a machine-wide lock or slot pool a project's tools use). Refused: relative, equal to/inside/containing the common git dir or any worktree of the repository (a write root there reopens a plan or journal).\n- READ FROM THE DRIVE'S TREE ONLY. The runner is passed the config the drive read from its own tree (the phase tree or the main checkout); it never reads the task tree's copy, which the writer can edit.\n- Schema, README per-key table and reference/config.md entries for both. COMPATIBILITY.md is the threat-model task's.\n- This repository's own .claude/audit.config.json declares the sweep's machine slot pool (tools/sweep-selftests.py slots_dir: /tmp/quality-gates-sweep-slots-<uid>) as a sessionWritePaths entry - spelled so it holds for the uid that runs it, or the sweep reads SLOTS_DIR_VAR from an env the runner sets; pick one, say which in the fragment, and confirm a sweep inside a sandboxed session reaches the pool.\n\nDEPENDANTS: _config_rules.config_vocab_drift (top-level keys only - executor exists; confirm), the panel's config editor if it lists executor keys (check _cfg_enums and the panel pins: `python3 tools/count-ui-pins.py`), the README table lint.\n\nCASES (red first): return \"required\" for a bad value and the first case goes red; skip the worktree check and the second goes red; read the task tree's config and the third goes red.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks/ may not import scripts/. A new .py under scripts/ owes its tests/test_<name>.py suite, safe_stdio() first in __main__ (entry points), the PATH_PREAMBLE, a _deps.LAYERS row and a PLUGIN-BUILD-GUIDE.md tree line and section. Every number you write into prose carries the command that re-derives it or is not written. Every fact about Claude Code behaviour you rely on in code or prose names its source: a docs page (code.claude.com/docs/en/...) and the CLI version, or a probe you ran, with the version - documented and observed are said apart. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (`python3 tools/measure-context.py --gate` shows it), so no edit may make it longer; document in the reference file this description names. Every decision or answer word you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, withheld when an answer can be dead, and the decision list in reference/execute-task.md. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). This phase may run beside another phase editing plugins/audit/scripts/governance/drive-phase.py and tests/test_drive_phase.py: keep every edit there local to the functions named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/config/_config_rules.py",
+        "plugins/audit/schema/audit-config.schema.json",
+        "plugins/audit/README.md",
+        "plugins/audit/reference/config.md",
+        "plugins/audit/scripts/governance/_session_sandbox.py",
+        "plugins/audit/scripts/governance/run-agent-session.py",
+        ".claude/audit.config.json",
+        "tests/test__config_rules.py",
+        "tests/test_validate_config.py",
+        "tests/test__session_sandbox.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__config_rules.py: session_sandbox_setting(config) answers \"required\" for an absent executor key, \"off\" when set, and a problem naming the key for any other value - never the default for a bad value; red at the phase head",
+          "tests/test__config_rules.py: session_write_paths(config, project) refuses a relative path, and refuses a path equal to, inside, or containing the repository's common git directory or any listed worktree (git worktree list --porcelain -z in a fixture with two linked trees), naming the tree; accepts an unrelated absolute directory - the allow twin",
+          "tests/test__session_sandbox.py: the policy's extra write roots come from the config of the tree the drive passed, and a task tree whose own .claude/audit.config.json sets sessionSandbox off and adds a write path changes nothing; red when the task tree's config is read",
+          "tests/test_validate_config.py: validate-config reports both keys' problems through the existing executor problems channel, as sessionMcp's are"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__config_rules.py tests/test_validate_config.py tests/test__session_sandbox.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P240.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test__config_rules.py",
+          "reads": "plugins/audit/scripts/config/_config_rules.py",
+          "at": "2026-12-30T18:21:26Z",
+          "text": "declared to answer a reading: tests/test__config_rules.py reads plugins/audit/scripts/config/_config_rules.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P240.3",
+      "title": "With sessionSandbox required, no writer or reviewer starts where the platform cannot sandbox, the CLI is below the floor, or a readable user or managed setting widens the policy: the drive raises session-sandbox-unavailable naming each reason",
+      "status": "pending",
+      "description": "FAIL CLOSED. Documented (code.claude.com/docs/en/settings-reference, sandbox.failIfUnavailable; /sandbox-admin-config): with sandbox.enabled and failIfUnavailable true Claude Code exits at startup on native Windows and on Linux/WSL2 without bubblewrap and socat; without failIfUnavailable it runs commands unsandboxed. A managed enabled/failIfUnavailable value wins over --settings; user-settings excludedCommands entries are not ignored and run unsandboxed. So the drive cannot rely on its own settings having taken effect, and checks before launch what it can read.\n\nREQUIRED.\n1. _session_sandbox.posture(platform, which, cli_version, settings_files) -> {\"state\": \"available\"|\"unavailable\", \"reasons\": [...], \"mechanism\": ...}. Platform: darwin needs /usr/bin/sandbox-exec; linux needs bwrap and socat on PATH (WSL2 is linux); win32 is unavailable with WSL2 named as the remedy. CLI floor: the larger of the versions the used keys need (blockWritesOutsideWorkingDirectories 2.1.314; allowUnsandboxedCommands through --settings 2.1.285) - a constant with its source. Settings: the user file (<home>/.claude/settings.json, or CLAUDE_CONFIG_DIR) and the managed file for the platform (managed-settings.json locations from code.claude.com/docs/en/managed-settings); a file that cannot be read is a reason, not a pass. Server-managed settings cannot be read: say so in the docstring - the task that reads each call's sandbox flag from the session's record covers them.\n2. The drive's dispatch of a writer or reviewer asks posture() when sessionSandbox is required; unavailable raises the decision session-sandbox-unavailable (the drive never answers it itself).\n3. The runner maps Claude Code's own sandbox-unavailable startup exit (match its documented error text at code.claude.com/docs/en/sandbox-troubleshooting, \"Sandbox required but unavailable\"; quote the text you match and its source) to the same refusal kind.\n4. reference/execute-task.md: the decision and its answer.\n\nDEPENDANTS: every dispatch path (writer, task review, phase review, validation, deferred and wave members, resume), the drive's dry-run print (must state the posture without launching), _decide DECISIONS and STEPS, measure-context ceilings for what the drive prints.\n\nCASES (red first): skip the posture call and the third case goes red; treat an unreadable settings file as available and add a case that goes red; map the startup exit to a generic failure and the fifth goes red.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks/ may not import scripts/. A new .py under scripts/ owes its tests/test_<name>.py suite, safe_stdio() first in __main__ (entry points), the PATH_PREAMBLE, a _deps.LAYERS row and a PLUGIN-BUILD-GUIDE.md tree line and section. Every number you write into prose carries the command that re-derives it or is not written. Every fact about Claude Code behaviour you rely on in code or prose names its source: a docs page (code.claude.com/docs/en/...) and the CLI version, or a probe you ran, with the version - documented and observed are said apart. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (`python3 tools/measure-context.py --gate` shows it), so no edit may make it longer; document in the reference file this description names. Every decision or answer word you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, withheld when an answer can be dead, and the decision list in reference/execute-task.md. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). This phase may run beside another phase editing plugins/audit/scripts/governance/drive-phase.py and tests/test_drive_phase.py: keep every edit there local to the functions named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/_session_sandbox.py",
+        "plugins/audit/scripts/governance/run-agent-session.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/_decide.py",
+        "plugins/audit/reference/execute-task.md",
+        "tests/test__session_sandbox.py",
+        "tests/test_run_agent_session.py",
+        "tests/test_drive_phase.py",
+        "tests/test__decide.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__session_sandbox.py: posture() answers unavailable with a reason for: platform win32 (not WSL); linux with no bwrap or no socat on a stub PATH; darwin with no /usr/bin/sandbox-exec (injected); a CLI version below the floor; and available for darwin with the binary and a version at the floor; red at the phase head",
+          "tests/test__session_sandbox.py: posture() reads user and managed settings files at injected paths and answers unavailable naming the file and key for a non-empty sandbox.excludedCommands, sandbox.filesystem.disabled true, an allowWrite or additionalDirectories entry at or above a worktree or the common git dir, and a managed sandbox.enabled or failIfUnavailable false; a user allowWrite of an unrelated directory is available - the allow twin",
+          "tests/test_drive_phase.py: a dispatch with sessionSandbox required and an unavailable posture launches no session and raises session-sandbox-unavailable whose why lists every reason and whose answers are block only (the owner changes the config by hand); red at the phase head (the session launches)",
+          "tests/test_drive_phase.py: with sessionSandbox off the session launches unsandboxed (no --settings) and the dispatch line says the boundary is off by the project's config - the allow twin",
+          "tests/test_run_agent_session.py: a stub claude that exits at startup with Claude Code's sandbox-required-but-unavailable message is answered with the same refusal kind the posture check gives, not a generic session failure; red at the phase head",
+          "tests/test__decide.py: session-sandbox-unavailable offers block, needing a reason; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__session_sandbox.py tests/test_run_agent_session.py tests/test_drive_phase.py tests/test__decide.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P240.1",
+        "P240.2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_run_agent_session.py",
+          "reads": "plugins/audit/scripts/governance/run-agent-session.py",
+          "at": "2026-12-30T18:21:35Z",
+          "text": "declared to answer a reading: tests/test_run_agent_session.py reads plugins/audit/scripts/governance/run-agent-session.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-30T18:21:35Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__decide.py",
+          "reads": "plugins/audit/scripts/governance/_decide.py",
+          "at": "2026-12-30T18:21:35Z",
+          "text": "declared to answer a reading: tests/test__decide.py reads plugins/audit/scripts/governance/_decide.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P240.4",
+      "title": "A probe runs one small real session under the exact settings the runner builds and checks the boundary's documented and assumed behaviour case by case; it refuses rather than passes when it cannot ask",
+      "status": "pending",
+      "description": "The design rests on documented behaviour and on a few points the docs leave open. Owner-run tool (it spends one small session), never a per-commit gate.\n\nWHERE IT LIVES. The parsing and the settings it passes are functions in _session_sandbox (probe_verdicts, probe_settings, probe_preflight) tested in its suite; tools/probe-session-sandbox.py is the thin entry point that builds the fixture, starts the session and prints, and answers --selftest with a stub claude on PATH replaying a recorded stream.\n\nWHAT IT DOES. Builds a scratch repository with a linked worktree as the \"task tree\" and a second as the \"phase tree\", builds the writer policy for it through _session_sandbox, and runs one `claude -p --model haiku --max-budget-usd <small> --permission-mode auto --settings <json>` in the task tree with a fixed prompt that runs each case as a separate Bash or Write call, printing a marker per case. The verdict per case is read from the stream-json tool results (exit status, error text), never from what the model says.\n\nCASES (each prints asked/answered and the evidence line):\n1. write a file in the task tree: allowed.\n2. write the phase tree's docs/audit/ file: refused.\n3. git commit in the task tree: refused (common git dir denied) - and, separately, whether a linked worktree session gets the common dir writable WITHOUT the deny (run once with the deny removed from a copy of the settings; documented at code.claude.com/docs/en/sandbox-reference \"Git data written inside the sandbox\").\n4. git worktree add outside the tree: refused.\n5. rewrite the task tree's .git file: refused.\n6. write $TMPDIR/x and a literal /tmp/x: which is allowed; whether $TMPDIR is the runner's inherited one or Claude Code's own.\n7. git init plus commit in $TMPDIR (the fixture shape tests use): allowed? On macOS this is where sandbox.allowNewRepositories (CLI 2.1.346+) could matter - record the CLI version.\n8. a Bash call with dangerouslyDisableSandbox true writing outside: refused.\n9. the Write tool to a path outside the tree: refused (blockWritesOutsideWorkingDirectories).\n10. whether stream-json carries a per-call sandbox flag on Bash and Monitor results (the transcript does: observed \"sandboxed\": false on most Bash results with claude 2.1.332), and what a result without it means.\n11. npm ci / pip download against a public registry: what the network proxy does in -p auto mode.\nOutput: one line per case plus a JSON summary with the CLI version and platform; reference/execute-task.md gets a short \"measured\" paragraph naming the command, not the results (results rot; the command re-derives them).\n\nDEPENDANTS: the record-check task reads the per-call flag from whichever record case 10 finds; if neither record carries it, that task must say so and choose the canary described there.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks/ may not import scripts/. A new .py under scripts/ owes its tests/test_<name>.py suite, safe_stdio() first in __main__ (entry points), the PATH_PREAMBLE, a _deps.LAYERS row and a PLUGIN-BUILD-GUIDE.md tree line and section. Every number you write into prose carries the command that re-derives it or is not written. Every fact about Claude Code behaviour you rely on in code or prose names its source: a docs page (code.claude.com/docs/en/...) and the CLI version, or a probe you ran, with the version - documented and observed are said apart. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (`python3 tools/measure-context.py --gate` shows it), so no edit may make it longer; document in the reference file this description names. Every decision or answer word you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, withheld when an answer can be dead, and the decision list in reference/execute-task.md. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). This phase may run beside another phase editing plugins/audit/scripts/governance/drive-phase.py and tests/test_drive_phase.py: keep every edit there local to the functions named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "tools/probe-session-sandbox.py",
+        "plugins/audit/scripts/governance/_session_sandbox.py",
+        "plugins/audit/reference/execute-task.md",
+        "tests/test__session_sandbox.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__session_sandbox.py: probe_verdicts(stream_lines, cases) reads each case's verdict from the stream's own tool results (exit status and error text, never the model's prose); a stream missing a case's tool result answers that case not-asked and the summary is not ok; red when a missing result reads as a pass",
+          "tests/test__session_sandbox.py: probe_settings(fixture) is byte-equal to settings_json(policy(\"writer\", ...)) over the probe's fixture tree, so the probe can only test what the runner passes; red when the probe builds its own JSON",
+          "tests/test__session_sandbox.py: probe_preflight(which, version) refuses with the reason when claude is absent or below the floor, and never yields a verdict; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__session_sandbox.py",
+          "python3 tools/probe-session-sandbox.py --selftest"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P240.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": []
+    },
+    {
+      "id": "P240.5",
+      "title": "The drive takes a session's work only when the session's own record shows every shell call ran sandboxed; an unsandboxed or unreadable call raises session-unsandboxed naming the calls",
+      "status": "pending",
+      "description": "WHY. A managed setting the drive cannot read (server-managed) can turn the sandbox off over --settings (code.claude.com/docs/en/settings, precedence; /sandbox-admin-config), and a user excludedCommands entry runs a command unsandboxed. So the settings the drive passes are a request; what ran is told by the session's record.\n\nSOURCE. Use the record the probe (the dependency) found carrying a per-call flag: the stream the runner already reads, or the session transcript under the Claude Code projects directory for the session id. Observed with claude 2.1.332: transcript tool results carry \"sandboxed\": false on most Bash results, and some Bash results carry no field. The field is not documented - name that in the docstring, with the probe command that re-checks it. If the probe found no per-call flag in either record, stop and say so in the task's outcome rather than guess; the fallback then is a canary written by the drive outside the policy's write roots before launch and checked for modification after (weaker: it proves a known path was untouched, not that every call was sandboxed - say that).\n\nREQUIRED. The runner's --record gains the sandbox summary; the drive refuses to take the work of a session with any unsandboxed or unknown shell call, raising session-unsandboxed (a decision; block or retry with a reason). reference/execute-task.md: one entry.\n\nDEPENDANTS: every path that takes a session's work (writer close, scope-gap widen and resume, deferred and wave members, reviewer findings, validation), the journal row that records a session (the summary goes beside it, not instead of anything), resume (each round's record is checked).\n\nCASES (red first): skip the check and the second case goes red; read a missing flag as sandboxed and the first case's unknown list stays empty - add that case red.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks/ may not import scripts/. A new .py under scripts/ owes its tests/test_<name>.py suite, safe_stdio() first in __main__ (entry points), the PATH_PREAMBLE, a _deps.LAYERS row and a PLUGIN-BUILD-GUIDE.md tree line and section. Every number you write into prose carries the command that re-derives it or is not written. Every fact about Claude Code behaviour you rely on in code or prose names its source: a docs page (code.claude.com/docs/en/...) and the CLI version, or a probe you ran, with the version - documented and observed are said apart. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (`python3 tools/measure-context.py --gate` shows it), so no edit may make it longer; document in the reference file this description names. Every decision or answer word you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, withheld when an answer can be dead, and the decision list in reference/execute-task.md. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). This phase may run beside another phase editing plugins/audit/scripts/governance/drive-phase.py and tests/test_drive_phase.py: keep every edit there local to the functions named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/run-agent-session.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/_decide.py",
+        "plugins/audit/reference/execute-task.md",
+        "tests/test_run_agent_session.py",
+        "tests/test_drive_phase.py",
+        "tests/test__decide.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_run_agent_session.py: --record carries sandbox: {calls, unsandboxed: [tool_use ids], unknown: [ids]} read from the session's record for every Bash and Monitor result; a recorded stream with one result marked unsandboxed lists it; red at the phase head (no field)",
+          "tests/test_drive_phase.py: a writer session whose record lists an unsandboxed or unknown call is not taken (no gate, no commit) and raises session-unsandboxed naming the calls; red at the phase head (the work is taken)",
+          "tests/test_drive_phase.py: a session with sessionSandbox off is not checked and its work is taken as today - the allow twin; and a reviewer session's findings are not recorded when its record lists an unsandboxed call",
+          "tests/test__decide.py: session-unsandboxed offers block and retry, both needing a reason; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_run_agent_session.py tests/test_drive_phase.py tests/test__decide.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P240.3",
+        "P240.4"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_run_agent_session.py",
+          "reads": "plugins/audit/scripts/governance/run-agent-session.py",
+          "at": "2026-12-30T18:21:50Z",
+          "text": "declared to answer a reading: tests/test_run_agent_session.py reads plugins/audit/scripts/governance/run-agent-session.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-30T18:21:50Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__decide.py",
+          "reads": "plugins/audit/scripts/governance/_decide.py",
+          "at": "2026-12-30T18:21:50Z",
+          "text": "declared to answer a reading: tests/test__decide.py reads plugins/audit/scripts/governance/_decide.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P240.6",
+      "title": "No in-tree file that a process outside the sandbox runs is writable by the session: project hook command paths and .mcp.json are denied, and a task declaring one is a decision before dispatch, not a silent hole",
+      "status": "pending",
+      "description": "HOLE. Hooks run outside the sandbox with the user's access (code.claude.com/docs/en/sandbox-reference, \"What runs outside the sandbox\"). This repository's .claude/settings.json runs python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/<name>.py\" on every tool call, and in a writer session CLAUDE_PROJECT_DIR is the task tree: a writer that edits one of those scripts runs unsandboxed code on its next tool call. Any repository with project hooks is exposed the same way. Claude Code protects its settings files themselves, not the scripts they name.\n\nREQUIRED.\n1. _session_sandbox.unsandboxed_paths(tree, settings_texts): the in-tree files a process outside the sandbox executes - project and local settings' hook commands (the script argument of the launcher, resolved), statusLine command when present, .mcp.json. policy() adds them to deny (and so to the Edit deny rules).\n2. A task declaring such a file (a task that edits a project hook) is the decision unsandboxed-file at dispatch: block, or hand (the owner runs it). Not a widening of the policy.\n3. reference/execute-task.md: one entry.\n\nDEPENDANTS: the policy and its suite, the scope-gap widen path (a widened file that is one of these must reach the same decision, not a silent deny the writer reads as a bug), the plan gate's refusal text (unchanged).\n\nCASES (red first): leave hook paths out of the deny and the first case goes red; dispatch regardless and the third goes red.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks/ may not import scripts/. A new .py under scripts/ owes its tests/test_<name>.py suite, safe_stdio() first in __main__ (entry points), the PATH_PREAMBLE, a _deps.LAYERS row and a PLUGIN-BUILD-GUIDE.md tree line and section. Every number you write into prose carries the command that re-derives it or is not written. Every fact about Claude Code behaviour you rely on in code or prose names its source: a docs page (code.claude.com/docs/en/...) and the CLI version, or a probe you ran, with the version - documented and observed are said apart. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (`python3 tools/measure-context.py --gate` shows it), so no edit may make it longer; document in the reference file this description names. Every decision or answer word you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, withheld when an answer can be dead, and the decision list in reference/execute-task.md. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). This phase may run beside another phase editing plugins/audit/scripts/governance/drive-phase.py and tests/test_drive_phase.py: keep every edit there local to the functions named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/_session_sandbox.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/_decide.py",
+        "plugins/audit/reference/execute-task.md",
+        "tests/test__session_sandbox.py",
+        "tests/test_drive_phase.py",
+        "tests/test__decide.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__session_sandbox.py: unsandboxed_paths(tree) over a fixture .claude/settings.json and .claude/settings.local.json returns every hook command's script path that resolves inside the tree (${CLAUDE_PROJECT_DIR} expanded, quoted and unquoted forms, sh/python3/node launchers), plus .mcp.json, and policy() denies each; red at the phase head (hook scripts writable)",
+          "tests/test__session_sandbox.py: a hook command naming a path outside the tree, or a bare executable on PATH, adds no in-tree deny - the allow twin; a command the parser cannot read is a reason in the answer, never dropped",
+          "tests/test_drive_phase.py: a task whose declared files include one of those paths is not dispatched and raises unsandboxed-file naming the file and the hook that runs it, answers block or a hand task; red at the phase head (dispatched)",
+          "tests/test__decide.py: unsandboxed-file offers block and hand, both needing a reason; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__session_sandbox.py tests/test_drive_phase.py tests/test__decide.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P240.1",
+        "P240.3"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-30T18:22:01Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__decide.py",
+          "reads": "plugins/audit/scripts/governance/_decide.py",
+          "at": "2026-12-30T18:22:01Z",
+          "text": "declared to answer a reading: tests/test__decide.py reads plugins/audit/scripts/governance/_decide.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P240.7",
+      "title": "The drive's own runs of task-tree code - the task gate repeat, red-first proofs, base runs and the commit's hooks - run under the same policy through one wrapper (sandbox-exec on macOS, bwrap on Linux), so writer-authored code never runs with the drive's access",
+      "status": "pending",
+      "description": "HOLE. A boundary that holds only while the session is alive is moved past at gate time: the drive re-runs the task gate itself, runs red-first proofs and base runs, and its commit runs the project's commit hooks (lint-staged and the like run tree code) - all unsandboxed today, all executing code the writer wrote.\n\nREQUIRED.\n1. _session_sandbox.wrap(argv, policy): the same policy rendered for the OS directly. macOS: /usr/bin/sandbox-exec -p with an SBPL profile ((version 1) (allow default) (deny file-write*) (allow file-write* (subpath ...)) for each write root and /dev/null, /dev/tty, /dev/fd; then (deny file-write* (subpath|literal ...)) for each deny - order matters, later rules win). Linux/WSL2: bwrap --ro-bind / / --dev /dev --proc /proc --bind <root> <root> ... --ro-bind <deny> <deny> ... --die-with-parent. Win32: raise (posture already refused). Observed with sandbox-exec on this machine: about 7-8 ms added per launch; measure on yours and say it in the fragment with the command.\n2. run-test-gate.py: when the drive measures a task tree's gate under sessionSandbox required, each step runs through wrap with the task's writer policy; the phase tree's own gates are not wrapped (reviewed code at the phase level is outside this phase - say so in SECURITY.md through the threat-model task).\n3. Red-first and base runs: the mutation is the drive's own write (outside wrap); the test run is wrapped.\n4. _scoped_commit: a task-tree commit passes -c core.hooksPath=<drive-owned wrapper dir> whose wrappers run the repository's real hooks (the resolved hooks path) under wrap with a policy that adds the tree's admin dir index and the common objects as write roots - git-add inside a hook needs them. That residual (a hook that writes objects) is named in SECURITY.md through the threat-model task.\n5. tools/check-git-pipeline.py: the wrapped-hook scenario against a real repository.\n\nDEPENDANTS: every caller of run-test-gate's step runner (the drive's measure, reuse by run id - a wrapped and an unwrapped run of the same step are different measurements: carry wrapped: true on the row and refuse reuse across the two), _scoped_commit.stage_and_commit and commit_from_index, close-phase's commit verb (phase tree: not wrapped), the commit timeout (the wrapper's time is inside it).\n\nCASES (red first): run steps unwrapped and the third case goes red; drop the deny rules after the allows and the second goes red; commit without the hooksPath wrapper and the fourth goes red.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks/ may not import scripts/. A new .py under scripts/ owes its tests/test_<name>.py suite, safe_stdio() first in __main__ (entry points), the PATH_PREAMBLE, a _deps.LAYERS row and a PLUGIN-BUILD-GUIDE.md tree line and section. Every number you write into prose carries the command that re-derives it or is not written. Every fact about Claude Code behaviour you rely on in code or prose names its source: a docs page (code.claude.com/docs/en/...) and the CLI version, or a probe you ran, with the version - documented and observed are said apart. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (`python3 tools/measure-context.py --gate` shows it), so no edit may make it longer; document in the reference file this description names. Every decision or answer word you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, withheld when an answer can be dead, and the decision list in reference/execute-task.md. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). This phase may run beside another phase editing plugins/audit/scripts/governance/drive-phase.py and tests/test_drive_phase.py: keep every edit there local to the functions named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/_session_sandbox.py",
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "plugins/audit/scripts/governance/_scoped_commit.py",
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "tools/check-git-pipeline.py",
+        "tests/test__session_sandbox.py",
+        "tests/test_run_test_gate.py",
+        "tests/test__scoped_commit.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__session_sandbox.py: wrap(argv, policy) on darwin returns /usr/bin/sandbox-exec -p <profile> + argv whose profile denies file-write* and allows exactly the policy's write roots, then denies its deny paths; on linux returns bwrap with --ro-bind / /, one --bind per write root and one --ro-bind per deny path, then argv; on win32 raises; red at the phase head",
+          "tests/test__session_sandbox.py: on the running platform when its mechanism exists (skipped with the reason printed otherwise), a wrapped python3 -c that writes the write root succeeds and one that writes a sibling directory and one that writes a denied path inside the root both fail; red when the deny entries are dropped",
+          "tests/test_run_test_gate.py: a gate run the drive measures in a task tree under sessionSandbox required runs each step through wrap with the task's writer policy, and a step that writes outside the tree fails the step; red at the phase head (the write lands)",
+          "tests/test__scoped_commit.py: a commit from a task tree under sessionSandbox required runs the repository's hooks through a core.hooksPath wrapper directory, each wrapper running the real hook under wrap; a pre-commit hook that writes outside the tree fails the commit; a hook that passes commits as today - the allow twin"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__session_sandbox.py tests/test_run_test_gate.py tests/test__scoped_commit.py",
+          "python3 tools/check-git-pipeline.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P240.1",
+        "P240.3"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "at": "2026-12-30T18:22:14Z",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__scoped_commit.py",
+          "reads": "plugins/audit/scripts/governance/_scoped_commit.py",
+          "at": "2026-12-30T18:22:14Z",
+          "text": "declared to answer a reading: tests/test__scoped_commit.py reads plugins/audit/scripts/governance/_scoped_commit.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P240.8",
+      "title": "The plugin's hooks and the drive never take a session's tree identity or git config from bytes a writer could write: the binding comes from the drive's env and is checked against the tree's .git file, and their git calls run with fsmonitor and hooks off",
+      "status": "pending",
+      "description": "HOLE. Hooks run outside the sandbox and run git in the task tree. A writer that rewrites its tree's .git file (gitdir: pointing at a directory it made), or makes a nested sub/.git, hands that git a config it wrote; core.fsmonitor and core.hooksPath there run commands with the user's access. The binding file <admin>/audit-worktree.json (_config.TASK_MARKER_FILE ~1589) decides which task the plan gate opens. The OS deny of the policy task covers the .git file and the admin dir; this is the second line, and the one that holds when sessionSandbox is off.\n\nREQUIRED.\n1. The runner sets the binding in the child env (task id, task tree, admin dir - names mirrored in hooks/_config.py, as WRITER_SESSION_ENV is).\n2. _config's tree resolution in a writer session takes the binding from the env and checks the tree's .git file names that admin dir; a mismatch is refused per SECURITY.md's fail-mode table.\n3. Every git call the hooks make passes -c core.fsmonitor= -c core.hooksPath=<empty dir under the hook's own temp> (state why in one comment at the one helper that builds git argv; if there is more than one helper, make it one).\n4. Measure hook cost with tools/bench-hooks.py --gate (the hooks start on every tool call).\n\nDEPENDANTS: every hook that resolves the tree (require-plan, guard-edits, guard-bash-writes, journal-writes, meter-usage), _journal_io.worktree_key, the drive's own readers of audit-worktree.json (they run outside a writer session and keep reading it).\n\nCASES (red first): follow the .git file in a writer session and the first case goes red; drop the -c pair and the second case's marker appears.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks/ may not import scripts/. A new .py under scripts/ owes its tests/test_<name>.py suite, safe_stdio() first in __main__ (entry points), the PATH_PREAMBLE, a _deps.LAYERS row and a PLUGIN-BUILD-GUIDE.md tree line and section. Every number you write into prose carries the command that re-derives it or is not written. Every fact about Claude Code behaviour you rely on in code or prose names its source: a docs page (code.claude.com/docs/en/...) and the CLI version, or a probe you ran, with the version - documented and observed are said apart. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (`python3 tools/measure-context.py --gate` shows it), so no edit may make it longer; document in the reference file this description names. Every decision or answer word you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, withheld when an answer can be dead, and the decision list in reference/execute-task.md. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). This phase may run beside another phase editing plugins/audit/scripts/governance/drive-phase.py and tests/test_drive_phase.py: keep every edit there local to the functions named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/hooks/_config.py",
+        "plugins/audit/scripts/governance/run-agent-session.py",
+        "tests/test__config.py",
+        "tests/test_require_plan.py",
+        "tests/test_run_agent_session.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__config.py: in a writer session (AUDIT_WRITER_SESSION set) whose env names the task tree and its admin dir, a tree whose .git file points elsewhere is refused (the hook answers fail-loud for guards, fail-open for advisory hooks, per SECURITY.md's table) and nothing is written to the tree the rewritten .git names; red at the phase head (the rewritten gitdir is followed)",
+          "tests/test__config.py: every git call the hooks make carries -c core.fsmonitor= and -c core.hooksPath=<an empty directory>, so a config the writer made (a nested sub/.git or a rewritten gitdir) runs nothing; red when a fixture config's core.fsmonitor command leaves its marker file",
+          "tests/test_run_agent_session.py: the child env carries the task tree, its admin dir and the task id the drive bound, under names pinned equal to _config's; red at the phase head",
+          "tests/test_require_plan.py: a writer session's plan gate opens the task the env names, and an audit-worktree.json naming another task changes nothing - the forged-binding twin; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__config.py tests/test_require_plan.py tests/test_run_agent_session.py",
+          "python3 tools/bench-hooks.py --gate"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P240.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test__config.py",
+          "reads": "plugins/audit/hooks/_config.py",
+          "at": "2026-12-30T18:22:25Z",
+          "text": "declared to answer a reading: tests/test__config.py reads plugins/audit/hooks/_config.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_run_agent_session.py",
+          "reads": "plugins/audit/scripts/governance/run-agent-session.py",
+          "at": "2026-12-30T18:22:25Z",
+          "text": "declared to answer a reading: tests/test_run_agent_session.py reads plugins/audit/scripts/governance/run-agent-session.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P240.9",
+      "title": "/audit:doctor prints the session boundary: platform mechanism and where it was found, CLI version against the floor, sessionSandbox and the file it came from, each widening setting with its file, and the last session's recorded sandbox state",
+      "status": "pending",
+      "description": "The doctor is where the tier is computed rather than written down (the repository's own rule: a document that names a gate owes its tier, and the tier is the doctor's). Every claim carries its basis; a missing basis is the thing said.\n\nREQUIRED. One section beside the plan-gate tier: mechanism (sandbox-exec path / bwrap and socat paths / \"native Windows: none, use WSL2\"), CLI version and the floor with its source, sessionSandbox and its file, each widening key with its file (from posture()), the last writer session's sandbox summary from its record. Tiers: enforced | unenforced (with why). Read-only, as the doctor is.\n\nDEPENDANTS: the doctor's report ordering and its --json shape (additive), the panel if it shows doctor output (check), measure-context's ceilings on what the doctor prints.\n\nCASES (red first): print 'enforced' with no record and the third case goes red; re-derive the platform and the first goes red.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks/ may not import scripts/. A new .py under scripts/ owes its tests/test_<name>.py suite, safe_stdio() first in __main__ (entry points), the PATH_PREAMBLE, a _deps.LAYERS row and a PLUGIN-BUILD-GUIDE.md tree line and section. Every number you write into prose carries the command that re-derives it or is not written. Every fact about Claude Code behaviour you rely on in code or prose names its source: a docs page (code.claude.com/docs/en/...) and the CLI version, or a probe you ran, with the version - documented and observed are said apart. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (`python3 tools/measure-context.py --gate` shows it), so no edit may make it longer; document in the reference file this description names. Every decision or answer word you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, withheld when an answer can be dead, and the decision list in reference/execute-task.md. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). This phase may run beside another phase editing plugins/audit/scripts/governance/drive-phase.py and tests/test_drive_phase.py: keep every edit there local to the functions named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/status/_doctor_setup.py",
+        "plugins/audit/scripts/status/audit-doctor.py",
+        "tests/test__doctor_setup.py",
+        "tests/test_audit_doctor.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__doctor_setup.py: the boundary section is built from _session_sandbox.posture() (one call, no second reading of the platform), and for an injected unavailable posture prints each reason and the tier 'unenforced'; red when the section re-derives the platform itself",
+          "tests/test__doctor_setup.py: sessionSandbox off prints 'unenforced (off by <config file>)' and never 'enforced'; required and available prints 'enforced' with the mechanism path and the CLI version beside the floor; red at the phase head (no section)",
+          "tests/test__doctor_setup.py: the last writer session's record with an unsandboxed call is printed naming the session and the count; no record is printed as 'no session recorded', never as enforced",
+          "tests/test_audit_doctor.py: --json carries the section's state, reasons and source; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__doctor_setup.py tests/test_audit_doctor.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P240.3",
+        "P240.5"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test__doctor_setup.py",
+          "reads": "plugins/audit/scripts/status/_doctor_setup.py",
+          "at": "2026-12-30T18:22:31Z",
+          "text": "declared to answer a reading: tests/test__doctor_setup.py reads plugins/audit/scripts/status/_doctor_setup.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_audit_doctor.py",
+          "reads": "plugins/audit/scripts/status/audit-doctor.py",
+          "at": "2026-12-30T18:22:31Z",
+          "text": "declared to answer a reading: tests/test_audit_doctor.py reads plugins/audit/scripts/status/audit-doctor.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P240.10",
+      "title": "SECURITY.md's threat model states what the platform now enforces for writer and reviewer sessions and what it does not; COMPATIBILITY.md section 2 records the two keys and the changed default",
+      "status": "pending",
+      "description": "SECURITY.md opens with \"Threat model: guardrails, not jails\" (line 7): the hooks inspect text and \"for hard guarantees use OS-level sandboxing\". After this phase the plugin itself starts its sessions under the OS sandbox, so that section describes the wrong system.\n\nREQUIRED - restate, do not append.\n1. Threat model: two layers, said apart. (a) The writer/reviewer session boundary, enforced by the OS through Claude Code's sandbox and the file-tool write block, plus the drive's own wrapped runs of task-tree code: what a session can write (its tree, its temp, declared paths) and what it cannot (the common git directory, its .git file, the plugin's in-tree state, files run outside the sandbox, every other tree). (b) The hooks: still guardrails against accident in the interactive session and with the boundary off.\n2. What is NOT enforced, each named: the interactive (non-drive) session; sessionSandbox off; native Windows; reads (the sandbox limits writes; credentials hidden by default are Claude Code's list); network beyond Claude Code's proxy; the phase tree's own gates and the phase review's runs; commit hooks writing objects (the wrapper's residual); server-managed settings that disable the sandbox between launch and the record check; Anthropic's own statement that Bash sandboxing is not a security boundary against whoever chooses the commands (code.claude.com/docs/en/sandboxing) and that a container or VM is the full answer (code.claude.com/docs/en/sandbox-environments).\n3. The fail-modes table: the new decisions (session-sandbox-unavailable, session-unsandboxed, unsandboxed-file) and which way each fails. tools/gate-parity.py holds that table to hooks.json - run it and keep it green.\n4. COMPATIBILITY.md section 2: executor.sessionSandbox and executor.sessionWritePaths added; the \"required\" default breaks \"absence keeps meaning the documented default\" on a machine with no OS sandbox or a widening policy - write that sentence, why it ships required (a drive running unsandboxed is silent on exactly the machine missing the boundary - the portability precedent), and that \"off\" restores the previous behaviour exactly. State the release consequence by the document's own rule (a changed default is a major unless the maintainer records an exception, as for review.perTask) - do not decide it.\n5. reference/config.md and execute-task.md: cross-check against what the other tasks of this phase wrote; no second copy of a procedure.\n\nDEPENDANTS: SECURITY.md's other sections that say \"not a sandbox\" (find each with grep and reconcile), README's security summary if any, gate-parity's fail-mode check.\n\nCASES (red first): the case above, by adding a deny class to a fixture policy.\n\nRULES FOR THIS TASK. Phase, task, finding and bug ids in this brief are for you: never write them into code, comments, docstrings, docs or the changelog fragment - state the constraint the code keeps, concisely, about the code (no history of the change, no process). Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting; hooks/ may not import scripts/. A new .py under scripts/ owes its tests/test_<name>.py suite, safe_stdio() first in __main__ (entry points), the PATH_PREAMBLE, a _deps.LAYERS row and a PLUGIN-BUILD-GUIDE.md tree line and section. Every number you write into prose carries the command that re-derives it or is not written. Every fact about Claude Code behaviour you rely on in code or prose names its source: a docs page (code.claude.com/docs/en/...) and the CLI version, or a probe you ran, with the version - documented and observed are said apart. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py (`python3 tools/measure-context.py --gate` shows it), so no edit may make it longer; document in the reference file this description names. Every decision or answer word you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, withheld when an answer can be dead, and the decision list in reference/execute-task.md. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new or strengthened case red first by the mutation named for it, and restore in the same command (purge __pycache__ between mutate and restore). This phase may run beside another phase editing plugins/audit/scripts/governance/drive-phase.py and tests/test_drive_phase.py: keep every edit there local to the functions named here, move nothing, rename nothing, reformat nothing around them. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "SECURITY.md",
+        "COMPATIBILITY.md",
+        "plugins/audit/reference/config.md",
+        "plugins/audit/reference/execute-task.md",
+        "tests/test__session_sandbox.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__session_sandbox.py: every policy field SECURITY.md's boundary section names (write roots, each deny class, the settings keys) is spelled as _session_sandbox spells it - read the section and compare in both directions; red when a deny class is added to the policy and not to the section"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__session_sandbox.py",
+          "python3 tools/lints/_deps.py --register-citations SECURITY.md COMPATIBILITY.md"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P240.2",
+        "P240.3",
+        "P240.5",
+        "P240.6",
+        "P240.7",
+        "P240.8",
+        "P240.9"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": []
+    }
+  ]
+}

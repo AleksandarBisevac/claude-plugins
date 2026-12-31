@@ -163,9 +163,9 @@ never hardcode branch names, package ids, skills, or build tools here:
   - **Review skill** — `phase.reviewSkill ?? meta.areas[tag].reviewSkill ?? meta.reviewSkill`. The
     first level that is **present** answers, and an explicit `null` **is** an answer (skip review;
     tests are the signer) — it does not fall through.
-  - **Executor skills** — `meta.defaultSkills` first, then each tag's `meta.areas[tag].skills`, then
-    `task.skills`, deduped, first occurrence wins — widest level first (house conventions before
-    task specifics), as `_areas.resolve_skills` orders them.
+  - **Executor skills** — `meta.defaultSkills`, each tag's `meta.areas[tag].skills`, the skills of
+    every area whose `root` holds a declared file, then `task.skills`; deduped, first wins, widest
+    first (`_areas.SKILL_LEVELS`, `resolve_skills`).
   - When a phase carries **several tags**, WRITTEN ORDER decides: the first tag whose area declares
     the field answers. `/audit:status` prints the resolved reviewer and the basis it came from
     (`review: backend-review (area api)`), so you never have to re-derive this by hand.

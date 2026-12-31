@@ -1,0 +1,756 @@
+{
+  "id": "P236",
+  "title": "A gate command is told what it measures",
+  "status": "pending",
+  "description": "Field-report phase: the plugin knows each task's base and change set and never hands either to the gate command. Tasks hand them over (one context file plus two variables, per step only), read the change set from the task's start instead of HEAD, add per-area path-scoped spellings, measure a closed wave's members together at the head, close the remaining holes in reading a base that ran nothing, add a doctor narrowing row, and add a keep answer to the validation-refused decision.",
+  "desiredOutcome": "A field report from a monorepo whose e2e gate selects suites by git diff base...HEAD: every gate step is told its scope (task, phase, base, full), the base its change is read from and the files the change touched, the same before and after the task's commit and at the base measurement, so a selecting runner selects the same suites at every scope; a plan can declare a path-scoped spelling per area; the members of a wave are measured together at the phase head before new trees are cut; a base step that ran nothing is never read as red or green; the doctor names a gate that does not narrow; and a refused validation return can be answered by keeping a finding the owner verified.",
+  "testGate": [
+    "python3 tools/sweep-selftests.py"
+  ],
+  "blockedBy": [
+    "P235"
+  ],
+  "baseRef": null,
+  "branch": null,
+  "mergedAt": null,
+  "review": {
+    "tool": null,
+    "model": "sonnet",
+    "status": "pending",
+    "findings": []
+  },
+  "summary": null,
+  "tasks": [
+    {
+      "id": "P236.1",
+      "title": "A task's change set is read from its start, not from HEAD, on every run of its gate",
+      "status": "pending",
+      "description": "DEFECT (field report). run-test-gate.py task_changed_paths (~3336) lists the task's change as `git diff --name-status -z -M HEAD` plus untracked files. That is the UNCOMMITTED delta only. Once the task's commit lands in the phase tree, HEAD holds the work, the list is empty, and _affected_tests.select (~909) answers \"affected: the task changed no path, so nothing joins its gate\": every re-measure after the commit (the commit-refused rerun, the landing re-measure, a re-record the verdict binding asks for) narrows the plugin's own selection to nothing. A project command that diffs from a literal base widens to the whole phase at the same moment. The selection must not depend on whether the commit has happened.\n\nREQUIRED. The change set of a task is the span from the head the task's work stands on - the task tree marker's current `base` (manage-worktrees.py do_task_add writes it, _worktrees.advance_task_tree moves it; run-test-gate.py already reads it through wave_marker_of / bases_stood_on) or, for a task in the shared project tree, the head on its task.start row (_scoped_commit.start_head_of) - to the working tree: committed paths in the span plus uncommitted and untracked paths. Read it through the shared declared-work reader the dependency adds (_scoped_commit.declared_change: its `committed` and `uncommitted` halves), not a second git reading. Keep today's filters: in the task's own tree drop the records (_without_records); in the shared tree keep only paths a declared `files` entry covers. When no start head is readable, the selection WIDENS through the existing widen path with the reason - never an empty list read as \"nothing changed\". Return the base used beside the paths (a later task hands both to the gate command), with a basis word saying where it came from (marker, start-row) or why there is none.\n\nDEPENDANTS you answer for: affected_steps (~3504), kept_selection and selection_key (~3448-3500, SELECTION_CODE), the deferral records the task row carries (DEFERRED_KEY - they must not change across a commit that changed no code), landed_steps (~7839, which reads commit^..commit and stays as it is), and the deferred-owed reading in drive-phase.py that reads those records.\n\nCASES (red first): mutate the new reader back to `git diff HEAD` and the after-commit case must go red; mutate the widen arm to return [] and the unreadable-start case must go red.\n\nRULES FOR THIS TASK. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint the code keeps. No register ids anywhere. Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py, so not one sentence may be added there; document in plugins/audit/reference/manifest-conventions.md or PLUGIN-BUILD-GUIDE.md (or the reference file this description names). Every decision you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, PHASE_DECISIONS when sign-off owns it, withheld when an answer can be dead, and the decision list in reference/execute-task.md or reference/phase-signoff.md; COMPATIBILITY.md already says decision and word may gain members. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new case red first by the mutation named in its entry, and restore in the same command. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "plugins/audit/scripts/governance/_scoped_commit.py",
+        "plugins/audit/scripts/governance/_affected_tests.py",
+        "tests/test_run_test_gate.py",
+        "tests/test__affected_tests.py",
+        "tests/test__scoped_commit.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_run_test_gate.py: a task gate measured after its commit landed in the phase tree selects the same suites it selected over the uncommitted work; red at the phase head (today the selection is empty after the commit)",
+          "tests/test_run_test_gate.py: a task whose start head cannot be read (no marker, no task.start row) widens to the phase gate with the reason printed, never narrows to nothing; red at the phase head",
+          "tests/test__affected_tests.py: the kept-selection key over the same span is equal before and after the commit, and differs when the span differs"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__affected_tests.py tests/test__scoped_commit.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [
+        "orchestrating-parallel-work"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P231.3"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "at": "2026-12-28T21:56:08Z",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__scoped_commit.py",
+          "reads": "plugins/audit/scripts/governance/_scoped_commit.py",
+          "at": "2026-12-28T21:56:08Z",
+          "text": "declared to answer a reading: tests/test__scoped_commit.py reads plugins/audit/scripts/governance/_scoped_commit.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__affected_tests.py",
+          "reads": "plugins/audit/scripts/governance/_affected_tests.py",
+          "at": "2026-12-28T21:56:08Z",
+          "text": "declared to answer a reading: tests/test__affected_tests.py reads plugins/audit/scripts/governance/_affected_tests.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P236.2",
+      "title": "A gate step is handed its scope, base and change set through one context file and two variables, on the step's own environment only",
+      "status": "pending",
+      "description": "DEFECT (field report). A gate command is never told what it measures. run-test-gate.py _shell (~5107) starts every step through _proc_group.shell_invocation(command) with env=None, so a step inherits the gate process's environment and nothing else. The scope is known at that moment - main (~8681) branches on --full, --base-of (_run_base_of ~7610), --landed (_run_landed ~7890), --task and the bare phase run - and so is the base (the task tree marker's `base`, the task.start row's head, the base tree's head in --base-of, the phase's baseRef at sign-off). A project runner that selects suites by `git diff <base>...HEAD` (the field report's `node scripts/e2e-changed.mjs <base>`) therefore guesses its base: in a task tree it sees the phase's earlier commits, at the base measurement it sees nothing.\n\nREQUIRED - and the ARGV-IS-ONE-CHANNEL property stays true. with_gate_task (~5059) explains why the plugin hands the task id to its own audit-status.py step on the argv and never through the environment: an ambient variable is inherited by every other --gate run sharing the shell or the CI job, sign-off among them. So these variables are set ONLY on the environment passed to each step's own Popen (a copy per step, built in _shell or passed into it), NEVER on os.environ, never through unattended_mark's mechanism; a nested run-test-gate inside a step writes its own values for its own children. Hand three names:\n- AUDIT_GATE_SCOPE: one of task | phase | base | full.\n- AUDIT_GATE_BASE: the full sha the scope's change is read from; ABSENT when none is known (never a default such as origin/main - the context file's baseBasis says why).\n- AUDIT_GATE_CONTEXT: absolute path of a JSON file {\"v\": 1, \"scope\", \"phaseId\", \"taskId\" (null outside task scope), \"base\" (or absent), \"baseBasis\" (marker | start-row | phase-base | red-run, or the sentence why none), \"head\" (the sha the measured tree stands on), \"declaredFiles\" [...], \"changedFiles\" (absolute path of a newline-separated list, repository-relative paths)}. Write it once per run, before the first step, in a directory made with tempfile.mkdtemp OUTSIDE the measured tree (a file inside it would appear in the tree-mutation bracket), and remove it in a finally that an interrupt also reaches.\nWhat each scope hands: task - the base and change set the previous task's reader returns (the task's start to the working tree, stable across its commit); phase (sign-off, and any phase-scope run) - the phase's baseRef resolved at the run, and `git diff base...HEAD`; base (--base-of) - the base tree's head as head, and the RED run's change set as changedFiles, so a selecting runner selects at base the suites it selected for the red; full - scope only. The plugin never rewrites the step's command; a project script reads the variables when they are present (the Nx NX_BASE/NX_HEAD and Turborepo TURBO_SCM_BASE/TURBO_SCM_HEAD pattern, where an explicit flag still wins).\nRECORD IT. The row (_evidence_io.row_for) gains `context`: {scope, base, baseBasis, changedDigest, changedCount} - a digest and a count, never the list (rows are hash-chained and bounded), and the task row additionally keeps the changed list itself, repository-relative and redacted like failingSuites and cut at MAX_PATHS with the cut said, because a later base measurement hands it on.\nCONTRACT. Add a section \"5. The gate environment\" to COMPATIBILITY.md promising AUDIT_GATE_SCOPE, AUDIT_GATE_BASE, AUDIT_GATE_CONTEXT, the file's v1 keys and the scope words (a word may be added, none removed), and move the existing AUDIT_GATE_UNATTENDED contract (documented in PLUGIN-BUILD-GUIDE.md beside UNATTENDED_ENV, missing from COMPATIBILITY.md) into the same section. State in its Not-promised list that the file's location is not promised. Document the variables in PLUGIN-BUILD-GUIDE.md beside the unattended mark and in reference/manifest-conventions.md with a one-line shell example (`node scripts/e2e-changed.mjs \"${AUDIT_GATE_BASE:-origin/main}\"`).\nTHIS REPOSITORY'S SWEEP. tools/sweep-selftests.py filters the session's variables out of every child; add the three names to that filter (its own selftest pins the filtered set), and add them to CLAUDE.md's isolation paragraph, which is maintained by hand.\n\nDEPENDANTS you answer for: run_gate's runner seam (`runner` callers that pass their own runner take no env - say so), _stopping and _run_beside (they wrap _shell), derive-phase-gate._spawn (also calls shell_invocation: it gets no context, say so beside it), the reuse identity (the next task keys it on the context - do not change it here), every reader of row_for's whitelisted keys.\n\nCASES (red first): mutate _shell back to env=None and every hand-over case must go red; mutate the env copy to write os.environ instead and the allow twin must go red.\n\nRULES FOR THIS TASK. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint the code keeps. No register ids anywhere. Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py, so not one sentence may be added there; document in plugins/audit/reference/manifest-conventions.md or PLUGIN-BUILD-GUIDE.md (or the reference file this description names). Every decision you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, PHASE_DECISIONS when sign-off owns it, withheld when an answer can be dead, and the decision list in reference/execute-task.md or reference/phase-signoff.md; COMPATIBILITY.md already says decision and word may gain members. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new case red first by the mutation named in its entry, and restore in the same command. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "plugins/audit/scripts/governance/_proc_group.py",
+        "plugins/audit/scripts/governance/_evidence_io.py",
+        "plugins/audit/scripts/governance/_scoped_commit.py",
+        "tools/sweep-selftests.py",
+        "PLUGIN-BUILD-GUIDE.md",
+        "COMPATIBILITY.md",
+        "CLAUDE.md",
+        "plugins/audit/reference/manifest-conventions.md",
+        "tests/test_run_test_gate.py",
+        "tests/test__evidence_io.py",
+        "tests/test__proc_group.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_run_test_gate.py: a task run in a marked task tree hands its step scope=task, the marker's base, and a changed-files list holding an uncommitted and an untracked path; red at the phase head",
+          "tests/test_run_test_gate.py: a --base-of run hands scope=base and the red run's changed-files list, not the base tree's own empty diff; red at the phase head",
+          "tests/test_run_test_gate.py: a sign-off run hands scope=phase and the phase base; a --full run hands scope=full and no base; red at the phase head",
+          "tests/test_run_test_gate.py: a task with no marker and no start row hands no base and a baseBasis naming why - never a default ref; red at the phase head",
+          "tests/test_run_test_gate.py: after the run the three variables are absent from os.environ, and a second gate process started beside the run does not see them; passes at the phase head - the allow twin that holds the argv-is-one-channel property",
+          "tests/test_run_test_gate.py: the context file is written outside the measured tree, so the tree-mutation bracket stays clean, and is removed when the run ends, an interrupted run included; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__evidence_io.py tests/test__proc_group.py tests/test__scoped_commit.py",
+          "python3 tools/sweep-selftests.py --selftest"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [
+        "choosing-what-to-optimize",
+        "fixing-process-stalls"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P236.1"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "at": "2026-12-28T21:56:24Z",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__proc_group.py",
+          "reads": "plugins/audit/scripts/governance/_proc_group.py",
+          "at": "2026-12-28T21:56:24Z",
+          "text": "declared to answer a reading: tests/test__proc_group.py reads plugins/audit/scripts/governance/_proc_group.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/_evidence_io.py",
+          "at": "2026-12-28T21:56:24Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/_evidence_io.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P236.3",
+      "title": "A recorded run is repeated only for a run that would be handed the same scope, base and change set",
+      "status": "pending",
+      "description": "DEFECT. Once a gate step is handed its scope, base and change set (the dependency), two runs over the same tree bytes can measure different things: a runner reading AUDIT_GATE_BASE selects by it. The reuse identity (run-test-gate.py reuse_identity / kept_key and the kept base answer, kept_base_answer) is taken over the tree content, the commands and the recorder paths only, so a verdict measured with base X would be repeated for a run that would be handed base Y - a repeat of a measurement nobody took.\n\nREQUIRED. The context's identity - scope, base (or its absence with its basis word) and the change-set digest the dependency records - is a part of every key a verdict is repeated under: the task/phase reuse key, the kept selection key, and the key a kept base answer is matched by. Old rows carry no context: read them as a context that matches no new run (measured once more after upgrade - say so in the changelog), never as a match. Keep REUSE_PARTS_KEY carrying the parts so a reader can recompute the key.\n\nDEPENDANTS you answer for: every caller of reuse_identity and kept_key, --reuse-only and its digest check (_evidence_io.reuse_refusal), the drive's --reuse-only pairs (MEASURED_MARK in drive-phase.py - unchanged, but its repeats must still be found when nothing changed), and the base comparability rules of the identity tasks that land before this phase.\n\nCASES (red first): drop the context from the key and the different-base case must go red; add an always-unequal part and the allow twin must go red.\n\nRULES FOR THIS TASK. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint the code keeps. No register ids anywhere. Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py, so not one sentence may be added there; document in plugins/audit/reference/manifest-conventions.md or PLUGIN-BUILD-GUIDE.md (or the reference file this description names). Every decision you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, PHASE_DECISIONS when sign-off owns it, withheld when an answer can be dead, and the decision list in reference/execute-task.md or reference/phase-signoff.md; COMPATIBILITY.md already says decision and word may gain members. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new case red first by the mutation named in its entry, and restore in the same command. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "plugins/audit/scripts/governance/_evidence_io.py",
+        "tests/test_run_test_gate.py",
+        "tests/test__evidence_io.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_run_test_gate.py: the same tree and commands with a different handed base is measured, not repeated from the earlier run; red at the phase head",
+          "tests/test_run_test_gate.py: the same tree, commands, scope, base and change-set digest repeats the recorded run as today; passes at the phase head - the allow twin",
+          "tests/test_run_test_gate.py: a kept base answer measured under another handed change set does not answer a red whose change set differs; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__evidence_io.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P236.2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "at": "2026-12-28T21:56:37Z",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/_evidence_io.py",
+          "at": "2026-12-28T21:56:37Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/_evidence_io.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P236.4",
+      "title": "A base measurement hands the red run's change set, so a selecting runner measures at base the suites it selected for the red",
+      "status": "pending",
+      "description": "DEFECT (field report). A base run that took half a second and named no failing suite was read against every failing suite of the task's red. Part of that is fixed on main (_evidence_io.step_measured reads a sub-second, unnamed, uncounted non-zero step as \"ran no check\"), but the cause stays: run-test-gate.py base_commands (~7436) re-runs a red declared step VERBATIM unless it is the bare form of the plan's recorded spelling (_declared_suites_at_base). A command that chooses its suites from a git diff therefore chooses again in the base tree, where the task's work is absent, selects nothing or something else, and every re-measure repeats the same empty selection until UNMEASURED_BOUND stops the drive with gate-red-base-unknown.\n\nREQUIRED. _run_base_of builds the step context with scope=base, head = the base tree's head, base = the base the red's own context recorded, and changedFiles = the change set the RED row kept (the dependency keeps it on task rows), written to a list file exactly as at task scope. A red row with no kept change set (older rows, or a cut list) hands none, with baseBasis naming why, and the reading stays as today. The base row records the context it was handed (the dependency's `context` key), so a reader can see the base was measured over the red's selection.\n\nDEPENDANTS you answer for: base_commands, _declared_suites_at_base / _derived_at_base / _joined_at_base (unchanged - the context is handed to every base step), kept_base_answer and the reuse key the previous task extends, drive-phase.py _base_in / _base_run_in (they pass --base-of; confirm they need no change and say so), and the base-reading words in run-test-gate.py (_suite_at_base, _charge_words).\n\nCASES (red first): hand the base tree's own diff instead of the red's list and the first case must go red.\n\nRULES FOR THIS TASK. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint the code keeps. No register ids anywhere. Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py, so not one sentence may be added there; document in plugins/audit/reference/manifest-conventions.md or PLUGIN-BUILD-GUIDE.md (or the reference file this description names). Every decision you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, PHASE_DECISIONS when sign-off owns it, withheld when an answer can be dead, and the decision list in reference/execute-task.md or reference/phase-signoff.md; COMPATIBILITY.md already says decision and word may gain members. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new case red first by the mutation named in its entry, and restore in the same command. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "plugins/audit/scripts/governance/_evidence_io.py",
+        "tests/test_run_test_gate.py",
+        "tests/test__evidence_io.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_run_test_gate.py: a --base-of run of a red whose command selects by the handed change set runs, at base, the same suites the red ran (a fixture runner that prints the suites it selected from AUDIT_GATE_CONTEXT); red at the phase head",
+          "tests/test_run_test_gate.py: a red row recorded before the change set was kept hands no changedFiles at base and its baseBasis says so - the base run is not given another run's list; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_run_test_gate.py tests/test__evidence_io.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [
+        "orchestrating-parallel-work"
+      ],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P236.2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "at": "2026-12-28T21:56:45Z",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/_evidence_io.py",
+          "at": "2026-12-28T21:56:45Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/_evidence_io.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P236.5",
+      "title": "A plan declares a path-scoped spelling per area, and a spelling may carry the handed base",
+      "status": "pending",
+      "description": "DEFECT (field report). The add output said \"no sibling task in P13 declares a path-scoped gate entry\". A path-scoped spelling today is ONE command template with a literal {paths} placeholder, in meta.phaseGate.derived.spelling (schema audit-plan.schema.json ~308, written by audit-task.py record-listing), else the first sibling task whose own tests.gate carries a path-scoped entry (_gate_derive.resolve_shape). One string per project cannot describe a monorepo whose apps run different runners (jest for apps/api, vitest for apps/dashboard, an e2e runner for apps/mobile), and a runner that selects by diff wants a base, not a list.\n\nREQUIRED. Add meta.phaseGate.derived.spellings: a list of {\"paths\": [glob, ...], \"entry\": \"<a meta.buildCommands key>\", \"spelling\": \"<command>\"}; a spelling carries {paths}, {base}, or both. The existing single `spelling` stays and is read exactly as today as the catch-all (COMPATIBILITY.md: a key the plugin reads keeps being read). resolve_shape answers, for a selection, the area spellings whose `paths` cover some of its files - each spelling given only the files its patterns cover - then the catch-all for the rest, then the sibling arm, then wide, each fall-through printed with its reason. Each area step is named by its `entry`, so the per-entry readers keep working: _evidence_io.step_parts, the per-suite base reading (_declared_suites_at_base keys on the bare form of THE spelling - make it read the entry's spelling), the deferred owed run (deferred_commands spells through _affected_tests.signoff_steps), derive-phase-gate and its shadow recall. {base} is filled from the handed context's base (shell-quoted); a spelling with {base} and no known base is not used - fall through with the reason, never fill a default. record-listing gains --for <glob> (repeatable) and --entry <key> to write one spellings entry; it refuses, rolling back, what the validator refuses. The add-time message that today says no sibling declares a path-scoped entry names `record-listing --for ... --entry ... --spelling ...` as the repair.\n\nDEPENDANTS you answer for: _gate_derive.resolve_shape and repointed, _affected_tests._spelling/_spell/entries_for/signoff_steps, run-test-gate.py _declared_suites_at_base and base_commands, derive-phase-gate.py, audit-task.py _task_gate arms (the failing-from arm prints the message above), _manifest_phases validator and the listing.recorded journal row (reference/manifest-conventions.md describes it).\n\nCASES (red first): make resolve_shape read only the single spelling and the two-area case must go red; fill {base} with an empty string and the refused case must go red.\n\nRULES FOR THIS TASK. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint the code keeps. No register ids anywhere. Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py, so not one sentence may be added there; document in plugins/audit/reference/manifest-conventions.md or PLUGIN-BUILD-GUIDE.md (or the reference file this description names). Every decision you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, PHASE_DECISIONS when sign-off owns it, withheld when an answer can be dead, and the decision list in reference/execute-task.md or reference/phase-signoff.md; COMPATIBILITY.md already says decision and word may gain members. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new case red first by the mutation named in its entry, and restore in the same command. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/schema/audit-plan.schema.json",
+        "plugins/audit/scripts/governance/_gate_derive.py",
+        "plugins/audit/scripts/governance/_affected_tests.py",
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "plugins/audit/scripts/governance/derive-phase-gate.py",
+        "plugins/audit/scripts/manifest/_manifest_phases.py",
+        "plugins/audit/scripts/manifest/audit-task.py",
+        "plugins/audit/reference/manifest-conventions.md",
+        "plugins/audit/reference/verbs-in-full.md",
+        "tests/test__gate_derive.py",
+        "tests/test__affected_tests.py",
+        "tests/test__manifest_phases.py",
+        "tests/test_audit_task.py",
+        "tests/test_derive_phase_gate.py",
+        "tests/test_run_test_gate.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__gate_derive.py: a change under apps/mobile and apps/api, with one spelling declared for each area, resolves to two steps, each in its own spelling and named by its entry; red at the phase head",
+          "tests/test__gate_derive.py: a path no area spelling covers falls to the single catch-all spelling, then to the wide gate, with the reason printed; passes at the phase head for the catch-all arm - an allow twin",
+          "tests/test__affected_tests.py: a spelling carrying {base} is filled with the handed base at task scope, and is refused with a reason when no base is known; red at the phase head",
+          "tests/test__manifest_phases.py: the validator refuses a spellings entry naming a meta.buildCommands key that does not exist, a spelling with neither {paths} nor {base}, and an empty paths list; red at the phase head",
+          "tests/test_audit_task.py: record-listing --for <glob> --entry <key> writes one spellings entry and journals listing.recorded; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__gate_derive.py tests/test__affected_tests.py tests/test__manifest_phases.py tests/test_audit_task.py tests/test_derive_phase_gate.py tests/test_run_test_gate.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [
+        "choosing-what-to-optimize"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P236.2"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test__gate_derive.py",
+          "reads": "plugins/audit/scripts/governance/_gate_derive.py",
+          "at": "2026-12-28T21:56:58Z",
+          "text": "declared to answer a reading: tests/test__gate_derive.py reads plugins/audit/scripts/governance/_gate_derive.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__affected_tests.py",
+          "reads": "plugins/audit/scripts/governance/_affected_tests.py",
+          "at": "2026-12-28T21:56:58Z",
+          "text": "declared to answer a reading: tests/test__affected_tests.py reads plugins/audit/scripts/governance/_affected_tests.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "at": "2026-12-28T21:56:58Z",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_derive_phase_gate.py",
+          "reads": "plugins/audit/scripts/governance/derive-phase-gate.py",
+          "at": "2026-12-28T21:56:58Z",
+          "text": "declared to answer a reading: tests/test_derive_phase_gate.py reads plugins/audit/scripts/governance/derive-phase-gate.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__manifest_phases.py",
+          "reads": "plugins/audit/scripts/manifest/_manifest_phases.py",
+          "at": "2026-12-28T21:56:58Z",
+          "text": "declared to answer a reading: tests/test__manifest_phases.py reads plugins/audit/scripts/manifest/_manifest_phases.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_audit_task.py",
+          "reads": "plugins/audit/scripts/manifest/audit-task.py",
+          "at": "2026-12-28T21:56:58Z",
+          "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P236.6",
+      "title": "Reference carries a worked monorepo example of per-area spellings and how a narrowed task gate meets the phase gate",
+      "status": "pending",
+      "description": "DOCS ONLY. The only path-scoped example in reference/ is `pytest {paths}`; a field report could not tell from the docs whether a path-scoped entry answers \"give my diff-selecting e2e gate its scope\". After the per-area spellings land, add ONE worked example to reference/manifest-conventions.md (where meta.phaseGate is described) and a pointer to it from reference/verbs-in-full.md's \"The task gate is derived, and the report says from what\":\n- meta.buildCommands with \"test:api\": \"npx jest --selectProjects api\" and \"e2e:tablet\": \"node scripts/e2e-changed.mjs ${AUDIT_GATE_BASE:-origin/main} --device tablet\";\n- meta.phaseGate.derived.spellings with {\"paths\": [\"apps/api/**\"], \"entry\": \"test:api\", \"spelling\": \"npx jest {paths}\"} and {\"paths\": [\"apps/mobile/**\"], \"entry\": \"e2e:tablet\", \"spelling\": \"node scripts/e2e-changed.mjs {base} --device tablet --only {paths}\"};\n- the phase's testGate [\"test:api\", \"e2e:tablet\"].\nThen say, in prose, what happens: a task touching only apps/mobile gets e2e:tablet narrowed to its files and handed its own base; what its gate defers is owed to the phase gate and run there (or by the deferred run before the next task); sign-off runs both entries wide with AUDIT_GATE_SCOPE=phase and the phase base - so narrowing moves WHEN a suite runs, never WHETHER the phase answers for it. State that the example command must read the variable with a fallback because the same command also runs by hand. No numbers without the command that derives them. reference/orchestrator.md is at its ceiling - do not touch it.\n\nRULES FOR THIS TASK. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint the code keeps. No register ids anywhere. Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py, so not one sentence may be added there; document in plugins/audit/reference/manifest-conventions.md or PLUGIN-BUILD-GUIDE.md (or the reference file this description names). Every decision you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, PHASE_DECISIONS when sign-off owns it, withheld when an answer can be dead, and the decision list in reference/execute-task.md or reference/phase-signoff.md; COMPATIBILITY.md already says decision and word may gain members. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new case red first by the mutation named in its entry, and restore in the same command. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/reference/manifest-conventions.md",
+        "plugins/audit/reference/verbs-in-full.md"
+      ],
+      "tests": {
+        "mode": "gate-only",
+        "add": [],
+        "expectRedFirst": false,
+        "gate": [
+          "python3 tools/measure-context.py --gate",
+          "python3 tools/lints/_deps.py --register-citations plugins/audit/reference/manifest-conventions.md plugins/audit/reference/verbs-in-full.md"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [
+        "choosing-what-to-optimize"
+      ],
+      "risk": "low",
+      "blockedBy": [],
+      "dependsOn": [
+        "P236.5"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": []
+    },
+    {
+      "id": "P236.7",
+      "title": "A closed wave owes its members' own suites at the phase head, and a red there is the head-red decision before any tree is cut",
+      "status": "pending",
+      "description": "DEFECT (field report). Two members of one wave were each green in their own trees and red together: one changed a shared type, the other's new test used the old shape. drive-phase.py close_wave (~19297) writes wave.done and drops the wave - it measures nothing - and wave_step (~19540) opens the next wave from the ready set; ready_red_at_base only ORDERS tasks against reds already recorded. The one head measurement before a task starts, deferred_step (~23958, the block above it at ~23776), runs only the suites closed tasks DEFERRED; a member's own tests.add suites are in its own gate and are never deferred, so nothing runs member B's test against member A's commit. The next wave's gate inherited the red and the drive recommended resume - writer rounds on a failure outside the writers' scope.\n\nREQUIRED - reuse the deferred run, do not build a second head measurement. When a wave closes with two or more members done, record on the phase's drive record a wave-owed entry {wave id, members, head}. deferred_owed adds, for each such member, its own gate's suites (its tests.add and its declared gate entries' suites, spelled as the deferred run spells suites) and the suites its commit can reach (run-test-gate.py landed_steps, the --landed selection: commit^..commit, nothing deferred). deferred_step then runs the union at the phase head in the background exactly as it runs deferred suites today - the same launch claim and pid record the deferred-sweep task before this phase gives it, the same wait, the same inconclusive bound. GREEN: the wave entry is marked checked (keyed by the wave id and the head's code identity, so a re-run is not owed again). RED: a new decision head-red, raised BEFORE wave_step opens a wave and before the serial step starts a task: its why names the wave, each failing suite with its failing lines, and for each suite the member whose own suites hold it and the member whose commit touches a path a failing line names (the deferred_introducers reading). Answers: fix (one fix task over both members' files and the failing paths, run first - as deferred-red's fix), queued --to <task>, block --reason. Where the deferred-red culprit reading of the earlier phase is at your base, use it for the charge; do not write a second one.\n\nDEPENDANTS you answer for: close_wave, wave_step, deferred_owed, deferred_step, launch_deferred, fold_deferred, deferred_red_decision (head-red is a sibling, not a rename), the serial step's start path, kept_members/carried_members (a resumed wave is not a closed one), reference/execute-task.md decision list, PLUGIN-BUILD-GUIDE.md deferred-run paragraph. Cost: one background run per closed wave of two or more; measure it on a fixture phase and state the figure with its command in the changelog fragment.\n\nCASES (red first): skip the wave-owed entry in close_wave and the first case must go red; owe it for a one-member wave and the third must go red.\n\nRULES FOR THIS TASK. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint the code keeps. No register ids anywhere. Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py, so not one sentence may be added there; document in plugins/audit/reference/manifest-conventions.md or PLUGIN-BUILD-GUIDE.md (or the reference file this description names). Every decision you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, PHASE_DECISIONS when sign-off owns it, withheld when an answer can be dead, and the decision list in reference/execute-task.md or reference/phase-signoff.md; COMPATIBILITY.md already says decision and word may gain members. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new case red first by the mutation named in its entry, and restore in the same command. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/_decide.py",
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "plugins/audit/scripts/governance/_affected_tests.py",
+        "plugins/audit/reference/execute-task.md",
+        "PLUGIN-BUILD-GUIDE.md",
+        "tests/test_drive_phase.py",
+        "tests/test__decide.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: two wave members each green alone whose suites together are red at the phase head raise head-red, and no next wave is opened and no task tree is cut; red at the phase head (today the next wave opens)",
+          "tests/test_drive_phase.py: a green run of the closed wave's owed suites marks the wave checked and the next wave opens; passes at the phase head for the opening - an allow twin",
+          "tests/test_drive_phase.py: a wave that closed with one member done owes nothing extra, and the step says why; red at the phase head",
+          "tests/test_drive_phase.py: a head-red whose failing lines name no path either member's commit touched names no member as the cause and says the red may be older than the wave; red at the phase head",
+          "tests/test__decide.py: head-red offers fix, queued and block, block needs a reason, and its signal is ask; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__decide.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "opus",
+      "skills": [],
+      "risk": "high",
+      "blockedBy": [],
+      "dependsOn": [
+        "P233.14"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-28T21:57:11Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__decide.py",
+          "reads": "plugins/audit/scripts/governance/_decide.py",
+          "at": "2026-12-28T21:57:11Z",
+          "text": "declared to answer a reading: tests/test__decide.py reads plugins/audit/scripts/governance/_decide.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P236.8",
+      "title": "A step that ran nothing is read from the runner's declared no-tests signal, not only from the clock, and exit 0 with nothing run is not green",
+      "status": "pending",
+      "description": "DEFECT (field report, remainder). _evidence_io.step_measured (~1578) with _exited_without_executing (~1565) reads a non-zero base step as \"ran no check\" when its runner published no count, named no failing line and ran under NOTHING_EXECUTED_MS (1000), or when it is pytest exit 5. Two holes remain: (1) a runner that selects nothing but takes a second or more to start (a node script loading its config) is read as measured RED at base - the rule is a timing guess whose error moves with machine speed; (2) step_measured's first arm reads EXIT 0 as measured unconditionally, so a runner that selected nothing and exited 0 is read GREEN at base, and the task's red is charged to the task as introduced, spending writer rounds.\n\nREQUIRED. A plan may declare, per gate entry, how its runner says it ran nothing: meta.gateNoTests = {\"<meta.buildCommands key>\": {\"exit\": <int>} or {\"line\": \"<regex>\"} or both}. run-test-gate records on the step which rule decided (a short word: declared-exit, declared-line, pytest-exit, counted-zero, nothing-executed-clock, or none) so a reader sees why a step read as measured or not. step_measured reads, in order: a declared exit or line -> ran no check (whatever the exit code, 0 included); ran == 0 -> ran no check (whatever the exit code, 0 included); pytest exit 5 -> ran no check; then today's rules unchanged. The line is matched against the step's output inside run-test-gate (the row keeps only the decision word, never the output). The validator refuses a declaration for an entry meta.buildCommands does not hold and a pattern that does not compile. Adding a manifest key is free under COMPATIBILITY.md; once shipped it is read for good - document it in reference/manifest-conventions.md with the e2e example.\n\nDEPENDANTS you answer for: base_step, suite_base_step, run-test-gate.py _unmatched_base_why and _charge_words, drive-phase.py base_ran_nothing and mark_after (they consume the predicate - read them and state they still hold), and the existing rnc*/bz2/be1/sv2 cases (they stay green).\n\nCASES (red first): delete the declared-line arm and the first two cases go red; make exit 0 always measured again and the second goes red.\n\nRULES FOR THIS TASK. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint the code keeps. No register ids anywhere. Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py, so not one sentence may be added there; document in plugins/audit/reference/manifest-conventions.md or PLUGIN-BUILD-GUIDE.md (or the reference file this description names). Every decision you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, PHASE_DECISIONS when sign-off owns it, withheld when an answer can be dead, and the decision list in reference/execute-task.md or reference/phase-signoff.md; COMPATIBILITY.md already says decision and word may gain members. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new case red first by the mutation named in its entry, and restore in the same command. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/_evidence_io.py",
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "plugins/audit/schema/audit-plan.schema.json",
+        "plugins/audit/scripts/manifest/_manifest_phases.py",
+        "plugins/audit/reference/manifest-conventions.md",
+        "tests/test__evidence_io.py",
+        "tests/test_run_test_gate.py",
+        "tests/test__manifest_phases.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__evidence_io.py: a base step of an entry declaring a no-tests line, exit 1, 1400 ms, whose output carries that line, reads ran-no-check; red at the phase head",
+          "tests/test__evidence_io.py: a base step exiting 0 whose output carries the declared no-tests line, or whose counted ran is 0, reads ran-no-check, not green; red at the phase head",
+          "tests/test__evidence_io.py: an entry declaring nothing keeps the sub-second rule exactly as today, and a real failure at 1400 ms with no declaration stays measured; passes at the phase head - the allow twin",
+          "tests/test__manifest_phases.py: the validator refuses a no-tests declaration for an entry meta.buildCommands does not hold, and a line pattern that does not compile; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__evidence_io.py tests/test_run_test_gate.py tests/test__manifest_phases.py tests/test_drive_phase.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/_evidence_io.py",
+          "at": "2026-12-28T21:57:20Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/_evidence_io.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "at": "2026-12-28T21:57:20Z",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__manifest_phases.py",
+          "reads": "plugins/audit/scripts/manifest/_manifest_phases.py",
+          "at": "2026-12-28T21:57:20Z",
+          "text": "declared to answer a reading: tests/test__manifest_phases.py reads plugins/audit/scripts/manifest/_manifest_phases.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P236.9",
+      "title": "A base that measured nothing twice for the same command and code is unrunnable, not unknown, and names the repair",
+      "status": "pending",
+      "description": "DEFECT (field report, remainder). A base measurement that ran nothing for a red step is marked unknowable (drive-phase.py mark_after ~7068 through base_ran_nothing ~7059), counts toward UNMEASURED_BOUND (2) and finally stops as gate-red-base-unknown. When the same command ran nothing at the same code, measuring again cannot change the answer - the repetition only spends time and ends in a question the drive could have answered.\n\nREQUIRED. When the base mark already holds a ran-no-check reading for a step whose command (as recorded) and the base tree's code identity (the shared code identity the earlier phase adds - use it, do not hash again) both equal the new measurement's, the second reading is STRUCTURAL: route it the way base_unrunnable routes a red no command can re-run (measurable False, the red keeps no-base and goes to the writer path), and do not count it toward UNMEASURED_BOUND. The sentence names the two repairs: declare the entry's no-tests signal in meta.gateNoTests (so the step reads as not measured with a reason), or make the command read AUDIT_GATE_CONTEXT so it selects the red's suites at base. A different command or a different code identity is measured as today.\n\nDEPENDANTS you answer for: base_unrunnable, mark_after, unmeasurable_bound, the gate-red-base-unknown decision and its base_refusal, measure-base (the owner's answer still drops the mark), the automatic base re-measure of the earlier phase (it must not loop on this structural case).\n\nCASES (red first): remove the same-identity test and the first case goes red; compare commands only (ignoring identity) and the allow twin goes red.\n\nRULES FOR THIS TASK. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint the code keeps. No register ids anywhere. Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py, so not one sentence may be added there; document in plugins/audit/reference/manifest-conventions.md or PLUGIN-BUILD-GUIDE.md (or the reference file this description names). Every decision you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, PHASE_DECISIONS when sign-off owns it, withheld when an answer can be dead, and the decision list in reference/execute-task.md or reference/phase-signoff.md; COMPATIBILITY.md already says decision and word may gain members. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new case red first by the mutation named in its entry, and restore in the same command. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/run-test-gate.py",
+        "tests/test_drive_phase.py",
+        "tests/test_run_test_gate.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: a red whose base measured nothing for the same step command at the same code identity twice keeps no-base, goes to the writer path a base_unrunnable red takes, and does not count toward UNMEASURED_BOUND; red at the phase head",
+          "tests/test_drive_phase.py: the same, at a different code identity the second time, is measured again as today; passes at the phase head - the allow twin",
+          "tests/test_drive_phase.py: the unrunnable sentence names declaring the entry's no-tests signal and reading AUDIT_GATE_CONTEXT as the repairs; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_run_test_gate.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P236.4",
+        "P236.8"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-28T21:57:30Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_run_test_gate.py",
+          "reads": "plugins/audit/scripts/governance/run-test-gate.py",
+          "at": "2026-12-28T21:57:30Z",
+          "text": "declared to answer a reading: tests/test_run_test_gate.py reads plugins/audit/scripts/governance/run-test-gate.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "at": "2026-12-29T01:36:48Z",
+          "text": "REQUIREMENT FROM THE MECHANISM AUDIT (the cause upstream of an unrunnable base). executor.taskGateRequired and executor.taskGateAlways paths are never checked against the tree: _affected_tests.py keep_named (~1554-1597) adds every required path (and every always path on a deferred widening) as a step, and _config_rules.executor_paths checks only the value's shape. A listed suite that was renamed or deleted makes every task gate in the project carry a step that fails having run nothing; the base runs nothing too, the red is gate-red-base-unknown, and once the base is marked unmeasurable resume/retry send paid writers after a config error - for every task - while the brief (audit-lookup.py ~1238-1262) tells each writer to run the missing suite. Reading such a base as unrunnable is necessary but stops nothing upstream: keep_named (and task_gate_split for always) must check each named path with os.path.lexists in the gate's tree, and a missing one stops the gate before any step runs as a config refusal naming the key and the path (the same exit a malformed value gets), and the doctor reports it. Case: taskGateRequired names tests/test_gone.py, which does not exist; the task gate exits with the config refusal naming the key and path, no step runs, no base is launched.",
+          "origin": "operator"
+        }
+      ]
+    },
+    {
+      "id": "P236.10",
+      "title": "The doctor names a gate step whose task-scope runs cost what its phase-scope runs cost",
+      "status": "pending",
+      "description": "DEFECT (field report, optional item). status/_doctor_trail.py check_gate_economy (~1662) grades only gate entries that never failed past the history floor, and only against an opt-in meta.gateBudgetMs. It cannot name the reported shape: the same full-suite duration on every task, however small its change - a gate that does not narrow. The rows already hold what that question needs: each step's name, durationMs and ran, and the row's scope and taskId (_evidence_io.row_for).\n\nREQUIRED. A new advisory row \"gate narrowing\", separate from \"gate economy\" (that row asks whether a gate earns its keep; this one asks whether it narrows). For each declared step name with at least the history floor (MIN_HISTORY_RUNS) of task-scope runs and of phase-scope runs that carry durationMs, compare the mean task-scope durationMs with the mean phase-scope durationMs (and ran with ran where both publish a count). Warn when the task-scope mean is at or above a stated fraction of the phase-scope mean (name the fraction as a constant with its reason); the warning names the step, the ratio, both run counts, and the remedies - a per-area path-scoped spelling (record-listing --for ... --entry ...) or a command that reads AUDIT_GATE_BASE / AUDIT_GATE_CONTEXT. Means over measured runs only (the gate_cost_measured rule: a run with no durationMs is unmeasured, never zero). Add one helper in _evidence_io beside gate_cost_ms returning per-scope totals and measured counts; do not walk the rows a second way. Register the row in audit-doctor.py after gate economy. Advisory: the exit code never changes.\n\nDEPENDANTS you answer for: _read_gate_rows (the one read all trail checks open with), _gate_tally_classes, check_gate_economy (unchanged), audit-doctor.py's row order and any case pinning it.\n\nCASES (red first): compare totals instead of means and the equal-mean case must still warn only when the means match - build the fixture so totals and means disagree; drop the floor and the not-established case goes red.\n\nRULES FOR THIS TASK. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint the code keeps. No register ids anywhere. Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py, so not one sentence may be added there; document in plugins/audit/reference/manifest-conventions.md or PLUGIN-BUILD-GUIDE.md (or the reference file this description names). Every decision you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, PHASE_DECISIONS when sign-off owns it, withheld when an answer can be dead, and the decision list in reference/execute-task.md or reference/phase-signoff.md; COMPATIBILITY.md already says decision and word may gain members. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new case red first by the mutation named in its entry, and restore in the same command. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/status/_doctor_trail.py",
+        "plugins/audit/scripts/status/audit-doctor.py",
+        "plugins/audit/scripts/governance/_evidence_io.py",
+        "tests/test__doctor_trail.py",
+        "tests/test_audit_doctor.py",
+        "tests/test__evidence_io.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test__doctor_trail.py: a step whose task-scope mean durationMs equals its phase-scope mean, both past the history floor, warns gate narrowing with the ratio, both run counts and the remedy; red at the phase head",
+          "tests/test__doctor_trail.py: a step whose task-scope runs are well under its phase-scope runs is OK; passes at the phase head - the allow twin",
+          "tests/test__doctor_trail.py: below the floor on either scope reads not established, and a step with no durationMs is named unmeasured, never cheap; red at the phase head",
+          "tests/test__evidence_io.py: the per-scope cost helper returns total and measured count per scope, None when nothing was measured; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test__doctor_trail.py tests/test_audit_doctor.py tests/test__evidence_io.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [
+        "choosing-what-to-optimize"
+      ],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test__doctor_trail.py",
+          "reads": "plugins/audit/scripts/status/_doctor_trail.py",
+          "at": "2026-12-28T21:57:39Z",
+          "text": "declared to answer a reading: tests/test__doctor_trail.py reads plugins/audit/scripts/status/_doctor_trail.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test_audit_doctor.py",
+          "reads": "plugins/audit/scripts/status/audit-doctor.py",
+          "at": "2026-12-28T21:57:39Z",
+          "text": "declared to answer a reading: tests/test_audit_doctor.py reads plugins/audit/scripts/status/audit-doctor.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__evidence_io.py",
+          "reads": "plugins/audit/scripts/governance/_evidence_io.py",
+          "at": "2026-12-28T21:57:39Z",
+          "text": "declared to answer a reading: tests/test__evidence_io.py reads plugins/audit/scripts/governance/_evidence_io.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    },
+    {
+      "id": "P236.11",
+      "title": "validation-refused also takes keep: the owner's confirmation of named findings is held as their verdict and the rest are validated",
+      "status": "pending",
+      "description": "DEFECT (field report). A validation session withdrew a finding three times without reading the cited file. drive-phase.py validation_step (~21853) refused the verdict correctly and then stopped with \"a human settles it\" (~21916) and no verb; the owner had to add a fix task or edit the hand-out's asked list by hand. The dependency turns that stop into the validation-refused decision with redispatch and block. Neither answer fits an owner who has already read the code and knows the finding holds: redispatch pays for another pass that may refuse again, block stops the phase.\n\nREQUIRED. Add keep to validation-refused (needs --reason). The findings it keeps are named with the existing --fix list flag (as triage's leave names its findings) - no new flag. apply_phase_answer writes, for each named finding, the held verdict {verdict: confirmed, head: <the head asked about>, source: human, reason: <the owner's words>} into the validation hand-out's verdicts (the same field validation_step writes, held_verdicts reads), so it is voided by a head move exactly as a session's verdict is. The next step validates only candidates with no verdict at this head; when none is left, no pass is dispatched. keep is withheld (_decide.withheld) when the decision holds no finding the refused return demoted unread. A kept verdict is visible as the owner's wherever verdicts are shown (the phase review record, the report): source human is never rendered as a session's verdict. The answer is the owner's own and is journaled as such (the drive's self-answer journaling of the earlier phase is the convention to follow, with the actor the owner).\n\nDEPENDANTS you answer for: validation_step, held_verdicts, set_aside_resolved and resolved_since_dispatch (a kept finding resolved later is set aside as any verdict is), review_findings_step, answer_refusal (keep takes --fix), the --fix refusal text (it names the decisions that take it), reference/phase-signoff.md's decision list.\n\nCASES (red first): apply keep without writing the verdict and the first case goes red; dispatch even when every candidate is kept and the second goes red.\n\nRULES FOR THIS TASK. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint the code keeps. No register ids anywhere. Python under plugins/audit is stdlib only, 3.8, no typing, no annotations, no walrus, no f-strings, %-formatting. Every number you write into prose carries the command that re-derives it or is not written. DOCS: plugins/audit/reference/orchestrator.md is at its DOC_CEILINGS ceiling in tools/measure-context.py, so not one sentence may be added there; document in plugins/audit/reference/manifest-conventions.md or PLUGIN-BUILD-GUIDE.md (or the reference file this description names). Every decision you add or change: its DECISIONS row in _decide.py (and the needs-reason tuple), a decide-<name> STEPS entry, SIGNAL_VERBS, PHASE_DECISIONS when sign-off owns it, withheld when an answer can be dead, and the decision list in reference/execute-task.md or reference/phase-signoff.md; COMPATIBILITY.md already says decision and word may gain members. Every _stopped you add or change passes a kind from _decide.STOP_KINDS; a stop whose condition would hold again on the next `next` is a decision, not a stop. Prove every new case red first by the mutation named in its entry, and restore in the same command. Write the changelog fragment changelog.d/<this task id>.<kind>.md (the drive widens the task to it).",
+      "files": [
+        "plugins/audit/scripts/governance/drive-phase.py",
+        "plugins/audit/scripts/governance/_decide.py",
+        "plugins/audit/reference/phase-signoff.md",
+        "tests/test_drive_phase.py",
+        "tests/test__decide.py"
+      ],
+      "tests": {
+        "mode": "tdd",
+        "add": [
+          "tests/test_drive_phase.py: --answer keep --fix <finding> --reason <words> on validation-refused holds that finding confirmed at this head with source human, and the next step dispatches a pass over the other findings only; red at the phase head",
+          "tests/test_drive_phase.py: keep naming every candidate dispatches no pass and validation proceeds to the next step; red at the phase head",
+          "tests/test_drive_phase.py: keep naming a finding the decision does not hold is refused, and a head move voids a kept verdict as it voids a session's; red at the phase head",
+          "tests/test__decide.py: validation-refused offers redispatch, keep and block; keep and block need a reason; red at the phase head"
+        ],
+        "expectRedFirst": true,
+        "gate": [
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__decide.py"
+        ],
+        "gateBasis": "declared"
+      },
+      "model": "sonnet",
+      "skills": [],
+      "risk": "med",
+      "blockedBy": [],
+      "dependsOn": [
+        "P232.6"
+      ],
+      "attempts": 0,
+      "maxAttempts": 3,
+      "commit": null,
+      "outcome": {
+        "technical": null,
+        "descriptive": null
+      },
+      "startedAt": null,
+      "completedAt": null,
+      "verifiedBy": [],
+      "notes": [
+        {
+          "reader": "tests/test_drive_phase.py",
+          "reads": "plugins/audit/scripts/governance/drive-phase.py",
+          "at": "2026-12-28T21:57:48Z",
+          "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite",
+          "origin": "tool"
+        },
+        {
+          "reader": "tests/test__decide.py",
+          "reads": "plugins/audit/scripts/governance/_decide.py",
+          "at": "2026-12-28T21:57:48Z",
+          "text": "declared to answer a reading: tests/test__decide.py reads plugins/audit/scripts/governance/_decide.py - its own suite",
+          "origin": "tool"
+        }
+      ]
+    }
+  ]
+}

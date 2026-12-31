@@ -218,8 +218,10 @@ interpreter's absence fails naming `FLOOR_PYTHON` and the interpreter to install
 run skips it), and it names at the top of the run each slice it left to CI with the row's reason, so
 a green result is never read as the whole of CI's set. It does not combine with `--only`, `--fast`,
 `--release`, `--affected` or `--shard`: a selector that narrowed again would report as covered what it
-dropped. `VERIFY_OS=posix|windows` makes `--list` and `--ci-only` answer for another OS class; no
-run reads it for anything else. `tools/gate-parity.py` (`selector_drift()`) asks the runner for both
+dropped. `VERIFY_OS=posix|windows` names the OS class `--per-run-here` selects for, alone or with
+`--list`; `--list` and `--ci-only` print the same under either, and a plain run, `--list`
+and `--per-run-here` refuse a value naming neither with exit 2 (`--ci-only` exits before the
+value is read). `tools/gate-parity.py` (`selector_drift()`) asks the runner for both
 and fails the build when a per-run slice is on one OS class neither reached nor declared CI-only,
 when a row carries no reason, and when a row names a slice the selector also reaches. The
 wall time on a given machine is `time sh tools/verify.sh --per-run-here`; it is not written here,

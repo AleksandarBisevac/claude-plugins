@@ -147,6 +147,11 @@
           "reader": "tests/test_audit_task.py",
           "reads": "plugins/audit/scripts/manifest/audit-task.py",
           "text": "declared to answer a reading: tests/test_audit_task.py reads plugins/audit/scripts/manifest/audit-task.py - its own suite"
+        },
+        {
+          "at": "2026-12-29T01:36:42Z",
+          "text": "REQUIREMENT FROM THE MECHANISM AUDIT. commit-task-work.py lineage_refusal (~733-770, `spent = _mio.recorded_attempt(pred)`) requires the immediate predecessor to have an attempt, but amend accepts a task that never started (_locked_amend refuses only done or cancelled). Chain: A ran and left uncommitted work; amend A -> B (never started); amend B -> C. C's commit cannot carry A's work (B 'never ran and made no edit to carry') and stops on the mixed-work refusal; only start --adopt with a reason moves on, and the trailer no longer names A. 'An amended task's work follows it to the successor' must walk `replaces` through never-started links to the cancelled predecessor that ran (each link cancelled and naming the next in supersededBy), and the Carries-Predecessor trailer names that task. Case: the A -> B -> C chain above commits C carrying A's work with no adopt. Alternatively refuse amend of a never-started task and point at scope - then verbs-in-full.md (~1571, 'replaces a task that has started') becomes true; pick one and state it.",
+          "origin": "operator"
         }
       ]
     },
@@ -503,6 +508,11 @@
           "reader": "tests/test_drive_phase.py",
           "reads": "plugins/audit/scripts/governance/drive-phase.py",
           "text": "declared to answer a reading: tests/test_drive_phase.py reads plugins/audit/scripts/governance/drive-phase.py - its own suite"
+        },
+        {
+          "at": "2026-12-29T01:36:45Z",
+          "text": "REQUIREMENT FROM THE MECHANISM AUDIT. Charging a deferred red as pre-existing is not enough on its own: deferred-red offers only fix | queued | block (_decide.py ~99), and deferred_introducers makes no base measurement, so a red the base already shares can only be cleared by a fix writer or by cancelling tasks; answering block then unblocking asks the same decision again at the same head. When the culprit reading says pre-existing (red at the phase base, by measurement), the decision must offer an answer that lets the phase go on over it with the human's reason recorded (accept/carry: the suite leaves the deferred-owed set for this phase and the phase gate reads it as known-at-base), and fix stays available. Case: a suite red at the phase base and at the head; the decision offers accept with a reason; after accept, the next close neither re-asks deferred-red nor holds CI on it.",
+          "origin": "operator"
         }
       ]
     },

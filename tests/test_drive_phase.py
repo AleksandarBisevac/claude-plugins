@@ -49,6 +49,7 @@ twice or never and a green run looks the same either way.
 """
 import argparse
 import ast
+import calendar
 import contextlib
 import glob
 import hashlib
@@ -62,7 +63,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import calendar
 import time
 import types
 
@@ -125,6 +125,8 @@ def _load(modname, real_gate_choice=False):
     module.run_verb = _in_process_verbs(module)
     if not real_gate_choice and hasattr(module, "gate_in_background"):
         module.gate_in_background = lambda ctx, names, joins=None: (False, None)
+        # Nor does a declared setup's unrecorded duration send a base away.
+        module.base_setup_due = lambda ctx, names: (False, None)
     _record_computed(module)
     return module, None
 
@@ -1386,9 +1388,9 @@ def _explain_of(M, root, mpath, subject):
 
 
 def _below_explain_head(text):
-    """`text` without the lines `--explain` opens with - the read-only line and,
-    over a `run:` line, the one saying what it starts - which `ro1` reads, so a
-    case about the step's own text reads that text."""
+    """`text` without the lines `--explain` opens with - the read-only head
+    line and, over a `run:` line, the one saying what it starts - so a case
+    about the step's own text reads that text."""
     lines = text.split("\n")
     if lines and lines[0].startswith("read-only: --explain "):
         lines = lines[1:]
@@ -3186,19 +3188,20 @@ _WF_NEW_TEST = _wf_suite([("old1", "mine.v >= 1"), ("new1", "mine.v == 2")])
 
 
 def _wf_gate():
-    """The gate entry that runs the task's suite: this interpreter on the file,
-    so the command names the `tests.add` file and the drive can derive it."""
-    return '"%s" %s' % (sys.executable.replace("\\", "/"), _WF_TEST)
+    """The gate entry that runs the task's suite: `python3` on the file, so the
+    command names the `tests.add` file and the drive can derive it. The
+    interpreter is spelled by name because a path under the home directory is
+    a token wherever a record keeps the command; the process's PATH resolves
+    it."""
+    return "python3 %s" % (_WF_TEST,)
 
 
 def _wf_regate():
     """`_wf_gate()` declared again: the same command with a second space after
-    its quoted interpreter, so the stored green no longer answers it and the
-    step measures it. The edit is built, never made by replacing inside the
-    string - the first space of an interpreter path under a spaced directory
-    is inside the quotes, and a command naming a path that does not exist
-    prints that the gate could not run instead of going red."""
-    return '"%s"  %s' % (sys.executable.replace("\\", "/"), _WF_TEST)
+    its interpreter, so the stored green no longer answers it and the step
+    measures it. The edit is built, never made by replacing inside the
+    string."""
+    return "python3  %s" % (_WF_TEST,)
 
 
 def _tdd_writer_repo(prefix, gate, description=None, per_task="always",
@@ -3383,6 +3386,12 @@ def _background_gate_cases(check):
           == os.path.realpath(root)
           and isinstance(rule, str) and block.count(rule) == 1
           and _attempts(mpath, "P1.1") == attempts)
+    check("bg1d the first gate dispatch's did field leads with the writer "
+          "round it noted - the step's own change, which the hand-out clause "
+          "stands behind - and does not say changed nothing: %r" % (line,),
+          _did_field(line).startswith("writer session ")
+          and "round 0 noted" in _did_field(line)
+          and "changed nothing" not in _did_field(line))
     code, line = _signal_raw(M, root, mpath)
     _c, wait_block = _explain_of(M, root, mpath, "P1.1")
     check("bg2 a next while the launched gate has recorded no row is a wait that "
@@ -3832,7 +3841,7 @@ _RB_PLAN_SRC = (
     "import json\nimport sys\n"
     "with open(%r, 'a') as fh:\n    fh.write('plan\\n')\n"
     "with open(sys.argv[1]) as fh:\n    json.load(fh)\n" % (_RB_LOG,))
-_RB_PY = '"%s"' % (sys.executable.replace("\\", "/"),)
+_RB_PY = '"%s"' % ("python3",)
 _RB_SWEEP = "%s rb_tree.py" % (_RB_PY,)
 # Red on any change to the task's file, green on the base's own bytes: the red
 # the task introduced, which the base measurement says it is.
@@ -4270,6 +4279,18 @@ def _readback_phase_cases(check, M):
                   and re.search(re.escape(_RB_VALIDATE) + _RB_SECONDS, said[0])
                   and "did not repeat" not in prints
                   and run["steps"][-1:] == [DONE])
+            root, mpath = _rb_repo("rd5d-phase", ("true",),
+                                   phase_gate=(_RB_SWEEP, _RB_VALIDATE))
+            _seed_gate_ms(root, mpath, ["true"], _GC_FAST_MS)
+            drive(M, root, mpath, cap=16, answer=lambda _kind, _text: False)
+            code, line = _signal_raw(M, root, mpath, "--answer", "sign-off",
+                                     "--reason", SUMMARY)
+            check("rd5d the phase gate's own dispatch says its hand-out was "
+                  "written in the did field, and not changed nothing: %r"
+                  % (line,),
+                  code == 0 and _signal_head(line) == ("dispatch", PHASE)
+                  and "run-test-gate.py" in line
+                  and _did_field(line).startswith("dispatch file written"))
         else:
             check("rd7 a phase gate whose background run came back red is the "
                   "red stop, naming the red step, with no phase gate measured "
@@ -4584,7 +4605,7 @@ def _background_doc_case(check, M):
 # either side of any bound a CLI could set, so the cases do not hang on its value.
 _GC_FAST_MS = 40
 _GC_SLOW_MS = 60 * 60 * 1000
-_GC_PHASE_GATE = '"%s" -c "import sys; sys.exit(0)"' % (sys.executable,)
+_GC_PHASE_GATE = '"%s" -c "import sys; sys.exit(0)"' % ("python3",)
 
 
 def _seed_gate_ms(root, mpath, names, ms):
@@ -4794,7 +4815,7 @@ def _gate_choice_follow_cases(check):
     if M is None:
         check("gc6 the driver loads", False, why)
         return
-    gate = '"%s" check_follower.py' % (sys.executable,)
+    gate = '"%s" check_follower.py' % ("python3",)
     runs = {}
     for label, ms in (("slow", _GC_SLOW_MS), ("fast", _GC_FAST_MS)):
         root, mpath = _follower_repo("gc-follow-%s" % (label,), "docs/map.txt",
@@ -5962,6 +5983,21 @@ def _date_notes(M, mpath, task_id, handout_at, note_text, note_at):
         json.dump(plan, fh, indent=2)
 
 
+def _restamp_note(mpath, task_id, note_text, note_at):
+    """Set the `at` of `task_id`'s note reading `note_text` to `note_at`, and
+    nothing else in the plan."""
+    with open(mpath, encoding="utf-8") as fh:
+        plan = json.load(fh)
+    for phase in plan["phases"]:
+        for task in phase["tasks"]:
+            if task.get("id") == task_id:
+                for note in task.get("notes") or []:
+                    if note.get("text") == note_text:
+                        note["at"] = note_at
+    with open(mpath, "w", encoding="utf-8") as fh:
+        json.dump(plan, fh, indent=2)
+
+
 def _writer_scope_request_cases(check):
     """A writer that needs a file its task does not declare asks for it in its
     return, and the drive turns the ask into the `scope-gap` decision; `widen`
@@ -6040,16 +6076,20 @@ def _writer_scope_request_cases(check):
     # prompt, so a later resume of it does not quote the same note again.
     # A stamp in the same second as the session's newest prompt is quoted
     # again by rule, so the case reads which side of it the note fell.
-    after_widen = tasks_of(mpath).get("P1.1") or {}
-    since = M.session_prompted_at(_drive_ctx(root, mpath), after_widen,
+    since = M.session_prompted_at(_drive_ctx(root, mpath),
+                                  tasks_of(mpath).get("P1.1") or {},
                                   WRITER_SESSION)
-    shown = "\n".join(M.correction_lines(None, after_widen, since))
-    check("wsr3c the widen's resume is the session's newest prompt, and a "
-          "later resume quotes the note it carried only when stamped in that "
-          "same second: %r" % ((round_at, since, shown),),
+    shown = {}
+    for label, stamp in (("same", since), ("before", "2000-01-01T00:00:00Z")):
+        _restamp_note(mpath, "P1.1", _WSR_CORRECTION, stamp)
+        shown[label] = "\n".join(M.correction_lines(
+            None, tasks_of(mpath).get("P1.1") or {}, since))
+    check("wsr3c the widen's resume is the session's newest prompt: a note "
+          "stamped in its own second is quoted once, and one stamped before it "
+          "is not quoted: %r" % ((round_at, since, shown),),
           bool(since) and since >= round_at
-          and (shown.count(_WSR_CORRECTION) == 1 if since == round_at
-               else shown == ""))
+          and shown["same"].count(_WSR_CORRECTION) == 1
+          and shown["before"] == "")
 
     _code_f, line_f = _writer_round(M, root, mpath, bindir, log, "0.42",
                                     edit={_XS_ASIDE: _WSR_GUIDE},
@@ -6808,7 +6848,7 @@ def _writer_clause_cases(check, M, bindir, log):
     # refuses; the proof of the declared files still holds, so only a gate
     # measured again can notice.
     flag_gate = '"%s" -c "import os, sys; sys.exit(1 if os.path.exists(\'bad.flag\') else 0)"' % (
-        sys.executable.replace("\\", "/"),)
+        "python3",)
     again, again_path = _tdd_writer_repo("wc-regate", (_wf_gate(), flag_gate),
                                          _WC_DESCRIPTION)
     _signal_next(M, again, again_path)
@@ -7668,7 +7708,7 @@ def _cap_kinds_cases(check, M):
     bindir = _writer_stub(stubs)
     log = os.path.join(stubs, "runs.jsonl")
     flag_gate = '"%s" -c "import os, sys; sys.exit(1 if os.path.exists(\'bad.flag\') else 0)"' % (
-        sys.executable.replace("\\", "/"),)
+        "python3",)
     root, mpath = _tdd_writer_repo("ck", (_wf_gate(), flag_gate), _WC_DESCRIPTION)
     _signal_next(M, root, mpath)
     _writer_round(M, root, mpath, bindir, log, "0.61",
@@ -8610,7 +8650,7 @@ def _reviewer_redispatch_gate_cases(check, M, bindir, log):
     a first dispatch does, whether the stored gate run still answers the gate:
     a gate edited while the first session ran is measured again before the
     second reviewer is dispatched, and an unchanged one is not."""
-    moved_gate = ['"%s" -B %s' % (sys.executable.replace("\\", "/"), _WF_TEST)]
+    moved_gate = ['"%s" -B %s' % ("python3", _WF_TEST)]
     code, line, calls, block = _rv_unread_then_next(
         M, bindir, log,
         between=lambda root, mpath: _rv_set_task_gate(mpath, moved_gate))
@@ -8756,7 +8796,8 @@ def _phase_reviewer_session_cases(check):
     log = os.path.join(stubs, "runs.jsonl")
 
     root, mpath = _prs_repo("prs", review_model="opus")
-    _stream, code, line, review = _pv_to_review(M, root, mpath, bindir, log)
+    with _stamps(M, "2026-12-01T10:00:00Z"):
+        _stream, code, line, review = _pv_to_review(M, root, mpath, bindir, log)
     first = _run_argv(review) or []
     _prs_model = (tasks_of(mpath).get("P1.1") or {}).get("model")
     check("prs1 sign-off under a session writer prints the run: line for a "
@@ -8804,7 +8845,8 @@ def _phase_reviewer_session_cases(check):
     # phase return and the drive goes on past the review.
     _play_session(root, second, bindir, log, "0.42", session=PRS_SESSIONS[1],
                   result=_prs_return(root, mpath), tools=3, skills=[PRS_SKILL])
-    code, line = _signal_next(M, root, mpath)
+    with _stamps(M, "2026-12-01T10:07:05Z"):
+        code, line = _signal_next(M, root, mpath)
     commit = tasks_of(mpath)["P1.1"].get("commit")
     check("prs3 THE TWIN: a phase reviewer session whose stream holds tool calls "
           "has its last message filed as the phase return - P1.1 answered at "
@@ -8818,7 +8860,7 @@ def _phase_reviewer_session_cases(check):
           "start; while nothing was filed it recorded none: %r"
           % ((unfiled, filed),),
           unfiled == [] and len(filed) == 1 and isinstance(filed[0].get("head"), str)
-          and filed[0]["seconds"] == _timing_seconds(filed[0]))
+          and filed[0]["seconds"] == 425)
 
 
 # --- a phase-review finding blocks only once a second pass confirms it ---------
@@ -9647,7 +9689,7 @@ _RW_FINDING = ({"severity": "high", "file": "src/mine.py:1",
 # A gate command red while `bad.flag` exists, so a fix round can leave the
 # proof standing and the gate red - the decision that offers a retry.
 _RW_FLAG_GATE = ('"%s" -c "import os, sys; sys.exit(1 if os.path.exists('
-                 '\'bad.flag\') else 0)"' % (sys.executable.replace("\\", "/"),))
+                 '\'bad.flag\') else 0)"' % ("python3",))
 
 
 def _rw_answer(cites):
@@ -10233,10 +10275,10 @@ def _stored_red_refiled_cases(check):
 # interpreter's path is quoted and written with forward slashes, the shape
 # `_wf_gate()` gives it, so a spaced or a windows path reaches the gate whole.
 _ZV_GREEN = '"%s" -c "import sys; sys.exit(0)"' % (
-    sys.executable.replace("\\", "/"),)
+    "python3",)
 _ZV_CHECK = ('"%s" -c "import sys; sys.exit(1 if \'bad\' in '
              'open(\'src/f1.txt\').read() else 0)"'
-             % (sys.executable.replace("\\", "/"),))
+             % ("python3",))
 _ZV_MEASURED = "measured again"
 
 
@@ -12070,8 +12112,8 @@ def _next(M, root, mpath, *extra):
 
 
 def _above_change_line(text):
-    """`text` without the line a plain `next` ends on - `changed nothing` or
-    `changed: ...`, which `ro2b` reads - so a case about the instruction above
+    """`text` without the trailing change line a plain `next` ends on -
+    `changed nothing` or `changed: ...` - so a case about the instruction above
     it reads the print as it stood. A print ending on neither is left whole."""
     head, _sep, last = text.rpartition("\n")
     return head if _sep and (last == "changed nothing"
@@ -12500,7 +12542,7 @@ def _probe_repo(prefix, probe=True, named=True):
         _harness.git(root, "commit", "-qm", "lint probe")
     if named:
         command = '"%s" tools/prove-gates.py' % (
-            sys.executable.replace("\\", "/"),)
+            "python3",)
         _commit_plan(root, mpath, lambda plan: plan["meta"].setdefault(
             "buildCommands", {}).update({LP_PROBE_KEY: command}),
             "the plan names its lint probe")
@@ -12582,13 +12624,13 @@ def _phase_stage_cases(check, M):
     none."""
     root, mpath = _probe_repo("probe-timing")
     head = _git_out(root, "rev-parse", "HEAD").strip()
-    result, _did, _ran, _s = _probe_direct(M, root, mpath, {}, head)
+    with _stamps(M, "2026-12-01T10:00:00Z", "2026-12-01T10:12:34Z"):
+        result, _did, _ran, _s = _probe_direct(M, root, mpath, {}, head)
     got = [e for e in _stage_timing_of(mpath) if e.get("kind") == "lintProbe"]
     check("pt1 a lint probe run at sign-off records ONE lintProbe stage at the "
           "head, its seconds the end minus the start: %r" % ((result, got),),
           result is None and len(got) == 1 and got[0]["head"] == head
-          and got[0]["seconds"] == _timing_seconds(got[0])
-          and _stage_timing_of(mpath) == got)
+          and got[0]["seconds"] == 754 and _stage_timing_of(mpath) == got)
     root, mpath = _probe_repo("probe-timing-unset", named=False)
     result, did, _ran, _s = _probe_direct(M, root, mpath, {}, head)
     check("pt2 THE TWIN: a plan naming no probe runs none and records no stage "
@@ -12626,6 +12668,37 @@ def _phase_stage_cases(check, M):
           and written[0][1][0]["endedAt"] == "2026-12-01T10:12:34Z"
           and written[0][1][0]["head"] == "f" * 40)
 
+    quiet = {}
+    for tag, at in (("none", None), ("unparsable", "yesterday-ish")):
+        written = []
+        saved = dict((n, getattr(M, n)) for n in (
+            "load_phase", "deferred_held", "deferred_commands",
+            "run_lint_probe", "put_deferred", "git_head",
+            "write_drive_record"))
+        launch = {"token": "t1", "head": "f" * 40, "owners": {"test_a.py": ["X"]}}
+        if at is not None:
+            launch["at"] = at
+        try:
+            M.load_phase = lambda ctx: ({}, {"id": PHASE})
+            M.deferred_held = lambda ctx, _l=launch: {"launch": _l}
+            M.deferred_commands = lambda *a: (["true"], None)
+            M.run_lint_probe = lambda *a: (0, "ok", None)
+            M.put_deferred = lambda ctx, change, what: None
+            M.git_head = lambda ctx: "f" * 40
+            M.write_drive_record = lambda ctx, change, what, task_id=None, \
+                phase_key=None, _w=written: _w.append((phase_key, change([])))
+            with _stamps(M, "2026-12-01T10:12:34Z"):
+                M.deferred_run({"phase": PHASE, "project": root, "did": [],
+                                "log": []})
+        finally:
+            for name, value in saved.items():
+                setattr(M, name, value)
+        quiet[tag] = [w for w in written if w[0] == "stageTiming"]
+    check("pt3b THE TWIN: a deferred run whose launch carries no `at`, or one "
+          "that parses to no moment, folds its result and writes NO deferred "
+          "stage - absent, not 0 seconds: %r" % (quiet,),
+          quiet == {"none": [], "unparsable": []})
+
     _signoff_stage_cases(check, M)
 
 
@@ -12652,7 +12725,8 @@ def _signoff_invariants(M, root, mpath, held=None):
 
 def _signoff_stage_cases(check, M):
     root, mpath = _probe_repo("signoff-timing")
-    result, kinds = _signoff_invariants(M, root, mpath)
+    with _stamps(M, "2026-12-01T10:00:00Z", "2026-12-01T10:03:05Z"):
+        result, kinds = _signoff_invariants(M, root, mpath)
     got = [e for e in _stage_timing_of(mpath) if e.get("kind") == "invariants"]
     check("pt4 run_signoff running verify-invariants records ONE invariants "
           "stage at the head, its seconds the end minus the start: %r"
@@ -12660,7 +12734,7 @@ def _signoff_stage_cases(check, M):
           result == (1, "probe stopped") and kinds == ["invariants"]
           and len(got) == 1
           and got[0]["head"] == _git_out(root, "rev-parse", "HEAD").strip()
-          and got[0]["seconds"] == _timing_seconds(got[0]))
+          and got[0]["seconds"] == 185)
     root, mpath = _probe_repo("signoff-timing-held")
     head = _git_out(root, "rev-parse", "HEAD").strip()
     result, kinds = _signoff_invariants(
@@ -12726,6 +12800,25 @@ def _timing_seconds(stage):
     def epoch(stamp):
         return calendar.timegm(time.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ"))
     return epoch(stage["endedAt"]) - epoch(stage["startedAt"])
+
+
+@contextlib.contextmanager
+def _stamps(M, *values):
+    """`M._utc_stamp` answering `values` in order, then the last one for every
+    call after, for the length of the block - a stage's seconds are then the
+    gap between two stamps this case chose, not between two reads of a clock."""
+    held = M._utc_stamp
+    calls = []
+
+    def stamp():
+        calls.append(1)
+        return values[min(len(calls), len(values)) - 1]
+    M._utc_stamp = stamp
+    try:
+        yield
+    finally:
+        M._utc_stamp = held
+
 
 def _probe_drain_reads(M, root):
     """`((why, asked), (why, asked))` of `run_lint_probe` timing out a sleeping
@@ -13543,9 +13636,9 @@ def _wave_repo(prefix, width, red=(), per_task="phase", setup=None,
         plan = json.load(fh)
     for n, task in enumerate(plan["phases"][0]["tasks"], 1):
         task["tests"]["gate"] = [
-            '"%s" -c "import sys; sys.exit(1)"' % (sys.executable,)
+            '"%s" -c "import sys; sys.exit(1)"' % ("python3",)
             if task["id"] in red else
-            '"%s" check_own.py src/f%d.txt' % (sys.executable, n)]
+            '"%s" check_own.py src/f%d.txt' % ("python3", n)]
     with open(mpath, "w", encoding="utf-8") as fh:
         json.dump(plan, fh, indent=2)
     for argv in (["add", "-A"], ["commit", "-qm", "wave fixture"]):
@@ -13872,7 +13965,7 @@ def _wave_records_repo(prefix):
     with open(mpath, encoding="utf-8") as fh:
         plan = json.load(fh)
     first = plan["phases"][0]["tasks"][0]
-    first["tests"]["gate"].append('"%s" check_records.py' % (sys.executable,))
+    first["tests"]["gate"].append('"%s" check_records.py' % ("python3",))
     with open(mpath, "w", encoding="utf-8") as fh:
         json.dump(plan, fh, indent=2)
     for argv in (["add", "-A"], ["commit", "-qm", "the record check"]):
@@ -14052,7 +14145,7 @@ def _sibling_records_repo(prefix):
         fh.write(_VALIDATE_TREE % (_loader.script_path("validate-manifest.py"),))
     plan = _mio.load_manifest(mpath)
     first = plan["phases"][0]["tasks"][0]
-    first["tests"]["gate"].append('"%s" check_valid.py' % (sys.executable,))
+    first["tests"]["gate"].append('"%s" check_valid.py' % ("python3",))
     sibling = json.loads(json.dumps(plan["phases"][0]["tasks"][1]))
     sibling.update({"id": "P2.1", "title": "the sibling's task",
                     "files": ["src/f3.txt"],
@@ -14152,7 +14245,7 @@ def _follower_repo(prefix, rel, recipe, owner, wave=False, browser=False):
     with open(mpath, encoding="utf-8") as fh:
         plan = json.load(fh)
     plan["phases"][0]["tasks"][-1]["tests"]["gate"] = [
-        '"%s" check_follower.py' % (sys.executable,)]
+        '"%s" check_follower.py' % ("python3",)]
     with open(mpath, "w", encoding="utf-8") as fh:
         json.dump(plan, fh, indent=2)
     for argv in (["add", "-A"], ["commit", "-qm", "follower fixture"]):
@@ -14269,8 +14362,7 @@ _GEN_PATH = "docs/gen.txt"
 _GEN_OWNER = "gen"
 # The recipe is a script of the fixture's own, so it runs the same in the task's
 # scratch copy as in the member's tree, with nothing of the plugin around it.
-_GEN_RECIPE = "%s tools/regen.py" % (
-    '"%s"' % sys.executable if " " in sys.executable else sys.executable)
+_GEN_RECIPE = "python3 tools/regen.py"
 
 
 def _drive_follower_map(M, prefix, sharded=False):
@@ -14699,7 +14791,7 @@ def _kept_restart_run(M, check, root, mpath, log, unmark=False):
     def green_anywhere(plan):
         task = plan["phases"][0]["tasks"][0]
         task["maxAttempts"] = 3
-        task["tests"]["gate"] = ['"%s" log_cwd.py' % (sys.executable,)]
+        task["tests"]["gate"] = ['"%s" log_cwd.py' % ("python3",)]
     _commit_plan(root, mpath, green_anywhere, "P1.1: a gate green anywhere")
     with _Env(root):
         started = _verb(root, "audit-task.py", ["start", "P1.1", mpath,
@@ -15089,7 +15181,7 @@ def _phase_setup_command(log, fail_in_checkout=False):
         log.replace("\\", "/"),)
     if fail_in_checkout:
         code += "; sys.exit(5 if os.path.isdir('.git') else 0)"
-    return '"%s" -c "%s"' % (sys.executable, code)
+    return '"%s" -c "%s"' % ("python3", code)
 
 
 def _checkout_runs(log, root):
@@ -15880,7 +15972,7 @@ def _refile_sibling_cases(check, M):
 # measured tree holds `fixed.txt`, a file no task writes and the phase tree
 # commits after the wave's trees were cut.
 _AB_FIXED = '"%s" -c "import os, sys; sys.exit(0 if os.path.exists(\'fixed.txt\') ' \
-    'else 1)"' % (sys.executable,)
+    'else 1)"' % ("python3",)
 
 
 def _ab_red_at_base(M, prefix, phase_edit=None, base=None, work=None, then=None,
@@ -16635,9 +16727,9 @@ def _recut_refused_move_cases(check):
 _AR_SETUP_REWRITES = (
     '"%s" -c "import os; os.path.exists(\'fixed.txt\') and '
     'open(os.path.join(\'src\', \'f1.txt\'), \'w\').write(\'one by the setup\')"'
-    % (sys.executable,))
+    % ("python3",))
 _AR_SETUP_QUIET = ('"%s" -c "import os; os.path.exists(\'fixed.txt\')"'
-                   % (sys.executable,))
+                   % ("python3",))
 
 
 def _worktree_paths(root):
@@ -20276,7 +20368,7 @@ def _explain_cases(check):
         bad = [r for r in results if r[1] != 0 or r[2] > EXPLAIN_BYTES or r[3]
                or not r[4]]
         check("sn3 --explain for the decision the phase's stop records prints "
-              "at most 2048 bytes and names the options it offered: %r"
+              "at most EXPLAIN_BYTES bytes and names the options it offered: %r"
               % (bad or results,),
               len(results) == len(cases) and not bad
               and any(r[0] == "triage" for r in results))
@@ -20323,7 +20415,7 @@ def _read_only_cases(check):
         labels = [i for i, ln in enumerate(lines) if ln.startswith("starts: ")]
         check("ro1 --explain opens with the read-only line and labels the run: "
               "line as the step that starts a writer session and what it "
-              "writes, inside 2048 bytes, and the plan and the drive's state "
+              "writes, inside EXPLAIN_BYTES, and the plan and the drive's state "
               "are byte-identical after it: %r" % (lines[:3],),
               code == 0 and ecode == 0 and before == after and bool(before)
               and lines[0] == "read-only: --explain changed nothing and "
@@ -20416,6 +20508,39 @@ def _observation_clause_case(check, M):
           and M.changes_of(wrote) == ["started P1.1"]
           and not M.observation_clause("started P1.1")
           and M.observation_clause("CI abc1234 still running"))
+    waited = ("waited out the plan index lock (held by another run) "
+              "2 times before writing the writer's session record")
+    stored = {"did": [waited], M.RECORDS_WRITTEN_KEY: [
+        "the writer's session record"]}
+    check("ro2h a step whose only did-clause is a lock it waited out, after a "
+          "session record it really wrote, ends on that write and not on "
+          "changed nothing, the clause kept whole by the signal: %r"
+          % ((M.changed_line(stored), M.did_clauses(stored)),),
+          M.changed_line(stored)
+          == "changed: record written: the writer's session record"
+          and M.did_clauses(stored)
+          == [waited, "record written: the writer's session record"]
+          and M.kept_whole_clause(
+              "record written: the writer's session record"))
+    check("ro2i THE TWIN: the same wait with no record written is changed "
+          "nothing in both forms - a wait is an observation, never a write: "
+          "%r" % ((M.changed_line({"did": [waited]}),
+                   M.did_clauses({"did": [waited]})),),
+          M.changed_line({"did": [waited]}) == "changed nothing"
+          and M.did_clauses({"did": [waited]}) == [waited, "changed nothing"])
+    unread = {"did": ["CI abc1234 not listed yet", "ci.cadence unread: x"]}
+    near = ["CI dispatched on b at abc1234", "CI abc1234 passed",
+            "CI not dispatched: HEAD unreadable"]
+    check("ro2j the two observation shapes ro2f leaves out say changed nothing "
+          "too, and a CI clause that is not one of the shapes stays a change: "
+          "%r" % ((M.changed_line(unread), [M.changed_line({"did": [c]})
+                                            for c in near]),),
+          M.changed_line(unread) == "changed nothing"
+          and M.observation_clause("CI abc1234 not listed yet")
+          and M.observation_clause("ci.cadence unread: x")
+          and [M.changed_line({"did": [c]}) for c in near]
+          == ["changed: %s" % (c,) for c in near]
+          and not any(M.observation_clause(c) for c in near))
 
 
 def _stop_clause_case(check, M):
@@ -28610,10 +28735,15 @@ def _review_beside_skill_claim(check, ctx):
                                          (("R1", "passed"), None), claim)
         got[case] = (out, len(bodies), gated,
                      bodies[0].get("skillsInvoked", "absent") if bodies else None)
+    # A filing that stops or raises returns a signal or a `("raised", ...)`
+    # pair, so both halves must hold the plain None a filing that goes on
+    # returns - equal to each other is not enough when both fail alike.
     check("rbs9 a filed writer answer claiming writing-python against a record "
           "of none: one return filed carrying the claim, and the filing's "
-          "outcome, filings and gate steps are the twin's: %r" % (got,),
+          "outcome (None: it neither stops nor fails), filings and gate steps "
+          "are the twin's: %r" % (got,),
           got["rbs9"][3] == ["writing-python"] and got["rbs9"][1] == 1
+          and got["rbs9"][0] is None and got["rbs9b"][0] is None
           and got["rbs9"][:3] == got["rbs9b"][:3])
     check("rbs9b THE TWIN: the answer naming no skills files no such field: %r"
           % (got["rbs9b"],), got["rbs9b"][3] == "absent" and got["rbs9b"][1] == 1)
@@ -33471,7 +33601,7 @@ def _unnamed_row_cases(check, M):
     with open(probe, "w", encoding="utf-8") as fh:
         fh.write("open(%r, 'a').write('x\\n')\n" % (count,))
     root_u, mpath = _repo("unnamed-row", task_ids=TASKS[:1],
-                          gate=('"%s" "%s"' % (sys.executable, probe),))
+                          gate=('"%s" "%s"' % ("python3", probe),))
 
     def runs():
         if not os.path.exists(count):
@@ -33528,7 +33658,7 @@ def _rerun_after_record_cases(check, M):
         fh.write("import os, sys\nsys.exit(0 if os.path.exists(%r) else 1)\n"
                  % (flag,))
     root_u, mpath = _repo("rerun-after-record", task_ids=TASKS[:1],
-                        gate=('"%s" "%s"' % (sys.executable, probe),))
+                        gate=('"%s" "%s"' % ("python3", probe),))
     try:
         ctx = _verb_ctx(root_u, mpath)
         phase = _phase_of(mpath)
@@ -37072,7 +37202,7 @@ def _timing_red_cases(check, M, bindir, log):
     writer round leaves its own stage with its round, each gate run its own,
     and the base run one of its own."""
     root, mpath = _tdd_writer_repo("tm-red", (_wf_gate(), '"%s" %s' % (
-        sys.executable.replace("\\", "/"), _TM_CHECK)))
+        "python3", _TM_CHECK)))
     _write_lf(os.path.join(root, *_TM_CHECK.split("/")), _TM_CHECK_SRC)
     for argv in (["add", "-A"], ["commit", "-qm", "the second gate entry"]):
         _harness.git(root, *argv)
@@ -37117,7 +37247,7 @@ def _timing_red_cases(check, M, bindir, log):
 # run between the commit verb's two calls is longer than both calls by at
 # least that second, whatever the machine's speed.
 _TM_SLOW = '"%s" -c "import time; time.sleep(1)"' % (
-    sys.executable.replace("\\", "/"),)
+    "python3",)
 # What the ledger read raises in `tm12`, so the line the step says can be told
 # to carry the reason rather than a fixed phrase.
 _TM_UNREAD = "the ledger is unreadable for tm12"
@@ -38464,6 +38594,35 @@ def _drive_record_window_case(M, check):
           "is written: %r" % ((got, landed, notes, body.get("drive")),),
           landed == [True] and notes == ["landed in the window"]
           and (body.get("drive") or {}).get("answer") == record)
+    held_lock = M.write_waiting_index_lock
+    # Both writes below are answered as if the index lock had been waited out
+    # twice, so the wait is the only did-clause either step has of its own.
+    M.write_waiting_index_lock = lambda *a: (held_lock(*a)[0], 2)
+    try:
+        after = {}
+        for name, answer in (("changed", dict(record, word="block")),
+                             ("same", dict(record, word="block"))):
+            ctx = _drive_ctx(root, mpath)
+            with _Env(root):
+                after[name] = (_caught(M.write_drive_record, ctx,
+                                       lambda held: dict(held, answer=answer),
+                                       "the answer"), ctx)
+    finally:
+        M.write_waiting_index_lock = held_lock
+    changed, same = after["changed"][1], after["same"][1]
+    check("dsr6b a record written after a lock it waited out ends the step on "
+          "that write, not on changed nothing: %r"
+          % ((M.changed_line(changed), changed["did"]),),
+          isinstance(after["changed"][0], dict)
+          and M.changed_line(changed) == "changed: record written: the answer"
+          and len(changed["did"]) == 1
+          and M.did_clauses(changed)[-1] == "record written: the answer")
+    check("dsr6c THE TWIN: the same wait over the record it already holds "
+          "writes nothing new, so the step still says changed nothing: %r"
+          % ((M.changed_line(same), same.get(M.RECORDS_WRITTEN_KEY)),),
+          isinstance(after["same"][0], dict) and len(same["did"]) == 1
+          and M.RECORDS_WRITTEN_KEY not in same
+          and M.changed_line(same) == "changed nothing")
 
 
 def _drive_member_auto_answer_cases(check):
@@ -41059,10 +41218,43 @@ def _diff_header_cases(check):
         _harness.remove_tree(root)
 
 
+def _resumed_skill_reading_case(check):
+    """A resumed writer session one of whose earlier rounds has no recorded
+    reading gives the reviewer a `why` naming that session."""
+    M = _loader.load_script("drive-phase.py", "drive_phase_resumed_reading")
+    root = tempfile.mkdtemp(prefix="dp-rsr-")
+    try:
+        ctx = {"stateDir": root}
+        task = {"id": "P1.1", "startedAt": "2026-01-01T00:00:00Z"}
+        task["sessions"] = [{"start": M.start_key(task), "role": "writer",
+                             "seq": seq, "sessionId": "s-earlier"}
+                            for seq in (0, 1)]
+        for seq, extra in ((0, {}), (1, {"skills": [{"name": "writing-python"}],
+                                         "skillsInvoked": []})):
+            record = M.session_record(ctx, task, seq)
+            if not os.path.isdir(os.path.dirname(record)):
+                os.makedirs(os.path.dirname(record))
+            with open(record, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps(dict({
+                    "line": "session=s-earlier subtype=success is_error=false "
+                            "total_cost_usd=0.1 exit=0 stream=/tmp/x",
+                    "exit": 0}, **extra)) + "\n")
+        reading = M.writer_skill_reading(ctx, task)
+        why = (reading or {}).get("why") or ""
+        check("rsr1 a resumed writer session whose earlier round has no "
+              "recorded reading says why, naming that session: %r" % (why,),
+              reading is not None and reading["invoked"] is None
+              and "it resumed session s-earlier, and no reading" in why
+              and "session None" not in why)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def _skill_claim_cases(check):
     """A writer return claiming a skill the runner's record shows never
     invoked reaches the reviewer's brief as a discrepancy, and decides
     nothing: the runner's reading, not the claim, is what the drive judges."""
+    _resumed_skill_reading_case(check)
     M = _loader.load_script("drive-phase.py", "drive_phase_skill_claim")
     root = tempfile.mkdtemp(prefix="dp-skc-")
     try:
@@ -42081,6 +42273,21 @@ def _csb_cold_sendback_cases(check):
           and said.count("- Note of ") == 2
           and said.index(late_line) < said.index(head) < said.index(lines[0])
           and "the description" in said)
+    check("csb10 a cold send-back's correction section opens under the brief's "
+          "own notes heading, with a lead that speaks of no earlier session: "
+          "%r" % (said[:200],),
+          said.split("\n")[:2] == [M.BRIEF_NOTE_HEADINGS[0],
+                                   M.FRESH_CORRECTIONS_LEAD]
+          and "since your session started" not in said
+          and "earlier in this session" not in said)
+    resumed = "\n".join(M.resumed_corrections(
+        _step_ctx(), _step_task(notes=notes), WRITER_SESSION))
+    check("csb11 THE TWIN: a resumed session's corrections - even one whose "
+          "last prompt is not on record, so every note is quoted - keep the "
+          "correction title and lead: %r" % (resumed[:200],),
+          resumed.split("\n")[:2] == [
+              "Operator corrections since your session started:",
+              M.CORRECTIONS_LEAD] and late_line in resumed)
     check("csb2 THE TWIN: a cold send-back of a task with no note replays "
           "the brief with its stale note section taken out, and adds no "
           "correction heading: %r" % (texts["quiet"],),
@@ -42107,7 +42314,8 @@ def _csb_cold_sendback_cases(check):
           "brief's body: %r" % (wide_said,),
           wide_said.count(para_a) == 1 and wide_said.count(para_b) == 1
           and wide_said.count("- Note of ") == 2
-          and "Operator notes on this attempt:" not in wide_said
+          and wide_said.count("Operator notes on this attempt:") == 1
+          and wide_said.startswith("Operator notes on this attempt:")
           and wide_said.count("the description") == 1
           and wide_said.index(para_b) < wide_said.index("the description")
           < wide_said.index(head))
@@ -42117,7 +42325,8 @@ def _csb_cold_sendback_cases(check):
           "paragraph is quoted once: %r" % (kept_wide,),
           kept_wide.count(reason_line) == 1 and kept_wide.count(para_a) == 1
           and kept_wide.count(para_b) == 1
-          and kept_wide.count("Operator notes on this attempt:") == 1
+          and kept_wide.count("Operator notes on this attempt:") == 2
+          and kept_wide.index(reason_line) > kept_wide.index("Task title")
           and kept_wide.index(reason_line) < kept_wide.index("\nthe description\n"))
     two_lines = "- Note of 2000-01-01T00:00:00Z: line one\nline two"
     bare = "Task title\n\n%s%s\n\nthe description\n" % (section, two_lines)
@@ -43068,7 +43277,7 @@ RETIRED_RETURN_CLAUSE = ("an executor return that still carries a falsifiers "
                          "task")
 _FV_ADD = "src/f1.txt: the file says the task changed it"
 _FP_WEAK = {"file": "src/f1.txt", "find": "changed", "replace": "broken",
-            "command": [sys.executable, "-c", "pass"], "timeout": 60}
+            "command": ["python3", "-c", "pass"], "timeout": 60}
 
 
 def _notes_of(mpath, task_id):
@@ -43758,8 +43967,11 @@ def _base_measure_repo(M, prefix, base_text, task_text, sleep=None,
     `tests.add`, `extra` more `(path, text)` committed with the outputs, and
     `work` more `{path: text}` the writer's session writes - a file the task
     creates is in the tree its gate ran in. `phase_gated` takes P1.1's own
-    `tests.gate` away, so it runs its phase's - the same command."""
-    gate = '"%s" gate_k02.py' % (sys.executable.replace("\\", "/"),)
+    `tests.gate` away, so it runs its phase's - the same command.
+    The gate names `python3`, never the interpreter's own path: a run that
+    reads the gate back from a record finds a path under the home directory
+    there as a token, so the process's PATH resolves it."""
+    gate = "python3 gate_k02.py"
     root, mpath = _repo(prefix, task_ids=TASKS[:1], gate=(gate,),
                         executor=WRITER_EXECUTOR)
     if seed_ms is not None:
@@ -44298,7 +44510,9 @@ def _base_claims(M, root):
 
 def _run_base_until_measuring(M, root, argv, holding=None):
     """Start the printed base measurement and wait until its mark names its
-    tree and both pids - and, given `holding`, until that file exists: the
+    tree and all three pids - the run's own, the `phase-setup` verb's (asked
+    of every base tree, a setup declared or not) and the gate's - and, given
+    `holding`, until that file exists: the
     gate's pid is named as soon as the gate runner starts, before it has read
     the plan and the drive's state and started the gate, so only the gate's
     own marker says nothing the run reads can change under it any more.
@@ -44308,7 +44522,7 @@ def _run_base_until_measuring(M, root, argv, holding=None):
     while proc is not None and proc.poll() is None \
             and time.monotonic() < deadline:
         mark = _base_mark(root, M)
-        if mark.get("tree") and len(mark.get("pids") or []) >= 2 \
+        if mark.get("tree") and len(mark.get("pids") or []) >= 3 \
                 and (holding is None or os.path.exists(holding)):
             break
         time.sleep(0.1)
@@ -45506,7 +45720,7 @@ def _derived_base_repo(M, prefix, base_text, task_text):
     `task_text` over the work and `base_text` at HEAD, while the task's
     declared gate stays green. `(root, mpath, log, line, block)`."""
     import test_run_test_gate as _rtg_cases
-    py = '"%s"' % (sys.executable.replace("\\", "/"),)
+    py = '"%s"' % ("python3",)
     runner = py + " gate_derived.py"
     # The declared gate is the runner with an option, never its bare call: a
     # bare call runs every suite, so the selection would add no step beside it.
@@ -46484,8 +46698,7 @@ def _bz_unknown_then_stale(M, prefix, k02, slow_ms):
         root, mpath, log, unknown, _b = _base_measure_repo(M, prefix, k02, k02)
     finally:
         M.gate_in_background = real_bg
-    gate = '"%s" gate_k02.py' % (sys.executable.replace("\\", "/"),)
-    _seed_gate_ms(root, mpath, [gate], slow_ms)
+    _seed_gate_ms(root, mpath, ["python3 gate_k02.py"], slow_ms)
     _write_lf(os.path.join(root, "src", "f1.txt"), "edited after the red\n")
     return root, mpath, log, unknown
 
@@ -49781,10 +49994,18 @@ def _base_tree_setup_cases(check):
           and isinstance(got[0], dict) and "base measured at" in got[1]
           and (got[4] or {}).get("status") == "ran")
     got, calls = _bts_base_in(M, "", (0, {}))
-    check("bts2 THE QUIET TWIN: no setup declared, no setup verb runs and the "
-          "step runs in the bare tree: %r" % ((got, calls),),
-          calls == [("step", False)] and isinstance(got[0], dict)
-          and got[4] is None)
+    check("bts2 no setup declared: the verb is still asked of the base tree "
+          "(it copies the include files and runs nothing), then the step runs, "
+          "and the setup outcome is None: %r" % ((got, calls),),
+          [c[0] for c in calls] == ["setup", "step"]
+          and isinstance(got[0], dict) and got[4] is None)
+    got, calls = _bts_base_in(M, "", (6, {"error": "config unreadable"}))
+    check("bts2b ...but a verb that refuses with no setup declared leaves the "
+          "base unmeasured with the refusal, no step run: %r" % ((got, calls),),
+          [c[0] for c in calls] == ["setup"] and got[0] is None
+          and "its setup did not complete" in got[1]
+          and "config unreadable" in got[1] and got[3] is True
+          and (got[4] or {}).get("status") == "refused")
     got, calls = _bts_base_in(M, "pnpm install", (6, {
         "error": "setup `pnpm install` exited 1: pnpm not found",
         "setup": {"status": "failed"}}))
@@ -49885,6 +50106,61 @@ def _base_tree_setup_cases(check):
           name == "gate-red-writer" and extra.get("session") == "sess-0123456789"
           and "environment" not in why)
     _bts_bound_cases(check, M)
+    _bts_choice_cases(check)
+    _bts_include_cases(check)
+
+
+def _bts_include_cases(check):
+    """(bti1-bti2) With no `executor.worktreeSetup`, the detached base tree
+    the drive builds holds the ignored files `.worktreeinclude` lists - read
+    off a real repository through the real `phase-setup` verb - and no file
+    it does not list."""
+    M, why = _unit_driver("drive_phase_bts_include")
+    if M is None:
+        check("bti0 the driver loads: %s" % (why,), False)
+        return
+    root = tempfile.mkdtemp(prefix="bts-include-")
+    holder = tempfile.mkdtemp(prefix="bts-include-holder-")
+    try:
+        _harness.git(root, "init", "-q")
+        with open(os.path.join(root, ".git", "config"), "a", encoding="utf-8",
+                  newline="\n") as fh:
+            fh.write(_FIXTURE_IDENTITY)
+        files = {".gitignore": ".env\nother.key\n",
+                 ".worktreeinclude": ".env\n", "plan.json": "{}\n"}
+        for name, text in files.items():
+            with open(os.path.join(root, name), "w", encoding="utf-8",
+                      newline="\n") as fh:
+                fh.write(text)
+        for argv in (("add", "-A"), ("commit", "-qm", "base")):
+            _harness.git(root, *argv)
+        for name, text in ((".env", "TOKEN=abc\n"), ("other.key", "k\n")):
+            with open(os.path.join(root, name), "w", encoding="utf-8",
+                      newline="\n") as fh:
+                fh.write(text)
+        tree = os.path.join(holder, "tree")
+        _harness.git(root, "worktree", "add", "--detach", "--quiet", tree,
+                     "HEAD")
+        ctx = {"gitRoot": root, "project": root, "config": {}, "log": [],
+               "manifest": os.path.join(root, "plan.json")}
+        try:
+            got = M.base_tree_setup(ctx, tree)
+        except Exception as exc:
+            got = "raised %s: %s" % (type(exc).__name__, exc)
+        env_file = os.path.join(tree, ".env")
+        held = open(env_file, encoding="utf-8").read() \
+            if os.path.isfile(env_file) else None
+        check("bti1 no setup declared: the base tree holds the listed ignored "
+              ".env and the setup outcome is None: %r" % ((got, held),),
+              got is None and held == "TOKEN=abc\n")
+        check("bti2 THE QUIET TWIN: an ignored file `.worktreeinclude` does "
+              "not list stays out of the base tree: %r" % (got,),
+              got is None
+              and not os.path.exists(os.path.join(tree, "other.key")))
+        _harness.git(root, "worktree", "remove", "--force", tree)
+    finally:
+        _harness.remove_tree(holder)
+        _harness.remove_tree(root)
 
 
 def _bts_bound_cases(check, M):
@@ -49923,6 +50199,29 @@ def _bts_bound_cases(check, M):
           "setup and its step to none either: %r" % ((got, seen),),
           [(n, t) for n, t, _s in seen] == [("setup", None), ("step", None)]
           and isinstance(got[0], dict))
+    seen, pids = [], []
+    got, calls = _bts_base_in(M, "", (0, {}), cut=cut, seen=seen,
+                              started=pids.append, bound=120)
+    check("bts16b no setup declared and the verb stopped at the bound: the "
+          "base is unmeasured, carries the stop as the run's cut, runs no "
+          "step and records a `cut` outcome: %r" % ((got, calls),),
+          [c[0] for c in calls] == ["setup"] and got[0] is None
+          and got[2] == cut and "inside next" in got[1] and cut in got[1]
+          and got[3] is True and (got[4] or {}).get("status") == "cut"
+          and (got[4] or {}).get("cut") == cut)
+    got, calls = _bts_base_in(M, "", (0, {}), seen=[], bound=120)
+    check("bts16c THE QUIET TWIN: no setup declared and the verb finishing "
+          "inside the bound is measured, with no cut and no setup outcome: %r"
+          % ((got, calls),),
+          [c[0] for c in calls] == ["setup", "step"]
+          and isinstance(got[0], dict) and got[2] is None and got[4] is None)
+    got, calls = _bts_base_in(M, "", (0, {"include": {
+        "copied": [], "skipped": [], "error": "cannot read .worktreeinclude"}}))
+    check("bts16d no setup declared and the include copy reporting an error "
+          "while the verb exits 0: the base is still measured, with no cut "
+          "and no setup outcome: %r" % ((got, calls),),
+          [c[0] for c in calls] == ["setup", "step"]
+          and isinstance(got[0], dict) and got[2] is None and got[4] is None)
     _bts_hand_off_case(check, M, cut)
 
 
@@ -49979,7 +50278,162 @@ def _bts_hand_off_case(check, M, cut):
           and kept.get("done") is False)
 
 
+class _BtsInline(Exception):
+    """Raised by the stubbed inline measurement: the base was not launched."""
+
+
+def _bts_choose(M, ctx, task, step_ms, setup_seconds=None):
+    """What `measured_reading` does with a red of one step `unit` whose
+    recorded mean is `step_ms`: `("inline", None)` when it would measure the
+    base itself, `("launched", why)` when it launches the background run.
+    `setup_seconds` is the duration an earlier base mark recorded for the
+    declared setup, None when none did."""
+    row = {"runId": "r-red", "status": "failed", "taskId": task["id"],
+           "steps": [{"name": "unit", "exit": 1, "durationMs": step_ms}],
+           _evio.BASE_RED_KEY: {"verdict": "no-base", "run": None,
+                                "head": "abcdef0123"}}
+    command = _bts_setup_of(ctx)
+    if setup_seconds is not None:
+        M.put_base(ctx, task, {"setup": {
+            "status": "ran", "command": command, "seconds": setup_seconds,
+            "error": "", "cut": None}, "ranAt": "2026-12-29T10:00:00Z"})
+    M.recorded_runs = lambda c: {"rows": [row]}
+    M.base_measure_due = lambda *a, **k: True
+    M.base_held = lambda c, t: None
+    M.running_at = lambda c, t, r: None
+    M.tried_before = lambda c, t: {}
+    M.round_now = lambda c, t: {}
+
+    def inline(*a, **k):
+        raise _BtsInline()
+    M.take_base = inline
+    M.launch_base = lambda c, t, r, tree, why, cut=None: ("launched", why)
+    try:
+        return M.measured_reading(ctx, {"id": "P1"}, task, row, None,
+                                  {"r-red"})[0]
+    except _BtsInline:
+        return "inline", None
+
+
+def _bts_setup_of(ctx):
+    return (ctx["config"].get("executor") or {}).get("worktreeSetup")
+
+
+def _bts_world(M, prefix, setup=None, resources=None):
+    """`_bk_world` (a repository of its own, so the resource locks have a
+    directory) declaring `executor.worktreeSetup` as `setup` and
+    `executor.gateResources` as `resources` where given."""
+    ctx, task, phase = _bk_world(M, prefix)
+    executor = {}
+    if setup:
+        executor["worktreeSetup"] = setup
+    if resources:
+        executor["gateResources"] = resources
+    ctx["config"] = {"executor": executor} if executor else {}
+    return ctx, task
+
+
+def _bts_choice_cases(check):
+    """(bts18-bts22) A base measurement is sent to the background when the
+    wait in front of it cannot be known: a declared setup with no recorded
+    duration, a setup that with the steps' mean passes the foreground bound,
+    or a resource another run holds; and the setup's outcome, seconds
+    included, reaches the mark the next reader folds."""
+    M, why = _load("drive_phase_bts_choice", real_gate_choice=True)
+    if M is None:
+        check("bts18 the driver loads: %s" % (why,), False)
+        return
+    ctx, task = _bts_world(M, "bts-nodur-", setup="pnpm install")
+    unknown = _bts_choose(M, ctx, task, 10000)
+    check("bts18 a declared setup with no recorded duration sends the base of "
+          "a red whose steps' mean is 10 s to the background, never inline, "
+          "and says why: %r" % (unknown,),
+          unknown[0] == "launched" and "no recorded duration" in unknown[1])
+    ctx, task = _bts_world(M, "bts-none-")
+    bare = _bts_choose(M, ctx, task, 10000)
+    ctx, task = _bts_world(M, "bts-fits-", setup="pnpm install")
+    fits = _bts_choose(M, ctx, task, 10000, setup_seconds=30)
+    check("bts19 THE QUIET TWINS: with no setup declared the same red is "
+          "measured inline, and with a recorded setup of 30 s beside a 10 s "
+          "mean it is too: %r / %r" % (bare, fits),
+          bare == ("inline", None) and fits == ("inline", None))
+    ctx, task = _bts_world(M, "bts-past-", setup="pnpm install")
+    past = _bts_choose(M, ctx, task, 60000, setup_seconds=100)
+    check("bts20 a recorded setup of 100 s beside a 60 s mean - each under the "
+          "120 s foreground bound, together past it - sends the base to the "
+          "background, and the reason names both figures: %r" % (past,),
+          past[0] == "launched" and "100 s" in past[1] and "60 s" in past[1])
+    _bts_resource_cases(check, M)
+    fold_M, why = _load("drive_phase_bts_fold")
+    if fold_M is None:
+        check("bts22 the driver loads: %s" % (why,), False)
+        return
+    _bts_setup_survives_case(check, fold_M)
+
+
+def _bts_resource_cases(check, M):
+    """(bts21) A resource a red step declares that another run holds sends the
+    base to the background; the same red with the resource free, or held by a
+    holder whose process is gone, is measured inline."""
+    holder = "pid %d, step unit in another-worktree" % (os.getpid(),)
+    ctx, task = _bts_world(M, "bts-held-", resources={"db": ["unit"]})
+    with M._locks.resource_lock(ctx["project"], "db", holder):
+        held = _bts_choose(M, ctx, task, 10000)
+    free = _bts_choose(M, ctx, task, 10000)
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    _ld = M._locks.lock_dir(ctx["project"])
+    with open(M._locks.resource_paths(_ld, "db")[1], "w",
+              encoding="utf-8") as fh:
+        fh.write("pid %d, step unit in a-worktree" % (gone.pid,))
+    stale = _bts_choose(M, ctx, task, 10000)
+    check("bts21 a gate resource another run holds when the base is chosen "
+          "sends it to the background, the reason naming the resource and "
+          "the holder; the twin with it free, and the one whose recorded "
+          "holder's process is gone, are measured inline: %r / %r / %r"
+          % (held, free, stale),
+          held[0] == "launched" and "db" in held[1] and holder in held[1]
+          and free == ("inline", None) and stale == ("inline", None))
+
+
+def _bts_setup_survives_case(check, M):
+    """(bts22) A background base run's setup outcome - status, command and
+    seconds - is on the mark `base_held` answers once `next` has folded the
+    run's record (`base_mark`) and decided it (`decided_mark`)."""
+    ctx, task, phase = _bi_world(M, "bts-fold-")
+    ctx["config"] = {"executor": {"worktreeSetup": "pnpm install"}}
+    launch = _bi_launch(M, ctx, task)
+    setup = {"status": "ran", "error": "", "command": "pnpm install",
+             "cut": None, "seconds": 42.5}
+    row = _bi_row()
+    M.red_run_row = lambda rows, of, task_id: row
+    M.recorded_runs = lambda c: {"rows": [row]}
+    M.measure_base = lambda c, ph, r, tree=None, placed=None, started=None, \
+        bound=None: {"reading": dict(_BI_READING), "said": "measured",
+                     "cut": None, "kept": None, "measurable": True,
+                     "setup": setup}
+    M.queue_row = lambda *a, **k: None
+    M.ledger_row = lambda c, run: {}
+    M.keep_base_stage = lambda *a: None
+    M._timing_of = lambda c, t: {}
+    code, _text = M.measure_launch(ctx, phase, task, launch)
+    before = (M.base_held(ctx, task) or {}).get("setup")
+    folded = M.fold_progress(ctx, task["id"], M.base_held(ctx, task))[0]
+    mark = M.base_mark(ctx, task)
+    kept = (M.base_held(ctx, task) or {}).get("setup")
+    M.decided_mark(ctx, task, mark)
+    decided = (M.base_held(ctx, task) or {}).get("setup")
+    check("bts22 the setup a background base run took reads back as the "
+          "mark's setup - seconds included - through the fold of the run's "
+          "record, the written mark, and the decided mark; the launch's own "
+          "mark held none until folded: %r" % ((code, before, folded.get(
+              "setup"), kept, decided),),
+          code == M.E_OK and before is None and folded.get("setup") == setup
+          and kept == setup and decided == setup)
+
+
 if __name__ == "__main__":
     safe_stdio()
-    raise SystemExit(_harness.staged_main(sys.argv[1:], STAGES, globals(),
-                                          "drive-stages-"))
+    with _harness.python3_on_path():
+        raise SystemExit(_harness.staged_main(sys.argv[1:], STAGES, globals(),
+                                              "drive-stages-"))

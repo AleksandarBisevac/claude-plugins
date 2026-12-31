@@ -948,6 +948,7 @@ def _cases(check):
     _harness.stage(check, "ap-block", _ancestor_cases)
     _harness.stage(check, "zr-block", _refused_ps_cases)
     _harness.stage(check, "mx-block", _mutex_cases)
+    _harness.stage(check, "rt-block", _resource_wait_cases)
 
 
 # --- every claim mutation under one kernel-held directory mutex -----------------
@@ -3134,6 +3135,73 @@ def _token_cases(check):
               code == M.E_LIVE and os.path.exists(path))
         os.unlink(path)
     finally:
+        shutil.rmtree(proj, ignore_errors=True)
+
+
+def _resource_wait_cases(check):
+    """Threads of one run wait for a resource under one launch token, and each
+    keeps a wait record of its own."""
+    if not shutil.which("git"):
+        _harness.skip(check, "rt1 resource waits are kept in a real lock directory",
+                      "git provides the shared directory a lock lives in", True)
+        return
+    proj = tempfile.mkdtemp(prefix="audit-locks-resource-")
+    token = "2026-01-01T00:00:00Z-gate"
+    waiting = [threading.Event(), threading.Event()]
+    acquired, let_go, finished = threading.Event(), threading.Event(), []
+
+    def wait_behind(index):
+        with M.resource_lock(proj, "emulator", "thread %d" % (index,),
+                             waiter=token, poll=0.02,
+                             on_wait=lambda r, h: waiting[index].set()):
+            acquired.set()
+            let_go.wait(15)
+        finished.append(index)
+    try:
+        subprocess.call(["git", "init", "-q", proj])
+        threads = [threading.Thread(target=wait_behind, args=(i,))
+                   for i in range(2)]
+        with M.resource_lock(proj, "emulator", "the first holder"):
+            for thread in threads:
+                thread.start()
+            both = all(w.wait(15) for w in waiting)
+            ld = M.lock_dir(proj)
+            kept = [r for r in M.resource_wait_records(ld, token)
+                    if M._read_text(r)]
+            seen = M.resource_wait_of(proj, token)
+        check("rt1 two threads waiting under one launch token keep two wait "
+              "records, and the token's wait reads as the holder they wait "
+              "behind: %r" % ((both, len(kept), seen),),
+              both and len(kept) == 2 and len(set(kept)) == 2
+              and (seen or {}).get("holder") == "the first holder")
+        got = acquired.wait(15)
+        # The thread that took the resource has emptied its own record; the
+        # other still waits, and its record must still answer.
+        still = M.resource_wait_of(proj, token)
+        check("rt2 once the first thread holds the resource, the token's "
+              "wait is the second thread's, which still waits: %r"
+              % ((got, still),),
+              got and (still or {}).get("resource") == "emulator"
+              and len([r for r in M.resource_wait_records(ld, token)
+                       if M._read_text(r)]) == 1)
+        # Mutation this twin is for: a prefix match that ignores the name
+        # separator would read this token's records as the shorter token's.
+        check("rt3 THE TWIN: a token that is only the start of another's has "
+              "no wait: %r" % (M.resource_wait_of(proj, token[:-2]),),
+              M.resource_wait_of(proj, token[:-2]) is None)
+        let_go.set()
+        for thread in threads:
+            thread.join(15)
+        check("rt4 once every thread holds and lets go, no wait is left and "
+              "each record is emptied, not removed: %r"
+              % (M.resource_wait_of(proj, token),),
+              sorted(finished) == [0, 1]
+              and M.resource_wait_of(proj, token) is None
+              and len(M.resource_wait_records(ld, token)) == 2
+              and not [r for r in M.resource_wait_records(ld, token)
+                       if M._read_text(r)])
+    finally:
+        let_go.set()
         shutil.rmtree(proj, ignore_errors=True)
 
 
