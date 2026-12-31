@@ -113,6 +113,10 @@ Config keys (all optional; defaults in DEFAULTS below):
         deliberate choice.
   executor.driveWithoutModel bool — whether the UserPromptSubmit hook may run
         the drive for a typed run verb (default true, on every config).
+  executor.autonomy      bool  — whether the step driver takes the default
+        answer of a decision that needs no judgement itself and goes on,
+        journaling the answer (default true; `_autonomy` says which decisions
+        those are). False prints every decision for a caller to answer.
   executor.maxHours      number — what the key would bound: how many hours a single
         spawned executor could be CONTINUED onto further tasks (never
         re-spawned) before the orchestrator handed it back instead. Status:
@@ -156,6 +160,10 @@ Config keys (all optional; defaults in DEFAULTS below):
         positive integer, and 0 is refused by name rather than read as 2.
         Counted from the filed phase returns, so a lost driver state re-derives
         it. No hook reads this; `_config_rules.review_max_rounds` does.
+  review.carryLowsTo     str   — the task or bug id the step driver carries a
+        triage's open low findings to by itself when nothing above low is open
+        (null by default: the triage asks). No hook reads this;
+        `carry_lows_to` below does.
 
 This module also hosts the path/manifest helpers the hooks share (rel_path,
 within_root, matches_exempt, strip_line_suffix, in_progress_*).
@@ -435,8 +443,8 @@ DEFAULTS = {
     # `_scoped_commit.COMMIT_SECONDS`, and `_config_rules.commit_seconds_setting`
     # answers None for an unset key so a caller resolves it to that constant.
     "executor": {"runsGate": "own-tests", "maxHours": 3, "waveWidth": 1,
-                 "driveWithoutModel": True, "taskGateAlways": [],
-                 "taskGateRequired": []},
+                 "driveWithoutModel": True, "autonomy": True,
+                 "taskGateAlways": [], "taskGateRequired": []},
     # Only the one key a form box needs a shipped answer for: `pushCarry` is false
     # when unset (`_config_rules.carry_push_setting`). `cadence` and `workflow` are
     # deliberately NOT here - an absent `cadence` means landing only, and
@@ -455,7 +463,8 @@ DEFAULTS = {
     # here for `ui`'s reason, and `_config_rules.review_per_task_mode` reads it.
     # "maxRounds" is how many phase reviews sign-off runs before it asks once
     # whether to carry what is still open; `_config_rules.review_max_rounds`.
-    "review": {"perTask": "phase", "maxRounds": 2},
+    # "carryLowsTo" null leaves a triage of low findings to a human.
+    "review": {"perTask": "phase", "maxRounds": 2, "carryLowsTo": None},
 }
 
 
@@ -4542,7 +4551,8 @@ def declared_outputs(manifest, also=()):
     The `outputs` half of "declared", beside `declared_task_map`'s `files`
     half: the gate reads it as `in_progress_outputs`, the commit through
     `declared_git_rels`. Every pattern passes `_task_outputs.honoured` first,
-    so a pattern the rule refuses covers nothing for either reader."""
+    so a pattern the rule refuses covers nothing for either reader; the task's
+    own changelog fragment joins them (`_task_outputs.task_outputs`)."""
     rule = _task_rule()
     if rule is None or not isinstance(manifest, dict):
         return []
@@ -4554,7 +4564,7 @@ def declared_outputs(manifest, also=()):
                 tid = task.get("id")
                 if task.get("status") != "in_progress" and tid not in wanted:
                     continue
-                for pattern in rule.honoured(task.get("outputs")):
+                for pattern in rule.task_outputs(task):
                     out.append((pattern, tid))
     except Exception:
         return []
@@ -6102,6 +6112,34 @@ def drive_without_model_enabled(cfg):
     if isinstance(reading, bool):
         return reading
     return DEFAULTS["executor"]["driveWithoutModel"]
+
+
+def autonomy_enabled(cfg):
+    """`executor.autonomy`, default true (a non-bool is ignored, not trusted):
+    whether the step driver answers a decision that needs no judgement with
+    its default itself and goes on."""
+    try:
+        block = (cfg or {}).get("executor")
+        reading = block.get("autonomy") if isinstance(block, dict) else None
+    except Exception:
+        reading = None
+    if isinstance(reading, bool):
+        return reading
+    return DEFAULTS["executor"]["autonomy"]
+
+
+def carry_lows_to(cfg):
+    """`review.carryLowsTo`: the task or bug id a triage's open low findings
+    are carried to by the step driver itself, or None - unset, empty, or not
+    a string, each read as "a human answers the triage"."""
+    try:
+        block = (cfg or {}).get("review")
+        reading = block.get("carryLowsTo") if isinstance(block, dict) else None
+    except Exception:
+        reading = None
+    if isinstance(reading, str) and reading.strip():
+        return reading.strip()
+    return None
 
 
 # --- whose change is it: the command's own window -------------------------------

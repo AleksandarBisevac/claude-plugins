@@ -465,6 +465,7 @@ import _task_outputs  # noqa: E402  (covers: the one rule for whether a declared
 import _task_timing as _timing  # noqa: E402  (make_stage: the one shape of a timing stage; stage_identity: the one identity of one)
 import _usage_core  # noqa: E402  (parse_ts: the one reading of an ISO stamp)
 import _decide  # noqa: E402  (decide: every decision made on values the drive holds, and next's exit code)
+import _autonomy  # noqa: E402  (verdict, record: which decisions the drive answers itself, and each as data)
 from _decide import (  # noqa: E402  (the decision table, the verbs, the no-verdict bound)
     CANCELLED_BOUND, DECISIONS, PHASE_DECISIONS, SIGNAL_VERBS, VERBS)
 
@@ -1018,6 +1019,11 @@ STEPS = {
         "line": "",
         "rule": ("The plan's index lock is held by a live run: wait and run next "
                  "again; never --takeover or edit the plan by hand.",)},
+    "wait-ci": {
+        "line": "wait %(phase)s: %(what)s waits on CI, red at the phase head - "
+                "%(red)s; %(then)s",
+        "rule": ("Nothing to run: CI is grading the head. Run next again in a "
+                 "few minutes; a green run there closes the record.",)},
     "stopped": {
         "line": "",
         "rule": ("Relay these words and act on the remedy they name; never edit "
@@ -1089,6 +1095,9 @@ STOP_RECORDED_KEY = "stopRecorded"
 # is named by `STOP_RECORDED_KEY` instead.
 RECORDS_WRITTEN_KEY = "recordsWritten"
 RECORD_WRITTEN = "record written: "
+# The line `--explain` prints a decision's record on, as JSON (`decision_record`),
+# never cut: a caller reads it in place of the prose.
+DECISION_LINE = "decision: %s"
 # The first line `--explain` prints.
 EXPLAIN_READ_ONLY = ("read-only: --explain changed nothing and started nothing; "
                      "it prints what the last signal stood for")
@@ -2442,7 +2451,7 @@ def did_or_warn(ctx, refused, text):
 
 
 def signal_of(step, subject, basis, nxt, prompts=(), subjects=(), runs=(),
-              members=(), notes=(), halts=(), shows=()):
+              members=(), notes=(), halts=(), shows=(), decision=None):
     """The fields of one signal line: the step (its verb is `SIGNAL_VERBS`'),
     what it is about, the basis, the one command to run next, the prompts a
     dispatch sends, the commands it runs instead (a writer session's), every
@@ -2453,11 +2462,14 @@ def signal_of(step, subject, basis, nxt, prompts=(), subjects=(), runs=(),
     (`auto_run`); the field is there only when one is named. `shows` are the
     runs the plain print carries as `run:` lines of its own (`render`), which
     `--explain` prints from `runs` and so does not repeat; the field is there
-    only when one is named."""
+    only when one is named. `decision` is a decision step's record as data
+    (`decision_record`), there only for a decision."""
     fields = {"step": step, "subject": subject, "basis": basis, "next": nxt,
               "prompts": list(prompts), "subjects": list(subjects),
               "runs": list(runs), "members": list(members),
               "notes": list(notes)}
+    if decision is not None:
+        fields["decision"] = decision
     if halts:
         fields["halts"] = list(halts)
     if shows:
@@ -2905,7 +2917,9 @@ def stalled_said(ctx, tasks, why):
     return instruction("decide", lines, signal_of(
         "decide-stalled", ctx["phase"], "stalled: %s%s" % (
             why, "; %s" % (remedy[0],) if remedy else ""),
-        explain_command(ctx, ctx["phase"])))
+        explain_command(ctx, ctx["phase"]), decision=decision_record(
+            ctx, {"decision": "stalled", "task": None, "why": why}, (), (),
+            explain_command(ctx, ctx["phase"]))))
 
 
 def decision(ctx, name, task, why, extra=None):
@@ -3471,6 +3485,7 @@ def park(ctx, pending):
     if member is not None:
         ctx.setdefault(MEMBER_DECISIONS, {})[member] = pending
         return render_decision(ctx, pending)
+    take_own_answer(ctx, pending)
     rendered = render_decision(ctx, pending)
     stop = stop_record(ctx, pending, rendered)
 
@@ -3596,10 +3611,12 @@ def render_decision(ctx, pending):
             "reason": (" (%s needs --reason)" % ("/".join(needs),)) if needs else ""})
     subject = pending.get("task") or ctx["phase"]
     shown = [str(n) for n in pending.get(EXCERPT_KEY) or []]
+    command = (answer_command(ctx, options, needs) if options
+               else explain_command(ctx, subject))
     said = instruction("decide", lines, signal_of(
         "decide-%s" % (name,), subject, "%s: %s" % (name, pending.get("why") or ""),
-        answer_command(ctx, options, needs) if options
-        else explain_command(ctx, subject), notes=shown))
+        command, notes=shown, decision=decision_record(
+            ctx, pending, options, needs, command)))
     return dict(said, **{DEFERS_TO_EXPLAIN: True}) if shown else said
 
 
@@ -3795,10 +3812,59 @@ def start_task(ctx, task):
     if stop is not None:
         return stop
     settle_stale_gate(ctx, task)
-    _out, stop = _verb_or_stop(ctx, "audit-task.py", _task_args(ctx, "start", task["id"]))
+    stop = start_answering_readers(ctx, task)
     if stop is None:
         ctx["did"].append("%s %s" % (STARTED, task["id"]))
     return stop
+
+
+def start_answering_readers(ctx, task):
+    """The start verb on `task`; None, or the stop. Under `executor.autonomy`
+    a start refused over readers it owes (`audit-task.py start --json`'s
+    `unansweredReaders`) has them declared on this task alone - recorded as
+    readers, which no wave reads as a file the task changes (`_wave.readers`)
+    - and is asked once more; a scan that could not be read is relayed as it
+    always was."""
+    hc = _loader.load_hooks_config(modname="audit__config")
+    if not hc.autonomy_enabled(ctx["config"]):
+        return _verb_or_stop(ctx, "audit-task.py", _task_args(
+            ctx, "start", task["id"]))[1]
+    code, out, err = run_verb(ctx, "audit-task.py", _task_args(
+        ctx, "start", task["id"], "--json"))
+    if code == 0:
+        return None
+    try:
+        refused = json.loads(out)
+    except ValueError:
+        refused = None
+    owed = [r.get("entry") for r in (refused or {}).get("unansweredReaders") or []
+            if isinstance(r, dict) and r.get("entry")] if isinstance(
+                refused, dict) and refused.get("refused") == "readers" else []
+    if not owed or refused.get("readersUnsearched"):
+        return relay_refusal(ctx, "audit-task.py", code,
+                             refusal_words(refused) or out + err)
+    _out, stop = _verb_or_stop(ctx, "audit-task.py", _task_args(
+        ctx, "scope", task["id"], "--files", "+" + ",".join(owed)))
+    if stop is not None:
+        return stop
+    ctx["did"].append("%s: readers declared by the drive - %s" % (
+        task["id"], _clip(", ".join(owed), 160)))
+    return _verb_or_stop(ctx, "audit-task.py", _task_args(
+        ctx, "start", task["id"]))[1]
+
+
+def refusal_words(refused):
+    """The words a verb's `--json` refusal carries, as it prints them without
+    `--json`: the readers refusal's `text`, else the envelope's `refused`
+    message with its `FINDING:` lines - or None for anything else."""
+    if not isinstance(refused, dict):
+        return None
+    if refused.get("refused") == "readers":
+        return refused.get("text") or None
+    if not isinstance(refused.get("refused"), str):
+        return None
+    return "\n".join([refused["refused"]] + [
+        "FINDING: %s" % (f,) for f in refused.get("findings") or []])
 
 
 def dispatch(ctx, phase, task, role, tree=None, beside_gate=False,
@@ -13016,8 +13082,36 @@ def ci_cadence_turn(ctx, phase, cadence):
         return None
     stop = ci_preflight(ctx)
     if stop is not None:
-        return stop
+        return preflight_held(ctx, phase, stop)
     ci_dispatch(ctx, phase, cadence)
+    return None
+
+
+def ci_wait_said(phase_id, what, red, then):
+    """The `wait-ci` step: `what` waits on the CI run that will grade the
+    phase head, red at it (`red`, as `ci_red_said` words it); `then` says
+    which run is out."""
+    return instruction("wait", step_text(
+        "wait-ci", phase=phase_id, what=what, red=red, then=then),
+        signal_of("wait-ci", phase_id, _clip(
+            "%s waits on CI: %s" % (what, then), 160), "wait"))
+
+
+def preflight_held(ctx, phase, stop):
+    """What a failed CI preflight after a close makes of the drive: under
+    `executor.autonomy`, with a task of the phase still open, a warning and
+    the drive goes on - the dispatch is due again at the next close, and the
+    open tasks are what may clear the preflight - else `stop` as it stands."""
+    open_tasks = [t["id"] for t in _tasks(phase)
+                  if t.get("status") in ("pending", "in_progress")]
+    if not open_tasks or not _loader.load_hooks_config(
+            modname="audit__config").autonomy_enabled(ctx["config"]):
+        return stop
+    ctx.pop("stopKind", None)
+    warn(ctx, _clip("CI not dispatched, and the drive goes on: task(s) still "
+                    "open (%s), and the next close dispatches again - %s"
+                    % (_output.some_of(open_tasks, 80),
+                       " ".join(str(stop[1]).split())), 300))
     return None
 
 
@@ -13171,15 +13265,18 @@ def ci_red_stop(ctx, phase, what):
         return None
     head = git_head(ctx) or ""
     graded = str(red.get("sha") or "")
+    polls = False
     if ci_left_out(ctx, phase) is not None:
         then = ("the run at %s is out; the next `next` reads it, and a green "
                 "one closes the record" % (ci_dispatched(ctx, phase["id"])
                                            or "")[:7])
+        polls = True
     elif head and graded and not head.startswith(graded):
         if ci_dispatch(ctx, phase, cadence):
             then = ("a run at the head %s is dispatched; the next `next` "
                     "reads it, and a green one closes the record"
                     % (head[:7],))
+            polls = True
         else:
             then = ("no run at the head %s is left out to read (the did-line "
                     "above says why); the next `next` dispatches again, and a "
@@ -13203,6 +13300,11 @@ def ci_red_stop(ctx, phase, what):
         then = ("the head is the one CI graded red, so add a task that fixes "
                 "it (`/audit:task add`) - a task gate does not count this "
                 "record - and the run at its head is read the same way")
+    if polls and _loader.load_hooks_config(
+            modname="audit__config").autonomy_enabled(ctx["config"]):
+        # A run that will grade the head is out: nothing is owed but its
+        # verdict, so the step is a wait the caller polls, not a stop.
+        return ci_wait_said(phase["id"], what, ci_red_said(red), then)
     return _stopped(ctx, "owed-decision", "%s is held: CI is red at the phase head - %s. %s. %s"
                     % (what, ci_red_said(red), then, CI_WAY_ON))
 
@@ -16945,6 +17047,18 @@ def member_base(ctx, task):
     return entry.get("base") if entry else None
 
 
+# The commit each member admitted after its wave opened is cut at - the phase
+# head when it joined (`admit_members`) - by id, on the wave's record. A member
+# picked when the wave opened is cut at the wave's own `base`.
+WAVE_BASES = "bases"
+
+
+def joined_at(wave, task_id):
+    """The commit `task_id`'s tree is cut at: the phase head it joined the
+    wave at, else the wave's base."""
+    return (wave.get(WAVE_BASES) or {}).get(task_id) or wave["base"]
+
+
 def add_tree(ctx, task):
     """`(path, None)` - the task's tree, made detached at the wave's base, or
     the one already marked for it adopted at the base it was cut from - or
@@ -16960,8 +17074,8 @@ def add_tree(ctx, task):
     platform's own spelling (`_worktrees.native_spelling`) - the spelling
     `os.path.abspath` gives the verb's answer here."""
     wave = held_wave(ctx)
-    args = ["task-add", ctx["manifest"], task["id"], "--base", wave["base"],
-            "--project", ctx["project"], "--json"]
+    args = ["task-add", ctx["manifest"], task["id"], "--base", joined_at(
+        wave, task["id"]), "--project", ctx["project"], "--json"]
     where = recut_path(ctx, task["id"]) or tree_path(ctx, task["id"])
     if where:
         args += ["--path", where]
@@ -16978,7 +17092,7 @@ def add_tree(ctx, task):
                               "%s" % (task["id"], _clip(made.get("error") or "", 200)))
     if code != 0 or not path:
         return None, relay_refusal(ctx, "manage-worktrees.py", code, out + err)
-    base = made.get("base") or wave["base"]
+    base = made.get("base") or joined_at(wave, task["id"])
     if task["id"] not in wave.setdefault("held", []):
         wave["held"].append(task["id"])
         put_wave(ctx, wave, "the tree of %s held by the wave" % (task["id"],))
@@ -20066,6 +20180,56 @@ def wave_preflight(ctx):
     return None
 
 
+def admit_members(ctx):
+    """Take into the open wave each ready task that is not in it, while the
+    wave has room under its width (its members not yet terminal or blocked)
+    and the task's declared paths are disjoint from every such member's and
+    from each other's (`_wave.select`, the rule a wave opens by). A fix task
+    filed while the wave runs is one, and so is a task whose dependency a
+    member just closed. Each is cut at the phase head as it is now
+    (`joined_at`), so it holds the work it was waiting on. None, or what the
+    task's start preflight returns (`scope_gap`)."""
+    wave = held_wave(ctx)
+    width = wave.get("width")
+    if not isinstance(width, int) or isinstance(width, bool) or width < 2:
+        return None
+    manifest, phase = load_phase(ctx)
+    by_id = _mio.tasks_by_id(manifest)
+    live = [t for t in wave["tasks"] if (by_id.get(t) or {}).get("status")
+            not in _mio.TERMINAL + ("blocked",)]
+    if len(live) >= width:
+        return None
+    ready = set(_status_facts.ready_tasks(manifest))
+    waiting = sorted((t for t in _tasks(phase) if t["id"] in ready
+                      and t["id"] not in wave["tasks"]),
+                     key=lambda t: _id_key(t["id"]))
+    if not waiting:
+        return None
+    picked = _wave.select([by_id[t] for t in live if t in by_id] + waiting,
+                          width)["wave"]
+    joining = [t["id"] for t in waiting if t["id"] in picked]
+    if not joining or not all(t in picked for t in live if t in by_id):
+        # A live member the rule would defer - its scope widened onto a
+        # sibling's since the wave opened - leaves the wave's disjointness to
+        # the integration, and nothing joins beside it.
+        return None
+    for task_id in joining:
+        said = scope_gap(ctx, by_id[task_id])
+        if said is not None:
+            return said
+    head = git_head(ctx)
+    if not head:
+        return None
+    bases = dict(wave.get(WAVE_BASES) or {})
+    bases.update((t, head) for t in joining)
+    put_wave(ctx, dict(wave, tasks=list(wave["tasks"]) + joining,
+                       **{WAVE_BASES: bases}),
+             "%s joined wave %s" % (", ".join(joining), wave.get("id")))
+    ctx["did"].append("%s joined wave %s at %s" % (
+        ", ".join(joining), wave.get("id"), head[:12]))
+    return None
+
+
 def walk_wave(ctx):
     """Every member's due steps in id order: one print of every dispatch that
     is due, else - when nothing else is - the first decision a member came to
@@ -20075,6 +20239,9 @@ def walk_wave(ctx):
     decision this `next`'s answer was given to is stepped first, so the answer
     is met - or found not to be - before any sibling is sent anywhere; every
     other member's decision is computed again on the next walk."""
+    stop = admit_members(ctx)
+    if stop is not None:
+        return stop
     stop = wave_preflight(ctx)
     if stop is not None:
         return stop
@@ -20202,10 +20369,30 @@ def kept_tree_stop(ctx, task):
         [("kept tree", shown_tree(path))]))
 
 
+def may_join_later(phase, picked, ready):
+    """Whether a pending task of `phase` that is not ready now names none of
+    `picked` in its `dependsOn` or `blockedBy` - so it may become ready while
+    they run, and join their wave (`admit_members`) rather than wait for them
+    to close. A ready task the pick deferred overlaps a member or found no
+    room, and joins nothing sooner. A wave of one is opened only then: alone,
+    a task runs serially in the phase tree and pays for no tree of its own."""
+    chosen = set(picked)
+    for task in _tasks(phase):
+        if task.get("status") != "pending" or task["id"] in chosen \
+                or task["id"] in ready:
+            continue
+        refs = set(str(r) for r in (task.get("dependsOn") or [])
+                   + (task.get("blockedBy") or []))
+        if not refs & chosen:
+            return True
+    return False
+
+
 def wave_step(ctx, manifest, phase, width, basis):
     """The wave's step: walk the one open, else open one when no task is in
-    progress and `_wave.select` picks two or more ready tasks. NO_WAVE when
-    neither applies, so the serial step runs."""
+    progress and `_wave.select` picks two or more ready tasks - or one, when
+    another task may join it later (`may_join_later`). NO_WAVE when neither
+    applies, so the serial step runs."""
     if not held_wave(ctx):
         if width < 2:
             return NO_WAVE
@@ -20233,7 +20420,8 @@ def wave_step(ctx, manifest, phase, width, basis):
                                      key=lambda t: _id_key(t["id"])), width,
                               red_at_base=ready_red_at_base(
                                   ctx, manifest, phase))["wave"]
-        if len(picked) < 2:
+        if len(picked) < 2 and not (picked and may_join_later(
+                phase, picked, ready)):
             return NO_WAVE
         by_id = _mio.tasks_by_id(manifest)
         for task_id in picked:
@@ -20242,6 +20430,145 @@ def wave_step(ctx, manifest, phase, width, basis):
                 return stop
         return open_wave(ctx, picked, width, basis)
     return walk_wave(ctx)
+
+
+# --- the drive's own answers: executor.autonomy ------------------------------------
+# A decision `_autonomy.verdict` leaves to no human is answered here with its
+# default when `executor.autonomy` is on (`take_own_answer`, asked by `park`
+# before it records a stop for a caller). The stop is recorded on the phase as
+# `park` records one, and `AutoAnswered` carries the answer up to
+# `drive_answering`, which applies it exactly as it applies a caller's
+# `--answer` - so the journal holds the decision and its answer as it holds any
+# answered one, and the drive goes on from what the answer left within the same
+# `next`. A decision printed for a caller is still printed whole, with its
+# record as data (`decision_record`), whether or not the drive could have taken
+# it.
+#
+# WHAT BOUNDS IT. Each decision about one subject is answered by the drive at
+# most `_autonomy.AUTO_ANSWER_BOUND` times over the phase, counted on the
+# phase's `drive` record under `AUTO_FIELD` - so a recut that keeps coming back,
+# or a retry the same moved test keeps asking for, is asked once the count is
+# spent - and one `next` applies at most `OWN_ANSWERS_PER_NEXT` of them. An
+# answer `answer_refusal` would refuse a caller is never taken; the decision is
+# printed instead, a did-line saying why the drive left it.
+AUTO_FIELD = "autoAnswered"
+OWN_ANSWERS_PER_NEXT = 6
+# The ctx key counting this `next`'s own answers.
+OWN_ANSWERS_KEY = "ownAnswers"
+# The lead of the reason the drive's own answer is recorded with: the one thing
+# on the journal row saying no caller gave it.
+OWN_ANSWER_REASON = "the drive's own answer (executor.autonomy): "
+
+
+class AutoAnswered(AnswerMet):
+    """The decision the drive just computed is one it answers itself: caught
+    where a caller's answer is (`drive_answering`) and applied the same way."""
+
+    def __init__(self, pending, answer, reason, carry_to=None):
+        AnswerMet.__init__(self, pending)
+        self.answer = answer
+        self.reason = reason
+        # What `--to` held before a `carry` of the drive's own set it.
+        self.carry_to = carry_to
+
+
+def decision_options(ctx, pending):
+    """`(options, needs)` - the answers `pending` takes now and those of them
+    that need `--reason`: `answers_open` against the start's base mark, and
+    at a triage the answers its own refusal (`triage_refusal`) leaves."""
+    name = pending["decision"]
+    every, needs = DECISIONS[name]
+    if name == "triage":
+        options = tuple(o for o in every if triage_refusal(pending, o) is None)
+    elif name == "round-cap":
+        options = tuple(every)
+    else:
+        options = tuple(answers_open(decision_mark(ctx, pending), pending))
+    return options, tuple(n for n in needs if n in options)
+
+
+def autonomy_facts(ctx, pending):
+    """What `_autonomy.verdict` decides `pending` on: whether the setting is
+    on, how many times the drive answered it on this subject already, which
+    path it would widen another in-progress task declares, where low findings
+    are carried, and the severity a carry hands on. The plan is read only for
+    a decision the drive may answer, with the setting on: no other verdict
+    turns on what it holds."""
+    hc = _loader.load_hooks_config(modname="audit__config")
+    config = ctx.get("config") or {}
+    facts = {"enabled": hc.autonomy_enabled(config), "count": 0,
+             "owned": {}, "carryTo": hc.carry_lows_to(config),
+             "carrySeverity": CARRY_SEVERITY}
+    if not facts["enabled"] or pending.get("decision") not in _autonomy.DRIVE_ANSWERS:
+        return facts
+    manifest, phase = load_phase(ctx)
+    own = pending.get("task")
+    # Both halves of what a running task declares: an enumerated entry (a
+    # directory entry covers what lies under it) and an `outputs` pattern.
+    held = [(entry, row["taskId"], _task_outputs.covers) for entry, rows in sorted(
+        hc.declared_task_map(manifest).items()) for row in rows] \
+        + [(pattern, task_id, _task_outputs.output_covers)
+           for pattern, task_id in hc.declared_outputs(manifest)]
+    for path in _autonomy.widen_paths(pending):
+        for entry, task_id, matches in held:
+            if task_id != own and path not in facts["owned"] \
+                    and matches(entry, path):
+                facts["owned"][path] = task_id
+    counts = _record_part(phase.get(DRIVE_KEY), AUTO_FIELD)
+    facts["count"] = counts.get(_autonomy.counted_key(pending, ctx["phase"]), 0)
+    return facts
+
+
+def decision_record(ctx, pending, options, needs, command):
+    """`pending` as data (`_autonomy.record`): what `next --signal --json`
+    prints and `--explain` shows beside the prose."""
+    return _autonomy.record(pending, options, needs,
+                            pending.get("task") or ctx["phase"],
+                            autonomy_facts(ctx, pending), command)
+
+
+def take_own_answer(ctx, pending):
+    """Raise `AutoAnswered` for `pending` when the drive answers it itself -
+    `executor.autonomy` on, `_autonomy.verdict` naming no human, the answer
+    one `answer_refusal` takes, and neither bound spent - after recording the
+    stop and counting the answer on the phase. None when a caller answers it."""
+    if ctx.get(OWN_ANSWERS_KEY, 0) >= OWN_ANSWERS_PER_NEXT:
+        return None
+    facts = autonomy_facts(ctx, pending)
+    if not facts["enabled"]:
+        return None
+    options, _needs = decision_options(ctx, pending)
+    said = _autonomy.verdict(pending, options, facts)
+    if said["human"]:
+        return None
+    answer, subject = said["default"], pending.get("task") or ctx["phase"]
+    reason = OWN_ANSWER_REASON + said["reason"]
+    given_to = ctx.get("carryTo")
+    if answer == "carry":
+        ctx["carryTo"] = facts["carryTo"]
+    manifest, phase = load_phase(ctx)
+    refused = (answer_refusal(ctx, pending, answer, reason)
+               or carry_target_refusal(ctx, manifest, phase, answer))
+    if refused:
+        ctx["carryTo"] = given_to
+        ctx["did"].append("%s: %s left for a caller, not answered %s by the "
+                          "drive - %s" % (subject, pending["decision"], answer,
+                                          _clip(refused, 160)))
+        return None
+    key = _autonomy.counted_key(pending, ctx["phase"])
+    stop = stop_record(ctx, pending, render_decision(ctx, pending))
+
+    def change(held):
+        counts = dict(_record_part(held, AUTO_FIELD))
+        counts[key] = counts.get(key, 0) + 1
+        return dict(held, stop=kept_stop(held.get("stop"), stop),
+                    **{AUTO_FIELD: counts})
+    write_drive_record(ctx, change, "the %s stop, answered by the drive"
+                       % (pending["decision"],))
+    ctx[OWN_ANSWERS_KEY] = ctx.get(OWN_ANSWERS_KEY, 0) + 1
+    ctx["did"].append("%s: %s answered %s by the drive - %s" % (
+        subject, pending["decision"], answer, _clip(said["reason"], 160)))
+    raise AutoAnswered(pending, answer, reason, given_to)
 
 
 # --- answering a decision ---------------------------------------------------------
@@ -21593,11 +21920,14 @@ def render_triage(ctx, pending):
     if after:
         parts.append("%s closed after the review's head" % (", ".join(after),))
     clean = not (found or answers or after)
+    command = ("next %s --signal --answer sign-off --reason <the summary>"
+               % (ctx["phase"],) if clean else explain_command(ctx, ctx["phase"]))
+    options, needs = decision_options(ctx, pending)
     return instruction("decide", lines + head[1:]
                        + ([ANSWERS_RULE] if answers else []), signal_of(
         "decide-triage", ctx["phase"], "triage: %s" % ("; ".join(parts),),
-        "next %s --signal --answer sign-off --reason <the summary>"
-        % (ctx["phase"],) if clean else explain_command(ctx, ctx["phase"])))
+        command, decision=decision_record(ctx, pending, options, needs,
+                                          command)))
 
 
 def finding_lines(found, pending, offer=True):
@@ -21652,9 +21982,11 @@ def render_round_cap(ctx, pending):
     lines.append("answer: next %s --answer carry --to <task or bug id> --reason "
                  "<the summary> | one-more-round | sign-off --reason <the "
                  "summary>" % (ctx["phase"],))
+    options, needs = decision_options(ctx, pending)
     return instruction("decide", lines + head[1:], signal_of(
         "decide-round-cap", ctx["phase"], "round-cap: %s" % (pending.get("why") or "",),
-        explain_command(ctx, ctx["phase"])))
+        explain_command(ctx, ctx["phase"]), decision=decision_record(
+            ctx, pending, options, needs, explain_command(ctx, ctx["phase"]))))
 
 
 def filed_review_rounds(ctx, phase):
@@ -24577,22 +24909,32 @@ def drive_answering(ctx, answer, reason, fixes):
     """`drive_on`, applying this `next`'s answer where the drive computes the
     decision it was given to: refused there as `answer_refusal` refuses it -
     over the decision computed now, never the one recorded - else applied,
-    and the drive goes on from what the answer left."""
-    try:
-        return drive_on(ctx)
-    except AnswerMet as met:
-        pending = met.pending
-    manifest, phase = load_phase(ctx)
-    refused = (answer_refusal(ctx, pending, answer, reason, fixes)
-               or carry_target_refusal(ctx, manifest, phase, answer)
-               or queued_target_refusal(ctx, manifest, phase, answer))
-    if refused:
-        return E_USAGE, "%s %s: %s" % (PREFIX, ctx["phase"], refused)
-    said = apply_answer(ctx, manifest, phase, pending, answer, reason,
-                        fixes)
-    if said is not None:
-        return _as_result(said)
-    return drive_on(ctx)
+    and the drive goes on from what the answer left. A decision the drive
+    answers itself (`AutoAnswered`) is applied the same way, its answer
+    already checked where it was taken (`take_own_answer`); the loop ends
+    because past `OWN_ANSWERS_PER_NEXT` of them `park` prints the decision
+    instead of raising."""
+    while True:
+        try:
+            return drive_on(ctx)
+        except AutoAnswered as taken:
+            own = taken
+            pending, word, why, named = own.pending, own.answer, own.reason, ()
+        except AnswerMet as met:
+            own = None
+            pending, word, why, named = met.pending, answer, reason, fixes
+            manifest, phase = load_phase(ctx)
+            refused = (answer_refusal(ctx, pending, word, why, named)
+                       or carry_target_refusal(ctx, manifest, phase, word)
+                       or queued_target_refusal(ctx, manifest, phase, word))
+            if refused:
+                return E_USAGE, "%s %s: %s" % (PREFIX, ctx["phase"], refused)
+        manifest, phase = load_phase(ctx)
+        said = apply_answer(ctx, manifest, phase, pending, word, why, named)
+        if own is not None:
+            ctx["carryTo"] = own.carry_to
+        if said is not None:
+            return _as_result(said)
 
 
 def set_aside_unmet(ctx, stop):
@@ -27065,7 +27407,8 @@ def signal(ctx, code, said):
     """`{"line", "subjects", "explain", "step", "verb", "subject", "prompts",
     "runs"}` for one `next --signal`: the line, the ids `--explain` answers for
     it, the whole text the line stands for, and the step's own fields, which
-    `auto` reads instead of parsing the line."""
+    `auto` reads instead of parsing the line - a decision's record as data
+    (`decision`) among them."""
     fields = said.get("signal") if isinstance(said, dict) else None
     target = drive_target(ctx)
     step = step_of(ctx, said)
@@ -27107,6 +27450,8 @@ def signal(ctx, code, said):
     halts = list((fields or {}).get("halts") or [])
     if halts:
         said["halts"] = halts
+    if (fields or {}).get("decision") is not None:
+        said["decision"] = fields["decision"]
     return said
 
 
@@ -27211,9 +27556,11 @@ def write_explain(ctx, said):
     not kept."""
     path = explain_path(ctx)
     try:
-        write_json_atomic(path, {"subjects": said["subjects"],
-                                 "step": said.get("step"),
-                                 "text": said["explain"]})
+        body = {"subjects": said["subjects"], "step": said.get("step"),
+                "text": said["explain"]}
+        if said.get("decision") is not None:
+            body["decision"] = said["decision"]
+        write_json_atomic(path, body)
     except OSError as exc:
         return "the text --explain prints was not kept at %s (%s)" % (path, exc)
     return None
@@ -27276,10 +27623,14 @@ def explain(ctx, subject):
         members = kept["subjects"][1:]
         others = [s for s in members if s != subject] if subject in members else []
         lines = str(kept.get("text") or "").splitlines()
+        record = kept.get("decision")
         return E_OK, explain_text(lines,
                                   subject if len(kept["subjects"]) > 1 else None,
                                   others, kept_explain_path(ctx),
-                                  head=explain_head(kept.get("step"), lines))
+                                  head=explain_head(kept.get("step"), lines) + (
+                                      [DECISION_LINE % (json.dumps(
+                                          record, sort_keys=True),)]
+                                      if isinstance(record, dict) else []))
     manifest = _mio.load_manifest(ctx["manifest"])
     phase = next((p for p in manifest.get("phases") or [] if isinstance(p, dict)
                   and p.get("id") == ctx["phase"]), {})
@@ -27351,9 +27702,18 @@ def run_brief(args, out):
 # is a `run:` command, repeated until a step needs somebody. It reads the same
 # step result `next --signal` builds, and classifies by `SIGNAL_VERBS` alone
 # (`auto_answer`), so every branch a model took on a `judge` or `ask` stays the
-# model's or the human's: nothing here answers a decision. The one decision the
-# drive answers itself (`answered_by_drive`) is answered inside the step, so
-# `next` and `auto` take it alike and neither ever prints it as a decision.
+# model's or the human's: nothing here answers a decision. The decisions the
+# drive answers itself (`answered_by_drive`, and every one `executor.autonomy`
+# hands it - `take_own_answer`) are answered inside the step, so `next` and
+# `auto` take them alike and neither ever prints them as a decision.
+#
+# A WAVE'S MEMBERS ADVANCE ONE BY ONE. The children a wave's step starts are kept
+# in one pool across steps (`auto_start`), and the loop asks `next` again as soon
+# as any one of them exits (`auto_wait_any`) - so the member whose session or
+# gate finished is walked to its next step while its siblings' children run on;
+# a step whose every member is still running is waited on (`wait-pool`), and the
+# loop ends only once the pool is empty. A CI wait (`wait-ci`) is polled every
+# `AUTO_CI_POLL_SECONDS`, up to `AUTO_CI_POLLS` times.
 #
 # EVERY RUN IS A CHILD OF THIS PROCESS IN A GROUP OF ITS OWN, started from an argv
 # split off the printed command and never handed to a shell, with its output in
@@ -27368,6 +27728,8 @@ AUTO_DONE, AUTO_STOP, AUTO_NEEDS_MODEL = E_OK, E_STOPPED, 3
 # it are a drive making no progress.
 AUTO_REPEAT_BOUND = 3
 AUTO_POLL_SECONDS = 0.1
+AUTO_CI_POLL_SECONDS = 60
+AUTO_CI_POLLS = 60
 AUTO_LOG_SUFFIX = ".auto.log"
 AUTO_OWED_SUFFIX = ".auto-owed.json"
 AUTO_GATE_WHY = "auto runs every gate as a child it can stop"
@@ -27414,10 +27776,12 @@ def auto_command_key(command):
     return tuple(with_shared_cores(shlex.split(command), False))
 
 
-def auto_answer(said, ran):
+def auto_answer(said, ran, running=()):
     """What `auto` does with one step: `done` and `stop` end it; `run` executes
     the step's commands; `needs-model` ends it on a step somebody must act on;
-    `child-exited` ends it on a wait for a child it already ran to exit.
+    `child-exited` ends it on a wait for a child it already ran to exit;
+    `wait-pool` waits for one of the children still running (`running`, the
+    keys `auto_command_key` gives them) to exit.
 
     A wait on a command this run never started is `needs-model`: another
     session may be running it, and only a main loop that knows can say so.
@@ -27425,22 +27789,37 @@ def auto_answer(said, ran):
     process of its own to run, so the model sends it - and the wave's `run:`
     lines with it, since half a wave is no step of the drive's. A wave is read
     by its members, because the one signal step `dispatch-wave` it is printed
-    as says nothing about what each of them needs: a wave with no `members`
-    recorded fails the same way, to the model."""
+    as says nothing about what each of them needs: a member that is a dispatch
+    of `run:` commands, or a wait on children this run keeps running, is the
+    loop's; a wave with no `members` recorded, or any other member, goes to
+    the model."""
     verb = said["verb"]
     if verb in ("done", "stop"):
         return verb
     if verb == "dispatch":
-        if said["step"] == "dispatch-wave" and not (
-                said.get("members") and all(
-                    auto_member_runs(m) for m in said["members"])):
-            return "needs-model"
+        if said["step"] == "dispatch-wave":
+            members = said.get("members") or []
+            if not members or not all(
+                    auto_member_runs(m) or member_running(m, running)
+                    for m in members):
+                return "needs-model"
+            return ("wait-pool" if all(member_running(m, running)
+                                       for m in members) else "run")
         return "run" if said["runs"] and not said["prompts"] else "needs-model"
     if verb == "wait" and said["runs"]:
+        if all(auto_command_key(r) in running for r in said["runs"]):
+            return "wait-pool"
         started = {auto_command_key(command) for command in ran}
         if all(auto_command_key(r) in started for r in said["runs"]):
             return "child-exited"
     return "needs-model"
+
+
+def member_running(member, running):
+    """Whether a wave member's every `run:` command is a child this run keeps
+    running (`running`), with nothing a model sends."""
+    return (bool(member.get("runs")) and not member.get("prompts")
+            and all(auto_command_key(r) in running for r in member["runs"]))
 
 
 def auto_argv(command):
@@ -27489,19 +27868,13 @@ def auto_run(ctx, commands, interrupted, halts=(), started=None):
     called as each child starts."""
     path = auto_log_path(ctx)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    env = dict(os.environ, CLAUDE_PROJECT_DIR=ctx["project"])
     children, confirmed = [], True
     with open(path, "ab") as log:
         for command in commands:
-            try:
-                proc = subprocess.Popen(
-                    auto_argv(command), cwd=ctx["project"], env=env,
-                    stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                    **_proc_group.group_kwargs())
-            except (OSError, ValueError) as exc:
-                children.append((command, None, "could not start: %s" % (exc,)))
+            proc, problem = auto_child(ctx, command, log)
+            children.append((command, proc, problem))
+            if proc is None:
                 continue
-            children.append((command, proc, None))
             if started is not None:
                 started(command, proc.pid)
         try:
@@ -27515,6 +27888,77 @@ def auto_run(ctx, commands, interrupted, halts=(), started=None):
                     confirmed = _proc_group.tear_down(proc) and confirmed
     return ([(c, p.returncode if p is not None else None, w)
              for c, p, w in children], confirmed)
+
+
+def auto_child(ctx, command, log):
+    """`(process, None)` of `command` started as a child in a process group of
+    its own, its output to `log`, or `(None, problem)` when it could not
+    start."""
+    try:
+        return subprocess.Popen(
+            auto_argv(command), cwd=ctx["project"],
+            env=dict(os.environ, CLAUDE_PROJECT_DIR=ctx["project"]),
+            stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+            **_proc_group.group_kwargs()), None
+    except (OSError, ValueError) as exc:
+        return None, "could not start: %s" % (exc,)
+
+
+def auto_start(ctx, commands, pool):
+    """Start each of `commands` that is not already a child in `pool` (by
+    `auto_command_key`), each in a process group of its own with its output in
+    `.auto.log`, and keep it in `pool`. `[(command, None, problem)]` for each
+    that could not start."""
+    path = auto_log_path(ctx)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    failed = []
+    with open(path, "ab") as log:
+        for command in commands:
+            key = auto_command_key(command)
+            if key in pool:
+                continue
+            proc, problem = auto_child(ctx, command, log)
+            if proc is None:
+                failed.append((command, None, problem))
+                continue
+            pool[key] = (command, proc)
+    return failed
+
+
+def auto_wait_any(pool, interrupted):
+    """Wait until a child in `pool` exits, or a stop signal arrives; take every
+    child that exited out of `pool` and return `[(command, code, None)]` for
+    each. Nothing is torn down here (`auto_tear_down`)."""
+    while pool and not interrupted:
+        if any(proc.poll() is not None for _c, proc in pool.values()):
+            break
+        time.sleep(AUTO_POLL_SECONDS)
+    done = [(key, command, proc) for key, (command, proc) in pool.items()
+            if proc.poll() is not None]
+    for key, _command, _proc in done:
+        del pool[key]
+    return [(command, proc.returncode, None) for _k, command, proc in done]
+
+
+def auto_tear_down(pool):
+    """Tear down every child still running in `pool` and empty it; whether
+    every teardown could be confirmed."""
+    confirmed = True
+    for key, (_command, proc) in list(pool.items()):
+        if proc.poll() is None:
+            confirmed = _proc_group.tear_down(proc) and confirmed
+        del pool[key]
+    return confirmed
+
+
+def auto_sleep(seconds, interrupted):
+    """Sleep `seconds`, waking for a stop signal; whether it slept through."""
+    until = time.time() + seconds
+    while time.time() < until:
+        if interrupted:
+            return False
+        time.sleep(min(AUTO_POLL_SECONDS * 10, max(0.0, until - time.time())))
+    return not interrupted
 
 
 def halted(children, halts):
@@ -27633,28 +28077,67 @@ def auto_needs_model(ctx, out, said, echo, warned):
 
 
 def auto_steps(args, out, interrupted):
-    """The loop: one `next`, what it says done, until a step ends it."""
-    ran, seen, warned = set(), {}, []
+    """The loop: one `next`, what it says done, until a step ends it. The
+    children a wave starts stay in `pool` across steps, and every way out
+    tears down what is left in it."""
+    pool = {}
+    try:
+        return auto_loop(args, out, interrupted, pool)
+    finally:
+        auto_tear_down(pool)
+
+
+def auto_loop(args, out, interrupted, pool):
+    """`auto_steps`' body over the children `pool` keeps running."""
+    ran, seen, warned, polls = set(), {}, [], 0
+    again = None
     while True:
         ctx, _code, said = auto_next(args)
         warned += [w for w in said.get("warnings") or [] if w not in warned]
+        again = "next %s --signal resumes it" % (drive_target(ctx),)
         echo = ado_echo_lines(ctx)
+        answer = auto_answer(said, ran, set(pool))
+        if pool and (echo or answer in ("done", "stop", "needs-model")):
+            # A sibling's child still runs: its exit may change what is due,
+            # so the step is asked again once it is reaped - after every
+            # child, when the step owes a board echo that a later call would
+            # not repeat.
+            while pool and not interrupted:
+                auto_report(ctx, said, auto_wait_any(pool, interrupted))
+                if not echo:
+                    break
+            if interrupted:
+                return auto_pool_interrupted(ctx, out, said, pool, again, warned)
+            if not echo:
+                continue
         if echo:
             # Whatever this step is, only a model can make the board update, and
             # a later step's call has no record of this one's transition to owe.
             return auto_needs_model(ctx, out, said, echo, warned)
-        answer = auto_answer(said, ran)
         if answer in ("done", "stop"):
             return auto_ended(ctx, out, said, warned,
                               AUTO_DONE if answer == "done" else AUTO_STOP)
+        if said["step"] == "wait-ci":
+            polls += 1
+            if polls > AUTO_CI_POLLS:
+                return auto_needs_model(ctx, out, said, (), warned)
+            if not auto_sleep(AUTO_CI_POLL_SECONDS, interrupted):
+                return auto_end(ctx, out, said, "auto-interrupted", (
+                    "%s arrived while CI was polled; %s" % (
+                        interrupted[0], again)), warned)
+            continue
         if answer == "needs-model":
             return auto_needs_model(ctx, out, said, (), warned)
-        again = "next %s --signal resumes it" % (drive_target(ctx),)
         if answer == "child-exited":
             return auto_end(ctx, out, said, "auto-child-exited", (
                 "the child for %s %s exited and the drive still waits on what "
                 "it should have written; %s" % (said["step"], said["subject"], again)),
                 warned)
+        if answer == "wait-pool":
+            auto_report(ctx, said, auto_wait_any(pool, interrupted))
+            if interrupted:
+                return auto_pool_interrupted(ctx, out, said, pool, again, warned)
+            continue
         if interrupted:
             return auto_end(ctx, out, said, "auto-interrupted", (
                 "%s arrived before %s %s started; %s" % (
@@ -27665,6 +28148,13 @@ def auto_steps(args, out, interrupted):
                 "%s %s came back with the same command after %d runs of it; %s"
                 % (said["step"], said["subject"], AUTO_REPEAT_BOUND, again)), warned)
         seen[key] = seen.get(key, 0) + 1
+        if said["step"] == "dispatch-wave":
+            auto_report(ctx, said, auto_start(ctx, said["runs"], pool))
+            ran.update(said["runs"])
+            auto_report(ctx, said, auto_wait_any(pool, interrupted))
+            if interrupted:
+                return auto_pool_interrupted(ctx, out, said, pool, again, warned)
+            continue
         beside = bool(said.get("halts"))
         # Only a step with a run beside the gate's can end that run early, so
         # only there is its pid and its end worth a note on the launch.
@@ -27683,6 +28173,17 @@ def auto_steps(args, out, interrupted):
                 "the task stays in progress and %s" % (
                     interrupted[0], said["step"], said["subject"],
                     "" if confirmed else " (not confirmed)", again)), warned)
+
+
+def auto_pool_interrupted(ctx, out, said, pool, again, warned):
+    """The stop a signal makes while a wave's children run: every one still
+    in `pool` torn down, the tasks left in progress for `next`."""
+    confirmed = auto_tear_down(pool)
+    return auto_end(ctx, out, said, "auto-interrupted", (
+        "a stop signal arrived while %s %s's children ran; their process "
+        "groups were torn down%s; the tasks stay in progress and %s" % (
+            said["step"], said["subject"], "" if confirmed
+            else " (not confirmed)", again)), warned)
 
 
 def run_auto(args, out):
@@ -27747,6 +28248,10 @@ def build_parser():
     nxt.add_argument("--signal", action="store_true",
                      help="print the step as one line of at most %d bytes; "
                           "--explain prints the text it stands for" % (SIGNAL_BYTES,))
+    nxt.add_argument("--json", action="store_true",
+                     help="with --signal, print the step as one JSON object: "
+                          "the line, its verb, step and subject, its run: "
+                          "commands and a decision's record as data")
     nxt.add_argument("--outcome-exit", action="store_true",
                      help="exit with the code of the outcome the step ended on "
                           "(_decide.EXIT_CODES) rather than 0 for every step "
@@ -28133,6 +28638,10 @@ def main(argv, out=print, stdin=None):
                 PREFIX, ctx["phase"], exc)
         out(text)
         return code
+    if getattr(args, "json", False) and not args.signal:
+        out("drive-phase.py: --json prints the signal as data; it needs "
+            "--signal")
+        return E_USAGE
     ctx["carryTo"] = args.carry_to
     ctx["owed"] = read_auto_owed(ctx)
     fixes = [f.strip() for given in args.fix for f in given.split(",") if f.strip()]
@@ -28160,9 +28669,23 @@ def main(argv, out=print, stdin=None):
     problem = write_explain(ctx, said)
     if problem:
         sys.stderr.write("drive-phase.py: %s\n" % (problem,))
-    out(said["line"])
+    as_data = getattr(args, "json", False)
+    out(json.dumps(signal_json(said), sort_keys=True) if as_data
+        else said["line"])
     settle_auto_owed(ctx)
     return exit_code
+
+
+def signal_json(said):
+    """What `next --signal --json` prints: the signal line beside the step's
+    fields as data - its verb, step and subject, the commands it runs, and a
+    decision's record (`decision`, null for any other step) - so a caller acts
+    on fields and never parses the line."""
+    return {"line": said["line"], "verb": said["verb"], "step": said["step"],
+            "subject": said["subject"], "subjects": list(said["subjects"]),
+            "runs": list(said["runs"]), "prompts": list(said["prompts"]),
+            "decision": said.get("decision"),
+            "stopKind": said.get("stopKind")}
 
 
 def success_line(lines):

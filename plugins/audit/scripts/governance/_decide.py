@@ -326,7 +326,7 @@ SIGNAL_VERBS = {
     "decide-invariant-breach": "ask", "decide-not-fast-forward": "ask",
     "decide-gate-coverage": "ask", "decide-phase-tree": "ask",
     "decide-triage": "review",
-    "follow-browser": "wait", "stop-index-lock": "wait",
+    "follow-browser": "wait", "stop-index-lock": "wait", "wait-ci": "wait",
     "done": "done", "done-chain-next": "done", "done-task": "done",
     "ado-echo": "done",
     "stop-blocked": "stop", "stop-lock": "stop", "stopped": "stop",

@@ -204,7 +204,8 @@ claude-plugins/                           # this repo (personal, public)
           _proc_group.py                  # one child tree stopped whole on timeout or interrupt; SIGINT/SIGTERM as an exception so a finally runs; the one POSIX sh (and its PATH) every plan command runs under, or a refusal - never cmd.exe
           _tree_stamp.py                  # which tree was this: HEAD + declared-work digest + dirty-path digest, and is it still that one
           _clause_coverage.py             # the ONE numbering of a task's clauses (tests.add entries, then the description's Acceptance items - or, with no Acceptance marker, the title and the description's imperative sentences, capped by DERIVED_CLAUSE_CAP - read parenthesised, line-numbered or as one prose item and said how) and whether a writer's last JSON object answers every one, citing a file the diff touches - a missing or unreadable object is a gap of every clause
-          _wave.py                        # which ready tasks may run together (declared files and outputs provably disjoint; an empty declaration runs alone) and what an overlap between two is - mergeable, or a lockfile that is not
+          _wave.py                        # which ready tasks may run together (declared files and outputs provably disjoint, less the files a task declared only as readers; an empty declaration runs alone) and what an overlap between two is - mergeable, or a lockfile that is not
+          _autonomy.py                    # which decisions the drive answers itself under executor.autonomy, and each one's default: verdict(pending, options, facts) names the default, whether a human is needed and why; record() is the decision as data that --signal --json and --explain print - opens no file
           _verdict_binding.py             # the ONE rule for whether a recorded gate verdict binds the declared work now - a task commit's, a sign-off's, and whether `done` or close-phase may close over the newest verdict (one that no longer holds refuses)
           _trail_audit.py                 # whether the trail is complete, computed: every session, gate run, CI run, drive stop and answer, and writer's claim the plan holds, read against the journal for its row - gaps older than meta.trailSince returned apart, and a plan holding no event says it looked at nothing
           stamp-verification.py           # the CLI over it: take a stamp, or grade one - current / stale (naming the field) / unestablished; `red` proves a red-first in a throwaway tree
@@ -8582,8 +8583,34 @@ holds: a `files` entry is a literal path, so `app/[slug]/page.tsx` names a direc
 `[slug]` and overlaps only itself and what lies under or above it, while only an `outputs` entry's
 segments holding `*`, `?` or `[` are patterns. Two entries are asked segment by segment, a pattern
 segment against a literal through `output_covers`, and two wildcard segments are taken to meet, so
-the reading errs toward deferring a task rather than admitting two writers of one path. Its cases
-are `tests/test__wave.py`.
+the reading errs toward deferring a task rather than admitting two writers of one path. **A file a
+task declared only to answer a reading** - the entry a dated note with a `reader` key records
+(`readers(task)`) - is left out of what it writes through: a task reads that file and does not
+change it, so two tasks reading one file are one wave. Its cases are `tests/test__wave.py`.
+
+### `plugins/audit/scripts/governance/_autonomy.py`
+Which decisions the drive answers itself, and with what.
+
+Pure functions over a pending decision and the facts the driver reads for it, so `drive-phase.py`
+and the tests ask one rule. `DRIVE_ANSWERS` is every decision whose answer is always the same when
+nothing about it needs judgement - each with that answer and the reason it is that one: a writer
+round resumed, a base measured, a tree recut, a gate re-run, a reviewer re-briefed, a scope widened,
+a triage with nothing open signed off. `HUMAN_ANSWERS` is every other decision, with the reason a
+person answers it and the default it is printed with, or none; `covered_gaps()` names a decision of
+`_decide.DECISIONS` in neither table, and its suite fails on one. `verdict(pending, options, facts)`
+answers `{"default", "human", "reason"}`, and a human is named whenever the default is not open
+now, the setting is off, the drive already answered the decision on this subject
+`AUTO_ANSWER_BOUND` times, or the decision would widen a path no class covers or another running
+task declares. **A widen is answered only for a path in a named class** (`widen_class`): a test, a
+document, a lint or exemption table, a rendered artifact, or the task's own changelog fragment -
+never a path under `.claude/`, `.github/`, `hooks/`, `commands/`, `agents/` or `skills/`, and
+never `CLAUDE.md`, `AGENTS.md` or `SECURITY.md`, which steer the agents themselves. A triage is
+signed off only with no finding open, and its lows carried only to the configured
+`review.carryLowsTo`; a triage's fix is a human's. A deferred red is answered `fix` only while
+it files at most `FILE_BOUND` tasks - one per finding, or per failing suite before any is filed. `record(...)` is the decision as
+data - kind, subject, options, the answers needing a reason, the default, whether a human is
+needed, the reason, the command that answers it - which `next --signal --json` prints and
+`--explain` carries as its `decision:` line. Its cases are `tests/test__autonomy.py`.
 
 ### `plugins/audit/scripts/governance/_decide.py`
 What the drive decides, made on values alone.

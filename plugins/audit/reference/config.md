@@ -184,6 +184,33 @@ without `{id}` names one fixed path. Absent or empty: a fix task declares only
 what its findings name, as before the key existed. The drive still keeps the
 introducing task's fragment out of a fix task's scope.
 
+A task also declares its own fragment without this key: every task may write
+`changelog.d/<its id>.<kind>.md` for each kind the release tool reads
+(`_task_outputs.implicit_outputs`), so the plan gate and the task commit never
+refuse a task's own fragment and no task has to list it.
+
+## `executor.autonomy` — the decisions the drive answers itself
+
+`true` (the default) or `false`; any other value is refused by the validator.
+On, every decision the drive comes to is first asked of `_autonomy.verdict`,
+and one whose default needs no judgement is answered by the drive in the same
+`next`: the did field names the decision, the answer and its reason, the answer
+is journaled and kept on the phase's `drive.answer` record as any answer is,
+and the count of the drive's own answers by decision and subject is kept under
+`drive.autoAnswered`. Past `_autonomy.AUTO_ANSWER_BOUND` answers on one subject
+the decision is printed instead, and so is any answer the verbs would refuse.
+A widen is answered only for paths of a class `_autonomy.widen_class` names, and
+never for one another running task declares. `false` prints every decision, as
+before the key existed; the decision record (`next --signal --json`) carries the
+default and its reason either way.
+
+## `review.carryLowsTo` — where the drive carries open low findings
+
+A task or bug id of the plan, or `null` (the default). Set, a triage whose only
+open findings are `low` is answered `carry` to it by the drive under
+`executor.autonomy`; unset, that triage is printed for a human. Anything but a
+non-empty string or `null` is refused by the validator.
+
 ## `usage.ledgerDir` — the record a commit's co-author trailer is read from
 
 The commits the driver makes through `commit-task-work.py` follow one trailer

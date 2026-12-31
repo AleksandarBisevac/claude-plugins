@@ -848,6 +848,13 @@ is still true of a nested key.
   `tests/test__config_rules.py` (`mt1`-`mt8`), `tests/test_drive_phase.py` (`om1`-`om4`)
   and `tests/test_drive_without_model.py` (`dm23`, `dm24`, `dm78`, `dm79`) hold the
   behaviour these three paragraphs describe; nothing checks the paragraphs against them.
+  **`executor.autonomy` and `review.carryLowsTo` are additive config keys, and the first
+  changes what an unset config does.** With `executor.autonomy` absent the drive now answers
+  the decisions `_autonomy.DRIVE_ANSWERS` names itself rather than printing them; a config
+  that writes `false` gets every decision printed, as before. No config accepted before is
+  refused, and no key read before stops being read. `review.carryLowsTo` absent carries
+  nothing. A task's own changelog fragment is now declared implicitly, which widens what the
+  plan gate and the task commit accept and refuses nothing they accepted.
 - **When two keys can express the same thing, which one wins is written down.**
   `planGate` beats `enforce`, and that precedence does not change without a major
   release. A superseded key is kept and documented, never silently reinterpreted.

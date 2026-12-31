@@ -736,7 +736,7 @@ decision you answer), `ask` (one the human answers first), `review` (the phase r
 `wait` (something outside the drive finishes first), `done` and `stop`. `drive-phase.py`'s
 `SIGNAL_VERBS` maps every step to one, and `test_drive_phase.py` fails a step that has none.
 
-A stop's step carries `stopKind` in the `--signal` JSON (`_decide.STOP_KINDS`): `environment`
+`--signal --json` holds a decision's record and a stop's `stopKind` (`_decide.STOP_KINDS`): `environment`
 may clear on the next `next`, `outside-edit` owes the edit its words name, the rest are told there.
 
 `next <phase> --explain <subject>` prints the step whole: the decision with its options, the

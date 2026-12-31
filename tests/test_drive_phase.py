@@ -87,7 +87,15 @@ TASKS = ("P1.1", "P1.2", "P1.3")
 # a budget and no model, as a 4.0.0 config reads - every writer is a session
 # under it, the model resolved off the task's own. A case about a config
 # naming no budget passes `executor={}` (`_repo`).
-DEFAULT_EXECUTOR = {"writerBudgetUsd": 2.5}
+# `autonomy` false: the cases here are about the decisions the drive prints,
+# so its own answers (`executor.autonomy`, shipped true) are switched off for
+# every fixture, and the cases about them switch them on by name.
+DEFAULT_EXECUTOR = {"writerBudgetUsd": 2.5, "autonomy": False}
+# ...and for every context a unit case builds by hand with a config naming no
+# executor: the shipped default is read off the hooks' config, the one copy the
+# drive loads in this process, so it is switched off there too.
+_loader.load_hooks_config(modname="audit__config").DEFAULTS["executor"][
+    "autonomy"] = False
 SESSION = "drive-fixture-session"
 BOUND = 360
 
@@ -188,6 +196,7 @@ def _repo_files(task_ids, gate, per_task, phase_gate, executor):
     config = {"manifestPath": "docs/audit/audit-plan.json",
               "review": {"perTask": per_task}}
     config["executor"] = dict(DEFAULT_EXECUTOR if executor is None else executor)
+    config["executor"].setdefault("autonomy", False)
     files = [(".claude/audit.config.json", json.dumps(config), None),
              (".gitignore", ".claude/state/\n", None)]
     # At least three sources: the findings these cases hand in name `src/f1.txt`
@@ -1171,7 +1180,8 @@ def _attempts(mpath, task_id):
 # note carrying the wrong session's figure cannot read as the right one.
 WRITER_MODEL = "claude-sonnet-4-5"
 WRITER_SESSION = "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
-WRITER_EXECUTOR = {"writerModel": WRITER_MODEL, "writerBudgetUsd": 2.5}
+WRITER_EXECUTOR = {"writerModel": WRITER_MODEL, "writerBudgetUsd": 2.5,
+                   "autonomy": False}
 
 
 def _session_setting(model, basis="task.model sonnet, an alias Claude Code "
@@ -5996,6 +6006,228 @@ def _restamp_note(mpath, task_id, note_text, note_at):
                         note["at"] = note_at
     with open(mpath, "w", encoding="utf-8") as fh:
         json.dump(plan, fh, indent=2)
+
+
+def _autonomy_config(root, on=True, **over):
+    """Commit `executor.autonomy` = `on` (and `over` beside it in the
+    executor block, `review` keys under `review_`) into the fixture's config."""
+    cfg = os.path.join(root, ".claude", "audit.config.json")
+    with open(cfg, encoding="utf-8") as fh:
+        config = json.load(fh)
+    config["executor"]["autonomy"] = on
+    for key, value in over.items():
+        if key.startswith("review_"):
+            config.setdefault("review", {})[key[len("review_"):]] = value
+        else:
+            config["executor"][key] = value
+    with open(cfg, "w", encoding="utf-8") as fh:
+        json.dump(config, fh)
+    _harness.git(root, "commit", "-qam", "fixture: executor.autonomy",
+                 "--allow-empty")
+
+
+def _decisions_of(run):
+    """The decisions a drive printed, in order."""
+    return [k[1] for k in run["steps"] if k[0] == "decide"]
+
+
+def _autonomy_drive_cases(check):
+    """`executor.autonomy` on: the drive answers a decision that needs no
+    judgement itself, journals it, and prints only what a human answers -
+    each decision with its record as data beside the prose. Every case has
+    the setting-off twin over the same fixture, which is the measurement:
+    the decisions printed before and after."""
+    M, why = _load("drive_phase_autonomy")
+    check("ad0 the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    counted = {}
+    for on in (False, True):
+        root, mpath = _repo("ad-red-%s" % (on,), task_ids=TASKS[:1],
+                            gate=("false",))
+        _autonomy_config(root, on)
+        run = drive(M, root, mpath, cap=12, answer=None)
+        counted[on] = (root, mpath, run, _decisions_of(run))
+    off_root, off_mpath, off_run, off_said = counted[False]
+    on_root, on_mpath, on_run, on_said = counted[True]
+    drive_rec = (_mio.load_manifest(on_mpath)["phases"][0].get("drive") or {})
+    check("ad1 a red gate with writer rounds left: off, the drive stops at "
+          "gate-red-writer; on, it resumes the session itself each round and "
+          "the first decision it prints is gate-red, which a human answers: "
+          "off %r, on %r" % (off_said, on_said),
+          off_said == ["gate-red-writer"] and on_said == ["gate-red"]
+          and [k for k in on_run["steps"] if k == ("dispatch", "executor", "P1.1")]
+          and len([k for k in on_run["steps"]
+                   if k == ("dispatch", "executor", "P1.1")]) >= 2)
+    dids = " ".join(t for _c, t in on_run["prints"])
+    check("ad2 each answer the drive takes is a did-line naming the decision, "
+          "the answer and its reason, and a count on the plan's drive record "
+          "by decision and subject: %r" % (drive_rec.get("autoAnswered"),),
+          "gate-red-writer answered resume by the drive" in dids
+          and (drive_rec.get("autoAnswered") or {}).get(
+              "gate-red-writer P1.1", 0) >= 1)
+    with _Env(on_root):
+        said = []
+        code = M.main(["next", PHASE, on_mpath, "--project-dir", on_root,
+                       "--signal", "--json"], out=said.append)
+        bare = []
+        refused = M.main(["next", PHASE, on_mpath, "--project-dir", on_root,
+                          "--json"], out=bare.append)
+    try:
+        body = json.loads("\n".join(said))
+    except ValueError:
+        body = {}
+    rec = body.get("decision") or {}
+    check("ad3 `next --signal --json` prints the step as one JSON object whose "
+          "decision record names the kind, the subject, the options, the "
+          "answers needing a reason, the default, that a human answers, the "
+          "reason and the command: %r" % ((code, body),),
+          code == 0 and body.get("step") == "decide-gate-red"
+          and rec.get("kind") == "gate-red" and rec.get("subject") == "P1.1"
+          and rec.get("options") == ["retry", "rerun", "block"]
+          and rec.get("needsReason") == ["block"]
+          and rec.get("default") == "retry" and rec.get("human") is True
+          and rec.get("reason") and "--answer" in (rec.get("answer") or ""))
+    check("ad4 `--json` without `--signal` is a usage refusal: %r" % (refused,),
+          refused == M.E_USAGE)
+    _c, explained = _explain_raw(M, on_root, on_mpath, "P1.1")
+    line = [ln for ln in explained.splitlines() if ln.startswith("decision: ")]
+    check("ad5 `--explain` carries the same record on its `decision:` line: "
+          "%r" % (line,),
+          len(line) == 1 and json.loads(line[0][len("decision: "):]).get(
+              "kind") == "gate-red")
+
+    phases = {}
+    for on in (False, True):
+        root, mpath = _repo("ad-clean-%s" % (on,))
+        _autonomy_config(root, on)
+        run = drive(M, root, mpath)
+        phases[on] = (_decisions_of(run), run["steps"][-1])
+    check("ad6 a clean phase: off, the drive stops once at the triage; on, it "
+          "signs off itself and the phase is done with no decision printed: %r"
+          % (phases,),
+          phases[False] == (["triage"], DONE) and phases[True] == ([], DONE))
+
+    stubs = os.path.realpath(_harness.fixture_root("drive-ad-stub-"))
+    bindir = _writer_stub(stubs)
+    log = os.path.join(stubs, "runs.jsonl")
+    asked = {}
+    for on in (False, True):
+        root, mpath = _tdd_writer_repo("ad-ask-%s" % (on,), (_wf_gate(),))
+        _autonomy_config(root, on)
+        _xs_with_aside(root)
+        _signal_next(M, root, mpath)
+        code, line = _writer_round(M, root, mpath, bindir, log, "0.41",
+                                   edit={_WF_SRC: "v = 2\n",
+                                         _WF_TEST: _WF_NEW_TEST},
+                                   result=_WSR_ASK)
+        asked[on] = (code, line, (tasks_of(mpath).get("P1.1") or {}).get("files"))
+    check("ad7 a writer asking for a document: off, the scope-gap decision; "
+          "on, the drive declares the document and resumes the session that "
+          "asked: %r" % (asked,),
+          "scope-gap" in asked[False][1]
+          and "scope-gap" not in asked[True][1]
+          and _XS_ASIDE in (asked[True][2] or [])
+          and _XS_ASIDE not in (asked[False][2] or []))
+
+    started = {}
+    for on in (False, True):
+        root, mpath = _repo("ad-reader-%s" % (on,), task_ids=TASKS[:1])
+        _write_lf(os.path.join(root, "src", "f1.txt"),
+                  "the first answer stands here\n")
+        os.makedirs(os.path.join(root, "tools"))
+        _write_lf(os.path.join(root, "tools", "pins1.py"),
+                  'ROWS = (\n    ("src/f1.txt",\n'
+                  '     "the first answer stands here"),\n)\n')
+        _harness.git(root, "add", "-A")
+        _harness.git(root, "commit", "-qm", "fixture: a reader of src/f1.txt")
+        _autonomy_config(root, on)
+        run = drive(M, root, mpath, cap=1, answer=None)
+        task = tasks_of(mpath).get("P1.1") or {}
+        started[on] = (run["prints"][-1][0], task.get("status"),
+                       task.get("files"),
+                       sorted(n.get("reader") for n in task.get("notes") or []
+                              if isinstance(n, dict) and n.get("reader")))
+    check("ad8 a start refused over a reader: off, the drive stops on the "
+          "verb's refusal; on, it declares the reader on that task alone, "
+          "recorded as a reader, and starts it: %r" % (started,),
+          started[False][0] != 0 and started[False][1] == "pending"
+          and started[True][0] == 0 and started[True][1] == "in_progress"
+          and "tools/pins1.py" in (started[True][2] or [])
+          and started[True][3] == ["tools/pins1.py"])
+    envelope = {"ok": False, "exit": 2, "refused": "[audit-task] not ready",
+                "findings": ["a finding"]}
+    check("ad9 any other start refusal under `--json` is relayed in its own "
+          "words, never as the JSON envelope: %r" % (M.refusal_words(envelope),),
+          M.refusal_words(envelope)
+          == "[audit-task] not ready\nFINDING: a finding"
+          and M.refusal_words({"refused": "readers", "text": "t"}) == "t"
+          and M.refusal_words(["not", "a", "dict"]) is None)
+
+
+def _wave_admission_cases(check):
+    """A ready task joins the open wave as soon as there is room and its
+    declared paths are disjoint from every live member's - a task whose
+    dependency a member just closed, here - cut at the phase head it joined
+    at, while the member still running goes on in its own tree."""
+    M, why = _load("drive_phase_wave_admission")
+    check("wad0 the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    root, mpath = _wave_repo("wad", 3, spare_file=True)
+    with open(mpath, encoding="utf-8") as fh:
+        plan = json.load(fh)
+    third = json.loads(json.dumps(plan["phases"][0]["tasks"][0]))
+    third.update(id="P1.3", title="task 3", files=["src/f3.txt"],
+                 dependsOn=["P1.1"])
+    third["tests"]["gate"] = ['"python3" check_own.py src/f3.txt']
+    plan["phases"][0]["tasks"].append(third)
+    plan["fileIndex"]["src/f3.txt"] = ["P1.3"]
+    with open(mpath, "w", encoding="utf-8") as fh:
+        json.dump(plan, fh, indent=2)
+    _harness.git(root, "commit", "-qam", "fixture: a third task after P1.1")
+    _c, first = _next_wave(M, root, mpath)
+    _file_wave_executors(root, mpath, ["P1.1"])
+    _next_wave(M, root, mpath)
+    head = _harness.git(root, "rev-parse", "HEAD").strip()
+    _c, joined = _next_wave(M, root, mpath)
+    wave = ((_mio.load_manifest(mpath)["phases"][0].get("drive") or {})
+            .get("wave") or {})
+    cut = M.member_base(_drive_ctx(root, mpath), {"id": "P1.3"})
+    status = dict((t, v.get("status")) for t, v in tasks_of(mpath).items())
+    check("wad1 the wave opens with the two ready tasks; once P1.1 closes, "
+          "P1.3 joins it while P1.2 still runs, and the next dispatch sends "
+          "both: %r" % ((_dispatched(first), _dispatched(joined), status),),
+          _dispatched(first) == ["P1.1", "P1.2"]
+          and _dispatched(joined) == ["P1.2", "P1.3"]
+          and "P1.3 joined wave" in joined
+          and status == {"P1.1": "done", "P1.2": "in_progress",
+                         "P1.3": "in_progress"})
+    check("wad2 the joined member is recorded on the wave with the phase head "
+          "it was cut at - holding P1.1's closed work - and the opening "
+          "members keep the wave's base; its tree's marker names that head: "
+          "%r" % ((wave, head, cut),),
+          wave.get("tasks") == ["P1.1", "P1.2", "P1.3"] and cut == head
+          and (wave.get("bases") or {}).get("P1.3") == head
+          and "P1.2" not in (wave.get("bases") or {})
+          and M.joined_at(wave, "P1.2") == wave.get("base"))
+    _file_wave_executors(root, mpath, ["P1.2", "P1.3"])
+    _next_wave(M, root, mpath)
+    status = dict((t, v.get("status")) for t, v in tasks_of(mpath).items())
+    check("wad3 both members close from their own trees: %r" % (status,),
+          status == {"P1.1": "done", "P1.2": "done", "P1.3": "done"})
+    phase = {"tasks": [{"id": "P1.1", "status": "pending"},
+                       {"id": "P1.2", "status": "pending", "dependsOn": ["P1.1"]},
+                       {"id": "P1.3", "status": "pending", "dependsOn": ["P0.9"]}]}
+    chained = {"tasks": phase["tasks"][:2]}
+    check("wad4 a wave of one opens only when a task that is not ready yet "
+          "depends on none of its members - it may join - and never for a "
+          "chain, whose next task waits for the member anyway",
+          M.may_join_later(phase, ["P1.1"], {"P1.1"}) is True
+          and M.may_join_later(chained, ["P1.1"], {"P1.1"}) is False
+          and M.may_join_later(dict(phase, tasks=phase["tasks"][:1]
+                                    + [dict(phase["tasks"][2], status="done")]),
+                               ["P1.1"], {"P1.1"}) is False)
 
 
 def _writer_scope_request_cases(check):
@@ -20066,6 +20298,11 @@ def _signal_corpus(M, mpath):
         ctx, "P125", ".claude/state/sessions/drive/P125.validateef37f58e."
         "reviewer.0.jsonl", session_argv, "wait-validation",
         "2026-10-14T18:24:20Z"), {}))
+    out.append(("wait-ci", M.ci_wait_said(
+        "P125", "sign-off", "run 778 at aaaaaaa ended failure, failing "
+        "windows (step sweep) (red since run 777)", "a run at the head "
+        "bbbbbbb is dispatched; the next `next` reads it, and a green one "
+        "closes the record"), {}))
     out.append(("done", M.done_said(ctx, "landed (" + "merged into main " * 10 + ")",
                                     "P126"), {"did": _SIGNOFF_DID}))
     out.append(("done", M.done_said(ctx, "landed", None), {"did": _SIGNOFF_DID}))
@@ -21775,6 +22012,65 @@ def _auto_clear(path):
             os.remove(os.path.join(path, name))
     elif os.path.exists(path):
         os.remove(path)
+
+
+_AUTO_SLOW = ("import sys, time\n"
+              "time.sleep(float(sys.argv[2]))\n"
+              "with open(sys.argv[1], 'a', encoding='utf-8') as fh:\n"
+              "    fh.write(sys.argv[3] + '\\n')\n")
+
+
+def _auto_pool_cases(check):
+    """`auto` over a wave keeps its children in one pool: the step is asked
+    again as soon as one child exits, so a member whose child finished is
+    walked on while a sibling's child still runs; a step naming a child
+    still running waits on the pool rather than starting it twice."""
+    M, why = _load("drive_phase_auto_pool")
+    check("apl0 the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    root, mpath = _repo("auto-pool", task_ids=TASKS[:2])
+    marks = os.path.join(root, "marks")
+    os.makedirs(marks)
+    ctx = _step_ctx()
+    slow = " ".join(shlex.quote(w) for w in [
+        sys.executable, "-c", _AUTO_SLOW, os.path.join(marks, "P1.2.log"),
+        "2", "slow"])
+    quick = M.instruction("dispatch", ["dispatch-writer P1.1: a member's line"],
+                          M.signal_of("dispatch-writer", "P1.1", "a basis",
+                                      "wait", runs=[_auto_command(
+                                          os.path.join(marks, "P1.1.log"),
+                                          0, "quick")]))
+    late = M.instruction("dispatch", ["dispatch-writer P1.2: a member's line"],
+                         M.signal_of("dispatch-writer", "P1.2", "a basis",
+                                     "wait", runs=[slow]))
+    steps = [_auto_wave_of(M, ctx, [quick, late]),
+             _auto_wave_of(M, ctx, [late]), _auto_said(M, "done-task")]
+    seen = []
+    real = M.auto_next
+
+    def scripted(args_seen):
+        seen.append(_auto_marks(marks))
+        said = steps[min(len(seen) - 1, len(steps) - 1)]
+        if len(seen) > 20:
+            raise RuntimeError("the loop never ended")
+        here = M.context(args_seen)
+        M.write_explain(here, said)
+        return here, M.E_OK, said
+    M.auto_next = scripted
+    try:
+        with _Env(root), contextlib.redirect_stderr(io.StringIO()):
+            code = M.main(["auto", PHASE, mpath, "--project-dir", root],
+                          out=lambda _t: None)
+    finally:
+        M.auto_next = real
+    check("apl1 the step after the wave is asked once the quick child exits, "
+          "while the slow one still runs; the slow one is waited on, never "
+          "started twice, and the loop ends done once it exits: %r"
+          % ((code, seen, _auto_marks(marks)),),
+          code == AUTO_DONE and len(seen) >= 3
+          and seen[1] == ["0 quick"]
+          and sorted(_auto_marks(marks)) == ["0 quick", "slow"])
 
 
 def _auto_wave_cases(check):
@@ -34161,6 +34457,7 @@ def _wave_unit_cases(check):
         return
     _ci_units(check)
     _ci_red_hold_units(check)
+    _ci_autonomy_units(check)
     _gate_tree_units(check)
     _width_units(check)
     _hooks_units(check)
@@ -34540,6 +34837,66 @@ def _ci_no_dead_end_units(check, M):
               and "ci.cadence" in v[0][1] and "next `next`" in v[0][1]
               and v[4]["sha"] == _HEAD_A
               for v in stops.values()))
+
+
+def _ci_autonomy_units(check):
+    """(caw) Under `executor.autonomy` a red CI at the phase head with a run
+    out that will grade the head is a wait the caller polls, not a stop; a red
+    at the head CI already graded stays a stop. A CI preflight that fails
+    while a task of the phase is still open is a warning, and the drive goes
+    on; with none open, or the setting off, it is the stop it was."""
+    red = {"runId": "778", "sha": _HEAD_A, "conclusion": "failure",
+           "openedBy": "777", "at": "2026-12-01T00:00:00Z",
+           "failing": [{"job": "windows", "steps": ["sweep"]}]}
+
+    def config(on):
+        return {"ci": {"cadence": {"closes": 3}},
+                "executor": dict(DEFAULT_EXECUTOR, autonomy=on)}
+
+    def held(name, head, on):
+        M, _w = _unit_driver(name)
+        phase = dict(_CI_PHASE, ci={"runId": "778", "sha": _HEAD_A,
+                                    "conclusion": "failure",
+                                    "at": "2026-12-01T00:00:00Z", "red": red})
+        M.load_phase = lambda ctx: ({"phases": [phase]}, phase)
+        M.git_head = lambda ctx: head
+        M.ci_left_out = lambda ctx, phase_: None
+        M.ci_dispatched = lambda ctx, phase_id: _HEAD_B
+        M.ci_dispatch = lambda ctx, phase_, cadence_: True
+        ctx = _unit_ctx(config=config(on))
+        return _caught(M.ci_red_stop, ctx, phase, "sign-off"), ctx, M
+    waits, ctx, M = held("drive_phase_caw_wait", _HEAD_B, True)
+    stops, _c, _M = held("drive_phase_caw_off", _HEAD_B, False)
+    check("caw1 a run dispatched at a later head: autonomy on, the step is the "
+          "wait-ci wait, no stop kind set; off, the stop it was: %r"
+          % ((waits, stops),),
+          isinstance(waits, dict) and waits.get("kind") == "wait"
+          and (waits.get("signal") or {}).get("step") == "wait-ci"
+          and ctx.get("stopKind") is None
+          and isinstance(stops, tuple) and stops[0] == M.E_STOPPED)
+    graded, _c, M = held("drive_phase_caw_graded", _HEAD_A, True)
+    check("caw2 THE TWIN: at the head CI already graded nothing will grade "
+          "it again, so it stays a stop with autonomy on: %r" % ((graded,),),
+          isinstance(graded, tuple) and graded[0] == M.E_STOPPED)
+
+    def preflight(name, on, statuses):
+        M, _w = _unit_driver(name)
+        phase = {"id": PHASE, "tasks": [
+            {"id": "P1.%d" % (n,), "status": st}
+            for n, st in enumerate(statuses, 1)]}
+        ctx = _unit_ctx(config=config(on))
+        stop = M._stop_text(ctx, "outside-edit", "CI not dispatched: red")
+        return _caught(M.preflight_held, ctx, phase, stop), ctx
+    went, ctx = preflight("drive_phase_cpf_on", True, ("done", "pending"))
+    kept, _c = preflight("drive_phase_cpf_off", False, ("done", "pending"))
+    last, _c2 = preflight("drive_phase_cpf_last", True, ("done", "done"))
+    check("cpf1 a failed preflight with a task still open: autonomy on, the "
+          "drive goes on with a warning naming it and no stop kind; off, or "
+          "with every task closed, the stop stands: %r" % ((went, kept, last),),
+          went is None and ctx.get("stopKind") is None
+          and any("CI not dispatched, and the drive goes on" in w
+                  for w in ctx.get("warnings") or [])
+          and isinstance(kept, tuple) and isinstance(last, tuple))
 
 
 def _ci_red_hold_units(check):
@@ -41798,6 +42155,8 @@ STAGES = (("rwt-block", "_resource_wait_cases"),
           ("ar9-block", "_recut_precondition_staged_cases"),
           ("ar18-block", "_recut_describes_staged_cases"),
           ("ta-block", "_set_aside_cases"),
+          ("ad-block", "_autonomy_drive_cases"),
+          ("wad-block", "_wave_admission_cases"),
           ("imc-block", "_import_note_cases"),
           ("tx-block", "_text_cases"),
           ("sn-block", "_signal_cases"),
@@ -41808,6 +42167,7 @@ STAGES = (("rwt-block", "_resource_wait_cases"),
           ("au-block", "_auto_cases"),
           ("au20-block", "_auto_real_cases"),
           ("au30-block", "_auto_wave_cases"),
+          ("apl-block", "_auto_pool_cases"),
           ("au32-block", "_auto_wave_real_cases"),
           ("bc-block", "_brief_crlf_cases"),
           ("ce-block", "_close_evidence_cases"),

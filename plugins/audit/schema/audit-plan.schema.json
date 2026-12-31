@@ -2373,6 +2373,11 @@
             "reason": {"type": "string", "description": "Why, as the answerer gave it; empty when none was given."},
             "at": {"type": "string", "minLength": 1, "description": "When the answer was taken, as the recorder stamps it."}
           }
+        },
+        "autoAnswered": {
+          "type": "object",
+          "additionalProperties": {"type": "integer", "minimum": 0},
+          "description": "How many times the drive answered a decision itself under `executor.autonomy`, keyed by the decision and its subject (`<decision> <task or phase id>`). Past the bound `_autonomy.AUTO_ANSWER_BOUND` the decision is printed for a human instead."
         }
       }
     },
