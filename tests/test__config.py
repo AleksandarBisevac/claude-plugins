@@ -5199,9 +5199,6 @@ _FILES_ALONE_EXEMPT = (
      "printed as it is"),
     ("drive-phase.py", "own_commit", False,
      _WORK_NAMES + "the attempt's own commit is the one changing one of them"),
-    ("drive-phase.py", "work_files", False,
-     "the deferred-red fix task's scope is the introducer's enumerated "
-     "`files`; an `outputs` pattern names no file to scope a task to"),
     ("drive-phase.py", "widen_task", False, _WIDENING),
     ("drive-phase.py", "apply_answer", False, _WIDENING),
     ("drive-phase.py", "follow_red_gate", False, _WIDENING),

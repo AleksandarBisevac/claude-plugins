@@ -8277,7 +8277,6 @@ def _diverges_grant_cases(check):
         shutil.rmtree(root, ignore_errors=True)
 
 
-
 def _task_review_sendback_cases(check):
     """A task reviewer's finding above `low`, or an intent of `diverges` or
     `cannot-tell`, goes back to the task's writer session before anything is
@@ -10593,8 +10592,6 @@ def _verdict_current_cases(check):
                    if instruction(s) == ("dispatch", "reviewer", "P1.1")])
 
 
-
-
 def _verdict_round_units(check):
     """Each mark a step writes takes the round off the plan as it stands; a
     base run joined from an earlier start is this start's round; a reviewer's
@@ -11414,7 +11411,6 @@ def _submit(M, root, mpath, task_id, body, role="executor", tail=()):
 _FILING_DRIVER = []
 
 
-
 def _dispatch_step(M, ctx, role, task_id, brief):
     """A dispatch step as the drive prints one: a session's run: line for
     `role` on `task_id` - every dispatch is a session now."""
@@ -12004,12 +12000,6 @@ def _stdin_bytes_case(check):
         _harness.remove_tree(root)
 
 
-
-
-
-
-
-
 # --- sign-off -------------------------------------------------------------------
 FINDINGS = [{"severity": "med", "file": "src/f1.txt:1", "issue": "f1 says too little",
              "resolution": "say what changed"},
@@ -12279,8 +12269,6 @@ def _fix_gate_cases(check, M):
                               plain.get("add")),),
           plain.get("mode") == "tdd" and not plain.get("add")
           and plain.get("expectRedFirst") is False)
-
-
 
 
 def _journal_only_project(files):
@@ -12619,9 +12607,8 @@ def _stage_timing_of(mpath):
 
 
 def _phase_stage_cases(check, M):
-    """The phase steps' timings: the lint probe's run and the deferred run
-    each write one entry of their own kind; a step that did not run writes
-    none."""
+    """The phase steps' timings: the lint probe's run writes one entry of its
+    own kind; a step that did not run writes none."""
     root, mpath = _probe_repo("probe-timing")
     head = _git_out(root, "rev-parse", "HEAD").strip()
     with _stamps(M, "2026-12-01T10:00:00Z", "2026-12-01T10:12:34Z"):
@@ -12637,68 +12624,6 @@ def _phase_stage_cases(check, M):
           "- absent, not 0 seconds: %r" % ((did, _stage_timing_of(mpath)),),
           result is None and _stage_timing_of(mpath) == []
           and any("unset" in d for d in did))
-    written = []
-    saved = dict((n, getattr(M, n)) for n in (
-        "load_phase", "deferred_held", "deferred_commands", "run_lint_probe",
-        "put_deferred", "git_head", "write_drive_record", "_utc_stamp"))
-    launch = {"token": "t1", "head": "f" * 40, "owners": {"test_a.py": ["X"]},
-              "at": "2026-12-01T10:00:00Z"}
-    try:
-        M.load_phase = lambda ctx: ({}, {"id": PHASE})
-        M.deferred_held = lambda ctx: {"launch": launch}
-        M.deferred_commands = lambda *a: (["true"], None)
-        M.run_lint_probe = lambda *a: (0, "ok", None)
-        M.put_deferred = lambda ctx, change, what: None
-        M.git_head = lambda ctx: "f" * 40
-        M._utc_stamp = lambda: "2026-12-01T10:12:34Z"
-        M.write_drive_record = lambda ctx, change, what, task_id=None, \
-            phase_key=None: written.append((phase_key, change([])))
-        M.deferred_run({"phase": PHASE, "project": root, "did": [], "log": []})
-    finally:
-        for name, value in saved.items():
-            setattr(M, name, value)
-    check("pt3 a deferred run launched and folded writes ONE deferred stage "
-          "from the launch's stamp to the result's write: 754 seconds, at the "
-          "launch head: %r" % (written,),
-          len(written) == 1 and written[0][0] == "stageTiming"
-          and len(written[0][1]) == 1
-          and written[0][1][0]["kind"] == "deferred"
-          and written[0][1][0]["seconds"] == 754
-          and written[0][1][0]["startedAt"] == "2026-12-01T10:00:00Z"
-          and written[0][1][0]["endedAt"] == "2026-12-01T10:12:34Z"
-          and written[0][1][0]["head"] == "f" * 40)
-
-    quiet = {}
-    for tag, at in (("none", None), ("unparsable", "yesterday-ish")):
-        written = []
-        saved = dict((n, getattr(M, n)) for n in (
-            "load_phase", "deferred_held", "deferred_commands",
-            "run_lint_probe", "put_deferred", "git_head",
-            "write_drive_record"))
-        launch = {"token": "t1", "head": "f" * 40, "owners": {"test_a.py": ["X"]}}
-        if at is not None:
-            launch["at"] = at
-        try:
-            M.load_phase = lambda ctx: ({}, {"id": PHASE})
-            M.deferred_held = lambda ctx, _l=launch: {"launch": _l}
-            M.deferred_commands = lambda *a: (["true"], None)
-            M.run_lint_probe = lambda *a: (0, "ok", None)
-            M.put_deferred = lambda ctx, change, what: None
-            M.git_head = lambda ctx: "f" * 40
-            M.write_drive_record = lambda ctx, change, what, task_id=None, \
-                phase_key=None, _w=written: _w.append((phase_key, change([])))
-            with _stamps(M, "2026-12-01T10:12:34Z"):
-                M.deferred_run({"phase": PHASE, "project": root, "did": [],
-                                "log": []})
-        finally:
-            for name, value in saved.items():
-                setattr(M, name, value)
-        quiet[tag] = [w for w in written if w[0] == "stageTiming"]
-    check("pt3b THE TWIN: a deferred run whose launch carries no `at`, or one "
-          "that parses to no moment, folds its result and writes NO deferred "
-          "stage - absent, not 0 seconds: %r" % (quiet,),
-          quiet == {"none": [], "unparsable": []})
-
     _signoff_stage_cases(check, M)
 
 
@@ -15168,7 +15093,6 @@ def _wave_regate_cases(check):
           "%r %r" % (false_gates, false_text),
           not [g for g in false_gates if not g[1]]
           and "re-gate" not in false_text)
-
 
 
 def _phase_setup_command(log, fail_in_checkout=False):
@@ -19224,8 +19148,6 @@ def _win_path_budget(long_at, deep):
             + len(os.path.relpath(deep, long_at)) + 1 + len(deepest)), deepest
 
 
-
-
 def _scope_declared_cases(check):
     """`submit` compares the attempt's changed paths with the task's files while
     the executor is there; a scope change re-measures the gate before `close`
@@ -19624,7 +19546,7 @@ _OWED_DECISION_SITES = {
     "collective_return_unread": 1, "phase_return_unread_answer": 1,
     "validation_step": 5, "hand_back": 2, "review_high_fix": 1,
     "blocked_tree_stop": 1, "cap_stop": 1, "review_findings_step": 1,
-    "lint_probe": 3, "fix_refused_filing": 1, "deferred_red_answer": 1,
+    "lint_probe": 3,
     "drive_task": 1, "red_gate_stop": 1,
 }
 
@@ -20045,10 +19967,6 @@ def _signal_corpus(M, mpath):
         "no recorded run has measured every step of it"), {}))
     out.append(("wait-base", M.base_wait_said(
         ctx, "P125.55-0h5", "2026-10-14T18:24:20Z", base_argv), {}))
-    out.append(("dispatch-deferred", M.deferred_dispatch_said(
-        ctx, ["P125.%d-0h5" % (n,) for n in range(40, 56)], 31), {}))
-    out.append(("wait-deferred", M.deferred_wait_said(
-        ctx, {"at": "2026-10-14T18:24:20Z.4aac44"}), {}))
     out.append(("dispatch-reviewer-session", M.writer_said(
         ctx, "P125.55-0h5", _session_setting("claude-sonnet-4-5-20250929"), brief,
         session_argv[:2] + ["--role", "reviewer", "--task", "P125.55-0h5"],
@@ -23009,8 +22927,6 @@ def _finding_lines(text):
     return [ln for ln in text.splitlines() if re.match(r"^\s+P1-R\d+ ", ln)]
 
 
-
-
 def _e2e_clean(check, M):
     """A clean three-task phase under `phase`: the phase review's dispatch,
     one triage, then the gate, the invariants, the verb, the commit, the
@@ -23111,8 +23027,6 @@ def _e2e_advance(check, M):
           and "sign-off answered in advance;" in out
           and bool(did["signedOff"]) and bool(did["landed"])
           and bool(did["released"]) and NOT_APPLIED not in out)
-
-
 
 
 def _e2e_decline(check, M):
@@ -24917,7 +24831,6 @@ def _standing_verb_cases(check, M):
           and turn2 == ("decision", None))
 
 
-
 def _standing_across_trees_cases(check, M):
     """The owner arms the standing approval in one working tree and a drive in
     another tree of the same repository honours it, writing its use row in its
@@ -25545,8 +25458,6 @@ def _steps_unit_cases(check):
     _review_applied_units(check)
     _brief_scope_units(check)
     _banner_units(check)
-    _deferred_run_units(check)
-    _deferred_introducer_units(check)
     _preflight_units(check)
     _scope_language_units(check)
     _unclassified_units(check)
@@ -27252,7 +27163,6 @@ def _review_applied_units(check):
     _ra_brace_in_prose(check)
     _ra_phase_return_unread(check)
     _ra_unread_once(check)
-    _ra_deferred_answers(check)
     _ra_member_block(check)
     _ra_member_block_tree(check)
 
@@ -28217,33 +28127,6 @@ def _ra_unread_once(check):
           resumed == body
           and carried.get(M.INVOKED_FIELD) == ["phase-house-review",
                                                "writing-python"])
-
-
-def _ra_deferred_answers(check):
-    """`ra7`: a deferred-red answered `fix` or `block` is applied through
-    `apply_answer`, the one place an answer is applied - a fix task added for
-    the finding the red filed, every ready task blocked. Removing the
-    deferred-red branch leaves both unapplied."""
-    for answer, verb in (("fix", "add"), ("block", "block")):
-        M, _w = _unit_driver("drive_phase_ra7_%s" % (answer,))
-        phase = _step_phase([_step_task("P1.1", status="done"),
-                             _step_task("P1.2", status="pending")])
-        phase["review"]["findings"] = [{
-            "id": "P1-R1", "severity": "med", "file": "tests/test_scan.py",
-            "issue": "a lint fails", "status": "open"}]
-        calls = _step_rig(M, phase, answers={
-            ("audit-task.py", "add"): (0, '{"tasks": ["P1.3"]}', "")})
-        pending = {"decision": M.DEFERRED_RED, "task": "P1.1", "start": None,
-                   "why": "w", "findings": ["P1-R1"],
-                   "suites": ["tests/test_scan.py"], "owners": ["P1.1"]}
-        ctx = _step_ctx()
-        done = _caught(M.apply_answer, ctx, _step_plan(phase), phase, pending,
-                       answer, "because")
-        check("ra7 a deferred-red answered %s is applied through apply_answer "
-              "- the %s verb is run: %r" % (answer, verb, (done, _scripts(calls),
-                                                          ctx.get("did"))),
-              done is None and ("audit-task.py", verb) in _scripts(calls)
-              and (answer != "block" or "blocked P1.2" in ctx["did"]))
 
 
 def _ra_member_block(check):
@@ -31329,1542 +31212,6 @@ def _brief_scope_units(check):
           third.startswith("decide no-executor-return P1.1") and ran_t == [])
 
 
-_DEFERRED_HEAD = "d" * 40
-_DEFERRED_META = {"phaseGate": {"derived": {
-    "spelling": "python3 run-suites.py {paths}"}}}
-
-
-def _deferring_task(tid, run_id, suites, **kept):
-    """A closed task whose recorded gate run deferred `suites` to the phase
-    gate, under the run id `run_id`; `kept` is what else the record holds of
-    what it deferred (a widening, a cut list)."""
-    run = {"runId": run_id, "at": "2026-12-01T00:00:00Z", "status": "passed",
-           "steps": [], "gateSource": "task"}
-    if suites:
-        run["deferred"] = list(suites)
-    run.update(kept)
-    return _step_task(tid, status="done", commit="c" * 40, lastRun=run)
-
-
-def _deferred_rig(M, phase, state, probe):
-    """`M` stepping `phase` with its git head pinned, its sign-off readers
-    quiet, a start that only says which task it would start, and every suite
-    command answered by `probe(command)` - each command kept on the list this
-    answers."""
-    calls = _step_rig(M, phase, meta=_DEFERRED_META)
-    M.git_head = lambda ctx: _DEFERRED_HEAD
-    M.review_answers_owed = lambda ctx, phase_: None
-    M.scope_gap = lambda ctx, task_u: None
-    M.start_task = lambda ctx, task_u: (M.E_OK, "start %s" % (task_u["id"],))
-    ran = []
-
-    def run_probe(project, command, timeout):
-        ran.append(command)
-        return probe(command) + (None,)
-    M.run_lint_probe = run_probe
-    return calls, ran
-
-
-def _drive_text(said):
-    """The text of what `drive_phase` returned: `(code, instruction)` read as
-    the instruction's lines, anything else as `_text_of` reads it."""
-    if isinstance(said, tuple) and len(said) == 2 and isinstance(said[1], dict):
-        return _text_of(said[1])
-    return _text_of(said)
-
-
-def _deferred_run_units(check):
-    """A suite a closed task's gate deferred to the phase gate runs at the
-    phase head before the next task is started: red, the decision names the
-    task and the suite and the next task is not started; green, the next task
-    starts, and a suite no task deferred since that green run is not run
-    again."""
-    suite, other = "tests/test_scan.py", "tests/test_other.py"
-    state = tempfile.mkdtemp(prefix="dfr-")
-    try:
-        # RED: P1.1 deferred `suite`, which fails at the head. Before the fix
-        # the drive started P1.2 here, whose gate then stopped red at base.
-        M, _w = _unit_driver("drive_phase_deferred_red")
-        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
-                             _step_task("P1.2", status="pending")])
-        calls, ran = _deferred_rig(M, phase, state, lambda c: (
-            (1, "FAIL  %s: a lint" % (suite,)) if suite in c else (0, "")))
-        ctx = _step_ctx(stateDir=state)
-        first = _drive_text(_caught(M.drive_phase, ctx, phase))
-        bg = _text_of(_caught(M.deferred_run, _step_ctx(stateDir=state)))
-        ctx2 = _step_ctx(stateDir=state)
-        asked = _drive_text(_caught(M.drive_phase, ctx2, phase))
-        computed = _computed(M)
-        check("dfr1 a suite task P1.1's gate deferred, red at the head after "
-              "P1.1 closed: the next step dispatches the deferred run (not "
-              "P1.2's start), the run runs that suite, and the step after it "
-              "asks deferred-red naming P1.1 and the suite - never "
-              "gate-red-base, P1.2 never started and no gate of it taken: "
-              "%r" % ((first, bg, asked, _scripts(calls)),),
-              first.startswith("dispatch drive-phase.py deferred-run %s: 1 "
-                               "suite(s) the gates of P1.1 deferred" % (PHASE,))
-              and ran == ["python3 run-suites.py %s" % (suite,)]
-              and "red: %s" % (suite,) in bg
-              and asked.startswith("decide deferred-red P1.1: %s deferred by "
-                                   "P1.1" % (suite,))
-              and "gate-red-base" not in asked
-              and computed.get("decision") == "deferred-red"
-              and computed.get("suites") == [suite]
-              and computed.get("owners") == ["P1.1"]
-              and ("audit-task.py", "finding") in _scripts(calls)
-              and not any(s == "run-test-gate.py" for s, _a in _scripts(calls))
-              and "start P1.2" not in first + asked)
-
-        # FIX: the finding the red filed gets a fix task, and that task is the
-        # one started next - ahead of P1.2, whose id comes first.
-        M, _w = _unit_driver("drive_phase_deferred_fix")
-        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
-                             _step_task("P1.2", status="pending")])
-        calls, ran = _deferred_rig(M, phase, state, lambda c: (1, "FAIL"))
-        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-        _caught(M.deferred_run, _step_ctx(stateDir=state))
-        seed = {"head": _DEFERRED_HEAD, "failing": {suite: ["P1.1"]},
-                "records": {"P1.1": "R-A"}, "tails": {suite: "FAIL"}}
-        filed = M.deferred_findings(dict(seed, introducers=M.deferred_introducers(
-            _step_ctx(stateDir=state), phase, seed)))
-        phase["review"]["findings"] = [dict(filed[0], id="P1-R1")]
-        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-        pending = _computed(M)
-        refiled = ("audit-task.py", "finding") in _scripts(calls)
-        del calls[:]
-        refused = _caught(M.answer_refusal, _step_ctx(stateDir=state),
-                          pending, "fix", "", ())
-        fixed = _caught(M.deferred_red_answer, _step_ctx(stateDir=state),
-                        _step_plan(phase, _DEFERRED_META), phase, pending,
-                        "fix", "")
-        added = [json.loads(i) for sc, a, i in calls
-                 if sc == "audit-task.py" and a[:1] == ["add"]]
-        phase["tasks"].append(_step_task("P1.3", status="pending",
-                                         fixes=["P1-R1"]))
-        first_fix = _drive_text(_caught(M.drive_phase,
-                                        _step_ctx(stateDir=state), phase))
-        check("dfr3 deferred-red answered fix: a fix task is added for the "
-              "finding the red filed, with no second filing, and that task is "
-              "started next, ahead of P1.2, and `--answer fix` needs no "
-              "--fix: %r" % ((refused, fixed, added, first_fix),),
-              refused is None and fixed is None
-              and pending.get("findings") == ["P1-R1"]
-              and not refiled
-              and len(added) == 1
-              and [t.get("fixes") for t in added[0]["tasks"]] == [["P1-R1"]]
-              and first_fix == "start P1.3")
-
-        # FIX SCOPE: the same pathless tail, so no introducer is read, and the
-        # deferring task declares src/x.py beside a changelog fragment. The
-        # finding `add --fixes` scopes the fix task from names the red suite
-        # AND src/x.py - with the suite alone the writer could edit nothing
-        # but the check - and never the fragment, which a fix does not edit.
-        # Counted, not found: exactly those two paths, in that order.
-        task_mod = _loader.load_script("audit-task.py", "audit_task_dfr3s",
-                                       cache=False)
-        M, _w = _unit_driver("drive_phase_deferred_fix_scope")
-        owner = _deferring_task("P1.1", "R-A", [suite])
-        owner["files"] = ["src/x.py", "changelog.d/P1.1.fixed.md"]
-        phase = _step_phase([owner, _step_task("P1.2", status="pending")])
-        phase["review"] = {"findings": []}
-        calls, ran = _deferred_rig(M, phase, state, lambda c: (1, "FAIL"))
-        _file_findings_onto(M, phase)
-        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-        _caught(M.deferred_run, _step_ctx(stateDir=state))
-        asked = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
-                                    phase))
-        filed = phase["review"]["findings"]
-        del calls[:]
-        fixed = _caught(M.deferred_red_answer, _step_ctx(stateDir=state),
-                        _step_plan(phase, _DEFERRED_META), phase,
-                        _computed(M), "fix", "")
-        added = [json.loads(i) for sc, a, i in calls
-                 if sc == "audit-task.py" and a[:1] == ["add"]]
-        scoped = (task_mod._finding_paths(filed[0]["file"])
-                  if len(filed) == 1 else None)
-        check("dfr3s deferred-red answered fix, no failing line naming a path "
-              "and the suite deferred by a task whose files include src/x.py: "
-              "the fix task added is scoped over the red suite and src/x.py, "
-              "the deferring task's work file, and not its changelog "
-              "fragment: %r" % ((asked, filed, fixed, added),),
-              asked.startswith("decide deferred-red P1.1: %s deferred by P1.1"
-                               % (suite,))
-              and scoped == [suite, "src/x.py"]
-              and fixed is None and len(added) == 1
-              and [t.get("fixes") for t in added[0]["tasks"]]
-              == [[filed[0]["id"]]])
-
-        # GREEN, and the allow case: what ran green is not run again, and only
-        # a suite a task deferred since is.
-        M, _w = _unit_driver("drive_phase_deferred_green")
-        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
-                             _step_task("P1.2", status="pending"),
-                             _step_task("P1.3", status="pending")])
-        calls, ran = _deferred_rig(M, phase, state, lambda c: (0, ""))
-        launched = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
-                                    phase))
-        _caught(M.deferred_run, _step_ctx(stateDir=state))
-        gctx = _step_ctx(stateDir=state)
-        went = _drive_text(_caught(M.drive_phase, gctx, phase))
-        again = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
-                                 phase))
-        first_ran = list(ran)
-        # P1.2 closes deferring `other` as well as `suite`: only its record is
-        # owed now, and `suite` is run again only because it deferred it too.
-        phase["tasks"][1] = _deferring_task("P1.2", "R-B", [other])
-        later = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
-                                 phase))
-        _caught(M.deferred_run, _step_ctx(stateDir=state))
-        check("dfr2 THE ALLOW CASE: the deferred suites green at the head - "
-              "the next task is started with no extra decision, a second step "
-              "runs nothing again, and once another task closes deferring a "
-              "new suite only that suite runs: %r"
-              % ((launched, went, again, later, ran, gctx["did"]),),
-              launched.startswith("dispatch drive-phase.py deferred-run")
-              and went == "start P1.2" and again == "start P1.2"
-              and first_ran == ["python3 run-suites.py %s" % (suite,)]
-              and gctx["did"] == ["deferred suite(s) %s green at %s"
-                                  % (suite, _DEFERRED_HEAD[:7])]
-              and later.startswith("dispatch drive-phase.py deferred-run %s: "
-                                   "1 suite(s) the gates of P1.2 deferred"
-                                   % (PHASE,))
-              and ran == first_ran + ["python3 run-suites.py %s" % (other,)]
-              and not any(_computed(M).get("decision") == d
-                          for d in ("deferred-red", "gate-red-base")))
-
-        # WIDEN: a task that deferred a widening, and one whose list was cut,
-        # are answered only by every suite - the plan's spelling called bare -
-        # and what that run left red is charged to them, never read as run.
-        bare = "python3 run-suites.py"
-
-        def widened():
-            return _step_phase([
-                _deferring_task("P1.1", "R-A", [], deferredWiden="no arm "
-                                "reads x.svg"),
-                _deferring_task("P1.2", "R-B", [suite], deferredDropped=2),
-                _step_task("P1.3", status="pending")])
-        M, _w = _unit_driver("drive_phase_deferred_widen_green")
-        phase = widened()
-        calls, ran = _deferred_rig(M, phase, state, lambda c: (0, ""))
-        launched = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
-                                    phase))
-        _caught(M.deferred_run, _step_ctx(stateDir=state))
-        wctx = _step_ctx(stateDir=state)
-        went = _drive_text(_caught(M.drive_phase, wctx, phase))
-        again = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
-                                 phase))
-        check("dfr4 a task that deferred a widening and one whose list was "
-              "cut: the run is the recorded spelling called bare, once, and "
-              "green it checks BOTH records - the next task starts and "
-              "nothing is run again: %r"
-              % ((launched, went, again, ran, wctx["did"]),),
-              launched.startswith("dispatch drive-phase.py deferred-run %s: "
-                                  "2 suite(s) the gates of " % (PHASE,))
-              and " deferred, run at the phase head" in launched
-              and ran == [bare] and went == "start P1.3"
-              and again == "start P1.3"
-              and wctx["did"] == ["deferred suite(s) %s, %s green at %s"
-                                  % (M.DEFERRED_WIDEN_OWNER, suite,
-                                     _DEFERRED_HEAD[:7])])
-
-        M, _w = _unit_driver("drive_phase_deferred_widen_red")
-        phase = widened()
-        calls, ran = _deferred_rig(M, phase, state, lambda c: (
-            (1, "FAIL  somewhere else") if c == bare else (0, "")))
-        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-        _caught(M.deferred_run, _step_ctx(stateDir=state))
-        asked = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
-                                 phase))
-        # A LIST PAST MAX_PATHS IS OWED BY NAME: the record `_evidence_io`'s
-        # own writer makes for such a run is spelled over its paths, never
-        # called bare, which would run every suite.
-        long_list = ["tests/test_w%02d.py" % i
-                     for i in range(_evio.MAX_PATHS + 1)]
-        long_root = tempfile.mkdtemp(prefix="dfwl1-")
-        try:
-            long_row = _evio.row_for(
-                long_root, {"status": "passed", "steps": [], "affected": {
-                    _evio.DEFERRED_KEY: long_list}}, "task",
-                {"taskId": "P1.1", "phaseId": PHASE},
-                {"runId": "R-L", "ts": "2026-12-01T00:00:00Z"})
-            long_phase = _step_phase([
-                _step_task("P1.1", status="done", commit="c" * 40,
-                           lastRun=_evio.run_record(long_row)),
-                _step_task("P1.2", status="pending")])
-            long_owed = M.deferred_owed(long_phase, {})
-            long_owners = M.suite_owners(long_owed)
-            long_cmds, long_why = M.deferred_commands(
-                {"meta": dict(_DEFERRED_META)}, long_phase, long_root,
-                long_owners, sorted(long_owners))
-        finally:
-            shutil.rmtree(long_root, ignore_errors=True)
-        long_ran = [w for c in (long_cmds or []) for w in c.split()
-                    if w.startswith("tests/")]
-        check("dfwl1 a run deferring MAX_PATHS+1 suites, recorded by "
-              "_evidence_io's writer, is answered by the spelling over a path "
-              "list holding each suite - not the bare spelling: %r"
-              % ((long_owed.get("widen"), long_cmds, long_why),),
-              long_why is None and long_owed["widen"] == []
-              and long_cmds and bare not in long_cmds
-              and all(c.startswith(bare + " ") for c in long_cmds)
-              and sorted(long_ran) == long_list)
-
-        check("dfr5 the bare run red while the listed suite alone is green: "
-              "the red is charged to the tasks that deferred the widening, "
-              "deferred-red names them, and no task is started over it: %r"
-              % ((asked, ran),),
-              ran == [bare, bare, "%s %s" % (bare, suite)]
-              and asked.startswith("decide deferred-red P1.1: %s deferred by "
-                                   "P1.1, P1.2" % (M.DEFERRED_WIDEN_OWNER,))
-              and "start P1.3" not in asked
-              and _computed(M).get("suites") == [M.DEFERRED_WIDEN_OWNER])
-
-        # WIDEN FILE: the label of a widening is an owner, not a path. The
-        # finding it files names the suites instead, so `fix` adds its task
-        # over a path where `add --fixes` used to refuse a finding naming none.
-        task_mod = _loader.load_script("audit-task.py", "audit_task_dfr7",
-                                       cache=False)
-        # Two tails, because they reach the old behaviour differently: a tail
-        # naming the suite's path put that path into the label's file beside
-        # the label, which `_finding_paths` already reads as the suite, so only
-        # the owner-label assertion below reds on the old code; a tail naming
-        # no path leaves the label alone in the file, which names no path at
-        # all, and that is the refusal `add --fixes` gave.
-        tails = (("a tail naming the suite", "FAIL  %s: a lint" % (suite,)),
-                 ("a tail naming no path", "FAIL  somewhere else"))
-        rigs = [(n, tail_name, fail_line, name, alone_red)
-                for n, (tail_name, fail_line) in enumerate(tails)
-                for name, alone_red in (("alone", True), ("held", False))]
-        for n, tail_name, fail_line, name, alone_red in rigs:
-            M, _w = _unit_driver("drive_phase_deferred_widen_file_%s_%d"
-                                 % (name, n))
-            phase = widened()
-            phase["review"] = {"findings": []}
-            calls, ran = _deferred_rig(M, phase, state, lambda c: (
-                (1, fail_line) if c == bare or (alone_red and suite in c)
-                else (0, "")))
-            _file_findings_onto(M, phase)
-            _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-            _caught(M.deferred_run, _step_ctx(stateDir=state))
-            asked = _drive_text(_caught(M.drive_phase,
-                                        _step_ctx(stateDir=state), phase))
-            filed = phase["review"]["findings"]
-            of_label = [f for f in filed if f["issue"].startswith(
-                M.DEFERRED_WIDEN_OWNER)]
-            del calls[:]
-            fixed = _caught(M.deferred_red_answer, _step_ctx(stateDir=state),
-                            _step_plan(phase, _DEFERRED_META), phase,
-                            _computed(M), "fix", "")
-            added = [json.loads(i) for sc, a, i in calls
-                     if sc == "audit-task.py" and a[:1] == ["add"]]
-            # The stub records that `add` was called, not that `add --fixes`
-            # takes the finding: a tail naming no path leaves the label's file
-            # to `finding_suites` alone, so the verb's own refusal is asked
-            # over a scratch project holding the suite it names.
-            refusal = None
-            if tail_name == "a tail naming no path":
-                scratch = tempfile.mkdtemp(prefix="dfr7-")
-                try:
-                    os.makedirs(os.path.join(scratch, "tests"))
-                    with open(os.path.join(scratch, *suite.split("/")),
-                              "w", encoding="utf-8") as fh:
-                        fh.write("")
-                    refusal = task_mod._pathless_refusal(filed, [], scratch)
-                finally:
-                    shutil.rmtree(scratch, ignore_errors=True)
-            check("dfr7 a red bare run of a deferred widening (%s, %s): the finding "
-                  "charged to the widening names %s as its file - never the "
-                  "owner label, which names no path - every finding filed "
-                  "names a path a task can be scoped to, the label stays in "
-                  "the finding's words, and fix adds a task for each instead "
-                  "of stopping: %r"
-                  % ("its listed suite red alone too" if alone_red else
-                     "the listed suite green alone", tail_name, suite,
-                     (asked, filed, fixed, added, refusal),),
-                  asked.startswith("decide deferred-red")
-                  and refusal is None
-                  and len(of_label) == (0 if alone_red else 1)
-                  and all(task_mod._finding_paths(f["file"]) == [suite]
-                          for f in of_label)
-                  and all(M.DEFERRED_WIDEN_OWNER not in f["file"]
-                          for f in filed)
-                  and all(task_mod._finding_paths(f["file"]) for f in filed)
-                  and len(filed) == 1
-                  and fixed is None and len(added) == 1
-                  and len(added[0]["tasks"]) == len(filed))
-            # The suite red alone AND in the bare run is one red suite: one
-            # finding, so `fix` sends one writer. The held arm, where only
-            # the bare run was red, is the twin that already filed one.
-            check("dfr16 a suite red in its own run and in the bare run of a "
-                  "deferred widening (%s, %s): `fix` adds exactly one task: %r"
-                  % ("red alone too" if alone_red else "green alone",
-                     tail_name, (filed, added)),
-                  len(added) == 1 and len(added[0]["tasks"]) == 1
-                  and len(filed) == 1)
-
-        # WIDEN FOLD: the widening's finding names only the suites no
-        # finding of their own covers. Pure over a hand-built red record, so
-        # the words and files are read as `deferred_findings` returns them.
-        label = M.DEFERRED_WIDEN_OWNER
-        late = "tests/test_zz_late.py"
-
-        def fold_red(failed):
-            return {"head": _DEFERRED_HEAD,
-                    "failing": {suite: ["P1.2"], label: ["P1.1"]},
-                    "failed": {label: list(failed)}, "tails": {}}
-        one = M.deferred_findings(fold_red([suite]))
-        check("dfr17 a suite failing beside the widening label, the bare run "
-              "reporting only it: one finding, its file the suite, its words "
-              "naming the tasks of both owners: %r" % (one,),
-              len(one) == 1 and one[0]["file"] == suite
-              and "deferred it to the phase gate" in one[0]["issue"]
-              and "of P1.2, P1.1 deferred it" in one[0]["issue"]
-              and "what P1.2, P1.1 changed" in one[0]["resolution"])
-        two = M.deferred_findings(fold_red([suite, late]))
-        of_w = [f for f in two if f["issue"].startswith(label)]
-        mine = [f for f in two if f["issue"].startswith(suite)]
-        check("dfr18 the bare run reporting the failing suite and one more: "
-              "the suite's finding, words naming its own deferrer alone, and "
-              "one widening finding naming only the other suite: %r" % (two,),
-              len(two) == 2 and len(of_w) == 1 and len(mine) == 1
-              and of_w[0]["file"] == late
-              and mine[0]["file"] == suite
-              and "P1.1" not in mine[0]["issue"])
-        bare_red = {"head": _DEFERRED_HEAD, "failing": {label: ["P1.1"]},
-                    "failed": {label: []}, "tails": {},
-                    "introducers": {label: {"fallback": ["src/f1.txt"]}}}
-        lone = M.deferred_findings(bare_red)
-        check("dfr19 a widening red with no suite named keeps its label "
-              "finding, scoped by the deferring tasks' work files: %r"
-              % (lone,),
-              len(lone) == 1 and lone[0]["issue"].startswith(label)
-              and lone[0]["file"] == "%s, src/f1.txt" % (label,)
-              and lone == M.deferred_findings(bare_red, merged=False))
-
-        # WIDEN HELD: a review filed before the fold holds the two findings
-        # of the old shape; it answers their ids and files nothing. The
-        # twin, an empty review, files the one finding of the new shape.
-        red = fold_red([suite])
-        old = M.deferred_findings(red, merged=False)
-        for arm, review in (("the old shape held",
-                             [dict(f, id="P1-R%d" % (i + 1))
-                              for i, f in enumerate(old)]),
-                            ("nothing held", [])):
-            M, _w = _unit_driver("drive_phase_deferred_fold_held_%d"
-                                 % (len(review),))
-            was_held = bool(review)
-            held_phase = {"id": PHASE, "review": {"findings": list(review)}}
-            filings = []
-
-            def verb(ctx, script, args, stdin=None, _h=held_phase,
-                     _f=filings):
-                _f.append(json.loads(stdin))
-                _h["review"]["findings"].extend(
-                    dict(f, id="P1-N%d" % (i + 1))
-                    for i, f in enumerate(json.loads(stdin)))
-                return "", None
-            M._verb_or_stop = verb
-            M.load_phase = lambda ctx, _h=held_phase: ({}, _h)
-            ids = M.file_deferred_findings(
-                {"did": [], "manifest": "/nowhere/audit-plan.json",
-                 "project": state}, held_phase, red)
-            want = ((["P1-R1", "P1-R2"], []) if was_held
-                    else (["P1-N1"], [M.deferred_findings(red)]))
-            check("dfr20 the fold over a review (%s): answers %r and files "
-                  "%r: %r" % (arm, want[0], want[1], (ids, filings)),
-                  len(old) == 2 and ids == want[0] and filings == want[1])
-
-        # WIDEN TAIL: two suites held beside a widening, the bare run red with
-        # no suite red alone, its tail reporting ONE of them failed. The
-        # finding's file is that suite - the held list would scope the fix over
-        # a suite the run never failed. The suite named is the LATER of the two
-        # held (sorted), so a reading of "the first held" cannot pass for it,
-        # and the second arm, a tail naming no suite, is the allow case: the
-        # fallback to the whole held list must survive, or a fix is scoped
-        # over nothing.
-        tail_arms = (("a tail naming one failed suite",
-                      "FAIL  %s: exit 1" % (suite,), [suite]),
-                     ("a tail naming no suite", "FAIL  coverage: exit 1",
-                      sorted([suite, other])),
-                     # The earlier suite's FAIL line is pushed out of the
-                     # clipped tail: read off the tail, only the later one
-                     # is named and the fix is scoped over a strict subset.
-                     ("an output naming two failed suites, the first past "
-                      "the clipped tail",
-                      "FAIL  %s: exit 1\n%sFAIL  %s: exit 1" % (
-                          other, "  filler line of the run\n" * (
-                              M.DEFERRED_TAIL_BYTES // 10), suite),
-                      sorted([suite, other])))
-        for n, (arm, fail_line, wanted) in enumerate(tail_arms):
-            M, _w = _unit_driver("drive_phase_deferred_widen_tail_%d" % (n,))
-            phase = _step_phase([
-                _deferring_task("P1.1", "R-A", [], deferredWiden="no arm "
-                                "reads x.svg"),
-                _deferring_task("P1.2", "R-B", [suite, other]),
-                _step_task("P1.3", status="pending")])
-            phase["review"] = {"findings": []}
-            calls, ran = _deferred_rig(M, phase, state, lambda c: (
-                (1, fail_line) if c == bare else (0, "")))
-            _file_findings_onto(M, phase)
-            _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-            _caught(M.deferred_run, _step_ctx(stateDir=state))
-            asked = _drive_text(_caught(M.drive_phase,
-                                        _step_ctx(stateDir=state), phase))
-            filed = phase["review"]["findings"]
-            of_label = [f for f in filed if f["issue"].startswith(
-                M.DEFERRED_WIDEN_OWNER)]
-            named = (task_mod._finding_paths(of_label[0]["file"])
-                     if len(of_label) == 1 else None)
-            check("dfr9 a red bare run of a deferred widening, no suite red "
-                  "alone, two suites held (%s): the one finding charged to "
-                  "the widening names %r as its file: %r"
-                  % (arm, wanted, (asked, filed, named)),
-                  asked.startswith("decide deferred-red")
-                  and len(filed) == 1 and len(of_label) == 1
-                  and named is not None and sorted(named) == wanted
-                  and len(named) == len(wanted)
-                  and M.DEFERRED_WIDEN_OWNER not in of_label[0]["file"])
-
-        # WIDEN ONLY: the widening is the only thing deferred, so no suite was
-        # red beside the label and the bare run held none; with a tail naming
-        # no path the finding's file has nothing but the label to rest on
-        # unless the deferring task's own work files stand in for it. The
-        # second arm is the residual the stand-in cannot fill (a task whose
-        # only file is a changelog fragment, which a fix never edits): its
-        # finding stays pathless and `add --fixes` says so by name - the
-        # case that goes red if the fallback were widened to name a path no
-        # task declared as its work.
-        only_arms = (("a deferring task with a work file", ["src/f1.txt"],
-                      ["src/f1.txt"]),
-                     ("a deferring task whose only file is a changelog "
-                      "fragment", ["changelog.d/P1.1.fixed.md"], []))
-        for n, (arm, files, wanted) in enumerate(only_arms):
-            M, _w = _unit_driver("drive_phase_deferred_widen_only_%d" % (n,))
-            held_task = _deferring_task("P1.1", "R-A", [],
-                                        deferredWiden="no arm reads x.svg")
-            held_task["files"] = list(files)
-            phase = _step_phase([held_task, _step_task("P1.3",
-                                                       status="pending")])
-            phase["review"] = {"findings": []}
-            calls, ran = _deferred_rig(M, phase, state, lambda c: (
-                (1, "FAIL  somewhere else") if c == bare else (0, "")))
-            _file_findings_onto(M, phase)
-            _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-            _caught(M.deferred_run, _step_ctx(stateDir=state))
-            asked = _drive_text(_caught(M.drive_phase,
-                                        _step_ctx(stateDir=state), phase))
-            filed = phase["review"]["findings"]
-            named = (task_mod._finding_paths(filed[0]["file"])
-                     if len(filed) == 1 else None)
-            # Only the pathless arm asks `add --fixes`: whether a named path
-            # resolves in a repository is that verb's own question, answered
-            # by its own suite, and this scratch directory holds no source.
-            refusal = (task_mod._pathless_refusal(filed, [], state)
-                       if filed and not wanted else None)
-            check("dfr8 a deferred widening and nothing else, its tail naming "
-                  "no path (%s): the one finding names %r as its file - the "
-                  "deferring task's work files, and the label stays in its "
-                  "words - and %s: %r"
-                  % (arm, wanted, "`add --fixes` has a path to scope to"
-                     if wanted else "`add --fixes` refuses it as naming no "
-                     "path",
-                     (asked, filed, named, refusal)),
-                  asked.startswith("decide deferred-red")
-                  and len(filed) == 1 and named == wanted
-                  and filed[0]["issue"].startswith(M.DEFERRED_WIDEN_OWNER)
-                  and (bool(wanted) or "names no path" in str(refusal)
-                       and filed[0]["id"] in str(refusal)))
-
-        # REPORTED: a widening's red run names its failing suites on the
-        # sweep's `  FAILED  <path>` rows and its cases on the harness's
-        # one-space `FAIL <id> <title>` lines, none at a path and a line. The
-        # finding, the decision and the fix task carry every one of them, and
-        # each suite is in the finding's file, which `add --fixes` scopes the
-        # fix task from. The suite is not one the plan held, so no fallback
-        # could name it; the last arm, an output with no such line, is the
-        # allow twin keeping the words that say nothing was read.
-        refs, deps = "tests/test__refs.py", "tests/test__deps.py"
-        sweep_out = ("sweep: %d files, 4 workers\n%s\n%s\n%d/%d files ok, "
-                     "%d cases\n")
-        one = sweep_out % (
-            1, "  FAILED  %s   exit 1  [3.1s]" % (refs,),
-            "--- %s: exit 1 ---\nPASS ed0 read\nFAIL ed1 an edge the reader "
-            "dropped" % (refs,), 0, 1, 2)
-        two = sweep_out % (
-            2, "  FAILED  %s   exit 1\n  FAILED  %s   exit 1" % (refs, deps),
-            "--- %s: exit 1 ---\nFAIL ed1 an edge the reader dropped\n"
-            "--- %s: exit 1 ---\nFAIL lr4 a layer not placed\n"
-            "FAIL  %s: exit 1\nFAIL  %s: exit 1" % (refs, deps, refs, deps),
-            0, 2, 2)
-        reported_arms = (
-            ("dfr11", "one suite and one case", one, [refs],
-             ["%s: FAIL ed1 an edge the reader dropped" % (refs,)]),
-            ("dfr12", "two suites, a case each", two, [refs, deps],
-             ["%s: FAIL ed1 an edge the reader dropped" % (refs,),
-              "%s: FAIL lr4 a layer not placed" % (deps,)]),
-            ("dfr13", "THE ALLOW TWIN: no FAILED and no FAIL line",
-             "Traceback (most recent call last):\nOSError: no such file\n",
-             [], []))
-        for n, (cid, arm, out, suites, cases) in enumerate(reported_arms):
-            M, _w = _unit_driver("drive_phase_deferred_reported_%d" % (n,))
-            held_task = _deferring_task("P1.1", "R-A", [],
-                                        deferredWiden="no arm reads x.svg")
-            held_task["files"] = ["src/f1.txt"]
-            phase = _step_phase([held_task, _step_task("P1.3",
-                                                       status="pending")])
-            phase["review"] = {"findings": []}
-            calls, ran = _deferred_rig(M, phase, state, lambda c, o=out: (
-                (1, o) if c == bare else (0, "")))
-            _file_findings_onto(M, phase)
-            _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-            _caught(M.deferred_run, _step_ctx(stateDir=state))
-            asked = _drive_text(_caught(M.drive_phase,
-                                        _step_ctx(stateDir=state), phase))
-            pending = _computed(M)
-            filed = phase["review"]["findings"]
-            del calls[:]
-            fixed = _caught(M.deferred_red_answer, _step_ctx(stateDir=state),
-                            _step_plan(phase, _DEFERRED_META), phase,
-                            pending, "fix", "")
-            added = [json.loads(i) for sc, a, i in calls
-                     if sc == "audit-task.py" and a[:1] == ["add"]]
-            issue = filed[0]["issue"] if len(filed) == 1 else ""
-            named = (task_mod._finding_paths(filed[0]["file"])
-                     if len(filed) == 1 else [])
-            told = (added[0]["tasks"][0].get("description") or ""
-                    if len(added) == 1 and added[0].get("tasks") else "")
-            said = ((pending.get("reported") or {}).get(
-                M.DEFERRED_WIDEN_OWNER) or {})
-            unread = "no failing line of %s names a path at a line" % (
-                M.DEFERRED_WIDEN_OWNER,)
-            if suites:
-                ok = (all(issue.count(c) == 1 and told.count(c) == 1
-                          for c in cases)
-                      and all(s in named for s in suites)
-                      and said.get("suites") == suites
-                      and said.get("cases") == cases
-                      and "the run reported failing %s" % (
-                          ", ".join(suites),) in issue
-                      # The decision's words carry every one whole, and the
-                      # closing instruction after them.
-                      and all(asked.count(c) == 1 for c in cases)
-                      and "the run of %s reported failing %s" % (
-                          M.DEFERRED_WIDEN_OWNER, ", ".join(suites)) in asked
-                      and "the next task is not started over it" in asked)
-            else:
-                # Today's words, exactly: the reason, with no clause after it.
-                ok = (issue.endswith(unread) and told.startswith(issue)
-                      and "reported failing" not in issue
-                      and named == ["src/f1.txt"]
-                      and not said.get("suites") and not said.get("cases"))
-            check("%s a red deferred widening whose output reports %s: the "
-                  "finding and the fix task name every suite %r and case %r "
-                  "the output reported failing, each suite in the finding's "
-                  "file the fix task is scoped from%s: %r"
-                  % (cid, arm, suites, cases, "" if suites else
-                     " - none here, so the words still say no failing line "
-                     "was read", (asked, filed, named, told, said, fixed)),
-                  asked.startswith("decide deferred-red") and ok
-                  and fixed is None and len(added) == 1)
-
-        # LONG LABEL: a harness title longer than the quote bound is cut at it,
-        # and the case id the label opens with survives the cut. The twin is
-        # a label that fits, which is quoted whole - the case that goes red if
-        # the clip were applied to every label or to none.
-        M, _w = _unit_driver("drive_phase_deferred_long_label")
-        bound = M.DEFERRED_LINE_BYTES
-        long_label = "ed77 " + "a title that goes on " * 12
-        short_label = "ed78 a title that fits"
-        cut = M.output_failed_cases("FAIL %s\nFAIL %s\n" % (long_label,
-                                                              short_label))
-        check("dfr14 a failing case whose label is longer than "
-              "DEFERRED_LINE_BYTES keeps its id and is cut at the bound, "
-              "while a label that fits is quoted whole: %r" % (cut,),
-              len(long_label.encode("utf-8")) > bound and len(cut) == 2
-              and cut[0].startswith("FAIL ed77 ")
-              and len(cut[0][len("FAIL "):].encode("utf-8")) == bound
-              and cut[0].endswith("...")
-              and cut[1] == "FAIL " + short_label)
-
-        # MANY CASES: a red whose output printed more failing cases than the
-        # decision shows names that many in its words and in the finding's
-        # issue, then how many more there are; the red record still holds
-        # every line. The twin is dfr11-13, whose few cases are all shown.
-        M, _w = _unit_driver("drive_phase_deferred_many_cases")
-        shown = M.DEFERRED_CASES_SHOWN
-        total = shown + 4
-        names = ["ed%d a case named %d" % (n, n) for n in range(total)]
-        lines = ["%s: FAIL %s" % (refs, nm) for nm in names]
-        many = sweep_out % (
-            1, "  FAILED  %s   exit 1" % (refs,),
-            "--- %s: exit 1 ---\n%s" % (refs, "\n".join(
-                "FAIL " + nm for nm in names)), 0, 1, total)
-        held_task = _deferring_task("P1.1", "R-A", [],
-                                    deferredWiden="no arm reads x.svg")
-        held_task["files"] = ["src/f1.txt"]
-        phase = _step_phase([held_task, _step_task("P1.3", status="pending")])
-        phase["review"] = {"findings": []}
-        calls, ran = _deferred_rig(M, phase, state, lambda c: (
-            (1, many) if c == bare else (0, "")))
-        _file_findings_onto(M, phase)
-        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-        _caught(M.deferred_run, _step_ctx(stateDir=state))
-        asked = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
-                                    phase))
-        pending = _computed(M)
-        issue = (phase["review"]["findings"] or [{}])[0].get("issue", "")
-        kept = ((M.deferred_held(_step_ctx(stateDir=state)).get("red") or {})
-                .get("cases") or {}).get(M.DEFERRED_WIDEN_OWNER)
-        said = (pending.get("reported") or {}).get(M.DEFERRED_WIDEN_OWNER) or {}
-        more = "; and %d more failing case line(s)" % (total - shown,)
-        check("dfr15 a red with %d failing cases, %d shown at most: the "
-              "decision's words and the finding's issue each carry the first "
-              "%d lines once and then the count of the rest, the decision's "
-              "reported field holds as many, and the red record keeps all %d: "
-              "%r" % (total, shown, shown, total, (asked, issue, said, kept)),
-              asked.startswith("decide deferred-red")
-              and all(asked.count(ln) == 1 and issue.count(ln) == 1
-                      for ln in lines[:shown])
-              and not any(ln in asked or ln in issue for ln in lines[shown:])
-              and asked.count(more) == 1 and issue.count(more) == 1
-              and said.get("cases") == lines[:shown]
-              and said.get("more") == total - shown
-              and kept == lines
-              and "the next task is not started over it" in asked)
-
-        # TOGETHER: the run of both suites red, each green alone - the combined
-        # exit is charged to both, never folded as green. The allow case is
-        # dfr2: every run green stays green.
-        M, _w = _unit_driver("drive_phase_deferred_together")
-        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
-                             _deferring_task("P1.2", "R-B", [other]),
-                             _step_task("P1.3", status="pending")])
-        calls, ran = _deferred_rig(M, phase, state, lambda c: (
-            (3, "FAIL  only in company") if suite in c and other in c
-            else (0, "")))
-        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-        said = _text_of(_caught(M.deferred_run, _step_ctx(stateDir=state)))
-        held = M.deferred_held(_step_ctx(stateDir=state))
-        stored = (held.get("result") or {}).get("suites") or {}
-        tctx = _step_ctx(stateDir=state)
-        asked = _drive_text(_caught(M.drive_phase, tctx, phase))
-        red = M.deferred_held(_step_ctx(stateDir=state)).get("red") or {}
-        check("dfr6 the run of all the suites red while each is green alone: "
-              "the run's exit is recorded against every suite with the reason "
-              "in its tail, the run is reported red, the records are not "
-              "checked, and deferred-red names both suites and no task is "
-              "started: %r" % ((said, stored, asked, red, ran),),
-              len(ran) == 3 and ran[0] != ran[1] and ran[0] != ran[2]
-              and sorted(stored) == [other, suite]
-              and all(r.get("code") == 3
-                      and r.get("tail", "").startswith(M.TOGETHER_RED % (3,))
-                      and "FAIL  only in company" in r["tail"]
-                      for r in stored.values())
-              and "red: %s, %s" % (other, suite) in said
-              and not held.get("checked")
-              and asked.startswith("decide deferred-red P1.2: ")
-              and "start P1.3" not in asked
-              and sorted(red.get("failing") or {}) == [other, suite]
-              and _computed(M).get("suites") == [other, suite])
-
-        # KILLED IN COMPANY: the run of both suites killed by SIGTERM (exit
-        # -15, the step bound on a machine whose sweeps shared their slots)
-        # while each is green alone. Before the fix TOGETHER_RED charged -15 to
-        # both suites and filed a finding for each; a kill is not a red, so
-        # the result is inconclusive, nothing is filed, and the next step
-        # launches the run again with the cause on its signal basis.
-        budget = ("machine budget: waiting for a slot - this sweep holds 0, "
-                  "2 other sweep(s) hold 8")
-        M, _w = _unit_driver("drive_phase_deferred_killed")
-        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
-                             _deferring_task("P1.2", "R-B", [other]),
-                             _step_task("P1.3", status="pending")])
-        calls, ran = _deferred_rig(M, phase, state, lambda c: (
-            (-15, "%s\nrunning...\n" % (budget,)) if suite in c and other in c
-            else (0, "")))
-        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-        said = _text_of(_caught(M.deferred_run, _step_ctx(stateDir=state)))
-        result = M.deferred_held(_step_ctx(stateDir=state)).get("result") or {}
-        again = _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-        basis = ((again[1] if isinstance(again, tuple) else {}).get("signal")
-                 or {}).get("basis") or ""
-        held = M.deferred_held(_step_ctx(stateDir=state))
-        filed = [a for sc, a in _scripts(calls)
-                 if sc == "audit-task.py" and a == "finding"]
-        check("dfk1 the run of all the suites killed (exit -15) while each "
-              "suite is green alone: the result is inconclusive with the cause "
-              "and the sweep's machine-budget line, no finding is filed, no "
-              "suite is red and no record checked, and the next step dispatches "
-              "the deferred run again, its signal basis saying inconclusive "
-              "and why: %r" % ((said, result, _drive_text(again), basis, held,
-                                filed),),
-              "inconclusive" in said and "red:" not in said
-              and (result.get("inconclusive") or {}).get("code") == -15
-              and "signal 15" in result["inconclusive"].get("cause", "")
-              and result["inconclusive"].get("budget") == budget
-              and all(r.get("code") == 0
-                      for r in (result.get("suites") or {}).values())
-              and filed == []
-              and _drive_text(again).startswith(
-                  "dispatch drive-phase.py deferred-run %s: 2 suite(s)"
-                  % (PHASE,))
-              and basis.startswith("again, the last run was inconclusive: ")
-              and "killed by signal 15" in basis and budget in basis
-              and not held.get("red") and not held.get("checked")
-              and len(held.get("inconclusive") or []) == 1
-              and isinstance(held.get("launch"), dict)
-              and "start P1.3" not in _drive_text(again))
-
-        # TWICE IN A ROW: the relaunched run is killed again, so the step
-        # after it asks deferred-inconclusive naming both runs - never a third
-        # dispatch - and `rerun` drops the row so the run is launched again.
-        _caught(M.deferred_run, _step_ctx(stateDir=state))
-        asked = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
-                                    phase))
-        pending = _computed(M)
-        rows = M.deferred_held(_step_ctx(stateDir=state)).get("inconclusive")
-        answered = _caught(M.deferred_inconclusive_answer,
-                           _step_ctx(stateDir=state),
-                           _step_plan(phase, _DEFERRED_META), phase, "rerun",
-                           "")
-        third = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
-                                    phase))
-        filed = [a for sc, a in _scripts(calls)
-                 if sc == "audit-task.py" and a == "finding"]
-        check("dfk2 a second inconclusive run in a row asks "
-              "deferred-inconclusive naming both runs, not a third run; "
-              "answered rerun, the row goes and the run is dispatched again; "
-              "nothing is filed throughout: %r"
-              % ((asked, pending, rows, answered, third, filed),),
-              asked.startswith("decide deferred-inconclusive P1.1: 2 deferred "
-                               "runs in a row inconclusive: run 1 at ")
-              and "run 2 at " in asked and "dispatch" not in asked
-              and pending.get("decision") == "deferred-inconclusive"
-              and len(pending.get("runs") or []) == 2
-              and len(rows or []) == 2
-              and answered is None
-              and third.startswith("dispatch drive-phase.py deferred-run")
-              and not M.deferred_held(_step_ctx(stateDir=state)).get(
-                  "inconclusive")
-              and filed == [])
-
-        # DIFFERENT HEAD: an inconclusive run is counted with the ones before
-        # it only at the same head over the same owed records. Killed once at
-        # one head and once at another, the second starts a row of one and the
-        # drive dispatches the run again; it does not ask. The twin is dfk2,
-        # two kills at one head, which asks - the case that goes red if a row
-        # were never told apart by its head.
-        other_head = "b" * 40
-        M, _w = _unit_driver("drive_phase_deferred_killed_heads")
-        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
-                             _deferring_task("P1.2", "R-B", [other]),
-                             _step_task("P1.3", status="pending")])
-        calls, ran = _deferred_rig(M, phase, state, lambda c: (
-            (-15, "%s\nrunning...\n" % (budget,)) if suite in c and other in c
-            else (0, "")))
-        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-        _caught(M.deferred_run, _step_ctx(stateDir=state))
-        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-        M.git_head = lambda ctx: other_head
-        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-        _caught(M.deferred_run, _step_ctx(stateDir=state))
-        later = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
-                                    phase))
-        rows = M.deferred_held(_step_ctx(stateDir=state)).get(
-            "inconclusive") or []
-        check("dfk4 a run killed at one head and again at another: the second "
-              "starts a row of one carrying its own head and the owed "
-              "records, and the next step dispatches the run again instead of "
-              "asking deferred-inconclusive: %r" % ((later, rows),),
-              len(rows) == 1 and rows[0].get("head") == other_head
-              and rows[0].get("records") == {"P1.1": "R-A", "P1.2": "R-B"}
-              and "deferred-inconclusive" not in later
-              and later.startswith("dispatch drive-phase.py deferred-run"))
-
-        # A ROW HELD FROM AN EARLIER HEAD: two inconclusive runs at head C
-        # over the owed records are not counted at the current head, so the
-        # step dispatches instead of asking; the twin plants the same two
-        # runs at the current head, which asks.
-        M, _w = _unit_driver("drive_phase_deferred_stale_row")
-        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
-                             _deferring_task("P1.2", "R-B", [other]),
-                             _step_task("P1.3", status="pending")])
-        _deferred_rig(M, phase, state, lambda c: (0, ""))
-        owed_records = {"P1.1": "R-A", "P1.2": "R-B"}
-
-        def plant(head):
-            def change(held):
-                held.pop("launch", None)
-                held.pop("result", None)
-                held["inconclusive"] = [
-                    {"head": head, "records": owed_records, "code": -15,
-                     "cause": "signal 15", "token": "t%d" % n,
-                     "at": "2026-01-01T00:00:0%dZ" % n} for n in (1, 2)]
-                return held
-            M.put_deferred(_step_ctx(stateDir=state), change, "planted row")
-
-        plant("c" * 40)
-        stale = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
-                                    phase))
-        check("dfk5 a row of two inconclusive runs at an earlier head does "
-              "not ask deferred-inconclusive at the current head; the run is "
-              "dispatched again: %r" % (stale,),
-              "deferred-inconclusive" not in stale
-              and stale.startswith("dispatch drive-phase.py deferred-run"))
-        plant(_DEFERRED_HEAD)
-        same = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
-                                   phase))
-        check("dfk6 THE TWIN: the same two runs at the current head over the "
-              "owed records ask deferred-inconclusive: %r" % (same,),
-              same.startswith("decide deferred-inconclusive P1.1: 2 deferred "
-                              "runs in a row inconclusive"))
-
-        # ORDINARY EXIT (the allow twin of dfk1): the run of both suites exits
-        # 1 while each is green alone - a real failure in company, not a kill,
-        # so it is still charged to every suite, and the output naming no
-        # suite files one finding for the run.
-        M, _w = _unit_driver("drive_phase_deferred_exit_one")
-        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
-                             _deferring_task("P1.2", "R-B", [other]),
-                             _step_task("P1.3", status="pending")])
-        calls, ran = _deferred_rig(M, phase, state, lambda c: (
-            (1, "%s\nFAIL  only in company" % (budget,))
-            if suite in c and other in c else (0, "")))
-        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-        said = _text_of(_caught(M.deferred_run, _step_ctx(stateDir=state)))
-        result = M.deferred_held(_step_ctx(stateDir=state)).get("result") or {}
-        asked = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
-                                    phase))
-        filed = [f for sc, a, i in calls
-                 if sc == "audit-task.py" and a[:1] == ["finding"]
-                 for f in json.loads(i or "[]")]
-        check("dfk3 the run of all the suites exits 1 (no signal, no timeout) "
-              "while each is green alone: still red charged to every suite "
-              "with TOGETHER_RED, never inconclusive, one finding filed for the "
-              "run its output names no suite of, and deferred-red asked: %r" % ((said, result, asked, filed),),
-              "inconclusive" not in said + asked
-              and "red: %s, %s" % (other, suite) in said
-              and "inconclusive" not in result
-              and all(r.get("code") == 1
-                      and r.get("tail", "").startswith(M.TOGETHER_RED % (1,))
-                      for r in (result.get("suites") or {}).values())
-              and len(result.get("suites") or {}) == 2
-              and len(filed) == 1
-              and asked.startswith("decide deferred-red "))
-
-        # TOGETHER CLIP: a reason longer than the tail budget leaves no room
-        # for the run's text, and the tail is the reason alone - a slice
-        # `text[-0:]` would hand back the whole run text instead.
-        M, _w = _unit_driver("drive_phase_deferred_together_clip")
-        M.DEFERRED_TAIL_BYTES = len(M.TOGETHER_RED % (3,)) - 5
-        phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
-                             _deferring_task("P1.2", "R-B", [other]),
-                             _step_task("P1.3", status="pending")])
-        calls, ran = _deferred_rig(M, phase, state, lambda c: (
-            (3, "FAIL  only in company\n" + "the run's text\n" * 50)
-            if suite in c and other in c else (0, "")))
-        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-        _caught(M.deferred_run, _step_ctx(stateDir=state))
-        stored = ((M.deferred_held(_step_ctx(stateDir=state)).get("result")
-                   or {}).get("suites") or {})
-        check("dfr10 the run of all the suites red, each green alone, the "
-              "reason longer than the tail budget: each suite's tail is the "
-              "reason alone, never the whole run text: %r" % (stored,),
-              sorted(stored) == [other, suite]
-              and all(r.get("code") == 3
-                      and r.get("tail") == M.TOGETHER_RED % (3,)
-                      for r in stored.values()))
-
-        # FAN-OUT: five suites red together, each green alone. An output
-        # naming one suite charges that suite alone and files one finding for
-        # it; an output naming none files one finding for the run. Charging
-        # every suite filed five findings for either output.
-        five = ["tests/test_fan_%s.py" % (c,) for c in "abcde"]
-        named = five[1]
-        for key, output in (("dfr21", "FAIL  %s: case grl4 red" % (named,)),
-                            ("dfr22", "FAIL  only in company")):
-            M, _w = _unit_driver("drive_phase_deferred_fan_%s" % (key,))
-            phase = _step_phase(
-                [_deferring_task("P1.%d" % (n + 1,), "R-%d" % (n,), [s])
-                 for n, s in enumerate(five)]
-                + [_step_task("P1.6", status="pending")])
-            calls, ran = _deferred_rig(M, phase, state, lambda c, o=output: (
-                (3, o) if all(s in c for s in five) else (0, "")))
-            _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-            _caught(M.deferred_run, _step_ctx(stateDir=state))
-            stored = ((M.deferred_held(_step_ctx(stateDir=state))
-                       .get("result") or {}).get("suites") or {})
-            _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-            filed = [f for sc, a, i in calls
-                     if sc == "audit-task.py" and a[:1] == ["finding"]
-                     for f in json.loads(i or "[]")]
-            files = [f.get("file", "") for f in filed]
-            if key == "dfr21":
-                check("dfr21 five suites red together, green alone, the "
-                      "output naming %s: exactly one finding, for that suite "
-                      "alone, and only it charged: %r"
-                      % (named, (files, stored)),
-                      len(filed) == 1
-                      and files[0].split(", ")[0] == named
-                      and not any(s in files[0] for s in five if s != named)
-                      and [s for s in five
-                           if stored.get(s, {}).get("code") != 0] == [named])
-            else:
-                check("dfr22 five suites red together, green alone, the "
-                      "output naming none: exactly one finding, naming the "
-                      "run and every suite of it: %r" % ((filed, stored),),
-                      len(filed) == 1
-                      and files[0].split(", ") == five
-                      and "the run of the deferred suites" in filed[0].get(
-                          "issue", "")
-                      and all(stored.get(s, {}).get("code") == 3
-                              for s in five))
-    finally:
-        shutil.rmtree(state, ignore_errors=True)
-
-
-_INTRO_SUITE = "tests/test_scan.py"
-# The failing run of `_INTRO_SUITE`: one line naming the suite alone, one
-# naming a source beside it - the source is what a commit is asked about.
-_INTRO_FAIL = ("FAIL  tests/test_scan.py:40: assert lint\n"
-               "  src/mod_b.py:12: E501 line too long")
-
-
-def _intro_phase(extra=()):
-    """P1.1 and P1.2 closed, each deferring `_INTRO_SUITE` under its own
-    commit; P1.2 declares a source, a changelog fragment and a record path as
-    well; then `extra` tasks."""
-    a = _deferring_task("P1.1", "R-A", [_INTRO_SUITE])
-    a.update(commit="a" * 40, files=["src/fa.txt"])
-    b = _deferring_task("P1.2", "R-B", [_INTRO_SUITE])
-    b.update(commit="b" * 40, files=["src/fb.txt:3-9", "changelog.d/P1.2.fixed.md",
-                                      "audit-plan.json"])
-    return _step_phase([a, b] + list(extra))
-
-
-def _intro_rig(M, phase, state, touched, green=None):
-    """`_deferred_rig` over `phase` with `_INTRO_SUITE` failing as
-    `_INTRO_FAIL` until `green["now"]` is set, each commit's diff of a path
-    read off `touched` (`{(sha, path): hunks}`, none elsewhere), and every
-    finding the drive files written onto the phase review with an id."""
-    green = green if green is not None else {"now": False}
-    calls, ran = _deferred_rig(M, phase, state, lambda c: (
-        (1, _INTRO_FAIL) if _INTRO_SUITE in c and not green["now"]
-        else (0, "")))
-    asked = []
-
-    def hunks(ctx, sha, path, cache=None):
-        asked.append((sha, path))
-        return (touched.get((sha, path), []), []), None
-    M.commit_hunks = hunks
-    # The rig's sources are on no disk: every path of the right shape is one.
-    M.repo_has_path = lambda ctx, path: True
-    _file_findings_onto(M, phase)
-    return calls, ran, asked
-
-
-def _file_findings_onto(M, phase):
-    """`M.run_verb` writing every finding the drive files onto `phase`'s
-    review with an id, as `audit-task.py finding` would."""
-    recording = M.run_verb
-
-    def filing(ctx, script, args, stdin=None, record=False):
-        if script == "audit-task.py" and (args or [""])[0] == "finding":
-            held = phase["review"]["findings"]
-            held.extend(dict(f, id="P1-R%d" % (len(held) + i + 1))
-                        for i, f in enumerate(json.loads(stdin)))
-        return recording(ctx, script, args, stdin=stdin, record=record)
-    M.run_verb = filing
-
-
-def _intro_red(M, phase, state):
-    """Drive `phase` to the deferred-red decision: the launch, the run, the
-    fold - its plan named where the record paths are read from. The rendered
-    decision and the computed one."""
-    _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-    _caught(M.deferred_run, _step_ctx(stateDir=state))
-    asked = _drive_text(_caught(M.drive_phase, _step_ctx(
-        stateDir=state, manifest="/nowhere/audit-plan.json"), phase))
-    return asked, _computed(M)
-
-
-def _deferred_introducer_units(check):
-    """A deferred red is charged to the closed task whose commit touched a
-    path a failing line names, its finding names the cause, and `queued` takes
-    a task already in the phase as the fix."""
-    state = tempfile.mkdtemp(prefix="dfi-")
-    try:
-        # INTRODUCER: P1.1 and P1.2 both deferred the suite; only P1.2's commit
-        # touched src/mod_b.py, which the failing line names.
-        M, _w = _unit_driver("drive_phase_deferred_introducer")
-        phase = _intro_phase([_step_task("P1.3", status="pending")])
-        calls, _ran, looked = _intro_rig(
-            M, phase, state, {("b" * 40, "src/mod_b.py"): [(10, 14)]})
-        asked, computed = _intro_red(M, phase, state)
-        check("dfi1 two tasks deferred the red suite and only P1.2's commit "
-              "touched the source its failing line names: deferred-red is "
-              "asked of P1.2, naming it the introducer with that path and line "
-              "as the basis, and P1.1 only as a deferrer: %r"
-              % ((asked, computed, looked),),
-              asked.startswith("decide deferred-red P1.2: %s introduced by "
-                               "P1.2 (its commit touched src/mod_b.py, named "
-                               "by the failing line 'src/mod_b.py:12: E501"
-                               % (_INTRO_SUITE,))
-              and "deferred by P1.1, P1.2" in asked
-              and "introduced by P1.1" not in asked
-              and "was not filed" not in asked
-              and computed.get("task") == "P1.2"
-              and computed.get("introducers") == ["P1.2"]
-              and computed.get("owners") == ["P1.2"]
-              and computed.get("deferrers") == ["P1.1", "P1.2"]
-              and ("b" * 40, "src/mod_b.py") in looked)
-
-        # FIX: the finding the red filed names the suite, the source the
-        # failing line names and P1.2's work - not its changelog fragment, not
-        # the plan - and the fix task is added over it, which audit-task scopes
-        # from every path the finding's file names.
-        filed = [json.loads(i) for sc, a, i in calls
-                 if sc == "audit-task.py" and a[:1] == ["finding"]]
-        del calls[:]
-        fixed = _caught(M.deferred_red_answer, _step_ctx(stateDir=state),
-                        _step_plan(phase, _DEFERRED_META), phase, computed,
-                        "fix", "")
-        added = [json.loads(i) for sc, a, i in calls
-                 if sc == "audit-task.py" and a[:1] == ["add"]]
-        task_mod = _loader.load_script("audit-task.py", "audit_task_dfi",
-                                       cache=False)
-        file_ = (filed[0][0] if filed and filed[0] else {}).get("file")
-        scoped = task_mod._finding_paths(file_)
-        check("dfi2 deferred-red answered fix after an introducer was read: the "
-              "finding the fix task is added over names the suite, the source "
-              "the failing line names and P1.2's declared work, its changelog "
-              "fragment and the plan left out - not the suite alone: %r"
-              % ((filed, added, scoped),),
-              fixed is None and len(filed) == 1 and len(filed[0]) == 1
-              and scoped == [_INTRO_SUITE, "src/mod_b.py", "src/fb.txt"]
-              and "introduced by P1.2" in filed[0][0]["issue"]
-              and len(added) == 1
-              and [t.get("fixes") for t in added[0]["tasks"]] == [["P1-R1"]])
-
-        # QUEUED: P1.4 is already queued for the red. Refused first - no --to,
-        # a done task, another phase's task - each writing nothing.
-        M, _w = _unit_driver("drive_phase_deferred_queued")
-        phase = _intro_phase([_step_task("P1.3", status="pending"),
-                              _step_task("P1.4", status="pending")])
-        green = {"now": False}
-        calls, _ran, _looked = _intro_rig(
-            M, phase, state, {("b" * 40, "src/mod_b.py"): [(10, 14)]}, green)
-        _asked, pending = _intro_red(M, phase, state)
-        other = {"id": "P2", "tasks": [_step_task("P2.1", status="pending")]}
-        plan = dict(_step_plan(phase, _DEFERRED_META),
-                    phases=[phase, other])
-        before = json.dumps(M.deferred_held(_step_ctx(stateDir=state)),
-                            sort_keys=True)
-        del calls[:]
-        refusals = [_caught(M.answer_refusal, _step_ctx(stateDir=state),
-                            pending, "queued", "", ())]
-        for target in ("P1.1", "P2.1", "P9.9"):
-            ctx_r = _step_ctx(stateDir=state, carryTo=target)
-            refusals.append(
-                _caught(M.answer_refusal, ctx_r, pending, "queued", "", ())
-                or _caught(M.queued_target_refusal, ctx_r, plan, phase,
-                           "queued"))
-            refusals.append(_caught(M.deferred_red_answer, ctx_r, plan, phase,
-                                    pending, "queued", ""))
-        after = json.dumps(M.deferred_held(_step_ctx(stateDir=state)),
-                           sort_keys=True)
-        check("dfi3 queued with no --to, naming a done task, a task of another "
-              "phase or no task: each is refused and nothing is written: %r"
-              % ((refusals, calls),),
-              "--answer queued needs --to" in str(refusals[0])
-              and "P1.1 is done" in str(refusals[1])
-              and "another phase" in str(refusals[3])
-              and "names no task" in str(refusals[5])
-              and all(isinstance(r, tuple) and r[0] == M.E_STOPPED
-                      and "answered queued, and --to" in r[1]
-                      for r in refusals[2::2])
-              and calls == [] and before == after)
-
-        ctx_q = _step_ctx(stateDir=state, carryTo="P1.4")
-        accepted = (_caught(M.answer_refusal, ctx_q, pending, "queued", "", ())
-                    or _caught(M.queued_target_refusal, ctx_q, plan, phase,
-                               "queued"))
-        answered = _caught(M.deferred_red_answer, ctx_q, plan, phase, pending,
-                           "queued", "")
-        wrote = list(calls)
-        first = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
-                                    phase))
-        # P1.4 lands; the run after it is green at the new head.
-        phase["tasks"][3].update(status="done", commit="e" * 40)
-        M.git_head = lambda ctx: "f" * 40
-        green["now"] = True
-        del calls[:]
-        relaunched = _drive_text(_caught(M.drive_phase,
-                                         _step_ctx(stateDir=state), phase))
-        _caught(M.deferred_run, _step_ctx(stateDir=state))
-        gctx = _step_ctx(stateDir=state)
-        went = _drive_text(_caught(M.drive_phase, gctx, phase))
-        resolved = [a for sc, a, _i in calls
-                    if sc == "audit-task.py" and a[:1] == ["resolve-finding"]]
-        check("dfi4 queued --to P1.4, a pending task of the phase: no task is "
-              "added and none blocked, P1.4 starts next ahead of P1.3, and once "
-              "it is done and the deferred run after it is green the finding "
-              "is resolved with P1.4 as its fix task: %r"
-              % ((accepted, answered, wrote, first, relaunched, went,
-                  resolved, gctx["did"]),),
-              accepted is None and answered is None
-              and not any(sc == "audit-task.py" and a[:1] in (["add"], ["block"])
-                          for sc, a, _i in wrote)
-              and first == "start P1.4"
-              and relaunched.startswith("dispatch drive-phase.py deferred-run")
-              and went == "start P1.3"
-              and len(resolved) == 1
-              and resolved[0][:2] == ["resolve-finding", "P1-R1"]
-              and resolved[0][-2:] == ["--fix-task", "P1.4"])
-
-        # A STOPPED RESOLVE: the run after the queued fix is green, but the
-        # `resolve-finding` verb stops. The record keeps naming the task and
-        # the finding, so the next `next` resolves again instead of leaving
-        # the finding open with nothing saying who fixed it.
-        M, _w = _unit_driver("drive_phase_deferred_queued_stop")
-        phase = _intro_phase([_step_task("P1.3", status="pending"),
-                              _step_task("P1.4", status="pending")])
-        green = {"now": False}
-        calls, _ran, _looked = _intro_rig(
-            M, phase, state, {("b" * 40, "src/mod_b.py"): [(10, 14)]}, green)
-        _asked, pending = _intro_red(M, phase, state)
-        plan = dict(_step_plan(phase, _DEFERRED_META))
-        ctx_q = _step_ctx(stateDir=state, carryTo="P1.4")
-        _caught(M.deferred_red_answer, ctx_q, plan, phase, pending, "queued", "")
-        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-        phase["tasks"][3].update(status="done", commit="e" * 40)
-        M.git_head = lambda ctx: "f" * 40
-        green["now"] = True
-        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-        _caught(M.deferred_run, _step_ctx(stateDir=state))
-        working = M.run_verb
-        refusing = {"on": True}
-
-        def stopping(ctx, script, args, stdin=None, record=False):
-            if script == "audit-task.py" and (args or [""])[0] == "resolve-finding" \
-                    and refusing["on"]:
-                calls.append((script, list(args), stdin))
-                return 1, "", "resolve-finding: refused"
-            return working(ctx, script, args, stdin=stdin, record=record)
-        M.run_verb = stopping
-
-        def resolves():
-            return [a for sc, a, _i in calls
-                    if sc == "audit-task.py" and a[:1] == ["resolve-finding"]]
-        del calls[:]
-        stopped = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
-                                      phase))
-        kept = M.deferred_held(_step_ctx(stateDir=state)).get(M.QUEUED_FIX_KEY)
-        refusing["on"] = False
-        again = _drive_text(_caught(M.drive_phase, _step_ctx(stateDir=state),
-                                    phase))
-        dropped = M.QUEUED_FIX_KEY not in M.deferred_held(
-            _step_ctx(stateDir=state))
-        after_ok = len(resolves())
-        _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
-        check("dfi6 a stopped resolve-finding after a green run keeps the "
-              "queued fix on the record, the next drive resolves it again with "
-              "the same fix task, and only then is it dropped - and not "
-              "resolved a third time: %r"
-              % ((stopped, kept, again, dropped, resolves()),),
-              kept == {"task": "P1.4", "findings": ["P1-R1"]}
-              and "start P1.3" not in stopped
-              and again == "start P1.3"
-              and dropped
-              and after_ok == 2
-              and len(resolves()) == 2
-              and all(r[:2] == ["resolve-finding", "P1-R1"]
-                      and r[-2:] == ["--fix-task", "P1.4"] for r in resolves()))
-
-        # THE ALLOW CASE: the failing line names a path no closed task's commit
-        # touched - the red stays on the tasks that deferred it, and the words
-        # say the introducer could not be read and why.
-        M, _w = _unit_driver("drive_phase_deferred_no_introducer")
-        phase = _intro_phase([_step_task("P1.3", status="pending")])
-        calls, _ran, looked = _intro_rig(M, phase, state, {})
-        asked, computed = _intro_red(M, phase, state)
-        check("dfi5 THE ALLOW CASE: no closed task's commit touched a path the "
-              "failing lines name - deferred-red is asked of the first task "
-              "that deferred the suite, charged to both deferrers, and says the "
-              "introducer could not be read and why: %r" % ((asked, computed),),
-              asked.startswith("decide deferred-red P1.1: %s deferred by P1.1, "
-                               "P1.2; the introducer could not be read: no "
-                               "commit of P1.1, P1.2 touches" % (_INTRO_SUITE,))
-              and computed.get("introducers") == []
-              and computed.get("owners") == ["P1.1", "P1.2"]
-              and len(looked) == 4)
-
-        # TABLE IN PROSE: a registry lint names the table it wants only in
-        # words; the tree's one file assigning that constant joins the scope.
-        repo = os.path.join(state, "tree")
-        os.makedirs(os.path.join(repo, "tools", "lints"))
-        os.makedirs(os.path.join(repo, "tests"))
-        for rel, body in (("tools/lints/_deps.py",
-                           "OTHER_WRITERS = (\n    'a.py',\n)\n"),
-                          ("tests/test__deps.py", "OTHER = OTHER_WRITERS\n")):
-            with open(os.path.join(repo, rel), "w", encoding="utf-8") as fh:
-                fh.write(body)
-        _harness.git(repo, "init", "-q")
-        _harness.git(repo, "add", "-A")
-        deps = "tests/test__deps.py"
-
-        def table_finding(tail):
-            seed = {"head": _DEFERRED_HEAD, "failing": {deps: ["P1.1"]},
-                    "records": {"P1.1": "R-A"}, "tails": {deps: tail}}
-            intro = M.deferred_introducers(
-                _step_ctx(project=repo, gitRoot=repo, stateDir=state),
-                _step_phase([]), seed)
-            return intro[deps], M.deferred_findings(dict(seed,
-                                                         introducers=intro))
-        named_line = ("FAIL  %s: dw3 a writer the table does not list: add "
-                      "an OTHER_WRITERS row" % (deps,))
-        mine, filed = table_finding(named_line)
-        check("dfi8 a failing line naming the table constant OTHER_WRITERS, "
-              "which only tools/lints/_deps.py assigns: the fix finding's "
-              "files are the suite and that file, and the scope record names "
-              "the failing line that put it there: %r" % ((mine, filed),),
-              len(filed) == 1
-              and filed[0]["file"] == "%s, tools/lints/_deps.py" % (deps,)
-              and mine["text"] == [{"path": "tools/lints/_deps.py",
-                                    "line": named_line,
-                                    "by": "OTHER_WRITERS"}]
-              and filed[0]["issue"].count("tools/lints/_deps.py is in scope "
-                                          "because the failing line") == 1)
-
-        quiet_line = ("FAIL  %s: dw3 a writer the table does not list: add "
-                      "a NO_SUCH_TABLE row in the registry" % (deps,))
-        mine, filed = table_finding(quiet_line)
-        check("dfi9 THE QUIET TWIN: a failing line naming no path and no "
-              "constant the tree assigns adds nothing - the finding's file is "
-              "the suite alone: %r" % ((mine, filed),),
-              len(filed) == 1 and filed[0]["file"] == deps
-              and mine.get("text", []) == []
-              and "is in scope because" not in filed[0]["issue"])
-
-        # A PASS LINE QUOTING A LIST: a passing case prints the paths it
-        # checked as a list, and no fragment of it joins the scope. The twin,
-        # a failing line citing a path of the tree in the same list shape,
-        # scopes that path with its quote and bracket stripped, and leaves out
-        # the listed name the tree does not have.
-        M, _w = _unit_driver("drive_phase_deferred_listed_paths")
-        listed = "FAIL  %s: exit 1\nPASS dw1 prints [\"a.py:4\", \"a.js:4\"]\n" \
-            % (deps,)
-        mine, filed = table_finding(listed)
-        check("dfi16 a red whose tail has a PASS line printing [\"a.py:4\", "
-              "\"a.js:4\"]: the finding names the suite and no fragment: %r"
-              % ((mine, filed),),
-              len(filed) == 1 and filed[0]["file"] == deps
-              and mine["named"] == [])
-        cited = ("FAIL dw3 prints [\"tools/lints/_deps.py:4\", \"a.js:4\"]\n")
-        mine, filed = table_finding(cited)
-        check("dfi17 THE TWIN: a FAIL line citing [\"tools/lints/_deps.py:4\", "
-              "\"a.js:4\"] names tools/lints/_deps.py, stripped, and not a.js, "
-              "which the tree does not have: %r" % ((mine, filed),),
-              len(filed) == 1
-              and filed[0]["file"] == "%s, tools/lints/_deps.py" % (deps,)
-              and mine["named"] == ["tools/lints/_deps.py"])
-
-        # A REFUSED FILING IS A DECISION: `finding` refuses the red's findings;
-        # deferred-red is still asked, saying so, and `fix` files the finding
-        # with the suite alone as its file and adds the fix task over it.
-        refused_state = tempfile.mkdtemp(prefix="dfi-refused-")
-        try:
-            M, _w = _unit_driver("drive_phase_deferred_refused_filing")
-            phase = _intro_phase([_step_task("P1.3", status="pending")])
-            calls, _ran, _looked = _intro_rig(
-                M, phase, refused_state,
-                {("b" * 40, "src/mod_b.py"): [(10, 14)]})
-            refuse = {"on": True}
-            filing = M.run_verb
-
-            def refusing(ctx, script, args, stdin=None, record=False):
-                if refuse["on"] and script == "audit-task.py" \
-                        and (args or [""])[0] == "finding":
-                    return 1, "", "finding: a file names no path of the tree"
-                return filing(ctx, script, args, stdin=stdin, record=record)
-            M.run_verb = refusing
-            asked, computed = _intro_red(M, phase, refused_state)
-            again = _drive_text(_caught(M.drive_phase, _step_ctx(
-                stateDir=refused_state, manifest="/nowhere/audit-plan.json"),
-                phase))
-            check("dfi18 a refused filing yields the deferred-red decision "
-                  "naming the refusal, not a stop, and the next step asks it "
-                  "again rather than stopping: %r" % ((asked, again, computed),),
-                  asked.startswith("decide deferred-red P1.2:")
-                  and asked.count("its finding was not filed") == 1
-                  and "a file names no path of the tree" in asked
-                  and again.startswith("decide deferred-red P1.2:")
-                  and computed.get("findings") == []
-                  and bool(computed.get("refused")))
-            refuse["on"] = False
-            del calls[:]
-            fixed = _caught(M.deferred_red_answer,
-                            _step_ctx(stateDir=refused_state),
-                            _step_plan(phase, _DEFERRED_META), phase, computed,
-                            "fix", "")
-            filed = [json.loads(i) for sc, a, i in calls
-                     if sc == "audit-task.py" and a[:1] == ["finding"]]
-            added = [json.loads(i) for sc, a, i in calls
-                     if sc == "audit-task.py" and a[:1] == ["add"]]
-            check("dfi19 deferred-red answered fix over a refused filing: the "
-                  "finding is filed with the suite alone as its file and one "
-                  "fix task is added: %r" % ((fixed, filed, added),),
-                  fixed is None and len(filed) == 1 and len(filed[0]) == 1
-                  and filed[0][0]["file"] == _INTRO_SUITE and len(added) == 1)
-            said = filed[0][0]["issue"] if filed and filed[0] else ""
-            check("dfi19b THE ISSUE of that filing keeps the introducer the "
-                  "red read (P1.2, its commit touching src/mod_b.py) and "
-                  "never says the introducer could not be read: %r" % (said,),
-                  "introduced by P1.2" in said
-                  and "its commit touched src/mod_b.py" in said
-                  and "could not be read" not in said
-                  and "predates the reading" not in said
-                  and "src/mod_b.py" not in filed[0][0]["file"])
-            # A RED WITH A PROSE-NAMED FILE: the wide filing scopes the file
-            # and says so; the refused-filing fallback keeps the file to the
-            # suites, so its issue must not say that path is in scope.
-            prose = {"head": "c" * 40, "failing": {_INTRO_SUITE: ["P1.1", "P1.2"]},
-                     "introducers": {_INTRO_SUITE: {
-                         "tasks": ["P1.2"],
-                         "basis": {"P1.2": {"path": "src/mod_b.py",
-                                            "line": "src/mod_b.py:12"}},
-                         "text": [{"path": "tools/lints/_deps.py",
-                                   "line": "FAIL dw3 add an OTHER_WRITERS row",
-                                   "by": "OTHER_WRITERS"}]}}}
-            wide = M.deferred_findings(prose)
-            narrow = M.suite_only_findings(prose)
-            check("dfi19c a red whose introducers carry a prose-named file "
-                  "(a `text` entry): the wide filing scopes it and says it is "
-                  "in scope: %r" % (wide,),
-                  len(wide) == 1
-                  and wide[0]["file"] == "%s, tools/lints/_deps.py"
-                  % (_INTRO_SUITE,)
-                  and wide[0]["issue"].count("tools/lints/_deps.py is in scope "
-                                             "because the failing line") == 1)
-            check("dfi19d THE FALLBACK of that red: the file is the suite "
-                  "alone and the issue says no path is in scope, so the two "
-                  "agree, while it keeps the introducer: %r" % (narrow,),
-                  len(narrow) == 1 and narrow[0]["file"] == _INTRO_SUITE
-                  and "is in scope because" not in narrow[0]["issue"]
-                  and "tools/lints/_deps.py" not in narrow[0]["issue"]
-                  and "introduced by P1.2" in narrow[0]["issue"])
-        finally:
-            shutil.rmtree(refused_state, ignore_errors=True)
-
-        # PASS LINES ARE NOT FAILING LINES: the tail is mostly passing cases,
-        # whose labels name paths and constants the failure has nothing to do
-        # with.
-        passing = ("PASS dw1 tools/lints/_deps.py lists every writer\n"
-                   "PASS dw2 OTHER_WRITERS holds no stale row\n")
-        bare_fail = "FAIL dw3 a writer the table does not list\n"
-        only_pass = M.text_named_files(
-            _step_ctx(project=repo, gitRoot=repo, stateDir=state), deps,
-            passing + bare_fail)
-        check("dfi10 PASS lines naming tools/lints/_deps.py and OTHER_WRITERS, "
-              "and a FAIL line naming neither, scope no file: %r"
-              % (only_pass,), only_pass == [])
-        named_fail = "FAIL dw3 a writer the table does not list: OTHER_WRITERS"
-        from_fail = M.text_named_files(
-            _step_ctx(project=repo, gitRoot=repo, stateDir=state), deps,
-            passing + named_fail + "\n")
-        check("dfi11 THE TWIN: the same PASS lines with a FAIL line naming "
-              "OTHER_WRITERS scope tools/lints/_deps.py, by the FAIL line: %r"
-              % (from_fail,),
-              from_fail == [{"path": "tools/lints/_deps.py",
-                             "line": named_fail, "by": "OTHER_WRITERS"}])
-        # A COLOUR-FORCED RUNNER: the FAIL line wrapped in escapes, naming a
-        # repository path, scopes that path; the twin is the same coloured
-        # line saying PASS, which scopes nothing.
-        coloured = "\x1b[31mFAIL\x1b[0m dw6 tools/lints/_deps.py lists a stale row"
-        ansi = M.text_named_files(
-            _step_ctx(project=repo, gitRoot=repo, stateDir=state), deps,
-            passing + coloured + "\n")
-        check("dfi14 a FAIL line in ANSI colour escapes naming "
-              "tools/lints/_deps.py scopes that path, read as the plain "
-              "line: %r" % (ansi,),
-              [(h["path"], h["by"]) for h in ansi]
-              == [("tools/lints/_deps.py", "path")]
-              and ansi[0]["line"].startswith("FAIL dw6 "))
-        green = M.text_named_files(
-            _step_ctx(project=repo, gitRoot=repo, stateDir=state), deps,
-            coloured.replace("FAIL", "PASS") + "\n")
-        check("dfi15 THE TWIN: the same coloured line saying PASS scopes "
-              "nothing: %r" % (green,), green == [])
-
-        # AN ABSOLUTE PATH: a traceback prints the file as the interpreter
-        # opened it; one under the project reads as its relative spelling, one
-        # outside it, or sharing only the project's name as a prefix, names
-        # nothing. The project sits under a directory whose name holds a
-        # space, so the quoted path is read whole rather than split there.
-        repo = os.path.join(state, "s p", "tree")
-        os.makedirs(os.path.join(repo, "tools", "lints"))
-        with open(os.path.join(repo, "tools", "lints", "_deps.py"), "w",
-                  encoding="utf-8") as fh:
-            fh.write("OTHER_WRITERS = ()\n")
-        abs_ctx = _step_ctx(project=repo, gitRoot=repo, stateDir=state)
-
-        def cited(path):
-            return M.failing_line_paths(
-                abs_ctx, deps, 'File "%s", line 5, in f' % path)
-
-        inside_abs = cited(os.path.join(repo, "tools", "lints", "_deps.py"))
-        inside_real = cited(os.path.realpath(
-            os.path.join(repo, "tools", "lints", "_deps.py")))
-        check("dfi20 a traceback line citing tools/lints/_deps.py by its "
-              "absolute path under a project whose path holds a space names "
-              "that file by its project-relative path, as spelled and through "
-              "symlinks resolved: %r" % ((inside_abs, inside_real),),
-              [paths for _l, paths in inside_abs]
-              == [["tools/lints/_deps.py"]]
-              and [paths for _l, paths in inside_real]
-              == [["tools/lints/_deps.py"]])
-        outside_abs = cited(
-            os.path.join(state, "s p", "elsewhere", "tools", "lints", "_deps.py"))
-        sibling_abs = cited(
-            os.path.join(repo + "-copy", "tools", "lints", "_deps.py"))
-        check("dfi21 THE TWIN: an absolute path outside the project, or in a "
-              "directory only sharing its name as a prefix, names no file: %r"
-              % ((outside_abs, sibling_abs),),
-              outside_abs == [] and sibling_abs == [])
-        relative = cited("tools/lints/_deps.py")
-        check("dfi22 THE TWIN: the project-relative spelling still names the "
-              "file: %r" % (relative,),
-              [paths for _l, paths in relative] == [["tools/lints/_deps.py"]])
-
-        # PROJECT IN A SUBDIRECTORY: a constant's file is spelled from the
-        # project, as a plan names it, and one defined outside it adds nothing.
-        outer = os.path.join(state, "outer")
-        app = os.path.join(outer, "app")
-        for rel, body in (("app/tools/lints/_deps.py", "APP_TABLE = ()\n"),
-                          ("app/tests/test__deps.py", "X = APP_TABLE\n"),
-                          ("other/x.py", "OUT_TABLE = ()\n")):
-            os.makedirs(os.path.dirname(os.path.join(outer, rel)),
-                        exist_ok=True)
-            with open(os.path.join(outer, rel), "w", encoding="utf-8") as fh:
-                fh.write(body)
-        _harness.git(outer, "init", "-q")
-        _harness.git(outer, "add", "-A")
-        sub_ctx = _step_ctx(project=app, gitRoot=outer, stateDir=state)
-        in_line = "FAIL dw4 add an APP_TABLE row"
-        inside = M.text_named_files(sub_ctx, deps, in_line)
-        check("dfi12 with the project in app/ of the git root, APP_TABLE "
-              "defined in the project resolves to tools/lints/_deps.py, not "
-              "app/tools/lints/_deps.py: %r" % (inside,),
-              inside == [{"path": "tools/lints/_deps.py", "line": in_line,
-                          "by": "APP_TABLE"}])
-        outside = M.text_named_files(sub_ctx, deps,
-                                     "FAIL dw5 add an OUT_TABLE row")
-        check("dfi13 THE TWIN: OUT_TABLE, defined outside the project, adds "
-              "nothing: %r" % (outside,), outside == [])
-    finally:
-        _harness.remove_tree(state)
-
-
 _NO_OVERLAP = ("[run-test-gate] GATE GREEN: echo\n"
                "NO OVERLAP WITH THIS WORK: the gate ran none of src/f1.txt\n")
 
@@ -33696,7 +32043,6 @@ def _rerun_after_record_cases(check, M):
         _harness.remove_tree(flagdir)
 
 
-
 def _retired_return_cases(check, M):
     """An executor return still declaring `falsifiers` is filed by the real
     submit and filing verb, and the field is never written to the task."""
@@ -33877,8 +32223,6 @@ def _e2e_wave_pair(check, M):
     gone = [t for t in trees if t and os.path.isdir(t)]
     check("wv8 a clean task tree is taken down once its task is closed: %r"
           % (gone,), all(trees) and not gone)
-
-
 
 
 def _ci_clause(detail):
@@ -34359,112 +32703,6 @@ def _ci_by_flag(answers):
                 return said
         return (2, "", "no answer for %r" % (args,))
     return answer
-
-
-def _ci_deferred_rig(name, held, tasks, preflight=None, status=(0, "", "")):
-    """A driver under `ci.cadence` every close, nothing left out, whose
-    phase holds `tasks` and whose deferred record is `held`: task P1.1's
-    deferred record is run `r1`, owed until `checked` names it. `preflight`
-    is `ci.preflight`, `status` what `audit-status.py` answers. -> (M, ctx,
-    phase, dispatches, verb calls)."""
-    M, _w = _unit_driver(name)
-    phase = dict(_CI_PHASE, tasks=tasks)
-    _ci_seat(M, {"sha": None, "closes": 1}, phase)
-    M.git_head = lambda ctx: _HEAD_B
-    M.deferred_held = lambda ctx: held
-
-    def owed(phase_, checked):
-        records = {} if (checked or {}).get("P1.1") == "r1" else {"P1.1": "r1"}
-        return {"records": records, "suites": [], "by": {}, "widen": []}
-    M.deferred_owed = owed
-
-    def put(ctx, change, what):
-        change(held)
-    M.put_deferred = put
-    dispatches = []
-    M.ci_dispatch = lambda ctx, phase_, cadence: dispatches.append(
-        M.git_head(ctx)) or True
-    M.run_verb, verbs = _verb_rig({"audit-status.py": status})
-    ci = {"cadence": {"closes": 1}}
-    if preflight is not None:
-        ci["preflight"] = preflight
-    ctx = _unit_ctx(config={"ci": ci})
-    return M, ctx, phase, dispatches, verbs
-
-
-_CI_DONE = {"id": "P1.1", "status": "done", "blockedBy": []}
-_CI_READY = {"id": "P1.2", "status": "pending", "blockedBy": []}
-_CI_LAUNCH = {"owners": {"tests/test_x.py": ["P1.1"]}, "records": {"P1.1": "r1"},
-              "head": _HEAD_B, "token": "t1"}
-
-
-def _ci_deferred_settle_cases(check):
-    """A cadence dispatch waits for the head's deferred suites to run green,
-    never goes out over a red deferred run, and runs `ci.preflight` first."""
-    # Unsettled, a task ready: the close does not dispatch, the green fold does.
-    M, ctx, phase, sent, _v = _ci_deferred_rig(
-        "drive_phase_cid1", {}, [dict(_CI_DONE), dict(_CI_READY)])
-    said = _caught(M.ci_after_close, ctx, phase, {"id": "P1.1"})
-    at_close = list(sent)
-    folded = _caught(M.fold_deferred, ctx, {"phases": [phase]}, phase,
-                     dict(_CI_LAUNCH), {"suites": {"tests/test_x.py": {"code": 0}}})
-    check("cds1 a close with the head's deferred suites unsettled dispatches "
-          "nothing and says why, and the fold of their green run at that head "
-          "dispatches it: %r" % ((said, at_close, folded, sent, ctx["did"]),),
-          said is None and at_close == [] and folded is None
-          and sent == [_HEAD_B]
-          and sum("have not run green" in d for d in ctx["did"]) == 1)
-    # Twin: already settled at the close - dispatched there, once.
-    M, ctx, phase, sent, _v = _ci_deferred_rig(
-        "drive_phase_cid2", {"checked": {"P1.1": "r1"}},
-        [dict(_CI_DONE), dict(_CI_READY)])
-    said = _caught(M.ci_after_close, ctx, phase, {"id": "P1.1"})
-    check("cds2 a close whose deferred suites already ran green at the head "
-          "dispatches at that close: %r" % ((said, sent, ctx["did"]),),
-          said is None and sent == [_HEAD_B])
-    # A red deferred run holds the dispatch, settled records or not.
-    M, ctx, phase, sent, _v = _ci_deferred_rig(
-        "drive_phase_cid3", {"checked": {"P1.1": "r1"}, "red": {
-            "head": _HEAD_B, "failing": {"tests/test_x.py": ["P1.1"]}}},
-        [dict(_CI_DONE), dict(_CI_READY)])
-    said = _caught(M.ci_after_close, ctx, phase, {"id": "P1.1"})
-    check("cds3 no dispatch while the phase's deferred run is red, and the "
-          "did-line names its failing suite: %r" % ((said, sent, ctx["did"]),),
-          said is None and sent == []
-          and sum("deferred run is red" in d and "tests/test_x.py" in d
-                  for d in ctx["did"]) == 1)
-    # No task ready: the deferred run is not owed, so the close dispatches and
-    # says the suites are unsettled.
-    M, ctx, phase, sent, _v = _ci_deferred_rig(
-        "drive_phase_cid4", {}, [dict(_CI_DONE)])
-    said = _caught(M.ci_after_close, ctx, phase, {"id": "P1.1"})
-    check("cds4 with no task ready the close dispatches over unsettled "
-          "deferred suites and says so: %r" % ((said, sent, ctx["did"]),),
-          said is None and sent == [_HEAD_B]
-          and sum("unsettled deferred suites" in d for d in ctx["did"]) == 1)
-    # A failing preflight stops with the gate's words and dispatches nothing.
-    M, ctx, phase, sent, verbs = _ci_deferred_rig(
-        "drive_phase_cid5", {"checked": {"P1.1": "r1"}},
-        [dict(_CI_DONE), dict(_CI_READY)],
-        preflight=["invalid", "open-high-bugs"],
-        status=(1, "[audit-status] GATE FAIL: open-high-bugs (BUG-9)\n", ""))
-    said = _caught(M.ci_after_close, ctx, phase, {"id": "P1.1"})
-    asked = [a for s_, a, _i in verbs if s_ == "audit-status.py"]
-    check("cds5 a ci.preflight condition that fails stops with the gate's "
-          "reason and dispatches nothing: %r" % ((said, sent, asked),),
-          isinstance(said, tuple) and said[0] == M.E_STOPPED
-          and "open-high-bugs (BUG-9)" in said[1] and sent == []
-          and asked == [["audit-plan.json", "--gate", "--ci-job", "--fail-on",
-                         "invalid,open-high-bugs"]])
-    # Twin: the same preflight passing dispatches.
-    M, ctx, phase, sent, verbs = _ci_deferred_rig(
-        "drive_phase_cid6", {"checked": {"P1.1": "r1"}},
-        [dict(_CI_DONE), dict(_CI_READY)],
-        preflight=["invalid", "open-high-bugs"])
-    said = _caught(M.ci_after_close, ctx, phase, {"id": "P1.1"})
-    check("cds6 a passing ci.preflight lets the dispatch go out: %r"
-          % ((said, sent),), said is None and sent == [_HEAD_B]
-          and sum(s_ == "audit-status.py" for s_, _a, _i in verbs) == 1)
 
 
 def _ci_no_dead_end_units(check, M):
@@ -35642,10 +33880,6 @@ def _adopt_units(check):
           and said_n[0].startswith("tree: not known"))
 
 
-
-
-
-
 def _offered_of(text):
     """The answers the `--answer a|b|c` word of a decision's text offers."""
     found = re.search(r"--answer ([a-z-]+(?:\|[a-z-]+)*)", text or "")
@@ -36706,8 +34940,6 @@ def _rf_leave(check):
     `signoff --accept-open`), so `--answer leave` answers nothing there."""
 
 
-
-
 def _rf_offer_agrees(check):
     """The triage offers `fix` for a finding exactly when `--answer fix` takes
     it: a finding naming a fix task that never landed is offered `leave`, and
@@ -37143,8 +35375,6 @@ def _tm_window(M, root, mpath):
     before = int(time.time())
     said = _signal_raw(M, root, mpath)
     return (before, int(time.time())), said
-
-
 
 
 def _timing_background_cases(check):
@@ -39492,7 +37722,6 @@ def _lm_drive(M, label, lose, last="triage-again", refusals=None,
     return seen, sorted(keyed)
 
 
-
 def _lost_marks_cases(check):
     """(lm) Every per-task fact a start keeps is read off the plan, git and the
     drive's records beside its dispatches: with the drive's state file deleted
@@ -40646,8 +38875,7 @@ def _launch_evidence_cases(check):
             got = M.wait_said(ctx, "P1.1-0h5", "r.jsonl", review_argv, step, _LE_AT)
             check("le7 %s reads the launch evidence too: %r" % (step, got["lines"]),
                   "started (pid %d" % (os.getpid(),) in "\n".join(got["lines"]))
-        # The base wait reads its mark, the gate's the pid its launch recorded,
-        # and the deferred run's mark holds none.
+        # The base wait reads its mark, the gate's the pid its launch recorded.
         child = subprocess.Popen([sys.executable, "-c",
                                   "import time; time.sleep(60)"])
         try:
@@ -40659,22 +38887,19 @@ def _launch_evidence_cases(check):
             gate = [M.gate_wait_said(ctx, "P1.1", _LE_AT, ["x"], launched=mark)
                     for mark in ({M.GATE_RUN_PID: child.pid},
                                  {M.GATE_RUN_PID: gone}, {})]
-            deferred = M.deferred_wait_said(ctx, {"at": _LE_AT})
         finally:
             child.kill()
             child.wait()
         say = lambda said: "\n".join(said["lines"])               # noqa: E731
-        check("le8 the base, gate and deferred waits say started, not started, "
+        check("le8 the base and gate waits say started, not started, "
               "cannot tell or not observed from what their launch left: %r"
-              % ([say(b) for b in base + gate] + [say(deferred)],),
+              % ([say(b) for b in base + gate],),
               "not started" in say(base[0]) and "started (pid %d" % (child.pid,)
               in say(base[1]) and "not observed" in say(base[2])
               and "started (pid %d" % (child.pid,) in say(gate[0])
-              and "cannot tell" in say(gate[1]) and "not observed" in say(gate[2])
-              and "not observed" in say(deferred)
-              and "wait for the" not in deferred["signal"]["next"])
+              and "cannot tell" in say(gate[1]) and "not observed" in say(gate[2]))
         sizes = [len(M.render(ctx, 0, x).encode("utf-8"))
-                 for x in [said, live, dead, unreadable, deferred] + base + gate]
+                 for x in [said, live, dead, unreadable] + base + gate]
         check("le9 every wait stays inside SESSION_PRINT_BYTES with the launch "
               "line: %r" % (sizes,), max(sizes) <= M.SESSION_PRINT_BYTES)
         # A gate's or a base's wait whose launch nothing saw begin prints the
@@ -40831,13 +39056,14 @@ def _fix_base_red_cases(check):
         check("frb5 a finding whose fixTask names the task is its fix too: %r"
               % ([f["id"] for f in theirs],),
               [f["id"] for f in theirs] == ["P1-R2"])
-        phase[M.DRIVE_KEY] = {M.DEFERRED_RUN_KEY: {"red": {
-            "findings": ["P1-R2"], M.QUEUED_KEY: "P1.2"}}}
+        phase[M.DRIVE_KEY] = {"deferredRun": {"red": {
+            "findings": ["P1-R2"], "queued": "P1.2"}}}
         queued = [f["id"] for f in M.fixed_findings(phase, fix)]
         phase.pop(M.DRIVE_KEY)
-        check("frb6 a task a queued answer named is the fix of the deferred "
-              "red's findings as well as of its own: %r" % (queued,),
-              queued == ["P1-R1", "P1-R2"])
+        check("frb6 a drive record left by the retired deferred run, naming the "
+              "task as a queued fix, makes it the fix of nothing more than its "
+              "own findings: %r" % (queued,),
+              queued == ["P1-R1"])
     finally:
         shutil.rmtree(state, ignore_errors=True)
 
@@ -41878,8 +40104,7 @@ STAGES = (("rwt-block", "_resource_wait_cases"),
           ("frb-block", "_fix_base_red_cases"),
           ("cid-block", "_comment_id_cases"),
           ("dh-block", "_diff_header_cases"),
-          ("cis-block", "_comment_scope_cases"),
-          ("cds-block", "_ci_deferred_settle_cases"))
+          ("cis-block", "_comment_scope_cases"))
 
 
 def _ewr_no_json_cases(check):
@@ -43802,10 +42027,6 @@ def _file_slice(root, mpath, brief_text, entries_for=None, finding=True):
     if shown:
         argv += ["--shown", shown.group(1)]
     return _verb(root, DRIVER, argv, stdin=json.dumps(body))
-
-
-
-
 
 
 def _base_red_drive_cases(check):
@@ -49880,8 +48101,6 @@ def _task_tree_cases(check, M):
           "stopped on the path as a glob, nothing filed: %r" % (no_tree,),
           no_tree[0] != M.E_OK and "glob character" in no_tree[1]
           and "reviewer return filed" not in no_tree[1])
-
-
 
 
 def _bts_base_in(M, setup, verb_answer, cut=None, seen=None, **run):

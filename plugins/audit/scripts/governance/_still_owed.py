@@ -3,8 +3,8 @@
 Whether a claim recorded earlier is still owed, asked before a paid dispatch
 acts on it: one pure verdict over facts the caller gathered.
 
-A hand-back, a fix task, a CI dispatch, a task gate, a deferred result's fold
-and a session hand-out each act on something recorded at an earlier head. Each
+A hand-back, a fix task, a CI dispatch, a task gate and a session hand-out
+each act on something recorded at an earlier head. Each
 kind has one function here; `still_owed(kind, facts)` is the entry and answers
 `(verdict, basis)` - the verdict one of `OWED`, `NOT_OWED`, `INCONCLUSIVE`, the
 basis one sentence naming the fact that decided. The arms of a kind are tried
@@ -36,8 +36,6 @@ THE FACTS, per kind (a plain dict):
 - `ci`: `head_identity` - the head's code identity; `graded` - a list of
   `{"identity", "conclusion"}` CI already gave; `open_reds` - the identities a
   red conclusion of the code (not the runner's own) holds open.
-- `deferred-result`: `result_identity`, `launch_identity` - the head identity
-  the result was taken at and the one its launch named.
 - `handout`: `status_takes_session` - the task's status still takes a session;
   `start_current` - the start the hand-out names is the task's current one;
   `superseded` - a later launch replaced it; `phase_level` - it is a phase-level
@@ -175,17 +173,6 @@ def _ci(facts):
     return OWED, "CI has not graded code identity %s" % (head,)
 
 
-def _deferred_result(facts):
-    got, launched = facts.get("result_identity"), facts.get("launch_identity")
-    if got and launched and got == launched:
-        return OWED, ("the result was taken at the launch's head identity %s"
-                      % (got,))
-    if got and launched:
-        return INCONCLUSIVE, ("the result's head identity %s is not the launch's %s"
-                              % (got, launched))
-    return INCONCLUSIVE, "the result's or the launch's head identity is unknown"
-
-
 def _handout(facts):
     if facts.get("superseded") is True:
         return NOT_OWED, "a later launch superseded the hand-out"
@@ -216,7 +203,6 @@ KINDS = {
     "fix-task": _fix_task,
     "gate": _gate,
     "ci": _ci,
-    "deferred-result": _deferred_result,
     "handout": _handout,
 }
 

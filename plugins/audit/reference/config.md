@@ -22,16 +22,9 @@ done. `ci.cadence` asks earlier.
 - `ci.cadence` absent: the driver makes no CI call at all, as before the key
   existed.
 
-When a due dispatch goes out:
-
-- at the close that makes it due, when every done task's deferred suites have
-  already run green at the head (the deferred record's `checked` covers them);
-- otherwise not at that close: the deferred run the next step owes takes those
-  suites first, and the step that folds its green result dispatches;
-- never while the phase's deferred run is red - the did-line names its failing
-  suites, and the green run that clears it dispatches;
-- at the close itself when no task is ready, since the deferred run is then not
-  owed before sign-off and would never settle; a did-line says so.
+A due dispatch goes out at the close that makes it due. The suites a task gate
+deferred to the phase gate do not hold it: nothing runs them before sign-off, and
+CI runs every suite anyway.
 
 `ci.preflight`, when set, is a list of `audit-status --fail-on` conditions -
 the ones the project's CI status step fails on. Before each dispatch the driver

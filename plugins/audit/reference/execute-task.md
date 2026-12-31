@@ -274,11 +274,6 @@ verb writes and refuses, and what the run commands leave behind, is
         wait), the launch is read as cut short - its tree removed, its claim given
         back, nothing killed - and decided as a base nobody can know. The `run:`
         line run again after its run ran measures nothing and names what is open.
-        The suites a task gate deferred to the phase gate have a background pair of
-        their own, `dispatch-deferred` then `wait-deferred`, and a red there is asked
-        as `deferred-red` with the options `fix`, `queued` and `block`; the paragraph headed
-        *What a task gate deferred to the phase gate runs before the next task
-        starts*, below, says what each does.
         Where a decision is
         answered, the drive refuses every answer that spends (`retry` an attempt,
         `resume` a session round, as `ANSWER_SPENDS` prices them) while the start's
@@ -336,33 +331,15 @@ verb writes and refuses, and what the run commands leave behind, is
         goes back to the recorded session (`gate-red-writer`) while a resume round
         is left; with no recorded session, or past the last round, it is the plain
         `gate-red`.
-        **What a task gate deferred to the phase gate runs before the next task starts.**
+        **What a task gate deferred to the phase gate is caught by.**
         A task gate narrowed to the suites its change reaches records the rest as deferred
         (`_evidence_io.DEFERRED_KEY`) - all but the suites one import from the change (a
         changed module's own suite, and its direct importers' while there are few of them),
-        which run in the task's own gate and are never deferred - and a task that turns one of them red would otherwise
-        close green and leave the next task's gate to meet it as `gate-red-base`. So before
-        another task starts, the drive runs the suites the phase's done tasks deferred whose
-        record is not yet checked, at the phase head, in the background:
-        `dispatch-deferred` hands out the `run:` line, which is `drive-phase.py
-        deferred-run <phase>`, and `wait-deferred` waits for the result that run leaves beside
-        its launch on the phase's `drive` record. Green, the records that ran are marked
-        checked and no suite is run again until a task defers it anew. Red, the failing
-        suites are charged to the task whose commit touched a path a failing line names (the
-        tasks whose deferred lists held them only when no commit did, and the decision says
-        why), a finding is filed on the phase review for each, naming those paths, and the
-        drive asks `deferred-red` as `decide-deferred-red`: `fix` adds a fix task for each
-        finding, scoped over the paths it names, started alone and ahead of every other
-        ready task; `queued`, answered with `next --to <task>`, takes a pending or running
-        task of the phase as the fix, adding and blocking nothing; `block` blocks the ready
-        tasks with the reason. A run of all the
-        deferred suites that was killed rather than failed, with every suite green alone,
-        charges no suite and files nothing: it is launched again, and once
-        `DEFERRED_INCONCLUSIVE_BOUND` such runs stand in a row at one head the drive asks
-        `deferred-inconclusive` as `decide-deferred-inconclusive`: `rerun` drops the row and
-        launches again, `block` blocks the ready tasks with the reason. The mechanism and its
-        cases are in `PLUGIN-BUILD-GUIDE.md` under *What a task gate deferred runs before the
-        next task starts*.
+        which run in the task's own gate and are never deferred. Nothing runs them between
+        tasks: the phase gate runs every suite its tasks deferred at sign-off
+        (`deferred_signoff_steps`), and a red there is the phase gate's, decided as any red
+        phase gate is. A suite a task turned red may meet the next task's gate first, which
+        reads it as `gate-red-base`.
         **Under `auto` a reviewer due for the round runs beside this gate, not after it.**
         When `reviewer_due` makes a reviewer due over the held red-first - anything but
         `proved` under every `review.perTask` key, and a `proved` one too under `phase` and
