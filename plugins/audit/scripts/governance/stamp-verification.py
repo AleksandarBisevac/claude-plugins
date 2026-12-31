@@ -4194,6 +4194,14 @@ CODE_KEYED_LEGS = ("task", "task-held", "task-support")
 # by their plan, not their contents: an upgrade under them keeps the key, and a
 # replayed pass of the fix leg is the one replay that turns a red into `proved`.
 UNREPLAYED_LEGS = ("fix",)
+# The opening of the problem a run that was started and then killed at its
+# timeout carries (`_timed_run`). Such a leg is kept as a TIMEOUT under its
+# inputs (`_save_timeout`), every leg alike - a timeout is never a pass - and a
+# later ask over the same inputs that would be given no more seconds is answered
+# with it instead of being run again: the same tree and the same cases timed out
+# with at least that much time already. A deadline spent before the run started
+# ("no time was left") says nothing about the run and is not kept.
+RUN_TIMED_OUT = "the run timed out after "
 # The modules whose code decides what a leg does with its inputs: the isolation,
 # the lay-over and the run live here, the process group's teardown beside it.
 HELPER_MODULES = ("stamp-verification.py", "_proc_group.py")
@@ -4283,6 +4291,8 @@ def _load_leg(store, key):
         return None
     if not isinstance(entry, dict) or entry.get("key") != key:
         return None
+    if isinstance(entry.get("timedOut"), dict):
+        return None
     code, text, copied = entry.get("code"), entry.get("text"), entry.get("copied")
     seconds, at = entry.get("seconds"), entry.get("recordedAt")
     if (isinstance(code, bool) or not isinstance(code, int)
@@ -4300,14 +4310,56 @@ def _load_leg(store, key):
                        "seconds": float(seconds)}}, list(copied)
 
 
+def _load_timeout(store, key, allowed):
+    """The record answering a leg kept under `key` as a timeout
+    (`RUN_TIMED_OUT`), when the run now would be given `allowed` seconds or
+    fewer - no more than the one that timed out had - else None: a miss, and
+    the leg runs. `allowed` None is unknown, so the leg runs."""
+    try:
+        with open(os.path.join(store, key + ".json"), "r",
+                  encoding="utf-8") as fh:
+            entry = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(entry, dict) or entry.get("key") != key \
+            or not isinstance(entry.get("timedOut"), dict):
+        return None
+    timed = entry["timedOut"]
+    given, at = timed.get("given"), entry.get("recordedAt")
+    if isinstance(given, bool) or not isinstance(given, (int, float)) \
+            or not isinstance(at, str) or allowed is None \
+            or isinstance(allowed, bool) or allowed > given:
+        return None
+    return {"code": None, "text": "", "seconds": 0.0,
+            "problem": ("the run timed out after %s s on these same inputs at %s "
+                        "(the same tree and the same cases), and is not run "
+                        "again with %d s or less" % (given, at, int(allowed))),
+            "timedOut": {"key": key, "recordedAt": at, "given": given}}
+
+
+def _save_timeout(store, key, given):
+    """Keep `key` as a leg that timed out after `given` seconds."""
+    _write_entry(store, {"key": key, "timedOut": {"given": given},
+                         "recordedAt": _utc_now()})
+
+
+def _utc_now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime(
+        "%Y-%m-%dT%H:%M:%SZ")
+
+
 def _save_leg(store, key, record, copied):
     """Keep one finished leg under `key`, then drop all but the newest
     `LEG_STORE_KEEP` entries. A keep that fails costs the next proof a run and
     nothing else, so it is not an error."""
-    entry = {"key": key, "code": record["code"], "text": record["text"],
-             "seconds": record["seconds"], "copied": list(copied),
-             "recordedAt": datetime.datetime.now(datetime.timezone.utc).strftime(
-                 "%Y-%m-%dT%H:%M:%SZ")}
+    _write_entry(store, {"key": key, "code": record["code"],
+                         "text": record["text"], "seconds": record["seconds"],
+                         "copied": list(copied), "recordedAt": _utc_now()})
+
+
+def _write_entry(store, entry):
+    """Write `entry` under its key, then keep the newest `LEG_STORE_KEEP`."""
+    key = entry["key"]
     try:
         _mio.atomic_write_text(os.path.join(store, key + ".json"),
                                json.dumps(entry))
@@ -4321,7 +4373,7 @@ def _save_leg(store, key, record, copied):
         pass
 
 
-def reuse_or_run(store, read_inputs, run):
+def reuse_or_run(store, read_inputs, run, allowed=None, passes=True):
     """`(record, copied)` of one leg: the kept one when the inputs `read_inputs()`
     returns hash to a key the `store` holds, else `run()`'s, which is kept under
     that key only when it finished (a code and no problem) AND the inputs read
@@ -4329,20 +4381,33 @@ def reuse_or_run(store, read_inputs, run):
     belongs to neither version. A replayed record carries `reused`: `key`,
     `recordedAt` and the `seconds` the run first cost, and its own `seconds` is
     0.0. `store` None, or inputs None, runs the leg and keeps nothing. A `run()`
-    that answers a record of None (no tree could be built) keeps nothing."""
+    that answers a record of None (no tree could be built) keeps nothing.
+
+    A RUN KILLED AT ITS TIMEOUT is kept as a timeout under the same rule, and
+    answers a later ask whose run would be given `allowed` seconds or fewer
+    (`_load_timeout`); `passes` False keeps and replays only that - the legs
+    whose finished result may not be replayed (`UNREPLAYED_LEGS`)."""
     before = read_inputs() if store else None
     if before is None:
         return run()
     key = leg_key(before)
-    hit = _load_leg(store, key)
+    hit = (_load_leg(store, key) if passes else None) \
+        or _load_timeout(store, key, allowed)
     if hit is not None:
-        return hit
+        return hit if isinstance(hit, tuple) else (hit, [])
     record, copied = run()
-    if record is not None and record.get("problem") is None \
-            and record.get("code") is not None:
+    finished = (record is not None and record.get("problem") is None
+                and record.get("code") is not None)
+    timed_out = (record is not None and record.get("code") is None
+                 and str(record.get("problem") or "").startswith(RUN_TIMED_OUT))
+    if (finished and passes) or timed_out:
         after = read_inputs()
         if after is not None and leg_key(after) == key:
-            _save_leg(store, key, record, copied)
+            if timed_out:
+                _save_timeout(store, key, allowed if allowed is not None
+                              else record.get("seconds"))
+            else:
+                _save_leg(store, key, record, copied)
     return record, copied
 
 
@@ -5062,10 +5127,12 @@ def run_red(args, cmd, out):
         # replay a pass the tree no longer gives - and that pass is what
         # turns a red into `proved`.
         return reuse_or_run(
-            None if tag in UNREPLAYED_LEGS else store,
+            store,
             lambda: leg_inputs(root, where["head"] if where["tried"] else head,
                                tag, cmd, rels, stubs, state["absent"], texts,
-                               deps, env), make)
+                               deps, env), make,
+            allowed=max(0, limit - time.time()),
+            passes=tag not in UNREPLAYED_LEGS)
 
     def leg(tag, rels, limit, stubs=(), texts=None):
         """`made_leg` in the throwaway every leg but the baseline runs in, with

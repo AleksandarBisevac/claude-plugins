@@ -9219,6 +9219,17 @@ every named field is in the key, `lr10` that a second proof of one tree replays 
 task legs and makes the fix run again, `lr13` and `lr14` that the legs a changed test or
 implementation file reaches are the ones that rerun.
 
+**A leg killed at its timeout is kept as a timeout, and is not run again on the same inputs.** A
+run started and then killed when its seconds ran out (its problem opens with `RUN_TIMED_OUT`) is
+kept under its key as a timeout with the seconds it was given - every leg alike, the fix leg
+included, since a timeout is never a pass - and a later ask over the same inputs (the same tree,
+the same narrowed command and so the same cases) whose run would be given no more seconds is
+answered with it at once, its problem saying it timed out on these same inputs and when
+(`_load_timeout`). More seconds, or any changed input, runs the leg. A deadline spent before the run
+started says nothing about the run and is not kept. `lr4t` holds the replayed timeout and both
+reruns, `lr4u` that a leg whose pass is never replayed keeps its timeout and never its pass, `lr4`
+the spent deadline.
+
 **The task leg is keyed on the tests' code, not their bytes.** It runs HEAD's implementation under
 the task's test files, so only their code decides what it prints: for the legs in `CODE_KEYED_LEGS`
 the laid-over files are read by `code_sha` - a Python file's token stream without its `COMMENT`

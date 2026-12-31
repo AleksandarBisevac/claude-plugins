@@ -262,8 +262,8 @@ current. Neither is legacy, and a mutating command does not nudge you off either
   name one run - which is what the promise above says.
 - **`phase.ci` is an additive key**: the phase's newest CI run, written only by
   `full-gate.py --ci-run` (and, for a run not listed or listed and not readable,
-  `--ci-unreported`), which the drive runs at a cadence close, at the green deferred run
-  that settles a held dispatch, and just before the sign-off commit. A record `--ci-unreported` wrote may carry `runId` with a `basis` and no
+  `--ci-unreported`), which the drive runs at a cadence close and just before the
+  sign-off commit. A record `--ci-unreported` wrote may carry `runId` with a `basis` and no
   `conclusion`: the list named the run and reading it failed. A plan without it validates and
   reads exactly as before; absent means no run was recorded - CI is not configured, or the phase
   was never pushed. What is promised is the key's name, that `sha` is the head the run graded
