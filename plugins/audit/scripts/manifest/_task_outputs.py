@@ -236,6 +236,52 @@ def output_problems(patterns):
     return [(p, why) for p, why in graded if why]
 
 
+# --- what every task declares without saying so ----------------------------------
+# A task's own changelog fragment, `changelog.d/<task id>.<kind>.md`: the entry a
+# task writes to describe itself, which no other task can write - its name
+# carries the id. A task never had a reason to list it and kept being stopped
+# for it once written, so it is an `outputs` entry of every task, implicit: the
+# plan gate lets the task write it and the task commit carries it, both through
+# `task_outputs`. One entry per kind, each a literal path: a `*` for the kind
+# would also reach `<task id>.<n>.<kind>.md`, a fragment of another task whose
+# id extends this one. It is not read for whether two tasks overlap (`_wave`):
+# two tasks never name one fragment.
+FRAGMENT_DIR = "changelog.d"
+FRAGMENT_KINDS = ("breaking", "added", "changed", "deprecated", "removed",
+                  "fixed", "security", "documentation", "compatibility")
+
+
+def implicit_outputs(task_id):
+    """The `outputs` entries `task_id` declares without listing them: its own
+    changelog fragment, one per kind. Empty for a task with no id. A
+    character the id holds that an entry reads as a wildcard is bracketed, so
+    each entry names this task's fragment and no other."""
+    if not task_id:
+        return []
+    spelled = "".join("[%s]" % (ch,) if ch in PATTERN_CHARS else ch
+                      for ch in str(task_id))
+    return ["%s/%s.%s.md" % (FRAGMENT_DIR, spelled, kind)
+            for kind in FRAGMENT_KINDS]
+
+
+def is_own_fragment(path, task_id):
+    """Whether `path` is one of `task_id`'s implicit fragment entries."""
+    rel = "/".join(p for p in str(path or "").replace("\\", "/").split("/")
+                   if p not in ("", "."))
+    return bool(task_id) and rel in ["%s/%s.%s.md" % (FRAGMENT_DIR, task_id, kind)
+                                     for kind in FRAGMENT_KINDS]
+
+
+def task_outputs(task):
+    """Every pattern `task` may write through: its honoured `outputs`, then the
+    implicit ones (`implicit_outputs`) - the list the plan gate and the task
+    commit read."""
+    if not isinstance(task, dict):
+        return []
+    own = honoured(task.get("outputs"))
+    return own + [p for p in implicit_outputs(task.get("id")) if p not in own]
+
+
 def honoured(patterns):
     """The entries of `patterns` a reader may act on, in document order.
 

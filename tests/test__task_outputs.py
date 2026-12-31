@@ -29,10 +29,12 @@ WHAT IS PINNED, and why each one is here rather than trusted:
 
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
+import ast
 import os
 import sys
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
+import _output                                     # noqa: E402
 from _output import safe_stdio                     # noqa: E402
 import _task_outputs as M                          # noqa: E402
 import _manifest_vocab as _vocab                   # noqa: E402
@@ -239,6 +241,57 @@ def _cases(check):
           "it rather than reporting it unplaced",
           "_task_outputs" in [m for layer in _deps.LAYERS for m in layer],
           repr([m for layer in _deps.LAYERS for m in layer][:3]))
+    _fragment_cases(check)
+
+
+def _fragment_cases(check):
+    """A task's own changelog fragment is declared without being listed."""
+    own = M.task_outputs({"id": "P1.2"})
+    check("fr1 a task with no outputs declares its own fragment, one entry "
+          "per kind: %r" % (own,),
+          own == ["changelog.d/P1.2.%s.md" % (k,) for k in M.FRAGMENT_KINDS])
+    check("fr2 each implicit entry covers the task's own fragment and NOT a "
+          "fragment of a task whose id extends it (P1.2 vs P1.20, P1.2.1): %r"
+          % ([M.output_covers(p, "changelog.d/P1.20.added.md") for p in own],),
+          any(M.output_covers(p, "changelog.d/P1.2.added.md") for p in own)
+          and not any(M.output_covers(p, "changelog.d/P1.20.added.md")
+                      or M.output_covers(p, "changelog.d/P1.2.1.added.md")
+                      for p in own))
+    listed = M.task_outputs({"id": "P1.2", "outputs": [
+        "docs/**", "changelog.d/P1.2.added.md", "**"]})
+    check("fr3 a listed pattern is kept in its place, a refused one dropped, "
+          "and an implicit entry the task already lists is not repeated: %r"
+          % (listed,),
+          listed[:2] == ["docs/**", "changelog.d/P1.2.added.md"]
+          and "**" not in listed
+          and listed.count("changelog.d/P1.2.added.md") == 1)
+    check("fr4 every implicit entry is one the rule honours, so no reader "
+          "drops it: %r" % ([M.output_pattern_problem(p) for p in own],),
+          M.honoured(own) == own)
+    check("fr5 an id holding a wildcard character is bracketed, so its entry "
+          "names that task alone: %r" % (M.implicit_outputs("P[1]"),),
+          M.output_covers(M.implicit_outputs("P[1]")[1],
+                          "changelog.d/P[1].added.md")
+          and not M.output_covers(M.implicit_outputs("P[1]")[1],
+                                  "changelog.d/P1.added.md"))
+    check("fr6 is_own_fragment names this task's fragment in either "
+          "separator, and neither another task's nor a non-kind",
+          M.is_own_fragment("changelog.d/P1.2.added.md", "P1.2")
+          and M.is_own_fragment("changelog.d\\P1.2.fixed.md", "P1.2")
+          and not M.is_own_fragment("changelog.d/P1.2.1.added.md", "P1.2")
+          and not M.is_own_fragment("changelog.d/P1.2.notes.md", "P1.2")
+          and not M.is_own_fragment("changelog.d/P1.2.added.md", None))
+    check("fr7 no id, no implicit entry", M.task_outputs({"outputs": []}) == []
+          and M.implicit_outputs("") == [])
+    # The release tool owns the kinds; a shipped module cannot import it, so
+    # the two spellings are compared here.
+    path = os.path.join(_output.REPO_ROOT, "tools", "release.py")
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    start = text.index("\nKINDS = (")
+    kinds = ast.literal_eval(text[start + len("\nKINDS = "):text.index(")", start) + 1])
+    check("fr8 FRAGMENT_KINDS is the release tool's KINDS, in its order: %r"
+          % (kinds,), tuple(kinds) == M.FRAGMENT_KINDS)
 
 
 def _selftest():

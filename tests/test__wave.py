@@ -245,8 +245,48 @@ def _overlap_cases(check):
           M.overlap(_t("P1.1"), _t("P1.2", "a.py")) is None)
 
 
+def _r(tid, files, readers):
+    """A ready task whose `files` hold `readers`, each recorded by a dated
+    note with a `reader` key - the record a declared reader leaves."""
+    return dict(_t(tid, *files), notes=[
+        {"at": "2026-01-01T00:00:00Z", "reader": r, "text": "reads it"}
+        for r in readers])
+
+
+def _reader_cases(check):
+    """A file a task declared only as a reader is no file it changes: two
+    tasks reading one file are one wave, and an edit of that file by one is
+    still an overlap with a task that changes it."""
+    both = M.select([_r("P1.1", ["src/a.py", "src/shared.py"], ["src/shared.py"]),
+                     _r("P1.2", ["src/b.py", "src/shared.py"], ["src/shared.py"])], 2)
+    check("wr1 two tasks declaring one file only as a reader are one wave: %r"
+          % (both,), both["wave"] == ["P1.1", "P1.2"] and not both["deferred"])
+    one_edits = M.select([_t("P1.1", "src/a.py", "src/shared.py"),
+                          _r("P1.2", ["src/b.py", "src/shared.py"],
+                             ["src/shared.py"])], 2)
+    check("wr2 a task that changes the file another only reads is one wave "
+          "with it - the change is met at the integration, which compares "
+          "what each tree changed: %r" % (one_edits,),
+          one_edits["wave"] == ["P1.1", "P1.2"])
+    check("wr2b THE TWIN: an ordinary entry of one file in two tasks is still "
+          "an overlap when neither records it as a reader: %r" % (M.select(
+              [_t("P1.1", "src/a.py", "src/shared.py"),
+               _t("P1.2", "src/b.py", "src/shared.py")], 2),),
+          M.select([_t("P1.1", "src/a.py", "src/shared.py"),
+                    _t("P1.2", "src/b.py", "src/shared.py")], 2)["wave"]
+          == ["P1.1"])
+    check("wr3 readers() reads the notes' `reader` keys, bare and once each, "
+          "and nothing else a note holds: %r" % (M.readers(_r(
+              "P1.1", ["a"], ["x.py/", "x.py", "y.py"])),),
+          M.readers(_r("P1.1", ["a"], ["x.py/", "x.py", "y.py"]))
+          == ["x.py", "y.py"]
+          and M.readers({"id": "P1.1", "notes": [{"text": "x.py"}, "y.py"]})
+          == [])
+
+
 def _cases(check):
     _harness.stage(check, "ws", _select_cases)
+    _harness.stage(check, "wr", _reader_cases)
     _harness.stage(check, "wb", _base_red_cases)
     _harness.stage(check, "wo", _overlap_cases)
     _harness.stage(check, "wp", _outputs_cases)
