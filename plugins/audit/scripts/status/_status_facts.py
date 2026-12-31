@@ -1495,25 +1495,39 @@ def phase_timing(summaries, statuses):
 
 
 def timing_rollup(manifest):
-    """`{"tasks": {id: summary}, "phases": {id: aggregate}}` for the tasks that
-    carry a timing record, in plan order; None when no task carries one, so a
-    plan that never recorded a stage has no `timing` key at all."""
-    tasks, phases = {}, {}
+    """`{"tasks": {id: summary}, "phases": {id: aggregate}, "timelines": {id:
+    timeline}, "phaseSteps": {id: summary}}` for the tasks that carry a timing
+    record, in plan order; None when no task carries one, so a plan that never
+    recorded a stage has no `timing` key at all.
+
+    `timelines` is `_task_timing.timeline` of every such task - where each
+    millisecond of its window went, step by step, the rest unattributed - and
+    `phaseSteps` is `_task_timing.phase_steps` over the timelines of a phase's
+    tasks that `phase_timing` sums (done, with a window), or None when it sums
+    none: the median and mean per step, its share of the wall and the overhead
+    ratio over the writer."""
+    tasks, phases, timelines, steps = {}, {}, {}, {}
     for phase in (manifest.get("phases") or []) if isinstance(manifest, dict) else []:
         if not isinstance(phase, dict):
             continue
-        mine, statuses = {}, {}
+        mine, statuses, lines = {}, {}, {}
         for task in phase.get("tasks") or []:
             summary = task_timing(task)
             if summary is not None:
                 mine[str(task.get("id"))] = summary
                 statuses[str(task.get("id"))] = task.get("status")
+                lines[str(task.get("id"))] = _task_timing.timeline(task)
         if mine:
             tasks.update(mine)
+            timelines.update(lines)
             phases[str(phase.get("id"))] = phase_timing(mine, statuses)
+            steps[str(phase.get("id"))] = _task_timing.phase_steps(dict(
+                (tid, line) for tid, line in lines.items()
+                if _left_out(statuses.get(tid), mine[tid]) is None))
     if not tasks:
         return None
-    return {"tasks": tasks, "phases": phases}
+    return {"tasks": tasks, "phases": phases, "timelines": timelines,
+            "phaseSteps": steps}
 
 
 def rollup(manifest, findings, warnings, usage=None, boundary=None,

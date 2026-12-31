@@ -41,6 +41,7 @@ from _output import safe_stdio                     # noqa: E402
 import _report_page as M                           # noqa: E402
 import _fmt                                        # noqa: E402  (where the plural rule lives now)
 import _report_md                                  # noqa: E402  (as _report_page imports it)
+import test__report_md as _report_md_cases         # noqa: E402  (_time_fixture: the one timed plan both renderers read)
 
 
 # --- cases --------------------------------------------------------------------
@@ -544,8 +545,26 @@ def _journal_author_cases(check):
         _harness.remove_tree(tmp)
 
 
+def _time_block_cases(check):
+    plan, summary, bare = _report_md_cases._time_fixture()
+    parts, records = M._time_block(plan, summary)
+    page = "".join(parts)
+    check("rp-t1 the page carries a Time by step section, in the nav, with the "
+          "phase's step table - the unattributed row included - its overhead "
+          "line and the task's split, every value escaped: %r" % (page[:400],),
+          records == [("time-by-step", "Time by step", None, False)]
+          and '<table class="data" data-time="P1">' in page
+          and "<td class=mono>unattributed</td><td class=mono>1</td>"
+              "<td class=mono>3 m 00 s</td>" in page
+          and "overhead (wall - writer) / writer: 1.50" in page
+          and "queued 2 m 00 s, unattributed 3 m 00 s" in page)
+    check("rp-t2 a plan with no timing record has no section and no nav entry",
+          M._time_block(plan, bare) == ([], []))
+
+
 def _selftest():
     def body(check):
+        _time_block_cases(check)
         _cases(check)
         _settled_cases(check)
         _journal_author_cases(check)

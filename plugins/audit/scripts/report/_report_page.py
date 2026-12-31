@@ -946,6 +946,49 @@ def _proposals_block(manifest, show=True):
     return parts, [record]
 
 
+def _time_block(manifest, summary):
+    """Time by step: per phase with finished tasks that have a window, the
+    median and mean held time of each step, its share of the wall, the
+    unattributed row and the overhead ratio over the writer, then each task's
+    split - the rollup's `timing` block as `_report_html.time_by_step_view`
+    reads it, the figures `/audit:status --timeline` prints. Nothing at all
+    for a plan with none, so its report is the one it always was."""
+    view = _report_html.time_by_step_view(manifest, summary)
+    if not view:
+        return [], []
+    record = ("time-by-step", "Time by step", None, False)
+    parts = ['<h2 id="%s">Time by step</h2>' % _anchor(record),
+             '<p class="muted">Each millisecond of a finished task\'s window, '
+             "first start to completion, given to the innermost step covering "
+             "it; what no step covers is unattributed. A step's median and mean "
+             "are over the tasks that recorded it.</p>"]
+    for block in view:
+        steps = block["steps"]
+        trs = "".join("<tr>%s</tr>" % "".join(
+            '<td class=mono>%s</td>' % e(c) for c in row)
+            for row in _report_html.step_rows(steps))
+        parts.append(
+            '<h3>%s <span class="muted">%s, window median %s / mean %s</span></h3>'
+            '<div class="tablewrap"><table class="data" data-time="%s"><thead><tr>'
+            "<th>step</th><th>tasks</th><th>median</th><th>mean</th><th>share</th>"
+            "</tr></thead><tbody>%s</tbody></table></div>"
+            '<p class="muted">%s</p>'
+            % (e(block["id"]), e("%d finished task(s)" % steps["tasks"]),
+               e(_fmt.wall_duration(steps["medianWindowMs"])),
+               e(_fmt.wall_duration(steps["meanWindowMs"])),
+               e(block["id"]), trs, e(_report_html.overhead_text(steps))))
+        rows = "".join(
+            "<tr><td class=mono>%s</td><td class=mono>%s</td><td>%s</td></tr>"
+            % (e(tid), e(_fmt.wall_duration(line["windowMs"])),
+               e(_report_html.task_step_text(line)))
+            for tid, line in block["tasks"])
+        parts.append('<details class="prop"><summary>per task</summary>'
+                     '<div class="tablewrap"><table class="data"><thead><tr>'
+                     "<th>task</th><th>window</th><th>by step</th></tr></thead>"
+                     "<tbody>%s</tbody></table></div></details>" % rows)
+    return parts, [record]
+
+
 def _bugs_block(manifest, summary, evidence=None):
     """The bugs table, or nothing at all when the plan tracks none.
 
@@ -1126,6 +1169,7 @@ def render_html(manifest, summary, basename="audit-report", usage=None,
                           (usage or {}).get("taskAuthors"), evidence,
                           portability),
             _usage_block(usage),
+            _time_block(manifest, summary),
             _bugs_block(own if own is not None else manifest, summary,
                         evidence),
             _proposals_block(manifest, show_proposals),

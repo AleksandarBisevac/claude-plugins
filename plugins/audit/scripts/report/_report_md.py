@@ -60,6 +60,7 @@ import _output  # noqa: E402  (the anchor: install_path, py_files, safe_stdio)
 
 _output.install_path()
 
+import _fmt          # noqa: E402  (wall_duration: a window figure as /audit:status prints it)
 import _report_html   # noqa: E402  (the shared lookups: dates, task index, bug view)
 import _usage_markdown  # noqa: E402  (the Usage section's own Markdown twin)
 
@@ -232,6 +233,24 @@ def render_md(manifest, summary, usage=None, evidence=None, own=None):
             out += ["- %s" % cell(n["line"]) for n in notes] + [""]
     elif pnote:
         out += ["## Ready now", "", "> %s" % cell(pnote), ""]
+    for block in _report_html.time_by_step_view(manifest, summary):
+        steps = block["steps"]
+        out += ["## Time by step — %s" % cell(block["id"]), "",
+                "%d finished task(s), window median %s / mean %s" % (
+                    steps["tasks"], _fmt.wall_duration(
+                        steps["medianWindowMs"]),
+                    _fmt.wall_duration(steps["meanWindowMs"])), "",
+                "| step | tasks | median | mean | share |",
+                "|---|---|---|---|---|"]
+        out += ["| %s |" % " | ".join(cell(c) for c in row)
+                for row in _report_html.step_rows(steps)]
+        out += ["", cell(_report_html.overhead_text(steps)), "",
+                "| task | window | by step |", "|---|---|---|"]
+        out += ["| %s | %s | %s |" % (
+            cell(tid), cell(_fmt.wall_duration(line["windowMs"])),
+            cell(_report_html.task_step_text(line)))
+            for tid, line in block["tasks"]]
+        out.append("")
     usage_md = _usage_md(usage)
     if usage_md:
         out.append(usage_md)

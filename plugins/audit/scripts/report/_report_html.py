@@ -373,6 +373,62 @@ def _timing_cell(task):
     return '<span class="muted">—</span>'
 
 
+# --- time by step ------------------------------------------------------------
+# The report's half of `/audit:status --timeline`: the rollup's `timing` block,
+# read as both renderers read it - the per-step summary of each phase that has
+# finished tasks with a window (`_task_timing.phase_steps`), and each of those
+# tasks' timeline (`_task_timing.timeline`). A plan whose phases sum no window
+# has no section, so an older plan's report is byte for byte what it was.
+UNATTRIBUTED_STEP = "unattributed"
+
+
+def time_by_step_view(manifest, summary):
+    """`[{"id", "steps", "tasks"}]` - per phase with a per-step summary, in plan
+    order: the summary, then `(task id, timeline)` for each of its tasks the
+    summary counted, in plan order. [] when no phase has one."""
+    timing = (summary or {}).get("timing") or {}
+    steps, lines = timing.get("phaseSteps") or {}, timing.get("timelines") or {}
+    out = []
+    for phase in (manifest.get("phases") or []):
+        if not isinstance(phase, dict) or not steps.get(str(phase.get("id"))):
+            continue
+        tasks = [(str(t.get("id")), lines[str(t.get("id"))])
+                 for t in phase.get("tasks") or []
+                 if isinstance(t, dict) and str(t.get("id")) in lines
+                 and t.get("status") == "done"
+                 and lines[str(t.get("id"))].get("windowMs") is not None]
+        out.append({"id": str(phase.get("id")), "steps": steps[str(phase.get("id"))],
+                    "tasks": tasks})
+    return out
+
+
+def step_rows(steps):
+    """`(step, tasks, median, mean, share)` text for each step of a phase
+    summary, then the unattributed row - the one never left out."""
+    rows = list(steps["steps"].items()) + [
+        (UNATTRIBUTED_STEP, steps[UNATTRIBUTED_STEP])]
+    return [(kind, str(row["tasks"]), _fmt.wall_duration(row["medianMs"]),
+             _fmt.wall_duration(row["meanMs"]),
+             "-" if row["share"] is None else "%.1f%%" % (100.0 * row["share"]))
+            for kind, row in rows]
+
+
+def overhead_text(steps):
+    """The overhead ratio over the writer, with its basis."""
+    ratio = steps.get("overheadRatio")
+    return "overhead (wall - writer) / writer: %s - %s" % (
+        "-" if ratio is None else "%.2f" % (ratio,), steps["overheadBasis"])
+
+
+def task_step_text(line):
+    """`step held` per step of one task's timeline, then the unattributed rest."""
+    parts = ["%s %s" % (kind, _fmt.wall_duration(ms))
+             for kind, ms in line["byKind"].items()]
+    parts.append("%s %s" % (UNATTRIBUTED_STEP,
+                            _fmt.wall_duration(line["unattributedMs"])))
+    return ", ".join(parts)
+
+
 def _commit_cell(task):
     """The commit, with one press that copies the WHOLE sha.
 

@@ -193,6 +193,22 @@ def human_duration(ms):
     return "%d m %02d s" % (ms // 60000, (ms % 60000) // 1000)
 
 
+def wall_duration(ms):
+    """A task window, or a step's share of one, in hours past an hour and days
+    past a day; under an hour, `human_duration`'s own text. A function of its
+    own rather than a change to `human_duration`, whose every caller compares
+    step lengths and keeps its output byte for byte - a window spans days, and
+    a count of minutes past an hour reads as a different number. Here because
+    two surfaces print the same window figures: `/audit:status` and the
+    report's time-by-step section."""
+    if not isinstance(ms, int) or isinstance(ms, bool) or ms < 3600000:
+        return human_duration(ms)
+    minutes = ms // 60000
+    if minutes < 24 * 60:
+        return "%d h %02d m" % (minutes // 60, minutes % 60)
+    return "%d d %02d h" % (minutes // (24 * 60), (minutes // 60) % 24)
+
+
 def plural(n, one, many=None):
     """`n` and its noun, agreeing — `1 task`, `3 tasks`, `2 people`.
 

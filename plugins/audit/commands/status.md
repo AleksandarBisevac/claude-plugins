@@ -1,6 +1,6 @@
 ---
 description: 'Audit pipeline: print manifest status — phases, tasks, bugs, the ready-now list and what each pending task is waiting on; or, with --gate, turn that same state into a CI pass/fail verdict over conditions you pick with --fail-on. Read-only, no locks, no mutations.'
-argument-hint: '[--gate] [--fail-on <c1,c2,...>] [--phase <id>] [--view active|archived|all] [--json] [--section <key>] [--color auto|always|never]'
+argument-hint: '[--gate] [--fail-on <c1,c2,...>] [--phase <id>] [--view active|archived|all] [--json] [--section <key>] [--timeline <id>] [--color auto|always|never]'
 allowed-tools: Bash
 ---
 
@@ -37,7 +37,8 @@ finished, `no window` for a record with no first start or a completion before it
 readable` for stages that cannot be read), the phase head then giving the median window
 and the split by stage over the phase's done tasks — a cancelled or unfinished one is left
 out and named under `leftOut` — with the unattributed share, each figure's basis under
-`--json --section timing` — the
+`--json --section timing` (which also carries each task's `timelines` entry and each phase's
+`phaseSteps`, below) — the
 ready-now list with a copy-pasteable `/audit:run <id>`, open bugs, parked
 proposals when `/audit:init` parked any (plus a one-line footer counting free-form
 legacy proposals, which `/audit:propose list` still reads), a `BY AREA` rollup when the
@@ -94,6 +95,18 @@ budget check reads `--json --section usage`. A key this payload does not have is
 error (exit 2) naming the sections it does have, rather than `null`: `usage` is absent
 exactly when metering is off, and `null` cannot tell that apart from a plan that recorded
 nothing.
+
+`--timeline <id>` prints where a task's or a phase's wall time went. For a task: every
+recorded stage with its start, end, the time it holds and the time it recorded, a wait's
+reason (`queued` behind which sibling or barrier, `decision` on which stop), then the time
+per step and an `unattributed` row for the part of the window no stage covers — so the rows
+add up to the window, and a gap is shown as a gap, never as zero. Each moment goes to the
+innermost stage covering it, which is why a stage's held time can be less than what it
+recorded. For a phase: per step the median and mean over the done tasks that recorded it, its
+share of their summed windows, the `unattributed` row, the overhead ratio (wall - writer) /
+writer, and one line per task. Steps come from the session records, the gate's runs and the
+drive's own work in each `next` call (`integrate`, `claim`, `judge`, `explain`, `ciPoll`, the
+rest as `drive`). It is a human render, refused beside `--json`, `--gate` and `--short`.
 
 ## What the default shows, and how to see the rest
 
