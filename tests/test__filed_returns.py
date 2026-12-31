@@ -429,13 +429,31 @@ def _um_cases(check):
     partial = _short_graded("as asked: change src/f1.txt")
     by_clause = _short_graded("covers the f1 case the clause names: "
                               "tests/test_f1.py: the f1 case")
-    title_only = _short_graded("it does what task 1 says")
+    title_only = _short_graded("it does what the task says")
     check("um7 a description of fewer words than the span, quoted whole, "
           "is held with a longer clause beside it; its twin quoting only part of "
           "it, and one quoting only the short title, are refused, and a clause "
           "quote still holds: %r" % ((whole, partial, by_clause, title_only),),
           whole == [] and by_clause == []
           and len(partial) == 1 and len(title_only) == 1)
+
+    # Each text is judged by its own length: the title holds the span, the
+    # description does not, and the note contains the description whole.
+    title = "Retire the stale sweep lock from the runner"
+    desc = "change src/f1.txt Acceptance:"
+    quoted = M._clause_quoted([title, desc], "as asked: change src/f1.txt Acceptance:")
+    partial = M._clause_quoted([title, desc], "as asked: change src/f1.txt")
+    unrelated = M._clause_quoted([title, desc], "it does something else entirely")
+    run = M._clause_quoted([title, desc], "it must retire the stale thing")
+    check("um8 a note containing a text shorter than the span whole quotes it "
+          "although another text holds the span; part of the short text, an "
+          "unrelated note, and a three-word run of the long one do not: %r"
+          % ((quoted, partial, unrelated, run),),
+          quoted is True and partial is False and unrelated is False
+          and run is False)
+    longer = M._clause_quoted([title, desc], "so: the stale sweep lock from it")
+    check("um9 a text of at least the span is quoted by any run of the span "
+          "words, wherever it sits in the text: %r" % (longer,), longer is True)
 
 
 def _held_cases(check):

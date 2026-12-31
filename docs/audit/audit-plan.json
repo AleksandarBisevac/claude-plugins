@@ -15251,7 +15251,8 @@
       "P240.5",
       "P240.6",
       "P240.7",
-      "P232.26-ehn"
+      "P232.26-ehn",
+      "P232.32-ehn"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -19883,7 +19884,8 @@
       "P240.6",
       "P232.23",
       "P232.30-ehn",
-      "P232.31-ehn"
+      "P232.31-ehn",
+      "P232.32-ehn"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -23872,6 +23874,9 @@
     ],
     "changelog.d/P232.31-ehn.fixed.md": [
       "P232.31-ehn"
+    ],
+    "changelog.d/P232.27-ehn.fixed.md": [
+      "P232.27-ehn"
     ]
   },
   "bugs": [
