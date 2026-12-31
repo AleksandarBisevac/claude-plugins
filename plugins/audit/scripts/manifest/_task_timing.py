@@ -39,6 +39,8 @@ This module carries no `--selftest` of its own; its cases live in
 
 Stdlib only, Python 3.8 compatible.
 """
+import binascii
+import hashlib
 import os
 import sys
 import time
@@ -72,12 +74,24 @@ import _usage_core  # noqa: E402  (parse_ts: the one reading of an ISO stamp)
 # A CLOSED LIST, in the order a task's work runs: the writer, the red-first
 # proof of its tests, the gate and the choosing of what it ran, the base
 # measurement, the review, the record commit, and the wait before a handed-out
-# step started. The schema's `timingStage` definition gives `kind` the same
-# list as its enum.
+# step started; then the time the task waited on the drive - queued behind a
+# sibling or a wave barrier, or with a decision stop open - and the drive's own
+# work inside its `next` calls, split into integration, claim filing, review
+# judging, explain and decision writing, CI polling, and the rest of the call
+# (`drive`). The schema's `timingStage` definition gives `kind` the same list
+# as its enum.
 KINDS = ("writer", "proof", "gate", "selection", "base", "reviewer", "commit",
-         "wait")
-TIMING_KEYS = frozenset(["firstStartedAt", "stages"])
-STAGE_KEYS = frozenset(["kind", "startedAt", "ms", "basis", "round", "runId"])
+         "wait", "queued", "decision", "drive", "integrate", "claim", "judge",
+         "explain", "ciPoll")
+# The kinds the drive's step clock records around its own work in a `next`
+# call (`_step_clock`): each is the call's time, never a child process's.
+DRIVE_KINDS = ("drive", "integrate", "claim", "judge", "explain", "ciPoll")
+# The kinds that are a WAIT, which says what it waited on: a stage of one of
+# them carries `reason`, and `stage_problems` refuses one without.
+REASON_KINDS = ("queued", "decision")
+TIMING_KEYS = frozenset(["firstStartedAt", "stages", "traceId"])
+STAGE_KEYS = frozenset(["kind", "startedAt", "ms", "basis", "round", "runId",
+                        "endedAt", "reason"])
 WINDOW_BASIS = "timing.firstStartedAt -> completedAt"
 # How `summarize` names the stages under `missing`: alone for a value that is
 # not a list, with `[i]` for a stage that fails `stage_problems`.
@@ -103,16 +117,27 @@ def _is_whole(value):
 
 
 # --- building a stage, and the record it joins --------------------------------
-def make_stage(kind, started_at, ms, basis, round=None, run_id=None):
-    """One stage, shaped as the schema describes it; `round` and `runId` are
-    written only when given, so a stage never carries a null it was not asked
-    for. It does not grade its arguments - `stage_problems` does, and the
-    validator asks it of every stage a plan carries."""
+def make_stage(kind, started_at, ms, basis, round=None, run_id=None,
+               ended_at=None, reason=None):
+    """One stage, shaped as the schema describes it; `round`, `runId`,
+    `endedAt` and `reason` are written only when given, so a stage never
+    carries a null it was not asked for. It does not grade its arguments -
+    `stage_problems` does, and the validator asks it of every stage a plan
+    carries.
+
+    `endedAt` is for a stage whose span holds time that is not its own: the
+    drive's step clock times a `next` call from its start to its end, and the
+    call's `ms` is that span less the steps timed inside it. A stage without
+    it spans `startedAt` plus `ms`."""
     stage = {"kind": kind, "startedAt": started_at, "ms": ms, "basis": basis}
     if round is not None:
         stage["round"] = round
     if run_id is not None:
         stage["runId"] = run_id
+    if ended_at is not None:
+        stage["endedAt"] = ended_at
+    if reason is not None:
+        stage["reason"] = reason
     return stage
 
 
@@ -251,14 +276,96 @@ def append_run_stages(task, stages):
 def first_start(task, at):
     """The task's timing record with `firstStartedAt` set to `at` when it has
     none, and unchanged when it has one: a restart moves `startedAt` and never
-    this. A new dict; the stages already recorded are kept."""
+    this. A new dict; the stages already recorded are kept. The task's trace
+    id (`trace_id_for`) is written with the first start, read off the same
+    two facts, so it never moves either; a restart leaves the record as it
+    was, and a record started before the key existed derives the same id
+    (`task_trace_id`)."""
     timing = dict(_timing_of(task) or {})
     if not isinstance(timing.get("stages"), list):
         timing["stages"] = []
     if not (isinstance(timing.get("firstStartedAt"), str)
             and timing.get("firstStartedAt")):
         timing["firstStartedAt"] = at
+        if isinstance(task, dict) and task.get("id"):
+            timing["traceId"] = trace_id_for(task["id"], at)
     return timing
+
+
+# --- the task's trace ---------------------------------------------------------
+# ONE W3C TRACE PER TASK. Every headless session the drive starts for a task is
+# handed `TRACEPARENT` naming the task's trace (`traceparent`), so the spans
+# Claude Code exports for a `claude -p` run - when the operator has turned its
+# telemetry on - join one trace per task instead of one root per session. The
+# trace id is a digest of the task id and its first start, so the drive and any
+# reader derive the same id with no write between them, and `first_start`
+# records it on the task.
+TRACE_ID_HEX = 32
+SPAN_ID_HEX = 16
+TRACEPARENT_ENV = "TRACEPARENT"
+
+
+def _is_hex(value, width):
+    return (isinstance(value, str) and len(value) == width
+            and all(c in "0123456789abcdef" for c in value)
+            and value != "0" * width)
+
+
+def trace_id_problem(value):
+    """None for a W3C trace id - 32 lowercase hex digits, not all zero - else
+    the sentence saying why `value` is not one."""
+    if _is_hex(value, TRACE_ID_HEX):
+        return None
+    return ("%r is not a W3C trace id (%d lowercase hex digits, not all zero)"
+            % (value, TRACE_ID_HEX))
+
+
+def trace_id_for(task_id, first_started_at):
+    """The task's trace id: the first 32 hex digits of a SHA-256 of its id and
+    its first start. An all-zero digest, which W3C forbids, is not a case a
+    SHA-256 prefix meets in practice; it is answered with the next 32 digits."""
+    digest = hashlib.sha256(("audit-task-trace\0%s\0%s" % (
+        task_id, first_started_at)).encode("utf-8")).hexdigest()
+    return digest[:TRACE_ID_HEX] if _is_hex(digest[:TRACE_ID_HEX], TRACE_ID_HEX) \
+        else digest[TRACE_ID_HEX:2 * TRACE_ID_HEX]
+
+
+def task_trace_id(task):
+    """The trace id `task` carries, or - for a task started before the record
+    held one - the one `trace_id_for` derives from its id and its first start
+    (its `startedAt` when the record holds no first start). None for a task
+    with no id."""
+    if not isinstance(task, dict) or not task.get("id"):
+        return None
+    timing = _timing_of(task) or {}
+    held = timing.get("traceId")
+    if trace_id_problem(held) is None:
+        return held
+    return trace_id_for(task["id"], timing.get("firstStartedAt")
+                        or task.get("startedAt"))
+
+
+def traceparent(trace_id, span_id=None):
+    """The W3C `traceparent` value naming `trace_id` with `span_id` as the
+    parent span (16 hex digits; a random one when None), sampled. None when
+    either id is malformed."""
+    span = span_id if span_id is not None else binascii.hexlify(
+        os.urandom(SPAN_ID_HEX // 2)).decode("ascii")
+    if trace_id_problem(trace_id) is not None or not _is_hex(span, SPAN_ID_HEX):
+        return None
+    return "00-%s-%s-01" % (trace_id, span)
+
+
+def traceparent_problem(value):
+    """None for a `traceparent` this module would write (version 00, a trace
+    id, a span id, flags), else why `value` is not one."""
+    parts = value.split("-") if isinstance(value, str) else []
+    if (len(parts) == 4 and parts[0] == "00" and _is_hex(parts[1], TRACE_ID_HEX)
+            and _is_hex(parts[2], SPAN_ID_HEX) and len(parts[3]) == 2
+            and all(c in "0123456789abcdef" for c in parts[3])):
+        return None
+    return ("%r is not a W3C traceparent (00-<32 hex trace id>-<16 hex span "
+            "id>-<2 hex flags>)" % (value,))
 
 
 # --- grading a record ---------------------------------------------------------
@@ -286,7 +393,39 @@ def stage_problems(stage):
     if "runId" in stage and not (isinstance(stage["runId"], str)
                                  and stage["runId"].strip()):
         out.append("runId %r is not a non-empty string" % (stage["runId"],))
+    out.extend(_span_problems(stage))
+    reason = stage.get("reason")
+    if "reason" in stage and not (isinstance(reason, str) and reason.strip()):
+        out.append("reason %r is not a non-empty string" % (reason,))
+    elif stage.get("kind") in REASON_KINDS and "reason" not in stage:
+        out.append("reason is missing - a %s stage says what it waited on"
+                   % (stage.get("kind"),))
     return out
+
+
+def _span_problems(stage):
+    """What is wrong with a stage's `endedAt`: a stamp that will not read, one
+    before `startedAt`, or a span shorter than the stage's own `ms` by more
+    than the coarser of the two stamps' steps (`stamp_resolution_ms`) - the
+    length is the span's time less what was timed inside it, so it never holds
+    more than the span. [] when it carries none or a sound one."""
+    if "endedAt" not in stage:
+        return []
+    ended = stage["endedAt"]
+    problem = _usage_core.stamp_problem(ended)
+    if problem is not None:
+        return ["endedAt %r is not a readable timestamp - %s" % (ended, problem)]
+    start = _usage_core.parse_ts(stage.get("startedAt"))
+    ms = stage.get("ms")
+    if start is None or not _is_whole(ms):
+        return []
+    span = int(round((_usage_core.parse_ts(ended) - start) * 1000))
+    if span < 0:
+        return ["endedAt %r is before startedAt %r" % (ended, stage["startedAt"])]
+    step = max(stamp_resolution_ms(ended), stamp_resolution_ms(stage["startedAt"]))
+    if ms > span + step:
+        return ["ms %r is more than the %d ms from startedAt to endedAt" % (ms, span)]
+    return []
 
 
 def timing_problems(timing):
@@ -303,6 +442,8 @@ def timing_problems(timing):
         if problem is not None:
             out.append("firstStartedAt %r is not a readable timestamp - %s"
                        % (timing["firstStartedAt"], problem))
+    if "traceId" in timing and trace_id_problem(timing["traceId"]) is not None:
+        out.append("traceId %s" % (trace_id_problem(timing["traceId"]),))
     stages = timing.get("stages", [])
     if not isinstance(stages, list):
         return out + ["stages must be an array, got %s" % (type(stages).__name__,)]
@@ -354,6 +495,36 @@ def _by_kind(stages):
     return rows
 
 
+def _read_record(task):
+    """`(timing, stages, missing)`: the task's timing record, the stages of it
+    that read - with every session the task's session record times and no
+    stage holds (`_with_sessions`) - and every source a window needs that it
+    lacks, in the order `summarize` names them."""
+    timing = _timing_of(task)
+    missing = []
+    stages = []
+    if timing is None:
+        missing.append("timing")
+    else:
+        if _usage_core.parse_ts(timing.get("firstStartedAt")) is None:
+            missing.append("timing.firstStartedAt")
+        raw = timing.get("stages", [])
+        if not isinstance(raw, list):
+            missing.append(STAGES_FIELD)
+            raw = []
+        for i, stage in enumerate(raw):
+            if stage_problems(stage):
+                missing.append("%s[%d]" % (STAGES_FIELD, i))
+            else:
+                stages.append(stage)
+    stages = _with_sessions(stages, task)
+    completed = _usage_core.parse_ts(task.get("completedAt")) \
+        if isinstance(task, dict) else None
+    if completed is None:
+        missing.append("completedAt")
+    return timing, stages, missing
+
+
 def summarize(task):
     """Where a task's wall time went: per-kind totals, the window from
     `timing.firstStartedAt` to `completedAt`, and the part of the window no
@@ -380,28 +551,9 @@ def summarize(task):
     The window is first start to completion even across a reopen: the time the
     task sat closed is inside it, unattributed (the module docstring says
     why)."""
-    timing = _timing_of(task)
-    missing = []
-    stages = []
-    if timing is None:
-        missing.append("timing")
-    else:
-        if _usage_core.parse_ts(timing.get("firstStartedAt")) is None:
-            missing.append("timing.firstStartedAt")
-        raw = timing.get("stages", [])
-        if not isinstance(raw, list):
-            missing.append(STAGES_FIELD)
-            raw = []
-        for i, stage in enumerate(raw):
-            if stage_problems(stage):
-                missing.append("%s[%d]" % (STAGES_FIELD, i))
-            else:
-                stages.append(stage)
-    stages = _with_sessions(stages, task)
+    timing, stages, missing = _read_record(task)
     completed = _usage_core.parse_ts(task.get("completedAt")) \
         if isinstance(task, dict) else None
-    if completed is None:
-        missing.append("completedAt")
     summary = {"byKind": _by_kind(stages), "windowBasis": WINDOW_BASIS,
                "windowMs": None, "windowResolutionMs": None,
                "attributedMs": None, "unattributedMs": None,
@@ -441,6 +593,208 @@ def is_unreadable(summary):
     there."""
     return any(m == STAGES_FIELD or m.startswith(STAGES_FIELD + "[")
                for m in (summary or {}).get("missing") or [])
+
+
+# --- the timeline: every millisecond of the window, given to one step -----------
+# `summarize` adds the stages up, kind by kind, which says how long each kind of
+# work took - and stages overlap: a red-first proof launched beside the gate
+# runs while the gate does, and a `next` call's span holds the steps timed
+# inside it. A sum cannot say where the WALL time went. The timeline does: it
+# walks the window from the first start to the completion and gives each
+# millisecond to exactly one stage - the innermost covering it, which is the
+# one started latest and, among those, ended first, so a step timed inside a
+# call takes its own time from the call, and a later stage in the record breaks
+# a tie. A millisecond no stage covers is unattributed, a row of its own. So its
+# rows and the unattributed row add up to the window exactly, whatever the
+# record holds, and a stage wholly inside another's time shows 0 of its own.
+TIMELINE_BASIS = ("each millisecond of timing.firstStartedAt -> completedAt "
+                  "given to the innermost stage covering it (latest started, "
+                  "then first ended, then later in the record); a millisecond "
+                  "no stage covers is unattributed")
+UNATTRIBUTED = "unattributed"
+
+
+def epoch_ms(stamp):
+    """A stamp as whole milliseconds since the epoch, or None when it will not
+    read."""
+    epoch = _usage_core.parse_ts(stamp)
+    return None if epoch is None else int(round(epoch * 1000))
+
+
+def iso_ms(value):
+    """Whole milliseconds since the epoch as the ISO stamp this module writes
+    for a measured moment: UTC, three decimals."""
+    whole, ms = divmod(int(value), 1000)
+    return "%s.%03dZ" % (time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(whole)), ms)
+
+
+def stage_interval(stage):
+    """`(start, end)` of a readable stage in epoch milliseconds: its
+    `startedAt` to its `endedAt` when it carries one, else to `startedAt` plus
+    `ms`. None for a stage those do not place."""
+    if not isinstance(stage, dict):
+        return None
+    start = epoch_ms(stage.get("startedAt"))
+    ms = whole_ms(stage.get("ms"))
+    if start is None or ms is None:
+        return None
+    end = epoch_ms(stage.get("endedAt")) if "endedAt" in stage else start + ms
+    if end is None or end < start:
+        return None
+    return start, end
+
+
+def minus(pieces, covered):
+    """The parts of `pieces` - `(start, end)` intervals - no interval of
+    `covered` overlaps, as a sorted list of non-empty intervals."""
+    out = []
+    holes = sorted(c for c in covered if c[1] > c[0])
+    for start, end in sorted(pieces):
+        cursor = start
+        for h_start, h_end in holes:
+            if h_end <= cursor or h_start >= end:
+                continue
+            if h_start > cursor:
+                out.append((cursor, h_start))
+            cursor = max(cursor, h_end)
+            if cursor >= end:
+                break
+        if cursor < end:
+            out.append((cursor, end))
+    return out
+
+
+def _innermost(placed, start, end):
+    """The index into `placed` - `(index, start, end)` triples - of the stage
+    that holds the segment `start`-`end`: covering it, started latest, ended
+    first, later in the record. None when none covers it."""
+    best = None
+    for index, s, e in placed:
+        if s <= start and e >= end and (best is None or (s, -e, index) > best[0]):
+            best = ((s, -e, index), index)
+    return None if best is None else best[1]
+
+
+def timeline(task):
+    """Where each millisecond of `task`'s window went (`TIMELINE_BASIS`):
+
+    `rows` - one per stage, in the order they began - with its kind, the task,
+    its start and end, its recorded `ms`, the milliseconds of the window it
+    holds (`attributedMs`), its reason when it carries one and its basis;
+    `byKind` - the held milliseconds per kind, in `KINDS` order, for the kinds
+    a stage recorded; `unattributedMs` - the window no stage covers; and
+    `windowMs`. `byKind` and `unattributedMs` add up to `windowMs` exactly.
+
+    `missing` is `summarize`'s, and while it names anything the window figures
+    are None and `rows` still lists what the record holds, unheld - a window
+    nobody measured is no window to give out."""
+    timing, stages, missing = _read_record(task)
+    tid = task.get("id") if isinstance(task, dict) else None
+    placed = []
+    for index, stage in enumerate(stages):
+        span = stage_interval(stage)
+        if span is not None:
+            placed.append((index, span[0], span[1]))
+    held = [0] * len(stages)
+    out = {"basis": TIMELINE_BASIS, "windowMs": None, "byKind": {},
+           "unattributedMs": None, "missing": list(missing), "rows": []}
+    if not missing:
+        first = epoch_ms(timing["firstStartedAt"])
+        last = epoch_ms(task["completedAt"])
+        if last < first:
+            out["missing"] = ["a window: completedAt precedes timing.firstStartedAt"]
+        else:
+            clipped = [(i, max(s, first), min(e, last)) for i, s, e in placed
+                       if min(e, last) > max(s, first)]
+            points = sorted(set([first, last] + [p for _i, s, e in clipped
+                                                 for p in (s, e)]))
+            loose = 0
+            for a, b in zip(points, points[1:]):
+                who = _innermost(clipped, a, b)
+                if who is None:
+                    loose += b - a
+                else:
+                    held[who] += b - a
+            by = {}
+            for kind in KINDS:
+                mine = [held[i] for i, st in enumerate(stages)
+                        if st.get("kind") == kind]
+                if mine:
+                    by[kind] = sum(mine)
+            out.update(windowMs=last - first, byKind=by, unattributedMs=loose)
+    spans = dict((i, (s, e)) for i, s, e in placed)
+    for i, stage in sorted(enumerate(stages), key=lambda p: spans.get(
+            p[0], (0, 0))):
+        span = spans.get(i)
+        row = {"kind": stage.get("kind"), "task": tid,
+               "startedAt": stage.get("startedAt"),
+               "endedAt": iso_ms(span[1]) if span else None,
+               "ms": whole_ms(stage.get("ms")),
+               "attributedMs": held[i] if out["windowMs"] is not None else None,
+               "basis": stage.get("basis")}
+        if stage.get("reason"):
+            row["reason"] = stage["reason"]
+        out["rows"].append(row)
+    return out
+
+
+PHASE_STEPS_BASIS = ("each finished task's timeline (_task_timing.timeline); a "
+                     "step's median and mean are over the tasks that recorded "
+                     "it, `tasks` says how many; its share is its held time "
+                     "over the summed windows; the overhead ratio is the summed "
+                     "windows less the summed writer time, over the summed "
+                     "writer time")
+
+
+def _median_int(values):
+    ordered = sorted(values)
+    mid = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[mid]
+    return int(round((ordered[mid - 1] + ordered[mid]) / 2.0))
+
+
+def _spread(values, wall):
+    return {"tasks": len(values), "totalMs": sum(values),
+            "medianMs": _median_int(values),
+            "meanMs": int(round(sum(values) / float(len(values)))),
+            "share": round(sum(values) / float(wall), 4) if wall else None}
+
+
+def phase_steps(timelines):
+    """The phase summary of `{task id: timeline}` - the finished tasks with a
+    window, the caller's choice - or None when no timeline has one.
+
+    `steps` holds, per kind any task recorded and in `KINDS` order, the median,
+    mean and total of the held milliseconds over the tasks that recorded it
+    and its share of the summed windows; `unattributed` the same over every
+    task. `overheadRatio` is (summed windows - summed writer) / summed writer,
+    and None with `overheadBasis` saying why when no task held writer time - a
+    ratio over a writer nobody timed is no ratio."""
+    windowed = [tl for tl in (timelines or {}).values()
+                if isinstance(tl, dict) and tl.get("windowMs") is not None]
+    if not windowed:
+        return None
+    wall = sum(tl["windowMs"] for tl in windowed)
+    steps = {}
+    for kind in KINDS:
+        values = [tl["byKind"][kind] for tl in windowed if kind in tl["byKind"]]
+        if values:
+            steps[kind] = _spread(values, wall)
+    writer = sum(tl["byKind"].get("writer", 0) for tl in windowed)
+    out = {"tasks": len(windowed), "windowMs": wall,
+           "medianWindowMs": _median_int([tl["windowMs"] for tl in windowed]),
+           "meanWindowMs": int(round(wall / float(len(windowed)))),
+           "steps": steps,
+           UNATTRIBUTED: _spread([tl["unattributedMs"] for tl in windowed], wall),
+           "overheadRatio": round((wall - writer) / float(writer), 3)
+           if writer else None,
+           "overheadBasis": "(%d ms of windows - %d ms of writer) / %d ms of "
+                            "writer" % (wall, writer, writer) if writer else
+                            "no summed task held any writer time, so there is "
+                            "no writer to divide by",
+           "basis": PHASE_STEPS_BASIS}
+    return out
 
 
 # --- the phase's stages ---------------------------------------------------------
@@ -510,15 +864,29 @@ def decision_open_stages(rows, phase_id):
     each stop with an answer would count that time twice. A stop with no
     answer yet has no stage. Neither row carries a head, so the stage carries
     none. Stages come in the order of their stops."""
-    def details(row):
-        held = row.get("details") if isinstance(row, dict) else None
-        return held if isinstance(held, dict) else {}
+    found = []
+    for stop, answer in decision_pairs(rows, phase_id):
+        stage = make_phase_stage("decisionOpen", stop.get("ts"),
+                                 answer.get("ts"), None, DECISION_OPEN_BASIS)
+        found.extend([stage] if stage else [])
+    return found
 
+
+def _details(row):
+    held = row.get("details") if isinstance(row, dict) else None
+    return held if isinstance(held, dict) else {}
+
+
+def decision_pairs(rows, phase_id):
+    """`(stop row, answer row)` for every answered stop of phase `phase_id` in
+    journal `rows`, in the order of the stops, paired as
+    `decision_open_stages` describes: an answer closes the newest open stop
+    of the same decision and subject."""
     def mine(row):
-        return str(details(row).get("phaseId")) == str(phase_id)
+        return str(_details(row).get("phaseId")) == str(phase_id)
 
     def matter(row):
-        return (details(row).get("decision"), details(row).get("subject"))
+        return (_details(row).get("decision"), _details(row).get("subject"))
 
     open_stops = {}
     found = []
@@ -527,7 +895,20 @@ def decision_open_stages(rows, phase_id):
             open_stops[matter(row)] = (i, row)
         elif row.get("action") == "drive.answer" and matter(row) in open_stops:
             at, stop = open_stops.pop(matter(row))
-            stage = make_phase_stage("decisionOpen", stop.get("ts"),
-                                     row.get("ts"), None, DECISION_OPEN_BASIS)
-            found.extend([(at, stage)] if stage else [])
-    return [stage for _at, stage in sorted(found, key=lambda f: f[0])]
+            found.append((at, stop, row))
+    return [(stop, answer) for _at, stop, answer in sorted(found,
+                                                            key=lambda f: f[0])]
+
+
+def task_decision_spans(rows, phase_id, task_id):
+    """`(start ms, end ms, decision)` for every answered stop of phase
+    `phase_id` whose subject is task `task_id`, paired by `decision_pairs`; a
+    stop with no answer yet, or a stamp that will not read, gives none."""
+    out = []
+    for stop, answer in decision_pairs(rows, phase_id):
+        if str(_details(stop).get("subject")) != str(task_id):
+            continue
+        start, end = epoch_ms(stop.get("ts")), epoch_ms(answer.get("ts"))
+        if start is not None and end is not None and end >= start:
+            out.append((start, end, str(_details(stop).get("decision"))))
+    return out

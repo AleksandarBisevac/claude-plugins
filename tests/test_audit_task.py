@@ -58,6 +58,7 @@ import _output                                     # noqa: E402  (SCRIPTS_DIR, t
 from _output import safe_stdio                     # noqa: E402
 import _loader                                     # noqa: E402
 import _manifest_io as _mio                        # noqa: E402  (as audit-task imports it)
+import _task_timing                                # noqa: E402  (trace_id_for: the id a first start writes)
 import _manifest_rules as _rules                   # noqa: E402  (the validator, to ask what a written plan warns about)
 import _manifest_typos as _typos                   # noqa: E402  (whether a plan uses skills, which the default this verb writes is)
 import _manifest_vocab as _vocab                   # noqa: E402  (the gate-basis words the validator grades against)
@@ -27561,11 +27562,14 @@ def _timing_cases(check):
         code1, txt1 = run(["start", "P2.4", "--project-dir", proj])
         t1 = task_in(mp, "P2.4") or {}
         check("tmg1 a first start writes timing.firstStartedAt equal to the "
-              "startedAt it stamps, with no stages invented: %r"
+              "startedAt it stamps, with no stages invented, and the task's "
+              "trace id read off the id and that start: %r"
               % ((code1, t1.get("startedAt"), t1.get("timing")),),
               code1 == 0 and isinstance(t1.get("startedAt"), str)
-              and t1.get("timing") == {"firstStartedAt": t1.get("startedAt"),
-                                       "stages": []})
+              and t1.get("timing") == {
+                  "firstStartedAt": t1.get("startedAt"), "stages": [],
+                  "traceId": _task_timing.trace_id_for(
+                      "P2.4", t1.get("startedAt") or "")})
 
         fx2 = base_manifest()
         fx2["phases"][1]["tasks"].append(

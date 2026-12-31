@@ -10,7 +10,7 @@ Usage:
   audit-status.py --help
   audit-status.py [<manifest>] [--json [--discovery]] [--gate] [--phase <id>]
                                [--short] [--color auto|always|never]
-                               [--fail-on <c1,c2,...>]
+                               [--fail-on <c1,c2,...>] [--timeline <id>]
 
 With no <manifest>, the plan is the one `.claude/audit.config.json`'s manifestPath
 names under the project (CLAUDE_PROJECT_DIR, else the cwd), else
@@ -30,6 +30,10 @@ Modes: a bare invocation renders a human report; --json is for machines.
             --json or --gate. Not a new default - the bare invocation above is
             unchanged whether or not this flag exists (case sh0).
   --gate    evaluate fail conditions; exit 1 when any trips (prints a summary)
+  --timeline  where the wall time went: for a task id, each step of its window
+            and the unattributed rest; for a phase id, the median and mean per
+            step over its finished tasks, each step's share of the wall, the
+            overhead ratio over the writer, and one line per task
 
 The `--fail-on` conditions are NOT listed a second time here, and they are not
 counted here either - the number was written into this sentence once and went
@@ -1043,26 +1047,12 @@ def _time_cell(summary):
     if summary is None:
         return "-"
     if summary.get("windowMs") is not None:
-        return _wall_duration(summary["windowMs"]) or "-"
+        return _fmt.wall_duration(summary["windowMs"]) or "-"
     if summary.get("missing") == ["completedAt"]:
         return "open"
     if _task_timing.is_unreadable(summary):
         return "not readable"
     return "no window"
-
-
-def _wall_duration(ms):
-    """A task window or a phase-line figure, in hours past an hour and days past
-    a day; under an hour, `_fmt.human_duration`'s own text. Kept here rather
-    than in the shared formatter, whose every other caller compares step
-    lengths and keeps its output byte for byte - a window spans days, and a
-    count of minutes past an hour reads as a different number."""
-    if not isinstance(ms, int) or isinstance(ms, bool) or ms < 3600000:
-        return _fmt.human_duration(ms)
-    minutes = ms // 60000
-    if minutes < 24 * 60:
-        return "%d h %02d m" % (minutes // 60, minutes % 60)
-    return "%d d %02d h" % (minutes // (24 * 60), (minutes // 60) % 24)
 
 
 def _time_clause(aggregate):
@@ -1075,14 +1065,126 @@ def _time_clause(aggregate):
     summed."""
     if not aggregate or not aggregate.get("tasks"):
         return ""
-    parts = ["%s %s" % (kind, _wall_duration(row["ms"]))
+    parts = ["%s %s" % (kind, _fmt.wall_duration(row["ms"]))
              for kind, row in (aggregate.get("byKind") or {}).items()]
-    parts.append("unattributed %s" % _wall_duration(aggregate["unattributedMs"]))
+    parts.append("unattributed %s" % _fmt.wall_duration(aggregate["unattributedMs"]))
     if aggregate.get("overrunMs"):
-        parts.append("overrun -%s" % _wall_duration(aggregate["overrunMs"]))
+        parts.append("overrun -%s" % _fmt.wall_duration(aggregate["overrunMs"]))
     return "  time median %s per task over %s: %s" % (
-        _wall_duration(aggregate["medianWindowMs"]),
+        _fmt.wall_duration(aggregate["medianWindowMs"]),
         _fmt.plural(aggregate["tasks"], "finished task"), ", ".join(parts))
+
+
+# --- the step timeline (--timeline) ----------------------------------------------
+def _held(ms):
+    """A held or recorded length, or `-` for one nobody measured."""
+    return "-" if ms is None else (_fmt.wall_duration(ms) or "-")
+
+
+def _share(part, whole):
+    return "-" if not whole or part is None else "%.1f%%" % (100.0 * part / whole)
+
+
+def _step_cells(line):
+    """`step held` for each step of a task's timeline in `_task_timing.KINDS`
+    order, then the unattributed rest - the row that is never left out."""
+    parts = ["%s %s" % (kind, _held(ms)) for kind, ms in line["byKind"].items()]
+    parts.append("%s %s" % (_task_timing.UNATTRIBUTED, _held(line["unattributedMs"])))
+    return ", ".join(parts)
+
+
+def task_timeline_lines(tid, line):
+    """The `--timeline <task>` render: the window, each stage in the order it
+    began - its start and end, the milliseconds of the window it holds, what
+    it recorded and its reason - then the held time per step with its share
+    and the unattributed rest, which add up to the window. A task with no
+    window lists its stages unheld and names what the window lacks."""
+    out = ["TIMELINE %s" % (tid,)]
+    window = line.get("windowMs")
+    if window is None:
+        out.append("  no window - lacks %s; stages listed, none held"
+                   % (", ".join(line.get("missing") or ["a record"]),))
+    else:
+        out.append("  window %s, first start to completion" % (_fmt.wall_duration(window),))
+    widths = (10, 26, 26, 10, 10)
+    out.append("  " + "".join(h.ljust(w) for h, w in zip(
+        ("step", "start", "end", "held", "recorded"), widths)) + "reason")
+    for row in line.get("rows") or []:
+        cells = (row.get("kind") or "?", row.get("startedAt") or "-",
+                 row.get("endedAt") or "-", _held(row.get("attributedMs")),
+                 _held(row.get("ms")))
+        out.append(("  " + "".join(str(c).ljust(w) for c, w in zip(cells, widths))
+                    + _clip(_one_line(row.get("reason") or ""), 60)).rstrip())
+    if window is not None:
+        out.append("  BY STEP")
+        for kind, ms in line["byKind"].items():
+            out.append("    %-12s %10s  %s" % (kind, _held(ms), _share(ms, window)))
+        out.append("    %-12s %10s  %s" % (
+            _task_timing.UNATTRIBUTED, _held(line["unattributedMs"]),
+            _share(line["unattributedMs"], window)))
+    out.append("  basis: %s" % (line.get("basis"),))
+    return out
+
+
+def phase_timeline_lines(pid, steps, lines, tids):
+    """The `--timeline <phase>` render: per step the tasks that recorded it, the
+    median and the mean held time and its share of the summed windows, the
+    unattributed row, the overhead ratio over the writer with its basis, then
+    one line per task of the phase that carries a timeline."""
+    out = ["TIMELINE %s" % (pid,)]
+    if not steps:
+        out.append("  no finished task of %s has a window to sum" % (pid,))
+    else:
+        out.append("  %s, window median %s / mean %s" % (
+            _fmt.plural(steps["tasks"], "finished task"),
+            _fmt.wall_duration(steps["medianWindowMs"]),
+            _fmt.wall_duration(steps["meanWindowMs"])))
+        out.append("    %-12s %6s %10s %10s %8s" % ("step", "tasks", "median",
+                                                    "mean", "share"))
+        rows = list(steps["steps"].items()) + [
+            (_task_timing.UNATTRIBUTED, steps[_task_timing.UNATTRIBUTED])]
+        for kind, row in rows:
+            out.append("    %-12s %6d %10s %10s %8s" % (
+                kind, row["tasks"], _held(row["medianMs"]), _held(row["meanMs"]),
+                "-" if row["share"] is None else "%.1f%%" % (100.0 * row["share"])))
+        ratio = steps.get("overheadRatio")
+        out.append("  overhead (wall - writer) / writer: %s - %s" % (
+            "-" if ratio is None else "%.2f" % (ratio,), steps["overheadBasis"]))
+        out.append("  basis: %s" % (steps["basis"],))
+    for tid in tids:
+        line = lines.get(tid)
+        if line is None:
+            continue
+        if line.get("windowMs") is None:
+            out.append("  %s  no window (lacks %s)" % (
+                tid, ", ".join(line.get("missing") or [])))
+        else:
+            out.append("  %s  %s: %s" % (tid, _fmt.wall_duration(line["windowMs"]),
+                                         _step_cells(line)))
+    return out
+
+
+def render_timeline(manifest, summary, ident):
+    """`(text, None)` - the `--timeline` render of task or phase `ident` off
+    the rollup's `timing` block - or `(None, why)` when the plan has no such
+    id, or the id carries no timing record."""
+    timing = summary.get("timing") or {}
+    lines = timing.get("timelines") or {}
+    for phase in manifest.get("phases") or []:
+        if not isinstance(phase, dict):
+            continue
+        tids = [str(t.get("id")) for t in phase.get("tasks") or []
+                if isinstance(t, dict)]
+        if str(phase.get("id")) == ident:
+            return "\n".join(phase_timeline_lines(
+                ident, (timing.get("phaseSteps") or {}).get(ident), lines,
+                tids)), None
+        if ident in tids:
+            if ident not in lines:
+                return None, ("task %s carries no timing record, so there is "
+                              "no timeline to print" % (ident,))
+            return "\n".join(task_timeline_lines(ident, lines[ident])), None
+    return None, "no task or phase %r in the plan" % (ident,)
 
 
 def render_status(manifest, summary, width=18, only_phase=None, pt=None,
@@ -2300,6 +2402,13 @@ def build_parser():
     # the orchestration reference's own mid-run echo, where the phase table and
     # the per-task waiting-on column are not what a reader between waves needs;
     # a typed `/audit:status` never passes this itself.
+    # --timeline <id>: the step timeline, read off the rollup's `timing` block
+    # (`_task_timing.timeline` per task, `_task_timing.phase_steps` per phase),
+    # human render only - `--json --section timing` carries the same figures.
+    p.add_argument("--timeline", default=None, metavar="ID",
+                   help="print where a task's wall time went step by step, or "
+                        "for a phase id the per-step summary of its finished "
+                        "tasks; human render only")
     p.add_argument("--short", action="store_true",
                    help="print the condensed render (overall line, usage line, "
                         "READY NOW, a pointer to the full view) instead of the "
@@ -2603,6 +2712,11 @@ def main(argv):
         sys.stderr.write("usage: --section requires --json (it projects the "
                          "machine payload, and a render has no sections)\n")
         return 2
+    if args.timeline is not None and (want_json or want_gate or want_short):
+        sys.stderr.write("usage: --timeline is a human render; --json --section "
+                         "timing carries the same figures, and --gate and "
+                         "--short print no timeline\n")
+        return 2
     if args.ci_job and not want_gate:
         sys.stderr.write("usage: --ci-job requires --gate (it says which gate "
                          "this is, and nothing else is graded)\n")
@@ -2887,7 +3001,13 @@ def main(argv):
                                  % (only_phase, manifest_path, ", ".join(
                                      str(k) for k in known)))
                 return 2
-        if want_short:
+        if args.timeline is not None:
+            text, problem = render_timeline(plan, summary, args.timeline)
+            if problem:
+                sys.stderr.write("ERROR: %s\n" % (problem,))
+                return 2
+            print(text)
+        elif want_short:
             # A SEPARATE BRANCH, not a parameter threaded into `render_status`.
             # The default path below is untouched by this flag's existence -
             # `sh0` pins its output byte for byte - and `only_phase`/`view` are

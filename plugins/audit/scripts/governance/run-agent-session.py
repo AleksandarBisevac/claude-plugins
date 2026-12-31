@@ -138,7 +138,12 @@ the environment (PATH, HOME, credentials, provider switches) is passed on. Besid
 the session's own TMPDIR, two marks are set: `WRITER_SESSION_ENV`, to the role,
 which is how the session's hooks tell its calls from the orchestrator's
 (`_config.writer_role` reads it), and `SESSION_SUBJECT_ENV`, to `--task` - the
-task or phase the session is for (`_config.session_subject` reads it).
+task or phase the session is for (`_config.session_subject` reads it). With
+`--traceparent`, `TRACEPARENT` is set to it over any value the parent had: the
+drive names the task's W3C trace there, so the spans `claude -p` exports - when
+the operator turned Claude Code's telemetry on, which this runner never does -
+join one trace per task. Without it the parent's `TRACEPARENT`, if any, passes
+through as every other variable does.
 
 THE STREAM IS SAVED under `<state-dir>/sessions/`, one file per run (a resumed
 session is a second stream, which is how a transcript re-price reads a session),
@@ -235,6 +240,7 @@ import _loader       # noqa: E402  (load_hooks_config: usage_cfg, the merged usa
 import _manifest_io  # noqa: E402  (checkout_of: is a directory inside a git checkout)
 import _proc_group   # noqa: E402  (group_kwargs, tear_down, the interrupt pair)
 import _skill_places  # noqa: E402  (resolve_skill, plugin_name: where a named skill lives, shared with doctor)
+import _task_timing  # noqa: E402  (traceparent_problem, TRACEPARENT_ENV: the task's W3C trace)
 import usage_ledger  # noqa: E402  (resolve_author, _usage_counts: the ledger's own who and token fields)
 
 E_OK, E_SESSION, E_USAGE, E_COULD_NOT_RUN, E_BUDGET, E_IO = 0, 1, 2, 3, 4, 5
@@ -876,17 +882,20 @@ def _is_parent_session_var(name):
     return name in PARENT_SESSION_VARS or name.startswith(PARENT_SESSION_PREFIXES)
 
 
-def _session_env(tmpdir, role, subject):
+def _session_env(tmpdir, role, subject, traceparent=None):
     """The child's environment: the parent's, less its Claude session variables
     (`_is_parent_session_var`), with the session's own TMPDIR and the writer-session
-    marker (`WRITER_SESSION_ENV`) set to `role` and `SESSION_SUBJECT_ENV` to
-    `subject` - over any value the parent had, so a session started from inside
-    another is marked with its own."""
+    marker (`WRITER_SESSION_ENV`) set to `role`, `SESSION_SUBJECT_ENV` to
+    `subject` and - when given - `TRACEPARENT` to `traceparent`, each over any
+    value the parent had, so a session started from inside another is marked
+    with its own."""
     env = dict((k, v) for k, v in os.environ.items() if not _is_parent_session_var(k))
     for name in ("TMPDIR", "TEMP", "TMP"):
         env[name] = tmpdir
     env[WRITER_SESSION_ENV] = role
     env[SESSION_SUBJECT_ENV] = subject
+    if traceparent is not None:
+        env[_task_timing.TRACEPARENT_ENV] = traceparent
     return env
 
 
@@ -1065,6 +1074,9 @@ def build_parser():
     parser.add_argument("--record", default=None,
                         help="also append the printed outcome and the exit code "
                              "to this file, one JSON line per run")
+    parser.add_argument("--traceparent", default=None, metavar="W3C",
+                        help="the W3C traceparent the session's TRACEPARENT is "
+                             "set to, so its spans join the task's trace")
     return _claude_home.attach_usage_hint(parser)
 
 
@@ -1345,6 +1357,10 @@ def _run(args, stdin, out, refuse, ran):
     if args.resume is not None and not SESSION_ID.match(args.resume):
         return refuse("--resume %r is not a recorded session id (a UUID, as the "
                       "stream's session_id is)" % args.resume)
+    if args.traceparent is not None \
+            and _task_timing.traceparent_problem(args.traceparent) is not None:
+        return refuse("--traceparent %s" % (
+            _task_timing.traceparent_problem(args.traceparent),))
     try:
         prompt = _read_prompt(args, stdin if stdin is not None else sys.stdin)
     except (OSError, UnicodeDecodeError) as exc:
@@ -1413,7 +1429,7 @@ def _in_session(args, prompt, claude, stream, stderr_path, prepared, out, ran):
     try:
         code, interrupted = run_session(claude, session, prompt, args.tree,
                                         _session_env(prepared["tmpdir"], args.role,
-                                                     args.task),
+                                                     args.task, args.traceparent),
                                         stream,
                                         stderr_path)
     except OSError as exc:

@@ -463,6 +463,7 @@ import _proc_group  # noqa: E402  (shell_invocation, stop_and_drain: the lint pr
 import _locks  # noqa: E402  (pid_alive: whether the run a base tree's mark names still runs; acquire/release: the one claim on a base launch; lock_dir, claim_path, read_lock, held_by_us: whether this drive holds the phase lock)
 import _task_outputs  # noqa: E402  (covers: the one rule for whether a declared path covers a changed one)
 import _task_timing as _timing  # noqa: E402  (make_stage: the one shape of a timing stage; stage_identity: the one identity of one)
+import _step_clock  # noqa: E402  (begin_call/end_call/timed: the drive's own steps inside a next call, and what a task waited on)
 import _usage_core  # noqa: E402  (parse_ts: the one reading of an ISO stamp)
 import _decide  # noqa: E402  (decide: every decision made on values the drive holds, and next's exit code)
 import _autonomy  # noqa: E402  (verdict, record: which decisions the drive answers itself, and each as data)
@@ -1836,6 +1837,54 @@ def queue_agent_stage(ctx, task, role, round_=None):
         stage_unread(ctx, task, AGENT_KINDS[role], why)
 
 
+def end_step_clock(ctx, said):
+    """Close the call's step clock (`_step_clock.end_call`) over what it
+    printed, its steps appended to the phase's step log; a log that could not
+    be written is said on stderr - timing never stops a step."""
+    problem = _step_clock.end_call(ctx, said, drive_target(ctx),
+                                   _step_clock.log_dir(ctx["stateDir"]))
+    if problem:
+        sys.stderr.write("drive-phase.py: timing: %s\n" % (problem,))
+
+
+def queue_step_stages(ctx, task):
+    """Queue for the close of `task` the stages the drive's step log gives it
+    (`_step_clock.task_stages`): the steps the clock timed for it - this
+    call's up to here, its envelope cut at the close - the decisions about it
+    the journal holds, and the time it waited queued behind a sibling or a
+    wave barrier, each cut against every stage the task holds or the close
+    already carries. A task with no first start has no window to place them
+    in, and nothing is read. A log or journal that cannot be read is said on
+    the did-line (`stage_unread`) and that time stays unattributed."""
+    _step_clock.cut(ctx, task["id"])
+    fresh, why = current_task(ctx, task)
+    fresh = task if why else fresh
+    if _timing.epoch_ms((fresh.get("timing") or {}).get("firstStartedAt")) is None:
+        return
+    path = _step_clock.log_path(_step_clock.log_dir(ctx["stateDir"]),
+                                ctx["phase"])
+    rows, problem = _step_clock.read_log(path)
+    if problem:
+        stage_unread(ctx, task, "drive", "the step log %s could not be read "
+                     "(%s)" % (path, problem))
+    rows = rows + [dict(r, task=r.get("task") or task["id"])
+                   for r in _step_clock.pending_rows(ctx)]
+    try:
+        journal = _journal_io.read_all(ctx["project"], ctx.get("config"))
+    except Exception as exc:                                   # noqa: BLE001
+        journal = []
+        stage_unread(ctx, task, "decision", "the journal could not be read "
+                     "(%s: %s)" % (type(exc).__name__, exc))
+    held = (list((fresh.get("timing") or {}).get("stages") or [])
+            + _timing.session_stages(fresh)
+            + list(_timing_of(ctx, task).get("pending") or []))
+    for stage in _step_clock.task_stages(
+            fresh, rows, ctx["phase"], held, journal,
+            _step_clock.now_ms(), project_relative(ctx, path)):
+        queue_stage(ctx, task, "step:%s:%s:%s" % (
+            stage["kind"], stage["startedAt"], stage.get("endedAt")), stage)
+
+
 def stage_words(stage):
     """The `--stage` arguments carrying one stage."""
     return ["--stage", json.dumps(stage, sort_keys=True, separators=(",", ":"))]
@@ -2922,6 +2971,7 @@ def stalled_said(ctx, tasks, why):
             explain_command(ctx, ctx["phase"]))))
 
 
+@_step_clock.timed("explain")
 def decision(ctx, name, task, why, extra=None):
     """Record `name` as the decision the drive waits on, and its instruction -
     or, for a task decision offering `retry` while the writer setting does
@@ -4186,7 +4236,19 @@ def writer_argv(ctx, task, writer, prompt, record, tree=None, resume=None,
         # Only the writer takes a setting; the runner gives a reviewer no server
         # and refuses a request for one (`run-agent-session.py`'s `mcp_flags`).
         argv += mcp_args(ctx)
-    return argv + (["--resume", resume] if resume else [])
+    return argv + trace_args(task, record) + (["--resume", resume] if resume else [])
+
+
+def trace_args(task, record):
+    """`--traceparent` naming `task`'s trace (`_task_timing.task_trace_id`),
+    so the session's own spans join one trace per task; its parent span is a
+    digest of the dispatch's record file, so the same dispatch prints the same
+    command however often it is printed. [] for a node with no id."""
+    trace = _timing.task_trace_id(task)
+    if trace is None:
+        return []
+    span = hashlib.sha256(("%s\0%s" % (trace, record)).encode("utf-8")).hexdigest()
+    return ["--traceparent", _timing.traceparent(trace, span[:_timing.SPAN_ID_HEX])]
 
 
 def reviewer_session_setting(phase, session, config=None):
@@ -5122,6 +5184,7 @@ def reviewer_unread(ctx, task, run, seq):
                         task["id"], " and ".join(held["unreadSessions"])))
 
 
+@_step_clock.timed("judge")
 def reviewer_session_step(ctx, manifest, task):
     """`(reviewer, stop)` for a dispatched reviewer that has filed nothing: when
     it ran as a session, the wait while its record is empty, the stop for a
@@ -6846,6 +6909,7 @@ def unmeasurable_elsewhere(held, runs):
     return unmeasurable(held) and not (mark_reds(held) & set(runs))
 
 
+@_step_clock.elsewhere
 def measure_base(ctx, phase, row, tree=None, placed=None, started=None,
                  bound=BASE_MEASURE_SECONDS):
     """`{reading, said, kept, cut, measurable}` - the red run `row` read
@@ -11400,6 +11464,7 @@ def gate_beside_review(ctx, task):
     return isinstance(launched, dict) and bool(launched.get(REVIEW_BESIDE_FIELD))
 
 
+@_step_clock.timed("judge")
 def review_sends_back(ctx, task, reviewer):
     """Whether the review `reviewer` (a return object, or None) sends `task`
     back: the `sendback` point's arm over it, asked as `advance` asks it, over
@@ -11865,6 +11930,7 @@ def answer_reading(ctx, manifest, phase, task, tree=None):
             "left": left}, None, None
 
 
+@_step_clock.timed("claim")
 def file_writer_return(ctx, manifest, phase, task, tree=None, gate=True):
     """Take the stamp and file the writer's return through `audit-task.py
     file-return` with the held proof, once the recorded gate is green; None
@@ -12357,6 +12423,7 @@ def reviewed_root(ctx, task):
     return member_project(ctx, tree) or ctx["project"]
 
 
+@_step_clock.elsewhere
 def record_gate(ctx, phase, task, tree=None, no_reuse=False, verbose=False,
                 named=None):
     """`(code, stdout, stderr)` of the task's recorded gate run - measured in
@@ -12731,6 +12798,7 @@ CI_REF_NS = "refs/audit/ci/"
 CI_LIST_FIELDS = "databaseId,headSha,status,conclusion,url"
 
 
+@_step_clock.timed("ciPoll")
 def ci_run(ctx, argv):
     """`(code, stdout, stderr)` of one git or `gh` call, from the git root. The
     one seam to a remote: it never raises, never reads stdin and never prompts
@@ -13633,6 +13701,7 @@ def carries_verdict(answer):
     return isinstance(verdict, dict) and verdict.get("state") == "refused"
 
 
+@_step_clock.elsewhere
 def commit_verb(ctx, args):
     """`run_verb` of `commit-task-work.py` with `args`, its length added to
     `ctx[COMMIT_MS]` when the close is timing the commit - so the commit stage
@@ -15265,6 +15334,7 @@ def close_task(ctx, phase, task, intent_basis=None):
     # the close as well - else an override answered over a refused close, or
     # over a commit that then landed, would meet the same refusal there.
     extra = ["--commit", sha, "--from-return"] + override_args(override)
+    queue_step_stages(ctx, task)
     if intent_basis is None:
         stop = close_carrying(ctx, task, extra)
     else:
@@ -17744,6 +17814,7 @@ def regate_held(ctx, task):
     return held
 
 
+@_step_clock.timed("integrate")
 def integrate_member(ctx, phase, task):
     """Carry a wave member's tree into the phase tree once per start, and
     re-gate on the phase tree where the integration overlapped a sibling, cannot
@@ -23612,6 +23683,7 @@ def cap_stop(ctx, phase, blocking, rounds, cap):
                         cap, rounds, "; ".join(said)))
 
 
+@_step_clock.timed("judge")
 def review_findings_step(ctx, phase, review):
     """Under a writer session, what the phase review's open findings lead to
     before the triage: sorted (`sort_findings`), every finding no pass has
@@ -26631,6 +26703,7 @@ def red_run(ctx, task, argv):
                                 "%d): %s Nothing filed." % (code, text))
 
 
+@_step_clock.elsewhere
 def red_reading(ctx, task, argv):
     """`(block, payload, None)` - as `red_run` - or `(None, None, why)`, `why`
     being `("refused", exit, the helper's words)` or `("no-block", exit, its
@@ -27550,6 +27623,7 @@ def kept_explain_path(ctx):
     return path if os.path.isfile(path) else None
 
 
+@_step_clock.timed("explain")
 def write_explain(ctx, said):
     """Keep the text the last signal stands for, with the step it was written
     for (`said["step"]`, None when the writer had none); None, or why it was
@@ -27752,12 +27826,14 @@ def auto_next(args):
     ctx["auto"] = True
     ctx["carryTo"] = None
     ctx["owed"] = read_auto_owed(ctx)
+    _step_clock.begin_call(ctx)
     code, said = one_next(ctx)
     said = signal(ctx, code, said)
     problem = write_explain(ctx, said)
     if problem:
         sys.stderr.write("drive-phase.py: %s\n" % (problem,))
         said = dict(said, **{EXPLAIN_NOT_KEPT: problem})
+    end_step_clock(ctx, said)
     return ctx, code, said
 
 
@@ -28644,6 +28720,7 @@ def main(argv, out=print, stdin=None):
         return E_USAGE
     ctx["carryTo"] = args.carry_to
     ctx["owed"] = read_auto_owed(ctx)
+    _step_clock.begin_call(ctx)
     fixes = [f.strip() for given in args.fix for f in given.split(",") if f.strip()]
     code, said = one_next(ctx, answer=args.answer, reason=args.reason, fixes=fixes)
     exit_code = next_exit(ctx, code, said, args.outcome_exit)
@@ -28662,6 +28739,7 @@ def main(argv, out=print, stdin=None):
             problem = write_explain(ctx, now)
             if problem:
                 sys.stderr.write("drive-phase.py: %s\n" % (problem,))
+        end_step_clock(ctx, now or said)
         out(text + "\n" + changed_line(ctx))
         settle_auto_owed(ctx)
         return exit_code
@@ -28669,6 +28747,7 @@ def main(argv, out=print, stdin=None):
     problem = write_explain(ctx, said)
     if problem:
         sys.stderr.write("drive-phase.py: %s\n" % (problem,))
+    end_step_clock(ctx, said)
     as_data = getattr(args, "json", False)
     out(json.dumps(signal_json(said), sort_keys=True) if as_data
         else said["line"])

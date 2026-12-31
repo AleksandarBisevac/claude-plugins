@@ -204,6 +204,7 @@ claude-plugins/                           # this repo (personal, public)
           _proc_group.py                  # one child tree stopped whole on timeout or interrupt; SIGINT/SIGTERM as an exception so a finally runs; the one POSIX sh (and its PATH) every plan command runs under, or a refusal - never cmd.exe
           _tree_stamp.py                  # which tree was this: HEAD + declared-work digest + dirty-path digest, and is it still that one
           _clause_coverage.py             # the ONE numbering of a task's clauses (tests.add entries, then the description's Acceptance items - or, with no Acceptance marker, the title and the description's imperative sentences, capped by DERIVED_CLAUSE_CAP - read parenthesised, line-numbered or as one prose item and said how) and whether a writer's last JSON object answers every one, citing a file the diff touches - a missing or unreadable object is a gap of every clause
+          _step_clock.py                  # the drive's own steps inside a next call, timed in-process (integrate, claim, judge, explain, ciPoll, the rest as drive) and appended to the phase's step log once per call; read back at a close into the task's stages, with the time it sat queued behind a sibling or a wave barrier and each decision stop about it
           _wave.py                        # which ready tasks may run together (declared files and outputs provably disjoint, less the files a task declared only as readers; an empty declaration runs alone) and what an overlap between two is - mergeable, or a lockfile that is not
           _autonomy.py                    # which decisions the drive answers itself under executor.autonomy, and each one's default: verdict(pending, options, facts) names the default, whether a human is needed and why; record() is the decision as data that --signal --json and --explain print - opens no file
           _verdict_binding.py             # the ONE rule for whether a recorded gate verdict binds the declared work now - a task commit's, a sign-off's, and whether `done` or close-phase may close over the newest verdict (one that no longer holds refuses)
@@ -2787,10 +2788,30 @@ library both import: two readings would let the hint print a value the start ref
 A task's **`timing`** record: `firstStartedAt`, which `/audit:task start` sets once and no
 restart moves — `startedAt` is re-stamped on every restart, so it cannot open the task's
 window — and `stages`, one entry per measured stretch (`kind`, `startedAt`, `ms`, `basis`, and
-`round`/`runId` when they apply). The kinds are a closed list, `KINDS`; the schema's
+`round`/`runId` when they apply, `endedAt` for a span holding time that is not its own, `reason`
+on a wait). The kinds are a closed list, `KINDS`; the schema's
 `$defs/timingStage` enum states the same list, and `tests/test__task_timing.py` holds the two,
 and both key sets, to agreeing. A `proof` stage is the red-first run, timed as its own
-stretch so it is not left as unattributed time between the writer and the gate.
+stretch so it is not left as unattributed time between the writer and the gate. The drive's own
+work in its `next` calls is timed under `DRIVE_KINDS` (`_step_clock`), and the time a task waited
+on the drive under `queued` and `decision`, the two `REASON_KINDS` whose stage must say what it
+waited on.
+
+**The timeline gives every millisecond of the window to one step.** `summarize` adds stages up,
+which says how long each kind of work took; stages overlap (a proof launched beside the gate, a
+call's span holding the steps timed inside it), so a sum cannot say where the wall time went.
+`timeline` walks the window and gives each millisecond to the innermost stage covering it - the
+one started latest, then ended first, then later in the record - and a millisecond no stage covers
+to the unattributed row, so its rows add up to the window exactly. `phase_steps` sums the
+timelines of a phase's finished tasks: per step the median, mean and total over the tasks that
+recorded it and its share of the summed windows, the unattributed row, and the overhead ratio
+(summed windows - summed writer) / summed writer, None with its reason when no writer was timed.
+
+**One W3C trace per task.** `first_start` records `traceId` with the first start, a digest of
+the task id and that start (`trace_id_for`); a restart writes nothing, so a task started before
+the field existed keeps a record without it and derives the same id (`task_trace_id`). `traceparent` builds the header the drive hands every session it
+starts for the task, so the spans Claude Code exports for a `claude -p` run, when its telemetry is
+on, join one trace per task.
 
 **One module, every writer and every reader.** `make_stage` and `append_stage` build a stage
 and the record it joins, returning new values rather than editing the task; `first_start` is
@@ -3551,7 +3572,9 @@ word and the pointer's; `test_evidence_summary` lists it in `failing`, and `unev
 (the panel and the report today) rolls up as before.
 `task_timing`, `phase_timing` and `timing_rollup` read a task's `timing` record through
 `_task_timing.summarize` and sum it per phase over the DONE tasks that have a window, so the
-stage figures less the overrun plus the unattributed share are the summed windows. Cancelling
+stage figures less the overrun plus the unattributed share are the summed windows. The rollup
+also carries `timelines`, `_task_timing.timeline` of every timed task, and `phaseSteps`,
+`_task_timing.phase_steps` over the timelines of the tasks a phase's line sums. Cancelling
 stamps `completedAt`, so a cancelled task that was started has a window; it is left out with
 every other unsummed task, each named under `leftOut` with its reason (cancelled, not
 finished, not readable, no window) — a done task's reason in the words its `time` cell prints
@@ -3594,12 +3617,16 @@ read prints `unreadable`, never its pointer's word, `--short` carries the banner
 opens with, and `failing-tests` ends on the read's own sentence. The validator and the doctor
 still name such a record as a warning, so the default gate is unchanged. A `time` column
 follows the same rule for a task's timing record: its window, in hours or days once past an
-hour (`_wall_duration`; the shared `_fmt.human_duration` keeps its output for every other
+hour (`_fmt.wall_duration`; `_fmt.human_duration` keeps its output for every other
 caller), `-` for no record, `open` for a record with no completion, `no window` for a record
 with no first start or a completion before it, `not readable` for stages that cannot be read
 (`_task_timing.is_unreadable`); the phase head adds the median window and the split by stage
 over the phase's done tasks with the unattributed share, and the JSON names every task it
-left out under `leftOut` (cancelled, not finished, not readable, no window). `--gate` reads no timing
+left out under `leftOut` (cancelled, not finished, not readable, no window). `--timeline <id>`
+prints the rollup's timeline for a task - each stage with its start, end, held and recorded length
+and a wait's reason, then the held time per step and the unattributed row - or, for a phase, its
+`phaseSteps` summary and one line per timed task; it is a human render, refused beside `--json`,
+`--gate` and `--short`. `--gate` reads no timing
 figure, only the validator's verdict on the record: a malformed record is a finding, so the
 default `invalid` condition can trip on it.
 The line that flags a resumable phase is followed by what the run
@@ -8562,6 +8589,35 @@ ledger row, and `placed_for` does both for one plan on disk, reading the journal
 manifest. The ledger itself is not rewritten. `_usage_load` and `audit-usage.py` call it before
 anything is filtered or summed.
 
+### `plugins/audit/scripts/governance/_step_clock.py`
+Where a `next` call's own time goes, and what a task waited on between calls.
+
+A task's stages came from records other processes wrote - a session's result, a gate run's ledger
+row, the commit verb's runs - so the drive's own work after a writer returned, and the time a task
+sat while the drive served a sibling, read as unattributed. The clock is **in-process and writes
+once per call**: `begin_call` starts it on the call's context; `region`, or the `timed(kind)`
+decorator on a drive function, times one step - `integrate_member` (`integrate`),
+`file_writer_return` (`claim`), the reviewer's judging (`judge`), `decision` and `write_explain`
+(`explain`), `ci_run` (`ciPoll`) - and nested steps subtract from the step around them, so each
+row holds its own time. `elsewhere` marks the functions whose time another record gives - the
+recorded gate run, the red-first proof, the commit verb, the base run: they take their time out of
+the step around them and leave no row. `end_call` closes the call's envelope (`drive`, the call's
+time no step claimed, carrying the call's start, the step it printed and a wave's members) and
+appends every row to `<state dir>/steps/<phase>.steps.jsonl` (`log_dir`) in one write - outside the
+drive's working directory, whose presence reads as a run in flight. No process is started and
+nothing is committed.
+
+**A step reaches the task through the write the close already makes.** `close_task` cuts the
+call's envelope (`cut`) and asks `task_stages` for the task: its own rows, each `decision` stop
+about it from the journal's stop row to its answer, `queued` time - the parts of its window no
+stage of its own covers while the drive was in a call about another subject, or after one while
+the main loop ran the step it printed, the reason naming the sibling or the wave barrier - and a
+wave call's time as shared `drive`. Each is cut against every stage the task holds and against the
+ones before it, so the record stays a sum of disjoint time; the close carries them through
+`--stage`. A gap after a call about the task itself stays unattributed: the log cannot say what the
+main loop did then. The log is local state: one that cannot be read is said on the did-line, a missing one
+gives no stage, and either way that time stays unattributed, never zero. Its cases are `tests/test__step_clock.py`.
+
 ### `plugins/audit/scripts/governance/_wave.py`
 Which ready tasks may run together, and what an overlap between two is.
 
@@ -9497,7 +9553,11 @@ credential switches, so those are kept (`KEEP_SESSION_VARS`, `KEEP_SESSION_PREFI
 the environment is passed on, and `WRITER_SESSION_ENV` is set to the role over any value the parent
 had - the mark `_config.writer_role` reads, which is how the session's hooks refuse it what they
 refuse a subagent. `SESSION_SUBJECT_ENV` is set the same way to `--task`, the task or phase the
-session is for, which `_config.session_subject` reads. The journal row names the session from the
+session is for, which `_config.session_subject` reads. `--traceparent` sets `TRACEPARENT` over the
+parent's (`_task_timing.TRACEPARENT_ENV`): the drive passes the task's W3C trace, so the spans the
+CLI exports when the operator has turned its telemetry on join one trace per task; without the flag
+the variable passes through like any other, and a malformed value is a usage refusal. The runner
+never turns telemetry on. The journal row names the session from the
 first stream event carrying a `session_id`, so an interrupted or failed run's row names it too. Its stream is saved under
 `<state-dir>/sessions/`, one file per run, with stderr beside it.
 

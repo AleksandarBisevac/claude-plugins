@@ -105,6 +105,21 @@ def _cases(check):
           and M.human_duration(True) is None and M.human_duration(False) is None
           and M.human_duration(1.5) is None and M.human_duration("5") is None)
 
+    # --- wall_duration -----------------------------------------------------------
+    check("wall_duration: under an hour it is human_duration's text; from the "
+          "hour it switches to hours and minutes, and from the day to days and "
+          "hours, each boundary exact: %r"
+          % ([M.wall_duration(v) for v in (3599999, 3600000, 86399999, 86400000,
+                                           90061000)],),
+          M.wall_duration(3599999) == M.human_duration(3599999) == "59 m 59 s"
+          and M.wall_duration(3600000) == "1 h 00 m"
+          and M.wall_duration(86399999) == "23 h 59 m"
+          and M.wall_duration(86400000) == "1 d 00 h"
+          and M.wall_duration(90061000) == "1 d 01 h")
+    check("wall_duration: nothing recorded is still None, never a zero: %r"
+          % ([M.wall_duration(v) for v in (None, True, -1, 7200000.0)],),
+          all(M.wall_duration(v) is None for v in (None, True, -1, 7200000.0)))
+
     # --- fmt_share ---------------------------------------------------------------
     # Golden values frozen from the THREE originals (audit-usage.py:356-358,
     # audit-usage.py:434-436, _report_usage.py:527-528) run verbatim before any

@@ -941,6 +941,19 @@ SCHEMA_REL = ("schema", "audit-plan.schema.json")
 OPAQUE_FIELDS = frozenset(["proposal.payload"])
 
 SCHEMA_EXEMPTIONS = {
+    # The timing record's trace id and a stage's span end and wait reason are
+    # written by the drive (`first_start` with the task's id, the step clock at
+    # a close). REVISIT when the fixture's tasks are given drive steps or waits,
+    # or a rendered surface prints a trace id.
+    "timing.traceId":
+        "names the W3C trace a task's sessions export spans into; no rendered "
+        "surface prints it, and the fixture's tasks ran no session that exported one.",
+    "timingStage.endedAt":
+        "is the end of a stage whose span holds steps timed inside it - a drive "
+        "call's envelope; the fixture's stages are each one stretch of their own.",
+    "timingStage.reason":
+        "is what a queued or decision stage waited on; the fixture's tasks record "
+        "no such wait, so the report's time-by-step section shows none.",
     # A finding's disposition fields are written by `done` (fixed) and by
     # `signoff --accept-open` / `--carried`; the demo plan's findings are all
     # resolved through `resolve-finding`, which predates them. REVISIT when a

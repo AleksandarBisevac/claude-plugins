@@ -320,8 +320,56 @@ def _ready_copy_cases(check):
           "worktree file X" not in bare and "**Copies:**" not in bare)
 
 
+def _time_fixture():
+    """A plan whose one finished task holds 4 min writer, 1 min gate and 2 min
+    queued of a 10 min window - 3 min unattributed - and its summary with the
+    rollup's `timing` block; and the same plan with no timing record."""
+    import _status_facts
+    import _task_timing as _tt
+    task = {"id": "P1.1", "title": "t", "status": "done",
+            "completedAt": "2026-01-01T00:10:00Z",
+            "timing": {"firstStartedAt": "2026-01-01T00:00:00Z", "stages": [
+                _tt.make_stage("writer", "2026-01-01T00:00:00Z", 240000, "f"),
+                _tt.make_stage("gate", "2026-01-01T00:04:00Z", 60000, "f"),
+                _tt.make_stage("queued", "2026-01-01T00:05:00Z", 120000, "f",
+                               reason="behind P1.2: a next call about it (x)")]}}
+    plan = {"meta": {"title": "t"}, "phases": [
+        {"id": "P1", "title": "one", "status": "in_progress", "tasks": [
+            task, {"id": "P1.2", "title": "u", "status": "pending"}]}]}
+    summary = {"valid": True, "findings": 0, "ready": [],
+               "tasks": {"total": 2, "byStatus": {}},
+               "bugs": {"total": 0, "open": 0, "openHighSeverity": 0},
+               "phases": [{"id": "P1", "title": "one", "status": "in_progress",
+                           "done": 1, "total": 2}],
+               "timing": _status_facts.timing_rollup(plan)}
+    bare = dict(summary)
+    del bare["timing"]
+    return plan, summary, bare
+
+
+def _time_cases(check):
+    plan, summary, bare = _time_fixture()
+    md = M.render_md(plan, summary)
+    lines = md.splitlines()
+    at = lines.index("## Time by step — P1") if "## Time by step — P1" in lines else -1
+    block = lines[at:at + 16] if at >= 0 else []
+    check("md-t1 the twin carries a time-by-step section per phase: each step's "
+          "tasks, median, mean and share, the unattributed row (3 m, 30%%), the "
+          "overhead ratio and the task's own split: %r" % (block,),
+          "| writer | 1 | 4 m 00 s | 4 m 00 s | 40.0% |" in block
+          and "| unattributed | 1 | 3 m 00 s | 3 m 00 s | 30.0% |" in block
+          and any(ln.startswith("overhead (wall - writer) / writer: 1.50")
+                  for ln in block)
+          and "| P1.1 | 10 m 00 s | writer 4 m 00 s, gate 1 m 00 s, queued 2 m "
+              "00 s, unattributed 3 m 00 s |" in block)
+    check("md-t2 a plan with no timing record has no such section, so its twin "
+          "is the one it always was",
+          "Time by step" not in M.render_md(plan, bare))
+
+
 def _selftest():
     def body(check):
+        _time_cases(check)
         _cases(check)
         _signoff_cases(check)
         _verified_cases(check)

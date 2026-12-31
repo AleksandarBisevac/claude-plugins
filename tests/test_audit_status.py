@@ -6061,8 +6061,106 @@ def _trail_gap_cases(check):
         _harness.remove_tree(root)
 
 
+def _timeline_plan():
+    """One phase: TL.1 done, its stages tiling 9 of its 10 minutes with a gap
+    of 60 s no stage has, a call's span holding a step timed inside it, and a
+    queued wait with its reason; TL.2 done with a writer stage alone; TL.3
+    pending and untimed."""
+    import _task_timing as _tt
+
+    def st(kind, start, ms, **kw):
+        return _tt.make_stage(kind, start, ms, "fixture", **kw)
+    t1 = {"id": "TL.1", "title": "t", "status": "done",
+          "completedAt": "2026-03-01T00:10:00Z",
+          "timing": {"firstStartedAt": "2026-03-01T00:00:00Z", "stages": [
+              st("writer", "2026-03-01T00:00:00Z", 240000),
+              st("drive", "2026-03-01T00:04:00Z", 60000,
+                 ended_at="2026-03-01T00:06:00Z"),
+              st("claim", "2026-03-01T00:04:30Z", 60000,
+                 ended_at="2026-03-01T00:05:30Z"),
+              st("queued", "2026-03-01T00:07:00Z", 180000,
+                 ended_at="2026-03-01T00:10:00Z",
+                 reason="behind TL.2: a next call about it (dispatch-writer)")]}}
+    t2 = {"id": "TL.2", "title": "t", "status": "done",
+          "completedAt": "2026-03-01T00:20:00Z",
+          "timing": {"firstStartedAt": "2026-03-01T00:00:00Z", "stages": [
+              st("writer", "2026-03-01T00:00:00Z", 900000)]}}
+    return {"meta": {"version": 2}, "phases": [
+        {"id": "TL", "title": "Timeline", "status": "in_progress",
+         "tasks": [t1, t2, {"id": "TL.3", "title": "t", "status": "pending"}]}]}
+
+
+def _timeline_render_cases(check):
+    """`--timeline`: a task's steps and the unattributed row, a phase's
+    per-step summary, and the refusals."""
+    import tempfile
+    plan = _timeline_plan()
+    with _own_project():
+        summary = M.rollup(plan, [], [])
+        task_txt, task_err = M.render_timeline(plan, summary, "TL.1")
+        phase_txt, phase_err = M.render_timeline(plan, summary, "TL")
+        _none, untimed = M.render_timeline(plan, summary, "TL.3")
+        _none, unknown = M.render_timeline(plan, summary, "XX.9")
+    lines = (task_txt or "").splitlines()
+    by_step = lines[lines.index("  BY STEP") + 1:] if "  BY STEP" in lines else []
+    check("tl1 a task's timeline lists each stage with its start, end, held and "
+          "recorded length and a wait's reason, then the held time per step "
+          "with its share, and the unattributed row - 60 s, the gap: %r"
+          % (task_txt,),
+          task_err is None and lines[0] == "TIMELINE TL.1"
+          and "window 10 m 00 s" in lines[1]
+          and any(ln.split()[:1] == ["queued"] and "behind TL.2" in ln
+                  for ln in lines)
+          and [ln.split()[0] for ln in by_step[:-1]]
+          == ["writer", "queued", "drive", "claim", "unattributed"]
+          and "1 m 00 s  10.0%" in by_step[4]
+          and "drive          1 m 00 s  10.0%" in by_step[2])
+    plines = (phase_txt or "").splitlines()
+    check("tl2 a phase's timeline gives each step's tasks, median, mean and "
+          "share of the summed 30 m wall, the unattributed row, the overhead "
+          "ratio (1800 s - 1140 s) / 1140 s with its basis, and one line per "
+          "timed task: %r" % (phase_txt,),
+          phase_err is None
+          and "2 finished tasks, window median 15 m 00 s / mean 15 m 00 s"
+          in plines[1]
+          and any(ln.split()[:4] == ["writer", "2", "9", "m"] for ln in plines)
+          and any(ln.split()[:2] == ["unattributed", "2"] for ln in plines)
+          and any(ln.startswith("  overhead (wall - writer) / writer: 0.58 - ")
+                  for ln in plines)
+          and any(ln.startswith("  TL.2  20 m 00 s: writer 15 m 00 s, "
+                                "unattributed 5 m 00 s") for ln in plines)
+          and not any("TL.3" in ln for ln in plines))
+    check("tl3 an untimed task and an unknown id are refused with a sentence, "
+          "never an empty timeline: %r / %r" % (untimed, unknown),
+          "carries no timing record" in (untimed or "")
+          and "no task or phase 'XX.9'" in (unknown or ""))
+    root = tempfile.mkdtemp()
+    try:
+        path = os.path.join(root, "audit-plan.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(plan, fh)
+        code, out, _err = _in_project(root, [path, "--timeline", "TL.1"])
+        jcode, _out, jerr = _in_project(root, [path, "--timeline", "TL.1",
+                                               "--json"])
+        scode, sout, _serr = _in_project(root, [path, "--json", "--section",
+                                                "timing"])
+    finally:
+        _harness.remove_tree(root)
+    section = json.loads(sout) if scode == 0 else {}
+    check("tl4 the command prints it and exits 0; beside --json it is a usage "
+          "refusal, and --json --section timing carries the same figures: "
+          "%r" % ((code, jcode, jerr, sorted(section)),),
+          code == 0 and out.startswith("TIMELINE TL.1") and jcode == 2
+          and "--timeline is a human render" in jerr
+          and section.get("timelines", {}).get("TL.1", {}).get(
+              "unattributedMs") == 60000
+          and section.get("phaseSteps", {}).get("TL", {}).get(
+              "overheadRatio") == 0.579)
+
+
 def _selftest():
     def body(record):
+        _harness.stage(record, "tl", _timeline_render_cases)
         _harness.stage(record, "tg", _trail_gap_cases)
         _harness.stage(record, "ru", _unreadable_record_cases)
         _harness.stage(record, "trs", _trail_render_cases)
