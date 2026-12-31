@@ -1904,6 +1904,11 @@
           "at": "2026-12-31T05:50:22Z",
           "text": "declared to answer a reading: tests/test__manifest_phases.py reads COMPATIBILITY.md - quotes its text beside its path: 'names no file'",
           "origin": "tool"
+        },
+        {
+          "at": "2026-12-31T05:55:01Z",
+          "text": "drive stop: handed out the executor (session) for the start of 2026-12-31T05:54:14Z over scope f1992bdd3e7a",
+          "origin": "drive"
         }
       ],
       "timing": {
@@ -2262,7 +2267,7 @@
     {
       "id": "P232.25",
       "title": "The clause-quote rule is one constant: the brief and the refusal print it, and the grade reads the task's whole own text",
-      "status": "pending",
+      "status": "in_progress",
       "description": "TODAY audit-lookup `CLAUSE_QUOTING_LINES` (~2084) tells the reviewer to quote 'each clause of the task's own title and description'; `_filed_returns._clause_quoted` (~397) accepts only 4 consecutive whitespace tokens of the DESCRIPTION (case/whitespace folded) - the title and `tests.add` clauses do not count, and a backtick the note drops or adds breaks the match; `unsupported_match_basis` refuses quoting the note and the description but never the rule. Measured: all four reviewer-return refusals in the last four phases were this shape, each a human judge stop answered `re-review` (a second full reviewer session); replaying the four notes, folding markdown wrapping passes 2 and also counting the title and `_clause_coverage.task_clauses` texts passes a third. FIX: `_filed_returns.CLAUSE_QUOTE_SPAN` (4) and `clause_quote_rule()` - one sentence built from the span and the text it grades against - printed by the brief (replace the first CLAUSE_QUOTING_LINES entry, do not add beside it: brief bytes are pinned) and appended to the refusal; the grade runs against title + description + every `task_clauses` text, with backticks, quotes, `*`, `_` and brackets folded to spaces on both sides; still verbatim words, no stemming (the probe that justified quoting must keep its force). The repair turn that sends the refusal back to the same session is the next task. DEPENDANTS: `unsupported_match_basis` callers (`_reviewer_problems`, and the phase per-task `tasks` entries if they grade it - check), tests/test__filed_returns.py um1/fv2 (stay green), tests/test__clause_coverage.py, tests/test_audit_lookup.py brief byte pins and tools/measure-context.py ceilings (run `--gate`), agents/audit-reviewer.md (unchanged here). BASE: main after P228 has landed; the field-report phase (P230) and the stale-fix tasks named in blockedBy land first, so re-read every line number at your base - they are P228-head numbers. Phase, task and finding ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. Stdlib only, Python 3.8, no annotations/typing/f-strings, %-formatting.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/manifest/_filed_returns.py",
@@ -2292,14 +2297,14 @@
       "dependsOn": [
         "P230.13"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-31T05:55:07Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -2322,7 +2327,18 @@
           "text": "declared to answer a reading: tools/sweep-selftests.py reads plugins/audit/scripts/manifest/_filed_returns.py - names its path and parses source in `_claude_watch_cases()`",
           "origin": "tool"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-31T05:55:07Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-31T05:55:07Z",
+        "dirtyPaths": 2,
+        "record": "fb0cc3ddf98212a1a5794f0bc0e906fe"
+      }
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md - the mechanism audit of 2026-12-26, its wave9 studies integrated in wave9/INTEGRATION.md",
@@ -2340,7 +2356,8 @@
       "width": 5,
       "widthBasis": "executor.waveWidth 5",
       "held": [
-        "P232.1"
+        "P232.1",
+        "P232.21"
       ],
       "records": [
         "docs/audit/audit-plan.json",
