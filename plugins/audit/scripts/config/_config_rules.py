@@ -148,8 +148,13 @@ RUNS_GATE_MODES = ("never", "own-tests", "full")
 # Mirror of hooks/_config.py REVIEW_PER_TASK_MODES, pinned the same way: where a
 # task's three review answers are given - by a reviewer per task, by the phase
 # review at sign-off, or per task only where a computed signal fires.
-KNOWN_REVIEW = {"perTask", "maxRounds", "budgetUsd", "carryLowsTo"}
+KNOWN_REVIEW = {"perTask", "maxRounds", "budgetUsd", "carryLowsTo",
+                "taskReviewRisk"}
 REVIEW_PER_TASK_MODES = ("always", "phase", "signals")
+# The words a task's `risk` is recorded in (`audit-task.py add --risk`, the plan
+# schema's `task.risk` enum), and so the only words `review.taskReviewRisk` may
+# list: the risks whose tasks get a per-task reviewer.
+TASK_RISKS = ("low", "med", "high")
 # When a long phase asks CI about itself before it lands. `cadence` holds the
 # triggers (`closes`: every N task closes, `hours`: every H hours of phase time,
 # either or both); `workflow` is the workflow file dispatched, `ci.yml` unless it
@@ -220,6 +225,54 @@ def review_max_rounds(config, defaults=None):
     return None, ("review.maxRounds is %r, not a positive integer - fix the "
                   "config (/audit:doctor names it); it is not read as the "
                   "default" % (rounds,))
+
+
+def review_task_risk_setting(config, defaults=None):
+    """`(risks, problem)` - `review.taskReviewRisk` as `config` sets it, else
+    the shipped default: the task risks (`TASK_RISKS`) whose tasks get a
+    per-task reviewer, as a tuple in `TASK_RISKS` order. `(None, problem)` for
+    anything but a list of those words.
+
+    REFUSED, NOT FOLDED INTO THE DEFAULT: the key decides which tasks are read
+    by a reviewer before they close, and a typo read as the default would skip
+    reviews nobody chose to skip. An empty list is a choice - no task gets a
+    per-task reviewer - and is read as one. `defaults` is the hooks' DEFAULTS
+    when a caller already holds it."""
+    if defaults is None:
+        defaults = getattr(_loader.load_hooks_config(), "DEFAULTS", None) or {}
+    block = (config or {}).get("review")
+    if not isinstance(block, dict) or "taskReviewRisk" not in block:
+        value = (defaults.get("review") or {}).get("taskReviewRisk")
+        if _risk_list(value):
+            return tuple(r for r in TASK_RISKS if r in value), None
+        return None, ("the hooks' DEFAULTS ship no review.taskReviewRisk "
+                      "list, so there is no default to read")
+    value = block["taskReviewRisk"]
+    if _risk_list(value):
+        return tuple(r for r in TASK_RISKS if r in value), None
+    return None, ("review.taskReviewRisk is %r, not a list of %s - fix the "
+                  "config (/audit:doctor names it); it is not read as the "
+                  "default" % (value, ", ".join(TASK_RISKS)))
+
+
+def _risk_list(value):
+    """Whether `value` is a list of `TASK_RISKS` words, each at most once."""
+    return (isinstance(value, list) and all(
+        isinstance(r, str) and r in TASK_RISKS for r in value)
+        and len(set(value)) == len(value))
+
+
+def task_review_skip(risk, risks):
+    """The reason a task recorded at `risk` gets no per-task reviewer under
+    `review.taskReviewRisk` reading `risks`, or None when it gets one.
+
+    A task with no risk recorded - null, absent, or a word outside
+    `TASK_RISKS` - gets one: skipping is the claim that needs a basis, and a
+    missing risk is no basis for it."""
+    if risk not in TASK_RISKS or risk in risks:
+        return None
+    return ("risk %s is not in review.taskReviewRisk [%s], so no per-task "
+            "reviewer reads it" % (risk, ", ".join(risks)))
 
 
 def review_budget_setting(config):
@@ -1115,6 +1168,11 @@ def _check_review(review, findings, warnings):
     problem = review_budget_setting({"review": review})[1]
     if problem:
         findings.append(problem)
+    if "taskReviewRisk" in review and not _risk_list(review["taskReviewRisk"]):
+        findings.append("review.taskReviewRisk must be a list of %s, each at "
+                        "most once - %r is refused rather than read as the "
+                        "default" % (", ".join(TASK_RISKS),
+                                     review["taskReviewRisk"]))
     carry = review.get("carryLowsTo")
     if carry is not None and not (isinstance(carry, str) and carry.strip()):
         findings.append("review.carryLowsTo must be a task or bug id (a "

@@ -2720,7 +2720,9 @@ def _cases(check):
           "review.maxRounds ships 2, and the module's key reference names both "
           "keys and all three words",
           M.DEFAULTS.get("review") == {"perTask": "phase", "maxRounds": 2,
-                                        "carryLowsTo": None}
+                                        "carryLowsTo": None,
+                                        "taskReviewRisk": ["med", "high"]}
+          and "review.taskReviewRisk" in (M.__doc__ or "")
           and "review.maxRounds" in (M.__doc__ or "")
           and M.DEFAULTS["review"]["perTask"] in M.REVIEW_PER_TASK_MODES
           and "review.perTask" in (M.__doc__ or "")

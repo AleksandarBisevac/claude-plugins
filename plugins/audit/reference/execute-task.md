@@ -594,8 +594,14 @@ verb writes and refuses, and what the run commands leave behind, is
      with `scripts/status/audit-lookup.py <manifestPath> run <runId>` (the id off that line) or
      `run latest --task <taskId>` when the id was not kept, exactly as
      `reference/orchestrator.md`'s **Answering one question about the trail** describes.
-   - **Which task gets a reviewer of its own is `review.perTask`'s answer, read by the driver's
-     `reviewer_due` and nowhere else.** Under every key, a task whose red-first did not come back
+   - **Which task gets a reviewer of its own is `review.taskReviewRisk`'s and `review.perTask`'s
+     answer, read by the driver's `reviewer_due` and nowhere else.** First the task's recorded
+     `risk`: one the risk list leaves out (`["med", "high"]` when unset, so `low`) gets no
+     reviewer under any key - the drive notes the reason on its start once
+     (`reviewSkipped`), a close under `always` or `signals` records `not-asked` with that
+     reason as its basis, and under `phase` the close records `deferred` and the phase review
+     answers the task as it answers every other. A task with no risk recorded is reviewed.
+     Past that, under every key, a task whose red-first did not come back
      `proved` (`could-not-prove`, `not-attempted`, `failed`, or none recorded) is reviewed before
      it closes. A `proved` one is reviewed too under `phase` - the shipped default - and under
      `always`, and under `signals` when `signals_fired` names a signal - and a round proved

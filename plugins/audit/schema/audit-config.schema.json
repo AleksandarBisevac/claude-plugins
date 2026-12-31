@@ -579,12 +579,19 @@
             "phase",
             "signals"
           ],
-          "description": "Under every value, a task whose red-first did not come back `proved` (or recorded none) gets its own reviewer before it closes, dispatched by the step driver. 'phase' (the default) - a reviewer per task before its close as well, even where red-first is `proved` (that proves the writer's own reading of the task, not the task): it judges the diff against the task's title and description, and a finding above low or a diverging intent goes back to the writer before the close; the phase review still answers every task at sign-off: `audit-task.py done` records the intent as `deferred` and refuses an `--intent` word on a close with a commit (a fix task `add --fixes` recorded may close `not-asked` with its basis); the phase review answers each task in a `tasks` array, and sign-off and close-phase.py refuse while a task with a commit lacks its three answers bound to it. 'always' - a reviewer per task before its close. 'signals' - the cheaper choice: one only where its red-first proof was not `proved` or its filed return disagrees with the recorded gate; a task not reviewed closes `not-asked` with the reason. Recorded on the phase at its first start and on each task at its own, so the live value is read only while a phase records none. A value outside the enum is refused, not read as the default."
+          "description": "Under every value, a task whose risk review.taskReviewRisk lists and whose red-first did not come back `proved` (or recorded none) gets its own reviewer before it closes, dispatched by the step driver; a task whose risk it does not list gets none. 'phase' (the default) - a reviewer per task before its close as well, even where red-first is `proved` (that proves the writer's own reading of the task, not the task): it judges the diff against the task's title and description, and a finding above low or a diverging intent goes back to the writer before the close; the phase review still answers every task at sign-off: `audit-task.py done` records the intent as `deferred` and refuses an `--intent` word on a close with a commit (a fix task `add --fixes` recorded may close `not-asked` with its basis); the phase review answers each task in a `tasks` array, and sign-off and close-phase.py refuse while a task with a commit lacks its three answers bound to it. 'always' - a reviewer per task before its close. 'signals' - the cheaper choice: one only where its red-first proof was not `proved` or its filed return disagrees with the recorded gate; a task not reviewed closes `not-asked` with the reason. Recorded on the phase at its first start and on each task at its own, so the live value is read only while a phase records none. A value outside the enum is refused, not read as the default."
         },
         "maxRounds": {
           "type": "integer",
           "minimum": 1,
           "description": "Phase reviews sign-off runs before the driver asks once: carry what is open, one more round, or accept it open. Below 1 is refused."
+        },
+        "taskReviewRisk": {
+          "type": "array",
+          "items": {"type": "string", "enum": ["low", "med", "high"]},
+          "uniqueItems": true,
+          "default": ["med", "high"],
+          "description": "The task risks (as audit-task.py add --risk records them) whose tasks get a per-task reviewer before they close, under every review.perTask value. A task whose risk is not listed closes without one: the step driver notes the reason on its start, and under 'always' or 'signals' the close records the intent `not-asked` with that reason as its basis; under 'phase' the phase review still answers it at sign-off. A task with no risk recorded is reviewed. [\"low\", \"med\", \"high\"] reviews every task, the behaviour before this key existed; [] reviews none. Anything but a list of those words is refused, not read as the default."
         },
         "carryLowsTo": {
           "type": ["string", "null"],

@@ -7656,7 +7656,14 @@ attempts are left, but that remedy runs the task, which is why `start` is the on
 phase names (`confirmed_in_advance`) commits without the decision, its did-line saying so. A print whose call closed, blocked or signed off an item
 carrying an `ado` link, on a plan whose board takes the echo, adds `ado echo owed: <ids>`
 (`ado_echo_lines`) - no verb sends the board update, so the instruction is the whole of it. `reviewer_due` is the one place the
-per-task reviewer's dispatch is decided: a task whose own red-first did not come back `proved`
+per-task reviewer's dispatch is decided. First by risk: a task whose recorded `risk`
+`review.taskReviewRisk` does not list (`review_risk_skip`, over
+`_config_rules.task_review_skip`; med and high when unset) gets none under any key, its start
+noted once with the reason (`REVIEW_SKIPPED`, `note_review_skip`), and `_close_turn`'s `risk`
+arm closes it `not-asked` with that reason under `always` and `signals` - under `phase` the
+close records `deferred` as for every task. A task with no risk recorded is reviewed: a missing
+risk is no basis for a skip. The `trr` cases hold the reading, the close and a drive each way.
+Past that, a task whose own red-first did not come back `proved`
 (could-not-prove, not-attempted, failed, or none recorded) gets its reviewer before it closes
 under every `review.perTask` key; past that, `always` and `phase` dispatch it - a proved
 red-first proves the writer's own reading of the task, not the task, so it waives nothing under

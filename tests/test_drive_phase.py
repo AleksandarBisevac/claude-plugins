@@ -193,8 +193,12 @@ def _repo_files(task_ids, gate, per_task, phase_gate, executor):
     each written with `open(..., newline=newline)`: the whole of what one
     fixture's arguments decide, so it is also the key two fixtures share a
     template by (`_repo`)."""
+    # Every risk is reviewed here: the fixture's tasks record risk `low`, and
+    # the cases read the per-task reviewer the keys dispatch. The `trr` cases
+    # are the ones about `review.taskReviewRisk` itself.
     config = {"manifestPath": "docs/audit/audit-plan.json",
-              "review": {"perTask": per_task}}
+              "review": {"perTask": per_task,
+                         "taskReviewRisk": ["low", "med", "high"]}}
     config["executor"] = dict(DEFAULT_EXECUTOR if executor is None else executor)
     config["executor"].setdefault("autonomy", False)
     files = [(".claude/audit.config.json", json.dumps(config), None),
@@ -11740,6 +11744,127 @@ def _key_cases(check):
           and M.reviewer_due("signals", quiet) is False)
 
 
+def _task_review_risk_cases(check):
+    """`review.taskReviewRisk` (`trr` cases): the per-task reviewer reads only
+    the tasks whose recorded risk the key lists - med and high when it is
+    unset. A skipped task's start is noted with the reason, its close under
+    `always` records `not-asked` with that reason as its basis, and under
+    `phase` it still closes `deferred` for the phase review. Every risk listed
+    is the behaviour before the key: a reviewer per task."""
+    M, why = _load("drive_phase_task_risk")
+    check("trr0 the driver loads: %r" % (why,), M is not None)
+    if M is None:
+        return
+    proved = {"redFirst": {"status": "proved", "basis": "t.py exit 1"}}
+    unproved = {"redFirst": {"status": "not-attempted"}}
+    skip = "risk low is not in review.taskReviewRisk [med, high]"
+    got = dict((key, (M.reviewer_due(key, proved, skip),
+                      M.reviewer_due(key, unproved, skip),
+                      M.reviewer_due(key, unproved, None)))
+               for key in ("phase", "signals", "always"))
+    check("trr1 a risk skip keeps the reviewer away under every key, even from "
+          "a task whose red-first was not proved; THE TWIN: with no skip that "
+          "task owes its reviewer under every key, as before: %r" % (got,),
+          got == {"phase": (False, False, True), "signals": (False, False, True),
+                  "always": (False, False, True)})
+
+    def close(key, reviewed=False, skipped=skip):
+        return M._advance_plan("close", {
+            "key": key, "reviewed": reviewed, "riskSkipped": skipped,
+            "isFix": False, "fixes": [], "owes": False})
+    closes = dict((key, close(key)) for key in ("always", "signals", "phase"))
+    twins = (close("always", reviewed=True), close("always", skipped=None))
+    check("trr2 a skipped task's close under `always` and `signals` is asked "
+          "with `not-asked` and the key's reason as its basis, and under "
+          "`phase` it is the plain close (`deferred`); THE TWINS: a reviewed "
+          "task, or one with no skip, closes plain under `always`: %r"
+          % ((closes, twins),),
+          closes["always"] == ("risk", "review.taskReviewRisk: " + skip)
+          and closes["signals"] == ("risk", "review.taskReviewRisk: " + skip)
+          and closes["phase"] == ("plain", None)
+          and twins == (("plain", None), ("plain", None)))
+    # The drive: the fixture's tasks record risk `low`, and its config lists
+    # every risk; with the key taken out of the config, the shipped default
+    # skips each of them.
+    root, mpath = _repo("trr", task_ids=TASKS[:2], per_task="always")
+    cfg_path = os.path.join(root, ".claude", "audit.config.json")
+    with open(cfg_path, encoding="utf-8") as fh:
+        cfg = json.load(fh)
+    cfg["review"].pop("taskReviewRisk")
+    with open(cfg_path, "w", encoding="utf-8") as fh:
+        json.dump(cfg, fh)
+    _harness.git(root, "commit", "-qam", "the shipped taskReviewRisk")
+    run = drive(M, root, mpath, phase_review=False)
+    tasks = tasks_of(mpath)
+    reviewed = [s[2] for s in run["steps"] if s[:2] == ("dispatch", "reviewer")]
+    intents = dict((t, tasks.get(t, {}).get("intentCheck") or {})
+                   for t in TASKS[:2])
+    marks = dict((t, _fr.start_mark(tasks.get(t, {}), M.REVIEW_SKIPPED))
+                 for t in TASKS[:2])
+    check("trr3 under `always` with review.taskReviewRisk unset, no per-task "
+          "reviewer is dispatched for a low-risk task: each closes, its intent "
+          "`not-asked` with a basis naming the key, bound to its commit, and "
+          "its start noted once with the reason: %r"
+          % ((run["steps"], intents, marks),),
+          reviewed == [] and all(
+              tasks.get(t, {}).get("status") == "done"
+              and intents[t].get("answer") == "not-asked"
+              and "review.taskReviewRisk" in (intents[t].get("basis") or "")
+              and intents[t].get("commit") == tasks.get(t, {}).get("commit")
+              and str(marks[t]).startswith(skip)
+              and sum(M.REVIEW_SKIPPED in str(n.get("text") if isinstance(
+                  n, dict) else n) for n in tasks.get(t, {}).get("notes") or [])
+              == 1 for t in TASKS[:2]))
+    # THE TWIN: the same drive over tasks recorded at `med` dispatches each
+    # task's reviewer and notes no skip.
+    root, mpath = _repo("trr-med", task_ids=TASKS[:2], per_task="always")
+    with open(os.path.join(root, ".claude", "audit.config.json"), "w",
+              encoding="utf-8") as fh:
+        json.dump(cfg, fh)
+
+    def medium(plan):
+        for task in plan["phases"][0]["tasks"]:
+            task["risk"] = "med"
+    _commit_plan(root, mpath, medium, "medium-risk tasks, the shipped key")
+    run = drive(M, root, mpath, phase_review=False)
+    tasks = tasks_of(mpath)
+    reviewed = [s[2] for s in run["steps"] if s[:2] == ("dispatch", "reviewer")]
+    check("trr4 THE TWIN: the same drive over medium-risk tasks dispatches "
+          "each task's reviewer and notes no skip: %r" % (run["steps"],),
+          reviewed == list(TASKS[:2])
+          and not any(_fr.start_mark(tasks.get(t, {}), M.REVIEW_SKIPPED)
+                      for t in TASKS[:2])
+          and all(tasks.get(t, {}).get("status") == "done" for t in TASKS[:2]))
+    # A setting outside the vocabulary stops the drive by name rather than
+    # reading the default.
+    root, mpath = _repo("trr-bad", task_ids=TASKS[:1], per_task="always")
+    bad = dict(cfg, review=dict(cfg["review"], taskReviewRisk=["medium"]))
+    with open(os.path.join(root, ".claude", "audit.config.json"), "w",
+              encoding="utf-8") as fh:
+        json.dump(bad, fh)
+    _harness.git(root, "commit", "-qam", "a taskReviewRisk outside the words")
+    run = drive(M, root, mpath, phase_review=False, session_failures_ok=True)
+    said = "\n".join(t for _c, t in run["prints"])
+    # The skip is noted once per start, however many steps pass the point.
+    U, _why = _unit_driver("drive_phase_task_risk_note")
+    task_u = _step_task()
+    calls = _step_rig(U, _step_phase([task_u]))
+    ctx_u = _step_ctx()
+    first = U.note_review_skip(ctx_u, task_u, skip)
+    second = U.note_review_skip(ctx_u, task_u, skip)
+    notes = [a for s_, a, _i in calls if s_ == "audit-task.py" and a[:1] == ["note"]]
+    check("trr6 the skip's reason is noted on the start once and said once, "
+          "though two steps passed the point: %r" % ((first, second, len(notes),
+                                                       ctx_u["did"]),),
+          first is None and second is None and len(notes) == 1
+          and sum("no per-task reviewer" in d for d in ctx_u["did"]) == 1)
+    check("trr5 a review.taskReviewRisk outside the vocabulary stops the drive "
+          "naming the key, and no reviewer is dispatched: %r"
+          % ((run["steps"], said[-400:]),),
+          "review.taskReviewRisk" in said
+          and ("dispatch", "reviewer", TASKS[0]) not in run["steps"])
+
+
 def _reviewer_held(mpath, task_id):
     """The reviewer record `task_id` holds for its current start in the
     plan's shard (`_fr.reviewer_record`), or None - where a reviewer's return
@@ -22722,7 +22847,7 @@ def _advance_plan_cases(check):
           got == (("skip-empty", empty), ("in-advance", None)))
 
     close = {"key": "phase", "reviewed": False, "isFix": True, "owes": True,
-             "fixes": ["P1-R1", "P1-R2"]}
+             "fixes": ["P1-R1", "P1-R2"], "riskSkipped": None}
     signals = ("review.perTask signals: no signal fired - red-first proved and "
                "the return's gates agree with the recorded green")
     rereview = ("a fix task for P1-R1, P1-R2: the phase review raised the "
@@ -23876,10 +24001,13 @@ def _unit_ctx(**extra):
     """The context a sign-off step reads, pointing at nothing on disk - its
     state directory too, where a gate's launch hand-out would be. Its config
     names a writer budget and model, so a step that dispatches a writer reads
-    the shipped session reading."""
+    the shipped session reading, and every task risk for the per-task
+    reviewer, so a case about a reviewer reads one over a low-risk task (the
+    `trr` cases are about the key itself)."""
     ctx = {"phase": PHASE, "manifest": "audit-plan.json", "project": "/nowhere",
            "gitRoot": "/nowhere", "stateDir": "/nowhere/state",
-           "config": {"executor": dict(DEFAULT_EXECUTOR, writerModel=WRITER_MODEL)},
+           "config": {"executor": dict(DEFAULT_EXECUTOR, writerModel=WRITER_MODEL),
+                      "review": {"taskReviewRisk": ["low", "med", "high"]}},
            "did": [], "log": []}
     ctx.update(extra)
     return ctx
@@ -24786,7 +24914,8 @@ def _findings_units(check, M):
     green = M.fixes_after(_unit_ctx(), phase, _HEAD_A)
     close = M._advance_plan("close", {"key": "phase", "isFix": True,
                                       "fixes": ["P1-R1"], "owes": False,
-                                      "reviewed": _never("reviewed")})
+                                      "reviewed": _never("reviewed"),
+                                      "riskSkipped": None})
     text = _text_of(M.render_triage(_unit_ctx(), _triage_pending(fixesAfter=green)))
     check("lf1 a fixed low whose gate went green closes on it: the triage after "
           "it names no unreviewed fix and offers no re-review, and the close "
@@ -40736,6 +40865,7 @@ STAGES = (("rwt-block", "_resource_wait_cases"),
           ("gl-block", "_red_line_cases"),
           ("gw-block", "_wave_rule_cases"),
           ("rv-block", "_reviewer_session_cases"),
+          ("trr-block", "_task_review_risk_cases"),
           ("rrr-block", "_reviewer_refused_cases"),
           ("rnj-block", "_reviewer_unread_cases"),
           ("tr-block", "_task_review_sendback_cases"),

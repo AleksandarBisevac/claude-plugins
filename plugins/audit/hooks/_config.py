@@ -148,8 +148,9 @@ Config keys (all optional; defaults in DEFAULTS below):
         reviewer per task before its close), or "signals" (a reviewer per task
         where its return disagrees with the recorded gate). Under every value the
         step driver gives a task whose red-first proof did not come back
-        `proved` a reviewer of its own before it closes; under "phase" that
-        review does not answer for the phase review.
+        `proved` a reviewer of its own before it closes, when its risk
+        `review.taskReviewRisk` lists; under "phase" that review does not
+        answer for the phase review.
         Recorded on the phase at its first start and on each task at its own,
         so the live value is read only while a phase records none. No hook
         reads this; `_config_rules.review_per_task_mode` does, and refuses a
@@ -164,6 +165,14 @@ Config keys (all optional; defaults in DEFAULTS below):
         triage's open low findings to by itself when nothing above low is open
         (null by default: the triage asks). No hook reads this;
         `carry_lows_to` below does.
+  review.taskReviewRisk  list  — the task risks ("low", "med", "high", as
+        `audit-task.py add --risk` records them) whose tasks get a per-task
+        reviewer before they close: ["med", "high"] by default, so a low-risk
+        task closes without one and the drive notes why on its start. A task
+        with no risk recorded is reviewed. ["low", "med", "high"] reviews
+        every task, as before the key existed. No hook reads this;
+        `_config_rules.review_task_risk_setting` does, and refuses anything
+        but a list of those words rather than reading the default.
 
 This module also hosts the path/manifest helpers the hooks share (rel_path,
 within_root, matches_exempt, strip_line_suffix, in_progress_*).
@@ -464,7 +473,10 @@ DEFAULTS = {
     # "maxRounds" is how many phase reviews sign-off runs before it asks once
     # whether to carry what is still open; `_config_rules.review_max_rounds`.
     # "carryLowsTo" null leaves a triage of low findings to a human.
-    "review": {"perTask": "phase", "maxRounds": 2, "carryLowsTo": None},
+    # "taskReviewRisk" names the task risks a per-task reviewer reads; the
+    # step driver's `reviewer_due` skips every other one.
+    "review": {"perTask": "phase", "maxRounds": 2, "carryLowsTo": None,
+               "taskReviewRisk": ["med", "high"]},
 }
 
 

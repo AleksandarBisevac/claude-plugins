@@ -206,6 +206,21 @@ open findings are `low` is answered `carry` to it by the drive under
 `executor.autonomy`; unset, that triage is printed for a human. Anything but a
 non-empty string or `null` is refused by the validator.
 
+## `review.taskReviewRisk` — which tasks get a per-task reviewer
+
+A list of the task risk words `audit-task.py add --risk` records - `low`, `med`, `high` -
+each at most once; `["med", "high"]` when unset. The step driver dispatches a task's own
+reviewer only when the task's recorded `risk` is on the list (`reviewer_due`, through
+`_config_rules.task_review_skip`), under every `review.perTask` value and whatever its
+red-first proof came back as. A task whose risk is not on it closes without one: the drive
+notes the reason once on the task's start (`reviewSkipped`, journaled with the note), a close
+under `always` or `signals` records the intent `not-asked` with that reason as its basis, and
+under `phase` the close records `deferred` and the phase review answers the task at sign-off
+as it answers every other. A task with no risk recorded is reviewed, because a missing risk is
+no basis for a skip. `["low", "med", "high"]` reviews every task, the behaviour before the
+key existed; `[]` reviews none. Anything else is refused by the validator and stops the drive
+by name rather than being read as the default.
+
 ## `usage.ledgerDir` — the record a commit's co-author trailer is read from
 
 The commits the driver makes through `commit-task-work.py` follow one trailer

@@ -942,9 +942,9 @@ What it writes — exactly the fields step 4 prescribes, and nothing besides:
   `--from-return`, records **`intentCheck.answer = "deferred"`** itself and **refuses every
   `--intent` word**, `not-asked` included, writing nothing. `deferred` is a word only this
   verb writes; `--intent` does not offer it. Under this key, as under `always`, the step
-  driver dispatches a reviewer for every task before it closes (`reviewer_due`) - a task
-  whose red-first did not come back `proved` (or recorded none) included, as under every key -
-  and the close records `deferred` all the same; this verb does not refuse a close that no such
+  driver dispatches a reviewer for every task whose risk `review.taskReviewRisk` lists before
+  it closes (`reviewer_due`) - a task whose red-first did not come back `proved` (or recorded
+  none) included, as under every key - and the close records `deferred` all the same; this verb does not refuse a close that no such
   review preceded. Only a quiet `signals` task, one proved with no signal fired, goes
   unreviewed. The phase review answers every task at sign-off
   (below), one already reviewed included, and `/audit:phase signoff` and `close-phase.py`

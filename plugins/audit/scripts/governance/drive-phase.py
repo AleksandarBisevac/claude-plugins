@@ -121,7 +121,11 @@ WHERE THE TEXT COMES FROM. Every line the model is shown is rendered from
 `STEPS`, one entry per step, so the rule a step applies can be printed at that
 step rather than read from a reference document beforehand.
 
-WHERE THE PER-TASK REVIEWER IS DECIDED: `reviewer_due`, alone. A task whose
+WHERE THE PER-TASK REVIEWER IS DECIDED: `reviewer_due`, alone. First by
+risk: a task whose recorded risk `review.taskReviewRisk` does not list gets
+none under any key (`review_risk_skip`), the reason noted once on its start
+(`REVIEW_SKIPPED`), and a close under `always` or `signals` records `not-asked`
+with that reason. Past that, a task whose
 own red-first did not come back `proved` - could-not-prove, not-attempted,
 failed or absent - gets its reviewer before it closes under every
 `review.perTask` key, because nothing else read its diff against its text.
@@ -2437,10 +2441,12 @@ def signals_fired(executor):
     return fired
 
 
-def reviewer_due(key, executor):
+def reviewer_due(key, executor, skipped=None):
     """Whether this task's reviewer is dispatched before its close - the one
-    place it is decided. A red-first that did not come back `proved` owes one
-    under every key: a gate-only or unprovable task has no failing test that
+    place it is decided. `skipped` is `review_risk_skip`'s reason when the
+    task's recorded risk is one `review.taskReviewRisk` does not list: then
+    none, under every key and whatever the proof says. Past that, a red-first
+    that did not come back `proved` owes one under every key: a gate-only or unprovable task has no failing test that
     read its diff against its text, and the phase review alone reads the whole
     phase at once. Past that, `always` and `phase` dispatch every task's:
     a proved red-first proves the writer's own reading of the task, not the
@@ -2448,12 +2454,43 @@ def reviewer_due(key, executor):
     diff against the title and description, and its send-back
     (`sendback_owed`) reaches the writer before the close. `signals` is the
     cheaper choice: one only where `signals_fired` names a signal."""
+    if skipped:
+        return False
     red = (executor or {}).get("redFirst") or {}
     if red.get("status") != "proved":
         return True
     if key == "signals":
         return bool(signals_fired(executor))
     return True
+
+
+# The mark a task's start carries when its recorded risk keeps the per-task
+# reviewer away (`note_review_skip`): its value is the reason, so the note -
+# and the journal row its write appends - says why no reviewer read the task.
+REVIEW_SKIPPED = "reviewSkipped"
+
+
+def review_risk_skip(ctx, task):
+    """`(reason, problem)` - why `task` gets no per-task reviewer under
+    `review.taskReviewRisk` (`_config_rules.task_review_skip` over its
+    recorded risk), else `(None, None)`; `(None, problem)` for a setting the
+    config holds outside the vocabulary, which is refused rather than read as
+    the default."""
+    risks, problem = _config_rules.review_task_risk_setting(ctx.get("config"))
+    if problem:
+        return None, problem
+    return _config_rules.task_review_skip(task.get("risk"), risks), None
+
+
+def note_review_skip(ctx, task, reason):
+    """Note `reason` once on `task`'s start (`REVIEW_SKIPPED`) and say it on
+    the did-line; None, or the stop a refused note is."""
+    if task_mark(ctx, task, REVIEW_SKIPPED) is not None:
+        return None
+    stop = note_mark(ctx, task, REVIEW_SKIPPED, reason)
+    if stop is None:
+        ctx["did"].append("%s: no per-task reviewer - %s" % (task["id"], reason))
+    return stop
 
 
 # --- the steps ---------------------------------------------------------------------
@@ -11548,8 +11585,11 @@ def review_owed_by_proof(ctx, phase, task):
     key, problem = review_key(ctx, phase, task)
     if problem:
         return False
+    skipped, problem = review_risk_skip(ctx, task)
+    if problem:
+        return False
     return bool(task_mark(ctx, task, REVIEW_SENT_BACK)
-                or reviewer_due(key, {"redFirst": block}))
+                or reviewer_due(key, {"redFirst": block}, skipped))
 
 
 def review_argv(ctx, task, token):
@@ -14429,8 +14469,14 @@ def _close_turn(facts):
     review of the round the task holds recorded in the shard (`reviewed`), a
     fix task under the phase key - whose diff owes a re-review, unless its own
     filed review read it, or closes on its own gate - or none, where `done` records the
-    answer the shard's review gave."""
+    answer the shard's review gave. A task `review.taskReviewRisk` kept the
+    reviewer from (`riskSkipped`, its reason) closes `not-asked` with that
+    reason under every key but `phase`, whose close records `deferred` for
+    the phase review to answer."""
     key = _fact(facts, "key")
+    skipped = _fact(facts, "riskSkipped")
+    if skipped and key != _fr.KEY_PHASE and not _fact(facts, "reviewed"):
+        return "risk", "review.taskReviewRisk: %s" % (skipped,)
     if key == "signals" and not _fact(facts, "reviewed"):
         return "signals", ("review.perTask signals: no signal fired - red-first "
                            "proved and the return's gates agree with the "
@@ -15621,8 +15667,17 @@ def advance(ctx, manifest, phase, task, tree=None):
                         scope_change_why(*changed),
                         extra={"was": changed[0], "now": changed[1]})
     # A review this start already asked is owed again for the round the task
-    # holds, whatever the signals of that round say: the commit binds it.
-    due = reviewer_due(key, executor) or asked
+    # holds, whatever the signals of that round say: the commit binds it. Past
+    # that, a risk `review.taskReviewRisk` does not list keeps the reviewer
+    # away, and the start notes why once.
+    skipped, problem = review_risk_skip(ctx, task)
+    if problem:
+        return _stopped(ctx, "environment", problem)
+    due = reviewer_due(key, executor, skipped) or asked
+    if skipped and not asked:
+        stop = note_review_skip(ctx, task, skipped)
+        if stop is not None:
+            return stop
     if reviewer is not None:
         queue_agent_stage(ctx, task, "reviewer", reviewed_round(reviewer))
     review_turn, _none = _advance_plan("reviewer", _reviewer_facts(
@@ -15726,6 +15781,7 @@ def advance(ctx, manifest, phase, task, tree=None):
         return said
     _turn, basis = _advance_plan("close", {
         "key": key, "reviewed": reviewer is not None,
+        "riskSkipped": None if asked else skipped,
         "isFix": lambda: _fr.is_fix_task(task, phase),
         "fixes": task.get("fixes") or [],
         "owes": lambda: owes_rereview(phase, task, gate_went_red(ctx)
