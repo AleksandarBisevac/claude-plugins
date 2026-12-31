@@ -96,7 +96,8 @@ Usage:
                 [--project-dir DIR] [--takeover] [--json]
   audit-task.py settle [manifest] [--task ID]
                 [--project-dir DIR] [--takeover] [--json]
-  audit-task.py reopen <taskId> --reason "<why>|-" [manifest]
+  audit-task.py reopen <taskId> --reason "<why>|-" [--hands FINDING[,FINDING]]
+                [manifest]
                 [--project-dir DIR] [--takeover] [--json]
   audit-task.py couple --test <path> --sources p,p --basis-run <runId>
                 --basis-head <sha> [--phases id,id] [manifest]
@@ -4785,6 +4786,7 @@ def _fixes_targets(assembled, phase, fixes, files, project, records=()):
     found, bad = [], []
     for fid in fixes:
         entry = own.get(fid)
+        holder = _phases.live_holder(phase, entry) if entry is not None else None
         if entry is None:
             elsewhere = [str(ph.get("id")) for ph, _i in _finding_hits(assembled, fid)]
             bad.append("%s is %s" % (fid, "a finding of %s, not of %s"
@@ -4794,6 +4796,8 @@ def _fixes_targets(assembled, phase, fixes, files, project, records=()):
         elif entry.get("fixTask"):
             bad.append("%s already names %s as its fix task" % (fid,
                                                                 entry["fixTask"]))
+        elif holder is not None:
+            bad.append("%s is handed back to %s" % (fid, holder.get("id")))
         else:
             found.append(entry)
     if bad:
@@ -5274,9 +5278,15 @@ def _drop_start_records(git_root, markers):
             sys.stderr.write("[audit-task] %s\n" % (why,))
 
 
+# The two finding fields naming a task that answers for the finding: `fixTask`,
+# the task fixing it, and `heldBy`, the task a re-open handed it back to.
+HOLDER_FIELDS = ("fixTask", "heldBy")
+
+
 def _release_findings(assembled, tids, to=None):
     """`(phase_ids, changes)` after taking each id in `tids` off every finding
-    that names it as its fix task and carries no commit, in every phase -
+    that names it as its fix task or holder (`HOLDER_FIELDS`) and carries no
+    commit, in every phase -
     mutating those phases' reviews in place. With `to`, the finding is pointed
     at that id instead of freed: `amend`'s successor inherits `fixes`, and a
     finding left naming no task would never resolve when the successor lands
@@ -5297,22 +5307,38 @@ def _release_findings(assembled, tids, to=None):
             continue
         findings, freed = list(listed), []
         for i, was in enumerate(listed):
-            if not isinstance(was, dict) or was.get("commit") \
-                    or not was.get("fixTask") or was.get("fixTask") not in tids:
+            if not isinstance(was, dict) or was.get("commit"):
+                continue
+            fields = [k for k in HOLDER_FIELDS if was.get(k) and was.get(k) in tids]
+            if not fields:
                 continue
             entry = dict(was)
-            if to is None:
-                entry.pop("fixTask")
-            else:
-                entry["fixTask"] = to
+            for field in fields:
+                if to is None:
+                    entry.pop(field)
+                else:
+                    entry[field] = to
+                freed.append({"id": was.get("id"), "field": field,
+                              "from": was.get(field), "to": to})
             findings[i] = entry
-            freed.append({"id": was.get("id"), "field": "fixTask",
-                          "from": was.get("fixTask"), "to": to})
         if freed:
             ph["review"] = dict(review, findings=findings)
             phase_ids.append(ph.get("id"))
             changes.extend(freed)
     return phase_ids, changes
+
+
+def _bugs_freed_by(assembled, tids):
+    """The ids of the open bugs whose fix task is one of `tids` - called after
+    those tasks are cancelled. A person's verdict and a fixed bug are not
+    freed: neither is waiting for a fix task. The bug row is read, never
+    written: the cancelled task keeps its `bugId` as history, and the bug's
+    status derives from the cancelled link."""
+    closed = _mio.HUMAN_BUG_VERDICT + ("fixed",)
+    wanted = set(tids)
+    return [b.get("id") for b in (assembled.get("bugs") or [])
+            if isinstance(b, dict) and b.get("taskId") in wanted
+            and b.get("status") not in closed]
 
 
 def _locked_cancel(args, project, config, mpath, tid, reason, out):
@@ -5376,6 +5402,7 @@ def _locked_cancel(args, project, config, mpath, tid, reason, out):
     cascaded = _cascade_ids(cascade)
     freed_in, released = _release_findings(
         assembled, [tid] if kind == "task" else cascaded)
+    freed_bugs = _bugs_freed_by(assembled, [tid] if kind == "task" else cascaded)
     phase_id = phase.get("id")
     phase_ids = [phase_id] + [p for p in freed_in if p != phase_id]
     snap = _snapshot([path for pid in phase_ids
@@ -5407,7 +5434,7 @@ def _locked_cancel(args, project, config, mpath, tid, reason, out):
         return E_INVALID
 
     jres = _journal_cancel(project, config, mpath, kind, tid, phase_id,
-                           reason, cascade, released)
+                           reason, cascade, released, freed_bugs)
     index_note = _index_dirty_note(written, mpath, project, phase_id)
     git_root = os.path.abspath(os.path.join(project,
                                             (config or {}).get("gitRoot") or "."))
@@ -5420,6 +5447,7 @@ def _locked_cancel(args, project, config, mpath, tid, reason, out):
         result = {"ok": True, "id": tid, "kind": kind, "phase": phase_id,
                   "reason": reason, "at": now, "cascaded": cascaded,
                   "releasedFindings": [c["id"] for c in released],
+                  "freedBugs": freed_bugs,
                   "written": written,
                   "warnings": _wg.collapse_machine(warnings, written_manifest)}
         result.update(jres)
@@ -5436,6 +5464,9 @@ def _locked_cancel(args, project, config, mpath, tid, reason, out):
     if released:
         out("  free for a new fix task (`add --fixes`): %s"
             % ", ".join("%s" % (c["id"],) for c in released))
+    if freed_bugs:
+        out("  bug free for a new fix task (`add --bug`): %s"
+            % ", ".join(freed_bugs))
     for line in _wg.collapse(warnings, written_manifest):
         out("WARNING: " + line)
     if not jres.get("journaled") and jres.get("journaledWhy") == "failed":
@@ -5460,7 +5491,7 @@ def _cascade_ids(cascade):
 
 
 def _journal_cancel(project, config, mpath, kind, tid, phase_id, reason,
-                    cascade, released=()):
+                    cascade, released=(), freed_bugs=()):
     """The `task.cancel` / `phase.cancel` row: why the work stopped, and what
     stopped with it.
 
@@ -5506,6 +5537,8 @@ def _journal_cancel(project, config, mpath, kind, tid, phase_id, reason,
     if released:
         summary += " (released %s)" % ", ".join(
             "%s" % (c["id"],) for c in released)
+    if freed_bugs:
+        summary += " (bug %s free for a new fix task)" % ", ".join(freed_bugs)
     changes = [{"id": c["id"], "field": "status",
                 "from": c["was"], "to": "cancelled"}
                for c in cascade if c.get("id")] + list(released)
@@ -5704,14 +5737,11 @@ def _locked_amend(args, project, config, mpath, tid, reason, fields, out):
         if new_id not in entry:
             entry.append(new_id)
     rewired_in, rewired = _rewire_dependants(assembled, tid, new_id)
-    # RECIPROCAL LINKS MOVE WITH THE SUCCESSOR, in this one write: it inherits
-    # `bugId` and `fixes`, and the validator refuses a task naming a bug whose
-    # `taskId` does not name it back - the cancelled task included, so it
-    # gives the bug up.
+    # THE BUG'S LINK MOVES WITH THE SUCCESSOR, in this one write: it inherits
+    # `bugId` and `fixes`, and the validator refuses a live task naming a bug
+    # whose `taskId` does not name it back. The cancelled task keeps its
+    # `bugId` as the record of what it was for.
     bug_moved = _move_bug_link(assembled, succ.get("bugId"), tid, new_id)
-    if bug_moved:
-        bug_moved.append({"id": tid, "field": "bugId",
-                          "from": node.pop("bugId"), "to": None})
     refound_in, retargeted = _release_findings(assembled, [tid], to=new_id)
     phase_ids = [phase_id] + [p for p in rewired_in + refound_in if p != phase_id]
     phase_ids = [p for i, p in enumerate(phase_ids) if p not in phase_ids[:i]]
@@ -6619,73 +6649,9 @@ def _parent_branch_refusal(project, config, value):
     return None
 
 
-def _phase_entry(git_root, meta, phase):
-    """What starting work in `phase` does to its branch, decided before any write.
-
-    {"state": "none"|"on-branch"|"cut"|"adopt", "refusal": str|None,
-     "branch", "parent", "baseRef"}. "none" is a directory git does not hold: the
-    phase runs with no branch and the caller says so. "adopt" is standing on
-    EXACTLY the name the plan composes for this phase, which is what
-    `/audit:worktree add` checks out: its fork point is recorded rather than the
-    worktree refused for not standing on the parent, where it cannot stand.
-    """
-    pid = phase.get("id")
-    hc = _loader.load_hooks_config(modname="audit__config")
-    if hc.git_place(git_root, ["--show-toplevel"])[0] is None:
-        return {"state": "none", "refusal": None}
-    here = _id_shape.current_branch(git_root)
-    recorded = phase.get("branch")
-    if recorded:
-        if here == recorded:
-            return {"state": "on-branch", "refusal": None, "branch": recorded}
-        return {"state": "refused", "refusal": (
-            "[audit-task] phase %s runs on branch %s, and HEAD here is %s -- a "
-            "phase's edits and commits happen on its own branch (reference/"
-            "orchestrator.md, Phase entry). `git switch %s` (or start it from the "
-            "worktree that has it checked out), then start again."
-            % (pid, recorded, here or "detached", recorded))}
-    answer = _branch.phase_answer(meta, phase, _worktrees.git_user_name(git_root))
-    name, parent = answer["branch"], answer["parent"]
-    if answer["violations"]:
-        return {"state": "refused", "refusal": (
-            "[audit-task] phase %s's branch would be %r, which git refuses as a ref "
-            "(%s) -- fix the naming convention (%s) first"
-            % (pid, name, "; ".join(answer["violations"]), answer["branchBasis"]))}
-    if here is None:
-        return {"state": "refused", "refusal": (
-            "[audit-task] HEAD is detached, so there is no branch for phase %s to "
-            "fork from -- `git switch %s`, then start again" % (pid, parent))}
-    head = _scoped_commit.head_sha(git_root)
-    if not head:
-        return {"state": "refused", "refusal": (
-            "[audit-task] %s has no commit yet, so phase %s has no base to fork "
-            "from -- commit first, then start again" % (here, pid))}
-    if here == name:
-        code, fork = _git_answer(git_root, "merge-base", parent, "HEAD")
-        if code != 0 or not fork:
-            return {"state": "refused", "refusal": (
-                "[audit-task] HEAD is on %s, the branch the plan names for phase %s, "
-                "but git cannot find where it forked from %s (%s) -- the fork point "
-                "is what baseRef records, so it is not guessed"
-                % (name, pid, parent, answer["parentBasis"]))}
-        return {"state": "adopt", "refusal": None, "branch": name,
-                "parent": parent, "baseRef": fork}
-    if here != parent:
-        return {"state": "refused", "refusal": (
-            "[audit-task] phase %s forks from %s (%s), and HEAD is on %s -- a phase "
-            "branch is cut from its parent. `git switch %s`, or `audit-task.py "
-            "retarget %s --parent-branch <branch>` to set the phase's parentBranch, "
-            "then start again" % (pid, parent, answer["parentBasis"], here, parent,
-                                  pid))}
-    code, _sha = _git_answer(git_root, "rev-parse", "--verify", "-q",
-                             "refs/heads/" + name)
-    if code == 0:
-        return {"state": "refused", "refusal": (
-            "[audit-task] branch %s already exists, and phase %s does not record it "
-            "-- nothing says that branch is this phase's. Delete or rename it, or "
-            "check it out and start from there, then start again" % (name, pid))}
-    return {"state": "cut", "refusal": None, "branch": name, "parent": parent,
-            "baseRef": head}
+# The phase-entry question is `_branch.phase_entry`'s: the drive asks it too,
+# before its first write, and an entry point may not import another.
+_phase_entry = _branch.phase_entry
 
 
 def _entry_line(entry, phase_id):
@@ -8320,58 +8286,33 @@ def _start_head(project, config, task):
     return _scoped_commit.start_head_of(rows, task)
 
 
-def _no_change_moves(project, git_root, phase, task, plan=None, start_head=None):
-    """`([sentence, ...], [note, ...])` - each way `task`'s declared files
-    changed since it started, and each declared entry git cannot be asked
-    about. A move is a commit in the span touching one, or an uncommitted
-    change to one. Both empty when git cannot be asked at all - a project
-    outside git closes no-change with `examinedAt` null, which the close says.
+def _no_change_refusal_basis(project, git_root, plan, phase, task, start_head):
+    """`(moved, lines)` a no-change close is refused on, worded from
+    `_scoped_commit.declared_change`: `moved` the sentences naming each way a
+    declared file changed (`[]` when none did), or None - the reading cannot
+    tell - with `lines` saying why. A project outside git has no span to read
+    and is asked nothing: `([], [])`, and the close records `examinedAt` null.
 
-    EACH ENTRY IS READ RELATIVE TO THE GIT ROOT, the way the task commit
-    stages it: `files` are project-relative, and a repository in a
-    subdirectory of the project would otherwise be handed paths that match
-    nothing. An entry outside the git root is named in the notes, never
-    dropped in silence.
-
-    THE SPAN IS `_scoped_commit.attempt_span`'s, the one reader of it: from
-    the HEAD the start recorded (`start_head`), so a commit already in the
-    branch when the task started is never this task's, whatever date it
-    carries; without one, from the phase's `baseRef` cut by the start's
-    committer date - which counts a commit made before the start and dated
-    after it. A commit another task of the plan records as its own is left out
-    either way.
-
-    CANNOT TELL IS `(None, notes)`, never `([], notes)`: a start head off HEAD's
-    history (a rebase or a reset since the start) or a log git would not answer
-    leaves the span unread, and the note says which. An empty list there is
-    the close's own "nothing moved", so the caller refuses on None instead."""
-    notes, names, files = [], [], []
-    hc = _loader.load_hooks_config(modname="audit__config")
-    for entry in sorted(set(_vocab._strip_line_suffix(f).strip()
-                            for f in (task.get("files") or [])
-                            if isinstance(f, str) and f.strip())):
-        rel = hc.plan_to_git(entry, git_root, project)
-        if rel is None:
-            notes.append("  %s lies outside the git root %s, so whether it "
-                         "changed is NOT ASKED" % (entry, git_root))
-        else:
-            names.append(entry)
-            files.append(rel)
-    if not files:
-        return [], notes
+    A commit another task of the plan landed on a declared file is not this
+    task's change, so it refuses nothing alone; beside a refusal it is named,
+    since it is the basis a reader checks the refusal against."""
     code, _top = _git_answer(git_root, "rev-parse", "--show-toplevel")
     if code != 0:
-        return [], notes
-    touched, why = _scoped_commit.attempt_span(
-        git_root, project, plan, task, names, start_head, phase=phase)
-    if touched is None:
-        return None, notes + ["  whether a commit of the attempt changed %s "
-                              "CANNOT BE TOLD: %s" % (", ".join(names), why)]
-    moved = ["%s changed in commit %s" % (path, commit[:7])
-             for path, commit in touched]
+        return [], []
+    reading = _scoped_commit.declared_change(project, git_root, plan, phase,
+                                             task, start_head=start_head)
+    notes = ["  %s" % (note,) for note in reading["notes"]]
+    landed = ["%s landed in commit %s, which %s records as its own"
+              % (path, sha[:7], tid)
+              for path, sha, tid in reading["landedByOthers"]]
+    if reading["state"] == "cannot-tell":
+        return None, notes + ["  %s" % (reading["why"],)] + [
+            "  %s" % (line,) for line in landed]
+    moved = ["%s changed in commit %s" % (path, sha[:7])
+             for path, sha in reading["committed"]]
     moved += ["%s has an uncommitted change" % (path,)
-              for path in _hr.porcelain_paths(git_root, files) or []]
-    return moved, notes
+              for path in reading["uncommitted"]]
+    return (moved + landed if moved else []), notes
 
 
 def _bookkeeping_rels(project, config, mpath, raw_index, git_root):
@@ -9083,9 +9024,9 @@ def _locked_done(args, project, config, mpath, tid, out):
                 "...), then record the verdict on the bug: /audit:bug close %s "
                 "not_a_bug|wontfix" % (tid, ", ".join(bugs), tid, bugs[0]))
             return E_USAGE
-        moved, unasked = _no_change_moves(
-            project, git_root, phase, node, plan=assembled,
-            start_head=_start_head(project, config, node))
+        moved, unasked = _no_change_refusal_basis(
+            project, git_root, assembled, phase, node,
+            _start_head(project, config, node))
         if moved is None:
             out("[audit-task] REFUSED: %s closes --no-change, and whether its "
                 "declared files changed since its start cannot be told:\n%s\n"
@@ -9438,6 +9379,31 @@ def cmd_reopen(args, out):
                            args, project, config, mpath, tid, reason, out))
 
 
+def _hands_targets(phase, fids, tid):
+    """`(ids, None)` - the finding ids `reopen --hands` hands back to `tid` - or
+    `(None, refusal)` naming every one that is not an open finding of `tid`'s
+    own phase, or that another live task already holds (`_phases.live_holder`).
+    Asked before anything is written, so a refusal writes nothing."""
+    own = dict((str(f.get("id")), f) for f in _phases.open_findings(phase))
+    listed = set(str(f.get("id")) for f in
+                 ((phase.get("review") or {}).get("findings") or [])
+                 if isinstance(f, dict))
+    bad = []
+    for fid in fids:
+        entry = own.get(fid)
+        holder = _phases.live_holder(phase, entry) if entry is not None else None
+        if entry is None:
+            bad.append("%s is %s" % (fid, "settled, not open" if fid in listed
+                                     else "no finding of %s" % (phase.get("id"),)))
+        elif holder is not None and holder.get("id") != tid:
+            bad.append("%s is already held by %s" % (fid, holder.get("id")))
+    if bad:
+        return None, ("--hands names only open findings of the task's own phase "
+                      "that no other live task holds: %s. Nothing written."
+                      % ("; ".join(bad),))
+    return list(fids), None
+
+
 def _reopen_refusal(kind, node, phase, tid):
     """Why `tid` cannot be re-opened, or None."""
     if kind is None:
@@ -9527,6 +9493,10 @@ def _locked_reopen(args, project, config, mpath, tid, reason, out):
         out("[audit-task] " + refusal)
         return E_USAGE
     phase_id = phase.get("id")
+    handed, refusal = _hands_targets(phase, _split_csv(args.hands), tid)
+    if refusal:
+        out("[audit-task] " + refusal)
+        return E_USAGE
     changes = []
 
     def put(holder, rid, field, value):
@@ -9535,6 +9505,14 @@ def _locked_reopen(args, project, config, mpath, tid, reason, out):
                             "to": value})
         holder[field] = value
 
+    if handed:
+        review = phase["review"]
+        listed = list(review.get("findings") or [])
+        for i, entry in enumerate(listed):
+            if isinstance(entry, dict) and str(entry.get("id")) in handed:
+                listed[i] = dict(entry)
+                put(listed[i], entry.get("id"), "heldBy", tid)
+        phase["review"] = dict(review, findings=listed)
     put(node, tid, "status", "pending")
     put(node, tid, "attempts", 0)
     put(node, tid, "commit", None)
@@ -18761,7 +18739,7 @@ VERB_FLAGS = {
     # or, with `--task`, the one task's stale wide gate and nothing else.
     "settle": ("task",),
     # `reopen` undoes one close and records why, so its one flag is `cancel`'s.
-    "reopen": ("reason",),
+    "reopen": ("reason", "hands"),
     # `move` takes the phase the task goes to; the new id is allocated, never
     # passed, so there is no flag for it.
     "move": ("to",),
@@ -19254,6 +19232,12 @@ def build_parser():
                    help="resolve-finding: the task whose commit settles it")
     # `add` only. The findings of the new task's own phase it is added to fix,
     # written as `task.fixes` and each finding's `fixTask` in the same write.
+    # `reopen` only. Open findings of the task's phase handed back to the
+    # re-opened task, written as each finding's `heldBy` in the re-open's write.
+    p.add_argument("--hands", action="append", default=None, metavar="FINDING",
+                   help="reopen: " + _list_help("open review finding ids of the "
+                                                "task's own phase", "--hands P3-R1",
+                                                empties=False))
     p.add_argument("--fixes", action="append", default=None, metavar="FINDING",
                    help="add: " + _list_help("review finding ids of the task's "
                                              "own phase", "--fixes P3-R1,P3-R2",
@@ -19421,7 +19405,7 @@ def option_dests(parser=None):
 LIST_FLAG_READINGS = {
     "files": "split", "blocked_by": "split", "depends_on": "split",
     "verified_by": "split", "sources": "split", "phases": "split",
-    "fixes": "split", "introduces": "split", "accept": "split",
+    "fixes": "split", "hands": "split", "introduces": "split", "accept": "split",
     "tests_add": "tests-add",
     "gate": "gate", "gate_add": "gate", "gate_drop": "held",
     "gate_set": "gate",

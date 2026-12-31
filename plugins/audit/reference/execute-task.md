@@ -23,6 +23,15 @@ verb writes and refuses, and what the run commands leave behind, is
       `/audit:worktree add` checked out), writes `baseRef`, and refuses — naming why — when HEAD
       is anywhere else; see `reference/orchestrator.md`'s **Phase entry**. Do not cut or switch
       the branch by hand first: on a refusal, stop and ask the human.
+   **Before that, `next` asks the `phase-tree` decision** (`decide-phase-tree`, signal `ask`) when
+   the checkout it runs in is not the one to walk the phase from: another worktree holds the
+   phase's branch (`go-there` or `block`), or the branch is still to be cut while
+   `executor.waveWidth` or `executor.worktreeRoot` puts the tasks in trees of their own
+   (`make-tree` or `here`). `go-there` prints the `cd <tree> && next <phase>` chain, `make-tree`
+   runs `manage-worktrees.py add` and chains to the tree it made, `here` takes the branch cut in
+   this checkout, and `block` (which needs `--reason`) stops the drive. While the decision is open
+   it writes nothing - no plan edit, no drive state - so no answer is recorded and the decision is
+   asked again on the next `next`.
 2. **Promote the task — through the script, not by hand:**
    ```
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/manifest/audit-task.py" start <taskId>
@@ -293,9 +302,14 @@ verb writes and refuses, and what the run commands leave behind, is
         HEAD that moved only inside the paths the recorder writes (the plan, the
         journal, the filed returns - `_evidence_io.recorded_paths`), as the drive's own
         record commit of the red does, is measured; one that moved anything else,
-        or that git cannot compare with it, is not (`code_moved`).
+        or that git cannot compare with it, is not (`_verdict_binding.code_moved`).
         A red whose base commit fails every case it fails stops as
-        `gate-red-base`, with no session sent. A red no step of which can be run
+        `gate-red-base`, with no session sent. It is worded the environment's
+        only when the cases were compared at base and the declared
+        `executor.worktreeSetup` built the base tree of a gate of more than one
+        step; steps red at both runs whose runners name no case compare nothing,
+        so that red stays `gate-red-base-unknown`, noting that the set-up base
+        tree was red on the same steps (`environment_red`). A red no step of which can be run
         again at the base - its runner named no failing suite, or nothing can spell
         its suites - or whose HEAD has since moved the code has no base reading and
         goes to the writer like any such red; that is not the unknown stop, and
@@ -454,7 +468,12 @@ verb writes and refuses, and what the run commands leave behind, is
      the close refuses with `tests-moved`, naming the files, while a test file differs
      from the locked digest - the filing and its review cover other bytes, so `retry`
      (a new start) is the way on. A file added under a declared test directory after
-     the lock is not among the locked paths and is not compared.
+     the lock is not among the locked paths and is not compared. A test file the
+     drive's own act moved - the recut of a member's tree at the phase head, or an
+     integration carrying a sibling's bytes into it - is re-proved at the act and
+     does not raise `tests-moved`: a red re-proof replaces the lock and records the
+     act, its head and the previous digest beside it (`relock_moved_proof`), and a
+     re-proof that is not red asks `red-refused` naming the act.
    - **After the subagent returns, YOU run the task's gate through the script and record it:**
 
      ```
@@ -623,7 +642,11 @@ verb writes and refuses, and what the run commands leave behind, is
      Only a second review still holding one of those intents is put to a human
      right after the close (the `review-answer` decision), and so is a `cannot-tell` whose
      `intent.missing` names the task's description, which no writer round supplies and which is
-     therefore never sent back. `done` does not itself refuse a
+     therefore never sent back. While the owner's `#approve-diverges` grant is armed, a
+     `review-answer` whose only item is `intent diverges` is not asked: the drive answers it
+     `continue` with the grant's words, writes a `review.diverges.used` row, and names the task,
+     the grant row and the findings it carries open to sign-off triage on its did-line.
+     `done` does not itself refuse a
      `phase` close that no such review preceded; the driver's dispatch is what holds the rule.
      Under `signals` a reviewer runs only where a computed signal fires - a red-first proof that is not `proved`, or a return
      whose gates disagree with the recorded green - and a task with neither closes `not-asked`
@@ -832,7 +855,11 @@ verb writes and refuses, and what the run commands leave behind, is
 4. On the subagent's return:
    - **success** (all gates green):
      a. **Risk gate first:** if `task.risk == "high"`, **stop and ask the human to confirm**
-        (AskUserQuestion) before committing — always, no exceptions.
+        (AskUserQuestion) before any commit that carries a change. When the task's declared
+        files carry no change since its start, there is no commit to confirm: the drive does not
+        ask `high-risk`, says so in its did-line with the unchanged paths as the basis, and marks
+        nothing confirmed — so a later round that does change a declared file is asked. A reading
+        that cannot tell, or a task with no declared work, is still asked.
 
         **A `review-high` comes before it and is not a confirm.** When the review of the round
         after the send-back still holds a `high` finding or a regression, the drive does not ask
@@ -899,19 +926,27 @@ verb writes and refuses, and what the run commands leave behind, is
         read to be put back, or the task's verdict refused the commit; **2** the manifest will not
         load, there is no such task, or an override carries no reason.
 
-        **Before the commit is asked, the drive files the writer's claim again where the drive
-        itself moved what the claim is bound to.** A widening of the task's scope
+        **At the act that moved it, never at the commit, the drive files the writer's claim again
+        where the drive itself moved what the claim is bound to.** A widening of the task's scope
         (`audit-task.py scope`) or an integration into the phase tree changes the declared-work
         digest the commit checks the claim's tree against, and the writer's bytes did not move.
-        The drive then files the same return over the tree as it stands (`refile_moved_claim` in
-        `drive-phase.py`) and records the re-filing in a `task.writerClaim.refiled` journal row,
+        Each such act notes the re-binding owed with the act's words, and the drive files the same
+        return over the tree as it stands (`rebind_owed` in `drive-phase.py`) at the first step
+        whose facts hold - after the integration, against the head it merged on, or for a
+        widen after the gate run that graded the widened tree - leaving it owed until
+        then (a reviewer handed out for the round the claim holds is waited out, up to the step
+        before the commit is asked), and records the re-filing in a `task.writerClaim.refiled` journal row,
         beside the filing verb's own row - only where the files the claim was filed over still hash
         to its digest in the tree the writer wrote. Where they do not, the writer's own bytes moved
         too, no re-filing is about the claims the writer made, and the decision is
         `claim-unbound-writer`: `resume` has the session that wrote it answer again over the tree as
         it stands, its return filed anew and no attempt spent, and `block` keeps the task. No rerun
-        is offered, because it would ask the commit over the same record, and with no resume round
-        left the commit's own refusal is the answer. Nothing here is yours to run by hand.
+        is offered, because it would ask the commit over the same record. With no resume round left,
+        or no writer session recorded, the decision is `claim-unbound`: `retry` starts the task
+        afresh and spends an attempt, since only a writer's new answer binds a claim, and `block`
+        keeps the task; the commit is never asked over that record. A digest the drive's acts do not
+        explain - the writer's own bytes, a hand edit in the phase tree - is still the commit's to
+        refuse. Nothing here is yours to run by hand.
 
         **The commit carries exactly this attempt, and it refuses the two ways it could carry
         anything else.** `/audit:task start` recorded a snapshot of every dirty path's bytes. A
@@ -930,9 +965,28 @@ verb writes and refuses, and what the run commands leave behind, is
         **And it refuses a commit that would stand for work nobody did.** The records alone are
         often pending — the filed return is one — so the commit refuses, staging nothing, when the
         executor's filed return records red-first `not-attempted` and no declared file carries a
-        change, and when a file the task's `tests.add` names is not on disk. Restart the task or
-        cancel it; a task whose answer was that nothing needed to change closes with `/audit:task
-        done <id> --no-change --reason`. `done --commit` asks the same two of the commit it names.
+        change, and when a file the task's `tests.add` names is not on disk. It exits 1, and its
+        `--json` answer carries `declared`: the reading of whether the declared work changed, a
+        `state` (`changed`, `unchanged`, `cannot-tell` or `no-declared-work`) beside the lists
+        `uncommitted`, `committed`, `landedByOthers` and `ignored`; every answer reached after
+        that reading carries it, and the do-nothing answers decided before it do not. When
+        `state` is `unchanged` the refusal names the no-change close first — `/audit:task done
+        <id> --no-change --reason <why>` — with its basis (`unchanged since <sha>`, or `already
+        landed by <task> in <sha>`), then restarting the task, then cancelling it; when the
+        work already sits in a commit of the attempt it names `done <id> --commit <sha>`
+        instead, and when the reading is `cannot-tell` it says why. `done --commit` asks the
+        same two of the commit it names.
+
+        **The drive (`/audit:phase`) asks that reading before it asks the commit.** When the
+        declared work is `unchanged` and the per-task review is clean — no finding above low,
+        none held, intent `matches`, red-first not `not-proved` — it closes the task
+        `--no-change` itself, the reason carrying the reviewer's intent note, the review's
+        session (or that none is recorded) and the reading's basis, and never runs the commit.
+        Anything else over an unchanged reading is the `no-change` decision, never
+        `commit-refused`: its reason names what the review lacks; over a high-risk task it
+        carries the reason to give, so a human closes it with one answer; over a bug's fix
+        task it withholds the `no-change` answer, which `done --no-change` refuses there, and
+        names the route left open — cancel the task, then `/audit:bug close`.
 
         **The commit is bound to the gate you recorded above, and the script enforces it.** It
         reads the task's newest recorded run — the runs carrying its task id, so a task measured

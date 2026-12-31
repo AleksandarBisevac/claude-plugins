@@ -121,6 +121,17 @@ def _cases(check):
           % (sorted(shapes[0]) if shapes else None,),
           len(shapes) == 1 and "fixTask" in shapes[0] and "commit" in shapes[0])
 
+    held = {"phases": [
+        {"id": "P2-abc", "tasks": [{"id": "P2-abc.1", "title": "u"},
+                                   {"id": "P2-abc.2", "title": "v"}],
+         "review": {"findings": [{"id": "P2-abc-R1", "heldBy": "P2-abc.1"},
+                                 {"id": "P2-abc-R2", "heldBy": "P2-abc.2"}]}}]}
+    hmoved, _hn = M.rename(held, {"P2-abc.1": "P7.1"})
+    hrows = hmoved["phases"][0]["review"]["findings"]
+    check("ir-hb1 RED-FIRST: move rewrites a finding's heldBy with the task it "
+          "names, and leaves one naming another task: %r" % (hrows,),
+          [r.get("heldBy") for r in hrows] == ["P7.1", "P2-abc.2"])
+
 
 def _selftest():
     return _harness.run(_cases)

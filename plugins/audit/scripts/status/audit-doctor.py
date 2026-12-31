@@ -80,6 +80,7 @@ check modules can share the one definition.
 import argparse
 import json
 import os
+import signal
 import sys
 
 # The path bootstrap: byte-identical in every `.py` under `scripts/`, counted by
@@ -190,13 +191,14 @@ check_panel_opened = _panel_runstate.check_panel_opened
 
 
 # --- diagnose / render / cli ----------------------------------------------------
-def diagnose(project, deep=False, transcript_path=None):
+def diagnose(project, deep=False, transcript_path=None, rep=None):
     """Run every check. Returns a Report. `deep` adds the journal-in-commit
     cross-check to check_completions (read-only, just slower). `transcript_path`
     names a session's own transcript .jsonl for the TTL-trade row - absent by
     default, because it prints no figure without one (see
-    `check_ttl_trade`)."""
-    rep = Report()
+    `check_ttl_trade`). `rep` is the Report the rows are added to, for a caller
+    that reads it while the run is still going (`interrupted_words`)."""
+    rep = Report() if rep is None else rep
     check_interpreter(rep)
     # Next, because it is the same question one layer down: `check_interpreter`
     # asks whether the guards can run at all, and this asks whether the layer they
@@ -277,17 +279,21 @@ def diagnose(project, deep=False, transcript_path=None):
     check_dispatch_cache(rep, transcript_path)
     check_unpriced_models(rep, project, cfg, manifest_rel, pricing, cost_state)
     check_journal(rep, project, cfg, cfg_mod, git_root)
+    # ONE reading of this tree's journal for every check below that wants its
+    # rows, taken when the first of them asks and not before: each of the tens of
+    # thousands of rows a long-lived trail holds is parsed once per run.
+    journal = _trail.own_journal(project, cfg)
     # Directly after: the rows that are there, then the rows that should be.
-    check_trail_complete(rep, project, manifest, cfg, cfg_mod)
+    check_trail_complete(rep, project, manifest, cfg, cfg_mod, journal=journal)
     # Directly after: the same trail, read for the one approval that lets a
     # high-risk commit through without asking.
-    check_standing_approval(rep, project, cfg, cfg_mod)
+    check_standing_approval(rep, project, cfg, cfg_mod, journal=journal)
     # Directly after: `check_journal` asks whether the trail still HOLDS, and
     # these two ask what it has been SAYING all along. Both fold the whole
     # trail into a claim about a repeated fact rather than a single moment,
     # which is why they come after the checks a snapshot could answer and
     # never before them.
-    check_task_restarts(rep, project, cfg)
+    check_task_restarts(rep, project, cfg, journal=journal)
     check_gate_patterns(rep, project, manifest_rel, cfg)
     # Directly after: the same evidence-ledger tally, graded on cost rather
     # than on whether it ever failed - see check_gate_economy's own docstring
@@ -311,7 +317,7 @@ def diagnose(project, deep=False, transcript_path=None):
     # and never dropped.
     check_couplings(rep, project, manifest_rel, manifest, git_root, cfg)
     check_completions(rep, project, cfg, manifest, manifest_rel, git_root,
-                      deep=deep)
+                      deep=deep, journal=journal)
     check_evidence_pointers(rep, project, manifest)
     check_gate_feed(rep, project, cfg, cfg_mod)
     check_locks(rep, git_root, project, manifest_rel)
@@ -319,6 +325,20 @@ def diagnose(project, deep=False, transcript_path=None):
     check_local_artifacts(rep, project, cfg, cfg_mod, manifest, git_root)
     check_panel_opened(rep, project, cfg)
     return rep
+
+
+def interrupted_words(rep, signum):
+    """The sentence a run stopped by `signum` prints: the signal's name and the
+    last check that had finished, so a log ending mid-run says where it ended
+    and not nothing."""
+    try:
+        name = signal.Signals(signum).name
+    except ValueError:
+        name = "signal %d" % (signum,)
+    done = rep.rows[-1]["check"] if rep.rows else None
+    return ("audit-doctor: stopped by %s %s - no verdict was reached"
+            % (name, "after the %r check" % (done,) if done
+               else "before any check finished"))
 
 
 def render(rep, project, pt=None):
@@ -392,7 +412,16 @@ def main(argv):
         sys.stderr.write("ERROR: %s is not a directory\n" % project)
         return 2
 
-    rep = diagnose(project, deep=args.deep, transcript_path=args.transcript)
+    rep = _base.Report()
+
+    def stop(signum, _frame):
+        sys.stderr.write(interrupted_words(rep, signum) + "\n")
+        sys.stderr.flush()
+        raise SystemExit(128 + signum)
+    for name in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stop)
+    diagnose(project, deep=args.deep, transcript_path=args.transcript, rep=rep)
     if args.as_json:
         print(json.dumps({"project": project, "counts": rep.counts(),
                           "checks": rep.rows}, indent=2))

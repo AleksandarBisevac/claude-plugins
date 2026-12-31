@@ -971,8 +971,109 @@ def _member_cases(check):
         _harness.remove_tree(root)
 
 
+def _ci_repo(root):
+    """A sharded plan with a journal line and one source file, committed:
+    `(mpath, commits)` - the base, a commit of only the plan shard and the
+    journal (the recorder's paths), and a commit of the source file."""
+    mpath = os.path.join(root, "docs", "audit", "audit-plan.json")
+
+    def put(rel, text):
+        path = os.path.join(root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", newline="\n") as fh:
+            fh.write(text)
+
+    def commit(message):
+        _harness.git(root, "add", "-A", "--", ".")
+        _harness.git(root, "commit", "-qm", message)
+        return _harness.git(root, "rev-parse", "HEAD").strip()
+    put("docs/audit/audit-plan.json", json.dumps(
+        {"meta": {"version": 3}, "phases": [
+            {"id": "P1", "title": "one", "shard": "phases/P1.json"}]}))
+    put("docs/audit/phases/P1.json", json.dumps(
+        {"id": "P1", "title": "one", "status": "in_progress", "tasks": []}))
+    put("docs/audit/journal/2026-12.t.jsonl", "{}\n")
+    put("src/a.py", "x = 1\n")
+    _harness.git(None, "init", "-q", root)
+    base = commit("base")
+    put("docs/audit/phases/P1.json", json.dumps(
+        {"id": "P1", "title": "one", "status": "done", "tasks": []}))
+    put("docs/audit/journal/2026-12.t.jsonl", "{}\n{}\n")
+    record = commit("record only")
+    put("src/a.py", "x = 2\n")
+    code = commit("code")
+    return mpath, [base, record, code]
+
+
+def _code_identity_cases(check):
+    """(ci) The one code identity: `code_key`, `code_moved` and `same_tree`
+    over a record-only commit, a code commit, a live tree and an unknown sha."""
+    root = os.path.realpath(_harness.fixture_root("vb-code-identity-"))
+    try:
+        mpath, (base, record, code) = _ci_repo(root)
+        key = dict((c, M.code_key(root, mpath, commit=c))
+                   for c in (base, record, code))
+        moved = M.code_moved(root, mpath, base, record)
+        check("ci1 a record-only commit (plan shard + journal) has its "
+              "parent's code_key and code_moved 'same', while same_tree "
+              "says 'moved': %r" % ((key[base]["key"], key[record]["key"],
+                                      moved, M.same_tree(root, base, record)),),
+              key[base]["key"] is not None
+              and key[base]["key"] == key[record]["key"]
+              and moved[0] == "same"
+              and M.same_tree(root, base, record)[0] == "moved")
+        moved = M.code_moved(root, mpath, record, code)
+        check("ci2 THE TWIN: a commit touching a non-record file moves the "
+              "key, code_moved ('moved', naming it) and same_tree: %r"
+              % ((moved, M.same_tree(root, record, code)),),
+              key[record]["key"] != key[code]["key"]
+              and moved[0] == "moved" and moved[1] == ["src/a.py"]
+              and M.same_tree(root, record, code)[0] == "moved")
+        live = M.code_key(root, mpath)
+        check("ci3 a commit and a clean checkout of it get one key: %r"
+              % ((key[code]["key"], live["key"]),),
+              live["key"] is not None and live["key"] == key[code]["key"])
+        outside = M.code_moved(root, mpath, record, code,
+                               within=["docs/other.md"])
+        inside = M.code_moved(root, mpath, record, code,
+                              within=["src/a.py:1-3"])
+        check("ci4 within narrows: a moved path outside it reads 'same'; "
+              "THE TWIN, the same move inside it is 'moved': %r"
+              % ((outside, inside),),
+              outside[0] == "same" and inside[0] == "moved"
+              and inside[1] == ["src/a.py"])
+        ghost = "0123456789abcdef0123456789abcdef01234567"
+        unknown = M.code_key(root, mpath, commit=ghost)
+        answers = (M.code_moved(root, mpath, ghost, code)[0],
+                   M.code_moved(root, mpath, None, code)[0],
+                   M.same_tree(root, ghost, code)[0],
+                   M.same_tree(root, ghost, ghost)[0],
+                   unknown["key"], M.same_code_key(unknown, unknown))
+        check("ci5 an unknown sha is 'unestablished', never 'same', and a "
+              "None code_key never equals None: %r" % (answers,),
+              answers == ("unestablished", "unestablished", "unestablished",
+                          "unestablished", None, False)
+              and bool(unknown["basis"]))
+        pairs = [(a, b) for a in (base, record, code)
+                 for b in (base, record, code)]
+        agree = [(M.code_moved(root, mpath, a, b)[0] == "same")
+                 == M.same_code_key(key[a], key[b]) for a, b in pairs]
+        sames = sum(1 for a, b in pairs
+                    if M.code_moved(root, mpath, a, b)[0] == "same")
+        check("ci6 code_moved(within=None) is 'same' exactly when the "
+              "code_keys are equal, over every pair of three commits "
+              "- the diagonal and the record pair both ways: %r"
+              % ((agree, sames),), all(agree) and sames == 5)
+    except Exception as exc:                                   # noqa: BLE001
+        check("ci the code identity answers", False,
+              "raised %s: %s" % (type(exc).__name__, exc))
+    finally:
+        _harness.remove_tree(root)
+
+
 def _selftest():
     def body(check):
+        _harness.stage(check, "vb-code-identity-block", _code_identity_cases)
         _cases(check)
         _harness.stage(check, "vb-tree-block", _tree_binding_cases)
         _harness.stage(check, "vb-record-block", _record_binding_cases)

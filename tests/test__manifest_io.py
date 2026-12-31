@@ -468,6 +468,35 @@ def _cases(check):
               "reported status",
               M.effective_bug_status({"id": "B3", "status": "triaged",
                                       "taskId": "P1.3"}, trav_idx) == "triaged")
+        # A stored in_progress bug whose task was cancelled reads triaged. The
+        # twins keep it quiet for a live task and for a done task, and a person's
+        # verdict outranks the cancelled link.
+        _cb_idx = {"C1": {"id": "C1", "status": "cancelled"},
+                   "C2": {"id": "C2", "status": "in_progress"},
+                   "C3": {"id": "C3", "status": "done"}}
+        check("effective_bug_status: in_progress on a CANCELLED task reads "
+              "'triaged'",
+              M.effective_bug_status({"id": "B", "status": "in_progress",
+                                      "taskId": "C1"}, _cb_idx) == "triaged")
+        check("effective_bug_status: in_progress on an in_progress task stays "
+              "in_progress",
+              M.effective_bug_status({"id": "B", "status": "in_progress",
+                                      "taskId": "C2"}, _cb_idx) == "in_progress")
+        check("effective_bug_status: a done task still reads 'fixed'",
+              M.effective_bug_status({"id": "B", "status": "in_progress",
+                                      "taskId": "C3"}, _cb_idx) == "fixed")
+        check("effective_bug_status: a wontfix verdict wins over a cancelled link",
+              M.effective_bug_status({"id": "B", "status": "wontfix",
+                                      "taskId": "C1"}, _cb_idx) == "wontfix")
+        check("effective_bug_status: a stored 'open' on a cancelled task is not "
+              "relabelled",
+              M.effective_bug_status({"id": "B", "status": "open",
+                                      "taskId": "C1"}, _cb_idx) == "open")
+        check("bug_basis words a cancelled fix task, and an in_progress one apart",
+              M.bug_basis({"status": "in_progress", "taskId": "C1"}, _cb_idx)
+              == "fix task C1 is cancelled"
+              and M.bug_basis({"status": "in_progress", "taskId": "C2"}, _cb_idx)
+              == "fix task C2 is not done")
         check("effective_bug_status: 'wontfix' wins over a done task",
               M.effective_bug_status({"id": "B4", "status": "wontfix",
                                       "taskId": "P1.2"}, trav_idx) == "wontfix")

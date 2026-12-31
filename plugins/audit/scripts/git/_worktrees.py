@@ -433,13 +433,25 @@ def _is_zero_sha(sha):
     return bool(sha) and set(sha) == set("0")
 
 
+def _native_path(path):
+    """git's spelling of a worktree path, made this platform's own only when it
+    names a drive: git prints `C:/x/y` on Windows, which `os.path.normpath`
+    turns into `C:\\x\\y`, while a drive-less path (`/repo`) is not a native
+    Windows path and `normpath` would rewrite it to `\\repo`."""
+    return os.path.normpath(path) if os.path.splitdrive(path)[0] else path
+
+
 def parse_list(text, nul=False):
     """The records in `git worktree list --porcelain` output, in git's order.
 
     EVERY KEY IS ALWAYS PRESENT, so a caller never has to tell "absent" from
     "false":
 
-        path            str, exactly as git printed it (unresolved -- see same_tree)
+        path            str, git's spelling; a path with a drive is run through
+                        os.path.normpath so it is this platform's own
+                        (backslashes on Windows, where git prints forward
+                        slashes), any other path is kept exactly as printed;
+                        symlinks stay unresolved -- see same_tree
         head            str SHA, or "" for a bare record
         unborn          True when head is the all-zero SHA
         branch          the short name ("feature/p1"), or None when detached or bare.
@@ -475,7 +487,7 @@ def parse_list(text, nul=False):
             # quote or escape it.
             key, _, rest = line.partition(" ")
             if key == "worktree":
-                rec["path"] = rest
+                rec["path"] = _native_path(rest)
             elif key == "HEAD":
                 rec["head"] = rest
                 rec["unborn"] = _is_zero_sha(rest)

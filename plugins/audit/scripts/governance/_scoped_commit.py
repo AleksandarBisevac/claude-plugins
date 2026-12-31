@@ -79,6 +79,7 @@ import _output  # noqa: E402  (the anchor: install_path, py_files, safe_stdio)
 _output.install_path()
 
 import _excerpt  # noqa: E402  (the one way a tool's output is quoted in a refusal)
+import _git_paths  # noqa: E402  (the readers of git's NUL-separated path listings)
 import _invariants  # noqa: E402  (`_under`: the one answer to "is this inside"; the trailer)
 import _task_outputs  # noqa: E402  (`covers`: the one rule for whether a declared path holds a file)
 import _loader  # noqa: E402  (load_hooks_config: `plan_to_git`, the one door from a plan entry to git's pathspec)
@@ -179,6 +180,48 @@ def run_git_group(git_root, args, timeout, index_file=None):
             err.decode("utf-8", "replace"), "")
 
 
+def held_index_lock(git_root):
+    """The `index.lock` path when that file exists now, else "". A lock held
+    at the moment a git write refused is what the refusal is read as being
+    over - the file's presence, not git's wording."""
+    code, lock, _err = run_git(git_root, ["rev-parse", "--git-path",
+                                          "index.lock"])
+    lock = os.path.join(git_root, lock.strip()) if code == 0 and lock.strip() \
+        else ""
+    return lock if lock and os.path.exists(lock) else ""
+
+
+# The hooks a `git commit` runs before it records anything, any of which may
+# refuse it.
+COMMIT_HOOKS = ("pre-commit", "prepare-commit-msg", "commit-msg")
+
+
+def hook_installed(git_root):
+    """True when a commit hook git would run exists: a file named in
+    `COMMIT_HOOKS` under the hooks directory git resolves (`core.hooksPath`
+    included), executable where the platform has the bit."""
+    for name in COMMIT_HOOKS:
+        code, path, _err = run_git(git_root, ["rev-parse", "--git-path",
+                                              "hooks/%s" % (name,)])
+        path = os.path.join(git_root, path.strip()) if code == 0 \
+            and path.strip() else ""
+        if path and os.path.isfile(path) and (os.name == "nt"
+                                              or os.access(path, os.X_OK)):
+            return True
+    return False
+
+
+def commit_refusal_kind(git_root, code):
+    """The kind of a `git commit` that exited `code` and made no commit: `lock`
+    when an index lock is held, `hook` when git exited 1 - its status for a
+    refusing hook - with a commit hook installed, else `git-refused`."""
+    if held_index_lock(git_root):
+        return "lock"
+    if code == 1 and hook_installed(git_root):
+        return "hook"
+    return "git-refused"
+
+
 def commit_stopped(git_root, head, stopped):
     """`(sha, why)` for a commit that was killed for overrunning.
 
@@ -203,15 +246,11 @@ def commit_stopped(git_root, head, stopped):
                      "index was not touched: read `git log` and decide"
                      % (stopped, head or "no commit", now,
                         subject.strip() or "no subject"))
-    code, lock, _err = run_git(git_root, ["rev-parse", "--git-path",
-                                          "index.lock"])
-    lock = os.path.join(git_root, lock.strip()) if code == 0 and lock.strip() \
-        else ""
+    lock = held_index_lock(git_root)
     held = ("; %s is still present - git's own cleanup did not run, and every "
             "git command here refuses until it is removed. It was not "
             "removed, because a live git elsewhere in this repository would "
-            "hold the same file" % (lock,)) if lock and os.path.exists(lock) \
-        else ""
+            "hold the same file" % (lock,)) if lock else ""
     return "", "%s; HEAD is still %s, so nothing was committed%s" % (
         stopped, head or "no commit", held)
 
@@ -410,13 +449,13 @@ def foreign_staged(git_root, allowed):
     committed.
     """
     code, out, err = run_git(git_root, ["diff", "--cached", "--name-only",
-                                        "--no-renames"])
+                                        "--no-renames", "-z"])
     if code is None:
         return [], err
     if code != 0:
         return [], ("git would not list the staged paths (%s)"
                     % (_excerpt.reason_of(err, out),))
-    return [p for p in lines(out) if not under_any(p, allowed)], ""
+    return [p for p in _git_paths.names(out) if not under_any(p, allowed)], ""
 
 
 def uncommitted(git_root, allowed):
@@ -495,7 +534,7 @@ def named(git_root, args, paths, nul=True):
         return None
     if not nul:
         return lines(out)
-    return [f.replace("\\", "/") for f in out.split("\0") if f]
+    return _git_paths.names(out)
 
 
 def covering(listed, paths):
@@ -737,8 +776,9 @@ def restored(git_root, snap, paths, refused):
 
 
 def _read_back(git_root, snap, paths, refuse_foreign):
-    """`(refused, foreign)` - the index read back against `paths`, restored and
-    refused when it holds anything else.
+    """`(refused, foreign, kind)` - the index read back against `paths`,
+    restored and refused when it holds anything else; `kind` is the refusal's
+    row in `REFUSAL_KINDS`, "" when none.
 
     Not belt and braces: the first read judged an index nothing had touched,
     and this one judges the index about to be committed - the only check that
@@ -747,10 +787,11 @@ def _read_back(git_root, snap, paths, refuse_foreign):
     """
     foreign, why = foreign_staged(git_root, paths)
     if why:
-        return restored(git_root, snap, paths, why), []
+        return restored(git_root, snap, paths, why), [], "unreadable-status"
     if foreign:
-        return restored(git_root, snap, paths, refuse_foreign(foreign)), foreign
-    return "", []
+        return (restored(git_root, snap, paths, refuse_foreign(foreign)),
+                foreign, "foreign-staged")
+    return "", [], ""
 
 
 def unborn_head(git_root):
@@ -765,9 +806,10 @@ def unborn_head(git_root):
 
 
 def commit_from_index(git_root, paths, paragraphs, head, commit_timeout=None):
-    """`(sha, why)` - a commit of `head` plus the index's entries under `paths`,
-    and nothing else. `sha` is set when a commit was made, `why` when this
-    refuses; BOTH are set when the commit was made and HEAD had moved under it.
+    """`(sha, why, kind)` - a commit of `head` plus the index's entries under
+    `paths`, and nothing else. `sha` is set when a commit was made, `why` when
+    this refuses; BOTH are set when the commit was made and HEAD had moved under
+    it. `kind` is the refusal's row in `REFUSAL_KINDS`, "" beside an empty `why`.
 
     FOR THE ONE COMMIT A PATHSPEC CANNOT MAKE. A `DELETED_ON_DISK` deletion is
     held only by the index, and a bare `git commit` carries the whole index -
@@ -799,7 +841,7 @@ def commit_from_index(git_root, paths, paragraphs, head, commit_timeout=None):
     """
     if not head and not unborn_head(git_root):
         return "", ("HEAD could not be read before staging, so a commit built "
-                    "against it cannot be checked for having moved")
+                    "against it cannot be checked for having moved"), "head-moved"
     was = head or "no commit (an unborn branch)"
     tmp = tempfile.mkdtemp(prefix="audit-index-")
     index_file = os.path.join(tmp, "index")
@@ -809,14 +851,14 @@ def commit_from_index(git_root, paths, paragraphs, head, commit_timeout=None):
                                  index_file=index_file)
         if code != 0:
             return "", "git would not read HEAD into a temporary index (%s)" % (
-                _excerpt.reason_of(err, out),)
+                _excerpt.reason_of(err, out),), "stage"
         code, real, err = run_git(git_root, ["ls-files", "-s", "-z", "--"]
                                   + list(paths))
         code2, held, err2 = run_git(git_root, ["ls-files", "-z", "--"]
                                     + list(paths), index_file=index_file)
         if code != 0 or code2 != 0:
             return "", "git would not list the entries to commit (%s)" % (
-                _excerpt.reason_of(err, err2),)
+                _excerpt.reason_of(err, err2),), "unreadable-status"
         zero = _zero_oid(git_root)
         feed = "".join("0 %s\t%s\0" % (zero, p)
                        for p in sorted(set(f for f in held.split("\0") if f)))
@@ -827,13 +869,13 @@ def commit_from_index(git_root, paths, paragraphs, head, commit_timeout=None):
                                  index_file=index_file)
         if code != 0:
             return "", "git would not build the temporary index (%s)" % (
-                _excerpt.reason_of(err, out),)
+                _excerpt.reason_of(err, out),), "stage"
         code, now, _err = run_git(git_root, ["rev-parse", "--verify", "-q",
                                              "HEAD"])
         now = now.strip() if code == 0 else ""
         if now != head:
             return "", ("HEAD moved from %s to %s before the commit, so nothing "
-                        "was committed" % (was, now or "nothing"))
+                        "was committed" % (was, now or "nothing")), "head-moved"
         argv = ["commit", "-q"]
         for paragraph in git_paragraphs(paragraphs):
             argv.extend(["-m", paragraph])
@@ -841,23 +883,26 @@ def commit_from_index(git_root, paths, paragraphs, head, commit_timeout=None):
             git_root, argv, COMMIT_SECONDS if commit_timeout is None
             else commit_timeout, index_file=index_file)
         if stopped:
-            return commit_stopped(git_root, head, stopped)
+            sha, why = commit_stopped(git_root, head, stopped)
+            return sha, why, "committed-refused" if sha else "timeout"
         if code != 0:
             return "", "git refused the commit (%s)" % (
-                _excerpt.reason_of(err, out),)
+                _excerpt.reason_of(err, out),), commit_refusal_kind(git_root,
+                                                                    code)
         code, sha, err = run_git(git_root, ["rev-parse", "HEAD"])
         code2, parent, _err2 = run_git(git_root, ["rev-parse", "--verify", "-q",
                                                   "HEAD^"])
         sha, parent = sha.strip(), (parent.strip() if code2 == 0 else "")
         if code != 0 or not sha:
             return "", ("the commit was made and git would not print its SHA "
-                        "(%s)" % (_excerpt.reason_of(err),))
+                        "(%s)" % (_excerpt.reason_of(err),)), "committed-refused"
         if parent != head:
             return sha, ("the commit %s was made on %s and not on %s, the HEAD "
                          "read before staging - a commit landed in between, so "
                          "this one may undo it. Nothing was reset: inspect "
-                         "both and decide" % (sha, parent or "nothing", was))
-        return sha, ""
+                         "both and decide" % (sha, parent or "nothing", was)
+                         ), "committed-refused"
+        return sha, "", ""
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -892,7 +937,7 @@ def stage_blobs(git_root, blobs, head):
         oid, why = write_blob(git_root, rel, data)
         if why:
             return why
-        code, out, _err = run_git(git_root, ["ls-files", "-s", "--", rel])
+        code, out, _err = run_git(git_root, ["ls-files", "-s", "-z", "--", rel])
         mode = out.split()[0] if code == 0 and out.split() else "100644"
         code, out, err = run_git(git_root, [
             "update-index", "--add", "--cacheinfo",
@@ -907,7 +952,9 @@ def stage_and_commit(git_root, paths, kinds, paragraphs, refuse_foreign,
                      blobs=None, commit_timeout=None):
     """Stage `paths` by kind, read the index back, commit; undo on any failure.
 
-    Returns `{"committed", "sha", "staged", "refused", "foreign"}`. `refused` is
+    Returns `{"committed", "sha", "staged", "refused", "refusedKind",
+    "foreign"}`; `refusedKind` is `refused`'s row in `REFUSAL_KINDS` (empty
+    beside an empty `refused`). `refused` is
     empty exactly when a commit was made and named, and set beside `committed`
     and `sha` in the one case a commit was made and then refused (its HEAD had
     moved, `commit_from_index`); every refusal reached before the commit has put
@@ -925,43 +972,48 @@ def stage_and_commit(git_root, paths, kinds, paragraphs, refuse_foreign,
     commits are built by `commit_from_index` against that same HEAD.
     """
     out = {"committed": False, "sha": "", "staged": [], "refused": "",
-           "foreign": []}
+           "refusedKind": "", "foreign": []}
     blobs = dict(blobs or {})
     code, head_out, _err = run_git(git_root, ["rev-parse", "--verify", "-q",
                                               "HEAD"])
     head = head_out.strip() if code == 0 else ""
     snap, why = snapshot(git_root, paths)
     if why:
-        out["refused"] = why
+        out["refused"], out["refusedKind"] = why, "unreadable-status"
         return out
     why = (stage(git_root, [p for p in paths if p not in blobs], kinds)
            or stage_blobs(git_root, blobs, head))
     if why:
         out["refused"] = restored(git_root, snap, paths,
                                   "git refused to stage: %s" % (why,))
+        out["refusedKind"] = "lock" if held_index_lock(git_root) else "stage"
         return out
-    out["refused"], out["foreign"] = _read_back(git_root, snap, paths,
-                                                refuse_foreign)
+    out["refused"], out["foreign"], out["refusedKind"] = _read_back(
+        git_root, snap, paths, refuse_foreign)
     if out["refused"]:
         return out
     # `--no-renames` so the report names BOTH halves of a staged rename.
     code, staged_out, staged_err = run_git(
-        git_root, ["diff", "--cached", "--name-only", "--no-renames"])
+        git_root, ["diff", "--cached", "--name-only", "--no-renames", "-z"])
     if code is None or code != 0:
         out["refused"] = restored(git_root, snap, paths,
                                   "git would not list the staged paths (%s)"
                                   % (_excerpt.reason_of(staged_err, staged_out),))
+        out["refusedKind"] = "unreadable-status"
         return out
-    out["staged"] = [p for p in lines(staged_out) if under_any(p, paths)]
+    out["staged"] = [p for p in _git_paths.names(staged_out)
+                     if under_any(p, paths)]
     if blobs or any(kinds.get(p) == DELETED_ON_DISK for p in paths):
-        sha, why = commit_from_index(git_root, paths, paragraphs, head,
-                                     commit_timeout)
+        sha, why, kind = commit_from_index(git_root, paths, paragraphs, head,
+                                           commit_timeout)
         if why and not sha:
             out["refused"] = restored(git_root, snap, paths, why)
+            out["refusedKind"] = kind
             return out
         # A commit made on a HEAD that moved is committed AND refused: the
         # caller reports the SHA and exits non-zero, and nothing is undone.
         out["committed"], out["sha"], out["refused"] = True, sha, why
+        out["refusedKind"] = kind
         return out
     argv = ["commit"]
     for paragraph in git_paragraphs(paragraphs):
@@ -974,13 +1026,16 @@ def stage_and_commit(git_root, paths, kinds, paragraphs, refuse_foreign,
         sha, why = commit_stopped(git_root, head, stopped)
         if sha:
             out["committed"], out["sha"], out["refused"] = True, sha, why
+            out["refusedKind"] = "committed-refused"
         else:
             out["refused"] = restored(git_root, snap, paths, why)
+            out["refusedKind"] = "timeout"
         return out
     if code is None or code != 0:
         out["refused"] = restored(git_root, snap, paths,
                                   "git refused the commit (%s)"
                                   % (_excerpt.reason_of(c_err, c_out),))
+        out["refusedKind"] = commit_refusal_kind(git_root, code)
         return out
     out["committed"] = True
     code, head, head_err = run_git(git_root, ["rev-parse", "HEAD"])
@@ -988,6 +1043,7 @@ def stage_and_commit(git_root, paths, kinds, paragraphs, refuse_foreign,
     if not out["sha"]:
         out["refused"] = ("the commit was made and git would not print its SHA "
                           "(%s)" % (_excerpt.reason_of(head_err),))
+        out["refusedKind"] = "committed-refused"
     return out
 
 
@@ -1118,7 +1174,8 @@ def commit_with_rows(git_root, paths, kinds, paragraphs, refuse_foreign,
     files = [f for f in (files or []) if f]
     if refusal:
         out = {"committed": False, "sha": "", "staged": [], "foreign": [],
-               "refused": "%s. Nothing was staged" % (refusal,)}
+               "refused": "%s. Nothing was staged" % (refusal,),
+               "refusedKind": "journal-row"}
         out.update({"nonce": nonce if files else "", "journalled": bool(files),
                     "carried": False,
                     "withdrawn": (bool(withdraw_rows(nonce, refusal))
@@ -1882,7 +1939,19 @@ def _is_commit(git_root, ref):
 
 def attempt_span(git_root, project, plan, task, names, start_head, end="HEAD",
                  phase=None):
-    """`(touched, why)` - each `(path, sha)` a commit of `task`'s attempt up to
+    """`(touched, why)` - `span_reading`'s first two halves; see there."""
+    touched, why, _landed = span_reading(git_root, project, plan, task, names,
+                                         start_head, end=end, phase=phase)
+    return touched, why
+
+
+def span_reading(git_root, project, plan, task, names, start_head, end="HEAD",
+                 phase=None):
+    """`(touched, why, landed)` - `landed` is each `(path, sha, taskId)` the
+    span holds that another task of `plan` records as its own, newest first,
+    None beside an unread span.
+
+    `(touched, why)` - each `(path, sha)` a commit of `task`'s attempt up to
     `end` changed, newest first, for the paths under `names` (the plan's own
     spelling of declared entries; each goes through `_config.plan_to_git` for
     git's pathspec, and each path git prints back through `git_to_plan`).
@@ -1918,7 +1987,7 @@ def attempt_span(git_root, project, plan, task, names, start_head, end="HEAD",
     rels = [r for r in (hc.plan_to_git(n, git_root, project) for n in names)
             if r is not None]
     if not rels:
-        return [], ""
+        return [], "", []
     since = []
     if start_head and _is_commit(git_root, start_head):
         code, _out, err = run_git(git_root, ["merge-base", "--is-ancestor",
@@ -1927,40 +1996,241 @@ def attempt_span(git_root, project, plan, task, names, start_head, end="HEAD",
             return None, ("the start head %s recorded for this attempt is not an "
                         "ancestor of %s (the branch was rebased or reset "
                         "since), so no span from it names the attempt's commits"
-                        % (start_head[:12], end if end == "HEAD" else end[:12]))
+                        % (start_head[:12], end if end == "HEAD" else end[:12])), None
         if code != 0:
-            return None, _git_failure("merge-base --is-ancestor", code, err)
+            return None, _git_failure("merge-base --is-ancestor", code, err), None
         span = "%s..%s" % (start_head, end)
     elif phase is None:
-        return [], ""
+        return [], "", []
     else:
         base = phase.get("baseRef")
         span = ("%s..%s" % (base, end) if base and _is_commit(git_root, base)
                 else end)
         since = (["--since=%s" % (task["startedAt"],)]
                  if task.get("startedAt") else [])
-    whole = plan if plan is not None else {"phases": [phase] if phase else []}
-    others = set(str(t.get("commit")) for t in _mio.tasks_by_id(whole).values()
-                 if isinstance(t, dict) and t.get("commit")
-                 and t.get("id") != task.get("id"))
+    others = recorded_commits(plan, phase, task)
     # A declared directory lists the files under it, so a commit line is told
     # apart by its own marker rather than by not being a declared path.
-    code, out, err = run_git(git_root, ["log", "--format=@%H", "--name-only"]
+    code, out, err = run_git(git_root, ["log", "--format=@%H", "--name-only", "-z"]
                              + since + [span, "--"] + rels)
     if code != 0:
-        return None, _git_failure("log %s" % (span,), code, err)
-    touched, commit = [], None
-    for line in [ln.strip() for ln in out.splitlines() if ln.strip()]:
-        if line.startswith("@"):
-            commit = line[1:]
-        elif commit and commit not in others:
-            touched.append((hc.git_to_plan(line, git_root, project), commit))
-    return touched, ""
+        return None, _git_failure("log %s" % (span,), code, err), None
+    touched, landed = [], []
+    for commit, name in _git_paths.log_names(out, "@"):
+        if commit in others:
+            landed.append((hc.git_to_plan(name, git_root, project), commit,
+                           others[commit]))
+        else:
+            touched.append((hc.git_to_plan(name, git_root, project), commit))
+    return touched, "", landed
+
+
+def recorded_commits(plan, phase, task):
+    """`{commit: taskId}` - every commit a task of `plan` (or of `phase` alone,
+    with no plan) other than `task` records as its own, in its own spelling."""
+    whole = plan if plan is not None else {"phases": [phase] if phase else []}
+    return dict((str(t.get("commit")), t.get("id"))
+                for t in _mio.tasks_by_id(whole).values()
+                if isinstance(t, dict) and t.get("commit")
+                and t.get("id") != task.get("id"))
+
+
+def _recorder(recorded, sha):
+    """The task id `recorded` names for `sha`, a short spelling included."""
+    return next((tid for commit, tid in sorted(recorded.items())
+                 if len(commit) >= 7 and sha.startswith(commit)), None)
+
+
+def _ignored_rels(git_root, rels):
+    """`(ignored, why)` - the `rels` present on disk that git ignores, or None
+    and the failure when `git check-ignore` would not answer."""
+    present = [rel for rel in rels
+               if os.path.lexists(os.path.join(git_root, rel))]
+    if not present:
+        return [], ""
+    code, out, err = run_git(git_root, ["check-ignore", "-z", "--stdin"],
+                             stdin="".join(p + "\0" for p in present)
+                             .encode("utf-8", "surrogateescape"))
+    if code not in (0, 1):
+        return None, _git_failure("check-ignore", code, err)
+    found = set(p for p in out.split("\0") if p)
+    return [rel for rel in present if rel.rstrip("/") in found
+            or rel in found], ""
+
+
+def _before_start(git_root, project, ref, names, recorded):
+    """`{name: {"commit", "taskId", "absent"}}` - for each declared entry (the
+    plan's spelling, asked through `_config.plan_to_git`), the
+    last commit touching it at `ref` and the task of the plan recording it,
+    and whether the path is absent at `ref`. `commit` None when git names
+    none; a git failure leaves the entry None."""
+    hc = _loader.load_hooks_config(modname="audit__config")
+    before = {}
+    for name in names:
+        rel = hc.plan_to_git(name, git_root, project)
+        code, out, _err = run_git(git_root, ["log", "-1", "--format=%H", ref,
+                                             "--", rel])
+        if code != 0:
+            before[name] = None
+            continue
+        # `cat-file -e` answers presence without listing a path; `ref` was
+        # just read by `log`, so a non-zero exit here is the path's absence.
+        held = run_git(git_root, ["cat-file", "-e", "%s:%s"
+                                  % (ref, rel.rstrip("/"))])[0]
+        sha = out.strip() or None
+        before[name] = {"commit": sha,
+                        "taskId": _recorder(recorded, sha) if sha else None,
+                        "absent": held != 0}
+    return before
+
+
+def declared_change(project, git_root, plan, phase, task, start_head=None,
+                    records=()):
+    """Whether `task`'s declared work changed since its start, read in the tree
+    `git_root` names - the tree the caller stands in. A dict:
+
+      state           `changed` | `unchanged` | `cannot-tell` | `no-declared-work`
+      uncommitted     declared paths `git status` lists (plan spelling): a
+                      deletion, and both names of a rename, included
+      committed       `[(path, sha)]` the attempt's span changed, newest first
+      landedByOthers  `[(path, sha, taskId)]` span commits another task of the
+                      plan records as its own - never this task's change
+      ignored         declared paths present on disk that git ignores
+      before          only when `unchanged`: `{plan path: {"commit", "taskId",
+                      "absent"}}` at the start head (HEAD with none recorded),
+                      None for a path git would not describe
+      notes           declared entries not asked about, each said
+      why             what made the state `cannot-tell` or `no-declared-work`
+
+    CANNOT TELL IS NEVER UNCHANGED. A span git would not read, a start head off
+    HEAD's history, a status git would not give, and a declared file git
+    ignores are each `cannot-tell`: a caller closing over "nothing moved"
+    refuses on it rather than reading it as an empty answer.
+
+    Declared work is `declared_work`'s - `records` excluded, a line suffix
+    dropped, a directory entry used as a pathspec. Each shape gets:
+
+      edit of a declared file, committed or not          changed
+      deletion, committed in the span or uncommitted     changed
+      rename, the old name or the new one declared       changed
+      generated follower declared and rewritten          changed
+      declared path absent at the start and still now    unchanged (absent)
+      file another task of the plan landed in the span   unchanged, landedByOthers
+      ignored file, nothing else moved                   cannot-tell
+      no declared work (records only, or none at all)    no-declared-work
+
+    An ignored file is asked AHEAD of the unchanged answer for the reason the
+    task commit refuses one ahead of its do-nothing answers: git cannot see
+    it change, so "unchanged" over it would be a claim never checked."""
+    hc = _loader.load_hooks_config(modname="audit__config")
+    work = declared_work(task, project, git_root, records)
+    entries = sorted(set(_vocab._strip_line_suffix(f).strip()
+                         for f in task.get("files") or []
+                         if isinstance(f, str) and f.strip()))
+    notes = ["%s lies outside the git root %s, so whether it changed is NOT "
+             "ASKED" % (name, git_root) for name in entries
+             if hc.plan_to_git(name, git_root, project) is None]
+    reading = {"state": "", "uncommitted": [], "committed": [],
+               "landedByOthers": [], "ignored": [], "before": None,
+               "notes": notes, "why": ""}
+    if not work:
+        return dict(reading, state="no-declared-work",
+                    why="the task declares no work file - every entry is a "
+                        "record, outside the git root, or absent")
+    names = [name for name, _rel in work]
+    rels = [rel for _name, rel in work]
+    to_plan = dict((rel, name) for name, rel in work)
+    touched, why, landed = span_reading(git_root, project, plan, task, names,
+                                        start_head, phase=phase)
+    status, swhy = status_paths(git_root, rels)
+    if touched is None:
+        # An unread span still reports what `git status` lists: a caller
+        # asking only whether something is uncommitted must not lose it.
+        return dict(reading, state="cannot-tell",
+                    uncommitted=[hc.git_to_plan(p, git_root, project)
+                                 for p in status or ()],
+                    why="whether a commit of the attempt changed %s CANNOT BE "
+                        "TOLD: %s" % (", ".join(names), why))
+    if status is None:
+        return dict(reading, state="cannot-tell", why=swhy)
+    ignored, iwhy = _ignored_rels(git_root, rels)
+    if ignored is None:
+        return dict(reading, state="cannot-tell", why=iwhy)
+    reading = dict(reading, committed=touched, landedByOthers=landed,
+                   uncommitted=[hc.git_to_plan(p, git_root, project)
+                                for p in status],
+                   ignored=[to_plan[rel] for rel in ignored])
+    if touched or status:
+        return dict(reading, state="changed")
+    if ignored:
+        return dict(reading, state="cannot-tell",
+                    why="%s %s ignored by git, so whether it changed CANNOT BE "
+                        "TOLD" % (", ".join(reading["ignored"]),
+                                  "is" if len(ignored) == 1 else "are"))
+    ref = (start_head if start_head and _is_commit(git_root, start_head)
+           else "HEAD")
+    return dict(reading, state="unchanged",
+                before=_before_start(git_root, project, ref, names,
+                                     recorded_commits(plan, phase, task)))
+
+
+
+def committed_shas(reading):
+    """The commits `reading["committed"]` names, newest first, each once."""
+    shas = []
+    for _path, sha in reading["committed"]:
+        if sha not in shas:
+            shas.append(sha)
+    return shas
+
+
+def declared_field(reading):
+    """The `declared` an answer carries: `reading`'s `state`, its lists
+    (`uncommitted`, `committed`, `landedByOthers`, `ignored`) as JSON lists,
+    and `why`, which is empty unless the state is `cannot-tell` or
+    `no-declared-work`."""
+    return {"state": reading["state"],
+            "uncommitted": list(reading["uncommitted"]),
+            "committed": [list(pair) for pair in reading["committed"]],
+            "landedByOthers": [list(row) for row in reading["landedByOthers"]],
+            "ignored": list(reading["ignored"]),
+            "why": reading["why"]}
+
+
+def unchanged_basis(reading):
+    """The sentences saying why `reading`, an `unchanged` one, is so: each
+    declared path's last commit before the attempt began (or that it was
+    absent and still is), and each span commit another task records as its
+    own."""
+    said = []
+    for name, held in sorted((reading.get("before") or {}).items()):
+        if not isinstance(held, dict):
+            continue
+        if held.get("absent"):
+            said.append("%s was absent at the start and still is" % (name,))
+        elif held.get("commit"):
+            said.append("%s is unchanged since %s"
+                        % (name, held["commit"][:12]))
+    said += ["%s was already landed by %s in %s" % (path, tid, sha[:12])
+             for path, sha, tid in reading["landedByOthers"]]
+    return said
+
+
+def close_evidence_causes(task, project, executor, changed, any_red_first):
+    """`(records_only, absent)` - what leaves a close with no work to stand on:
+    whether the declared files carry no change (`records_only`, the same
+    condition `close_evidence_refusal` words), and the `tests.add` files not on
+    disk. The refusal and its `closeEvidence` kind read this one answer."""
+    red = ((executor or {}).get("redFirst") or {}) \
+        if isinstance(executor, dict) else {}
+    records_only = changed is False and (
+        any_red_first or red.get("status") == RED_FIRST_NOT_ATTEMPTED)
+    return records_only, absent_tests_add(task, project)
 
 
 def close_evidence_refusal(task, project, executor, changed, declared=None,
                            tree=None, any_red_first=False, earlier=None,
-                           earlier_why=""):
+                           earlier_why="", reading=None):
     """The sentence refusing a close whose evidence shows no work, or "".
 
     `executor` is the executor's filed return for the task's current start, or
@@ -1979,13 +2249,20 @@ def close_evidence_refusal(task, project, executor, changed, declared=None,
     <sha>` - and neither `--no-change` nor a tree to bring in fits.
     `earlier_why` is the reason that list could not be read - git did not
     answer, or the start head is off HEAD's history - said in the refusal
-    rather than left out of it."""
+    rather than left out of it.
+
+    `reading` is `declared_change`'s answer for the same tree. When its state
+    is `unchanged` and the declared files carry no change, the refusal names
+    the no-change close first, with the basis, ahead of restarting or
+    cancelling: an empty declared diff over a filed return is that case."""
     tid = str(task.get("id"))
     parts = []
     red = ((executor or {}).get("redFirst") or {}) \
         if isinstance(executor, dict) else {}
     word = red.get("status")
-    if changed is False and (any_red_first or word == RED_FIRST_NOT_ATTEMPTED):
+    records_only, absent = close_evidence_causes(task, project, executor,
+                                                 changed, any_red_first)
+    if records_only:
         said = ((executor.get("outcome") or {}).get("descriptive") or "").strip() \
             if isinstance(executor, dict) else ""
         names = list(declared) if declared is not None else [
@@ -2005,7 +2282,6 @@ def close_evidence_refusal(task, project, executor, changed, declared=None,
         if earlier_why:
             parts.append("whether the work already sits in an earlier commit "
                          "of this attempt could not be read - %s" % (earlier_why,))
-    absent = absent_tests_add(task, project)
     if absent:
         parts.append("%s, named by the task's tests.add, %s not on disk"
                      % (", ".join(absent),
@@ -2018,6 +2294,15 @@ def close_evidence_refusal(task, project, executor, changed, declared=None,
                 "%s`"
                 % ("; ".join(parts), ", ".join(c[:12] for c in earlier[:3]),
                    tid, earlier[0][:12]))
+    if records_only and reading and reading.get("state") == "unchanged":
+        basis = unchanged_basis(reading)
+        return ("%s. Nothing the task declares moved since its start%s. If its "
+                "answer was that nothing needed to change, close it with "
+                "/audit:task done %s --no-change --reason <why>; otherwise "
+                "restart it so the work is done (/audit:task start %s), or "
+                "cancel it (/audit:task cancel %s --reason <why>)"
+                % ("; ".join(parts), " (%s)" % ("; ".join(basis),)
+                   if basis else "", tid, tid, tid))
     return ("%s. Restart it so the work is done (/audit:task start %s), or "
             "cancel it (/audit:task cancel %s --reason <why>); a task whose "
             "answer was that nothing needed to change closes with /audit:task "
@@ -2190,8 +2475,41 @@ def unheld_rows_refusal(unheld):
 
 
 # --- what happened ------------------------------------------------------------
+# WHAT A REFUSAL WAS OVER, by kind: the one table every refusal an answer
+# carries is named from. A caller that must choose a repair reads `refusalKind`
+# instead of the sentence, so a row here is a value that reader may switch on:
+# add one, rename none. `answer` refuses a refusal naming no row.
+REFUSAL_KINDS = {
+    "done-closed": "the task is done and closed against a commit",
+    "not-running": "the task is not in progress",
+    "foreign-staged": "the git index holds paths the commit may not carry",
+    "ignored-declared": "a declared file or record is git-ignored",
+    "unreadable-status": "git would not describe the index or the tree",
+    "unheld-index-rows": "the shard declares files no fileIndex row holds",
+    "return-unread": "a filed executor or reviewer return would not read",
+    "close-evidence": "the evidence shows no work to close on",
+    "attempt": "the attempt's changes are not the declared work",
+    "verdict": "the gate verdict, or the record's binding to it, refuses",
+    "hook": "a pre-commit, prepare-commit-msg or commit-msg hook refused",
+    "trailer": "a trailer the commit carries could not be built",
+    "lock": "an index lock is held, or was not taken",
+    "timeout": "git commit overran its time limit and was killed",
+    "committed-refused": "a commit was made and the answer still refuses",
+    "stage": "git would not stage or build the entries to commit",
+    "head-moved": "HEAD could not be read, or moved, before the commit",
+    "git-refused": "git refused the commit and no hook was the cause",
+    "journal-row": "a journal row the commit requires could not be written",
+    "git-missing": "git is not on PATH",
+}
+
+# `closeEvidence`, the sub-field of a `close-evidence` refusal: which evidence
+# is missing, both when both are.
+CLOSE_EVIDENCE_CAUSES = ("records-only", "tests-add-missing")
+
+
 def answer(skipped, committed=False, commit=None, staged=None, refused="",
-           foreign=None, journalled=False, quiet="", done=None):
+           foreign=None, journalled=False, quiet="", done=None, kind="",
+           close_evidence=None, declared=None):
     """One shape for every outcome, so a caller never has to infer one from another.
 
     `committed` is its own field rather than being read off an empty `staged`
@@ -2207,15 +2525,40 @@ def answer(skipped, committed=False, commit=None, staged=None, refused="",
     source of `nonce`, `carried` and `withdrawn` - what became of the rows that
     name the commit - so they are read off the attempt and never defaulted to a
     claim. Without it they say no row was written for a commit.
+
+    A REFUSAL NAMES ITS KIND. `kind` (else the attempt's own `refusedKind`) is
+    a row of `REFUSAL_KINDS` and is the answer's `refusalKind`, present only
+    beside a `refused` sentence; a refusal with no kind, or a kind outside the
+    table, raises rather than answering with a guess. A `close-evidence` kind
+    carries `closeEvidence`, the causes from `CLOSE_EVIDENCE_CAUSES`.
+
+    `declared` (`declared_field`) is the reading of whether the declared work
+    changed, present only on an answer reached after it was read - the
+    do-nothing answers decided before it have no such key.
     """
     done = done or {}
-    return {"committed": committed, "commit": commit,
-            "staged": list(staged or []), "skipped": list(skipped or []),
-            "refused": refused, "foreign": list(foreign or []),
-            "journalled": journalled, "quiet": quiet,
-            "nonce": done.get("nonce") or "",
-            "carried": bool(done.get("carried")),
-            "withdrawn": done.get("withdrawn")}
+    out = {"committed": committed, "commit": commit,
+           "staged": list(staged or []), "skipped": list(skipped or []),
+           "refused": refused, "foreign": list(foreign or []),
+           "journalled": journalled, "quiet": quiet,
+           "nonce": done.get("nonce") or "",
+           "carried": bool(done.get("carried")),
+           "withdrawn": done.get("withdrawn")}
+    if refused:
+        kind = kind or done.get("refusedKind") or ""
+        if kind not in REFUSAL_KINDS:
+            raise ValueError("a refusal names a kind from REFUSAL_KINDS, not "
+                             "%r: %s" % (kind, refused))
+        out["refusalKind"] = kind
+        causes = sorted(close_evidence or ())
+        if kind == "close-evidence":
+            if not causes or any(c not in CLOSE_EVIDENCE_CAUSES for c in causes):
+                raise ValueError("a close-evidence refusal names its causes "
+                                 "from CLOSE_EVIDENCE_CAUSES, not %r" % (causes,))
+            out["closeEvidence"] = causes
+    if declared is not None:
+        out["declared"] = declared
+    return out
 
 
 # WHAT BECAME OF THE ROW NAMING THE COMMIT, one sentence per state, said on the

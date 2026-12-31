@@ -179,6 +179,7 @@ claude-plugins/                           # this repo (personal, public)
         governance/                       # the governance domain: the policy, the lock, the audit trail
           _policy.py                      # capability policy: shape, validation, required -> deny -> allow -> default
           _locks.py                       # the lock library: where one lives, is it live, acquire/release
+          _git_paths.py                   # the readers of git's NUL-separated path listings (names, status entries, log names) and the argv words that make a call a listing
           audit-lock.py                   # the CLI over it: acquire/release/status as exit codes
           _journal_io.py                  # the audit trail: row shape, hash chain, read/append/verify
           _evidence_io.py                 # the test-evidence record: where it lives, what a row may say, and the chain over it
@@ -195,6 +196,8 @@ claude-plugins/                           # this repo (personal, public)
           record-risk-confirmation.py     # the high-risk gate answered BEFORE the run, bounded to named task ids and written to the trail
           drive-phase.py                  # the step driver: `next <phase>` runs every due step that needs no judgement through the existing verbs, as subprocesses, and prints one instruction - dispatch, decide or done; a refused verb stops it with the verb's own words. Sign-off is the phase review's dispatch, one triage decision, then gate, invariants, sign-off verb, commit, landing and lock release as one step. `submit` files a session's last message: the stamp, the red-first helper and the filing in one call
           _decide.py                      # what the drive decides, as one table and one pure function: every decision with its answers and the ones that need --reason, each step's verb, the code of each outcome of `next` and the process exit it leaves - decide(facts) opens no file and starts no process
+          _carry.py                       # where a filed task's work is carried: the refs/audit/carry/<id> naming, the git runner for refs, and read, move, push and drop of one - the remote only under ci.pushCarry; each answers (result, why) and writes no did-line
+          _still_owed.py                  # whether a claim recorded earlier is still owed before a paid dispatch acts on it: still_owed(kind, facts) answers owed, not owed or inconclusive with the fact that decided; owed_or_check reads inconclusive as owed for every kind but finding - opens no file, calls no git
           full-gate.py                    # the one command of the third place: a pre-push hook's whole obligation - run-test-gate.py --full --record as a subprocess, then a coupling and a bug per named selection miss of a red run (the red still blocks), or the sentence and exit 0 when no runnable meta.fullGate entry is declared; --learn-from <runId> runs nothing and learns from a recorded run - the plan's full-run record or an older frozen row - through the same function
           _runner_output.py               # every reading of what a test runner printed: its summary line (how many checks ran) and the lines naming a failing check
           _runner_collects.py             # does the test runner collect this path: collected, not collected, or could not tell - from the runner's own file listing, else a literal include in its config text
@@ -4288,6 +4291,19 @@ and an empty result carries a `note` naming the terms and files it searched. `te
 lives here rather than in `audit-lookup.py`, which imports it, because an entry point is not a
 library. Its cases are `tests/test__reuse.py`.
 
+### `plugins/audit/scripts/governance/_git_paths.py`
+The readers of git's path listings taken with `-z`: `names` for `--name-only`, `ls-files`
+and `ls-tree --name-only`, `status_entries` / `status_paths` for `status --porcelain -z`
+(a rename or copy record carries its source as a second field), and `log_names` for
+`log --format=<marker>%H --name-only -z`. Without `-z` git quotes a path holding a
+non-ASCII byte, a quote, a backslash, a tab or a newline, and a line reader takes that
+spelling for a different path - a declared `café.py` then read as foreign to its own task.
+`-c core.quotepath=off` lifts only the non-ASCII half, so it is no substitute. The module
+runs no git; each caller keeps its runner. `LISTING_WORDS` is the argv word set
+`_output_lints.unquoted_git_listing_violations()` reads: an argv literal under `scripts/`
+or `hooks/` holding one and no `-z` is reported unless `GIT_LISTING_EXEMPT` holds its
+`file:function` with a reason.
+
 ### `plugins/audit/scripts/governance/_locks.py`
 The lock library: where a lock lives (`lock_dir`), what it may be called
 (`valid_name`), whether its holder is alive (`liveness`, `pid_alive`, `judge`), what is held
@@ -5629,7 +5645,12 @@ another task of the plan records as its own is never in it, and every name goes
 through `_config.plan_to_git`. `declared_work()` is, the same way, the one reading of which
 declared entries are a task's work. `sc-as1` drives all three callers over one start head off
 HEAD's history, and `ncm7` drives the `--no-change` close through the command after an amend has rewritten the
-recorded start head out of HEAD's history.
+recorded start head out of HEAD's history. **Whether the declared work moved has one reading as well**: `declared_change()` answers it as
+a structured state - `changed`, `unchanged`, `cannot-tell` or `no-declared-work` - beside the
+uncommitted paths, the span's commits, the span commits another task records as its own (which
+`span_reading()`, the reading under `attempt_span()`, returns apart and never as this task's), the
+declared files git ignores, and, when unchanged, the last commit before the start. Cannot tell is
+never unchanged; its docstring tables each shape of declared work against the state it gets.
 
 **No command can import another** — nothing may import a hyphenated entry point — so this
 module is where other entry points reach these pieces, and a second spelling of a refusal rule is
@@ -7169,8 +7190,12 @@ one with its allow case - a suite no task deferred since the green run is not ru
 `dfi` cases hold the introducer, the fix task's scope and `queued`, `dfi5` the allow case where
 no commit touched a named path.
 
-A red that appears only in the run of all the suites together is charged to every suite only
-when that run ended with an ordinary exit. When it ended killed - a negative exit, a signal, or
+A red that appears only in the run of all the suites together is charged only when that run
+ended with an ordinary exit, and then to the suites its whole output names as failed
+(`tail_failed_suites`), the rest staying green; an output naming none of the run's suites charges
+every suite under `TOGETHER_KEY`, and `deferred_findings` files ONE finding for the run
+(`together_finding`), so a red record files at most a finding per named suite, or one. `dfr21`
+holds the named arm and `dfr22` the unnamed one. When it ended killed - a negative exit, a signal, or
 `run_lint_probe`'s step-bound timeout (`deferred_together_killed`) - and every suite is green
 alone, the kill is the machine's, not evidence about the code: `deferred_run` leaves the result
 `inconclusive` with the cause and the last `machine budget:` line the sweep printed
@@ -7181,7 +7206,7 @@ another head, or over other owed records, starts a row of one (`fold_inconclusiv
 `DEFERRED_INCONCLUSIVE_BOUND` in a row the drive asks `deferred-inconclusive`, naming each run:
 `rerun` drops the row and launches again, `block` blocks the ready tasks with the reason. `dfk1`
 holds the killed arm, `dfk2` the decision, `dfk3` the allow twin - a together-only exit of 1
-still charged to every suite - and `dfk4` a second kill at another head, which asks nothing.
+still charged, as one finding for the run - and `dfk4` a second kill at another head, which asks nothing.
 
 **Deciding on facts: named planners, and no single `decide()`.** The drive's planners sit
 under `# --- deciding a step on facts ---`: `_advance_plan`
@@ -7266,7 +7291,7 @@ whose reading has no comparable base run (`no-base`, `not-knowable`) otherwise h
 per start (`base_reading_for`, `measure_base`): `run-test-gate.py --base-of` over the red run, in a
 detached tree at the red run's own recorded head - never at the current HEAD - built outside the
 repository and removed after (`remove_base_tree`, through `_worktrees.tree_unsettled`). The identity
-the measurement checks is the code the red ran on: `code_moved` compares the red's head with HEAD
+the measurement checks is the code the red ran on: `_verdict_binding.code_moved` compares the red's head with HEAD
 with the recorder's own paths left out (`_evidence_io.recorded_paths` - the plan, its shards, the
 journal and the filed returns' folder, never the rest of the evidence directory - the same
 narrowing `run-test-gate.py` and `_tree_stamp` use), so a HEAD the drive's own record commit of the red moved
@@ -7354,7 +7379,7 @@ reading the plan's records can be red at the base while the base commit's code i
 it decides `gate-red-base`, the drive reads the red's own row (`records_red`). If every failing
 line of every red step reports at least one path (`reported_paths`: a `path:LINE`, or the `FOUND
 path` a scan prints - never a path the case description merely quotes), and every path it reports
-lies in the plan's own records (`_evidence_io.recorded_paths`, tested by `under_recorded`, the predicate `code_moved` asks
+lies in the plan's own records (`_evidence_io.recorded_paths`, tested by `_verdict_binding.recorded_path`, the predicate `code_moved` asks
 too), the decision carries those paths under `records`. Its line and its did-line then say the
 red is in the plan's own records, not the base commit's (`RECORDS_RED_STEP`, `records_said`). Its
 signal and answers stay `gate-red-base`'s, because no writer session edits what the drive
@@ -7795,7 +7820,10 @@ beside the ones the writer's claim was filed over, and an integration that merge
 bytes into a file the member declares leaves the phase tree holding bytes the member's tree does
 not; either moves the declared-work digest of the tree the commit stands on off the record's, and
 the commit refused that record on every ask, with only rerun (refused the same way) or block
-offered. So the close asks `refile_moved_claim` before the commit. When a widening, or this
+offered. So each of those acts notes the re-binding owed (`rebindOwed`, with the act words
+`claim_moved_by` names it by) and `rebind_owed` makes it at the first step whose facts hold,
+leaving it owed until then; a reviewer handed out for the round the claim holds waits it out,
+until the step before the commit is asked. When a widening, or this
 start's integration, moved the digest since the filing, and the task's newest gate run graded the
 tree as it stands, the drive files the same return again over that tree - a `reboundByDrive`
 block naming the act, `by`, `at`, the head and the digest it left - as the next round of the
@@ -8473,6 +8501,19 @@ tree named - and is THE ONE reading a writer's claim record is taken and asked w
 stamping a return, `file-return` taking one a return did not carry, and the close and the commit
 asking a record's own files. Its cases are `tests/test__verdict_binding.py`.
 
+It also holds the one code identity, the answer to "do two commits or trees hold the same code":
+`code_key` (a commit through `_tree_stamp.commit_digest`, a live tree through `content_digest`,
+both with `_evidence_io.recorded_paths` left out, so a commit and a clean checkout of it get one
+key; `None` with the reason when the content is unestablished, which `same_code_key` never reads
+as equal), `code_moved` (`same`, `moved` or `unestablished` between two commits, from one
+`git diff --name-only`, each path spelled the plan's way through `hooks/_config.py`'s
+`checkout_top`/`git_to_plan` and optionally narrowed to a declared scope), and `same_tree`, the
+whole-tree identity for a reader of the committed plan such as CI, where a record-only commit is a
+move. `run-test-gate.py`'s `reuse_identity` takes its content through `code_key`, and the drive's
+base measurement and records-red reading ask `code_moved` and `recorded_path`. The limit they
+share: a check that reads the plan while its command names no recorder path is not re-measured
+by a record-only change; `grades_left_out` is the escape.
+
 ### `plugins/audit/scripts/governance/_trail_audit.py`
 Whether the audit trail is complete, computed by reading the plan against the journal rather
 than remembered by the writer that was meant to append a row. The plan holds the newest copy of
@@ -8600,6 +8641,40 @@ binds it - the drive dispatches the reviewer for the round the task holds before
 closes with no review bound. `_decide.WITHHELD_WHY` carries the
 words a withheld answer is refused with. Its cases are `tests/test__decide.py` (the table) and `tests/test_drive_phase.py` (the
 `cf-block` stage: the stop, the answers, and the commit counter).
+
+### `plugins/audit/scripts/governance/_carry.py`
+Where a filed task's work is carried, and how that ref is named, read, moved and dropped.
+
+A filed task's bytes are left in `refs/audit/carry/<id>` of the repository, so the work outlives the
+tree it was made in. The step driver files and restores one, and the task verbs that re-key or keep
+a carry need the same naming and the same ref moves; an entry point may not import another, so they
+live here, in the layer with `_scoped_commit`, below both. `carry_ref(task_id)` spells the ref (every
+character a ref may not hold becomes `-`, an id with nothing left reads as `task`), `carry_git` is the
+one git runner for refs, and `read_carry`, `move_carry`, `push_carry` and `drop_carry` each answer
+`(result, why)`. **The remote is opt-in**: `carry_remote` is the one place that reads `ci.pushCarry`
+through `_config_rules.carry_push_setting`, so with the key absent or unreadable no function here
+starts a git call that names a remote. Every function that runs git takes the runner as `git=`, which
+is how a case that replaces the drive's `carry_git` still reaches them. What stays in `drive-phase.py`
+is what writes did-lines and reads drive state: `carry_work`, `restore_carry`, and `carry_commit`, which
+builds the commit from a tree. Its cases are `tests/test__carry.py`.
+
+### `plugins/audit/scripts/governance/_still_owed.py`
+Whether a claim recorded earlier is still owed, asked before a paid dispatch acts on it.
+
+A hand-back, a fix task, a CI dispatch, a task gate, a deferred result's fold and a session
+hand-out each act on something recorded at an earlier head. `still_owed(kind, facts)` answers
+`(verdict, basis)` for one of the kinds in `KINDS` - `finding`, `fix-task`, `gate`, `ci`,
+`deferred-result`, `handout` - the verdict `OWED`, `NOT_OWED` or `INCONCLUSIVE`, the basis one
+sentence naming the fact that decided; an unknown kind raises `ValueError`. The arms of a kind are
+tried in order, and the module docstring documents the facts each kind reads. **It calls no git
+and reads no file**: the caller gathers the facts. A fact that is absent, or None, is unknown -
+never false - so it can never be what answers `NOT_OWED`. `owed_or_check(kind, facts)` is the one
+place that turns `INCONCLUSIVE` into `OWED`, for every kind but `finding`, which keeps
+`INCONCLUSIVE` because its caller has a read-only validation pass to send it to; so the predicate
+removes a dispatch only on positive evidence. A CI conclusion the runner reached on its own
+(`RUNNER_CONCLUSIONS`) grades no code and leaves the dispatch owed, and a task fixing a bug is
+owed whatever its findings answer. No caller reads it yet. Its cases are
+`tests/test__still_owed.py`.
 
 ### `plugins/audit/scripts/governance/_clause_coverage.py`
 Whether a writer answered every clause its task owes.
@@ -9818,10 +9893,10 @@ stored `done` over an open task is a finding every later verb refuses on.
 
 `done --no-change --reason TEXT` is the one close without a SHA, for a task whose answer was that
 nothing needed to change, and it is refused when the task's declared files changed since its start
-(`_no_change_moves`: a commit since the HEAD the task's `task.start` row records (`_start_head`),
+(`_scoped_commit.declared_change`, read by `_no_change_refusal_basis`: a commit since the HEAD the task's `task.start` row records (`_start_head`),
 touching one, or an uncommitted change to one; without that row, a commit since `startedAt` bounded
 below by `baseRef` that no other task records as its own. Each entry is mapped to the git root as
-`commit-task-work.stage_targets` maps it, and one outside the root is named as not asked): `commit` stays null and `outcome.noChange` records the reason and the HEAD
+`commit-task-work.stage_targets` maps it, and one outside the root is named as not asked; a declared file git ignores refuses too, since git cannot see it change, and a commit another task records as its own is named beside a refusal but refuses nothing alone): `commit` stays null and `outcome.noChange` records the reason and the HEAD
 it was examined at (`_examined_head`; null, and said, when git cannot name one), which is the block
 `_commit_trail.no_change_close` answers from for the doctor's no-SHA warning as well. `--intent
 not-asked --intent-basis TEXT` records an intent question deliberately not put; `_done_flags_refusal`

@@ -1481,6 +1481,29 @@ def open_findings(phase):
             and not (f.get("fixTask") and f.get("commit"))]
 
 
+LIVE_HOLDER_STATUSES = ("pending", "in_progress")
+
+
+def live_holder(phase, finding):
+    """The task of `phase` that holds `finding` while it is still to run -
+    the pending or in-progress task its `fixTask` names, else the one its
+    `heldBy` names (a re-open handed the finding back to it), else None.
+
+    `heldBy` is kept apart from `fixTask` because a landing records a fix
+    commit on every finding whose `fixTask` names the task; a held finding is
+    settled by the validation pass instead. A holder that is done, cancelled
+    or closed --no-change holds nothing. The verb and the drive both ask this
+    one function."""
+    tasks = [t for t in (phase.get("tasks") or []) if isinstance(t, dict)]
+    for field in ("fixTask", "heldBy"):
+        tid = finding.get(field)
+        live = next((t for t in tasks if tid and t.get("id") == tid
+                     and t.get("status") in LIVE_HOLDER_STATUSES), None)
+        if live is not None:
+            return live
+    return None
+
+
 def gate_entry_paths(entry):
     """Every file path a gate entry NAMES, in the order they appear in it.
 

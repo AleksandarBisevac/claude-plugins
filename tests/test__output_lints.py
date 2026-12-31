@@ -2202,6 +2202,56 @@ def _acquire_misreads(source):
                   and node.args[0].id in bound)
 
 
+def _git_listing_cases(check):
+    """`unquoted_git_listing_violations`: a listing argv with no `-z` is
+    reported by file and line; with `-z`, or at an exempted site, it is not."""
+    import shutil
+    import tempfile
+    gl = tempfile.mkdtemp(prefix="audit-git-listing-")
+    try:
+        def _gl(name, body):
+            with open(os.path.join(gl, name), "w", encoding="utf-8",
+                      newline="\n") as fh:
+                fh.write(body)
+        _gl("bare.py", 'def staged(run):\n'
+                       '    return run(["diff", "--name-only"])\n')
+        _gl("nul.py", 'def staged(run):\n'
+                      '    return run(["diff", "--name-only", "-z"])\n')
+        _gl("joined.py", 'def staged(run, extra):\n'
+                         '    return run(["ls-files"] + ["-z"] + extra)\n')
+        _gl("quotepath.py", 'def staged(run):\n'
+                            '    return run(["-c", "core.quotepath=off", "diff",\n'
+                            '                "--name-only"])\n')
+        _gl("held.py", 'def held(run):\n'
+                       '    return run(["status", "--porcelain=v2"])\n')
+        _gl("plain.py", 'def other(run):\n'
+                        '    return run(["rev-parse", "HEAD"])\n')
+        exempt = {("held.py", "held"): "a reason"}
+        got = sorted((n, line) for n, line, _w in
+                     L.unquoted_git_listing_violations((gl,), exempt))
+        check("gl1 an argv [\"diff\", \"--name-only\"] without -z is reported, and "
+              "so is one quieting quotepath alone - core.quotepath=off still "
+              "quotes a quote, a backslash, a tab and a newline: %r" % (got,),
+              got == [("bare.py", 2), ("quotepath.py", 2)])
+        check("gl2 ...and the allow cases are quiet: the same argv with -z, a "
+              "-z joined by +, an exempted site, and a call that lists no "
+              "paths: %r" % (got,),
+              not ({"nul.py", "joined.py", "held.py", "plain.py"}
+                   & set(n for n, _l in got)))
+        stale = L.unquoted_git_listing_violations(
+            (gl,), {("plain.py", "other"): "a reason",
+                    ("bare.py", "staged"): " "})
+        check("gl3 ...a row naming a site that builds no listing, and a row "
+              "with a blank reason, are each reported: %r" % (stale,),
+              [n for n, _l, _w in stale].count("plain.py:other") == 1
+              and [n for n, _l, _w in stale].count("bare.py:staged") == 1)
+    finally:
+        shutil.rmtree(gl, ignore_errors=True)
+    found = L.unquoted_git_listing_violations()
+    check("gl4 ...and over the real tree every listing without -z is a row of "
+          "GIT_LISTING_EXEMPT and no row is stale: %r" % (found,), found == [])
+
+
 def _ts_order_cases(check):
     """`ts_order_violations`: an order or a comparison taken on a `ts` field's
     TEXT is reported, and one taken through a moment reader is not."""
@@ -2831,6 +2881,7 @@ def _selftest():
     def body(check):
         _cases(check)
         _ts_order_cases(check)
+        _git_listing_cases(check)
         _encoding_cases(check)
         _changelog_reader_cases(check)
         _line_end_cases(check)

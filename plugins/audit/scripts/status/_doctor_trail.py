@@ -899,6 +899,26 @@ def check_running_plugin(rep, project, cfg, cfg_mod, now=None):
 
 
 # --- checks: the audit trail ----------------------------------------------------
+def once(read):
+    """A zero-argument reader running `read` on its first call and answering
+    every later call with that answer, so a run's checks share one reading and
+    a run no check asks anything of reads nothing. A call that raised is made
+    again by the next one."""
+    held = []
+
+    def get():
+        if not held:
+            held.append(read())
+        return held[0]
+    return get
+
+
+def own_journal(project, cfg):
+    """The shared reader of `project`'s own journal: `(rows, problems)` as
+    `_journal_io.read_all_reporting` answers them, read once per run."""
+    return once(lambda: _journal_io.read_all_reporting(project, cfg))
+
+
 def _journal_never_committed(jr, directory):
     """(count, oldest_age_days, oldest_name) for journal files that have sat
     UNTRACKED for more than 7 days, or None when there is nothing to say.
@@ -1280,32 +1300,104 @@ def check_journal(rep, project, cfg, cfg_mod, git_root):
            % (res.get("rows", 0), len(res.get("files") or []), where))
 
 
-def check_standing_approval(rep, project, cfg, cfg_mod):
-    """Is the owner's standing high-risk approval armed, since when, and how
-    many commits went through it?
+def check_standing_approval(rep, project, cfg, cfg_mod, journal=None):
+    """The standing high-risk approval's row, then the standing review-diverges
+    grant's row beside it (`check_diverges_grant`).
 
-    The reading is the hooks' own (`_config.standing_approval`), the module
-    whose prompt hook writes the arming rows, so this row and the drive that
-    lets a commit through cannot disagree about whether one is armed. A
-    journal that cannot be read, or hooks with no such reader, is a warning
-    that says which: "not armed" is a claim, and neither case supports it."""
-    reader = getattr(cfg_mod, "standing_approval", None)
+    The trees' journals are read once for both rows (`read_tree_journals`),
+    this tree's from `journal` (`own_journal`) when one is given. A reading
+    that cannot be taken is left to each row, which says so in its own words."""
+    reading = _tree_reading(project, cfg, cfg_mod, journal)
+    _high_risk_row(rep, project, cfg, cfg_mod, reading)
+    check_diverges_grant(rep, project, cfg, cfg_mod, reading)
+
+
+def _tree_reading(project, cfg, cfg_mod, journal):
+    """`cfg_mod.read_tree_journals`' answer, or None when the hooks have no such
+    reader or it raised - the case each standing row words for itself."""
+    reader = getattr(cfg_mod, "read_tree_journals", None)
+    if reader is None:
+        return None
+    try:
+        return reader(project, cfg, own=journal() if journal else None)
+    except Exception:                                          # noqa: BLE001
+        return None
+
+
+def _standing_state(reader, project, cfg, reading, **kwargs):
+    """`reader`'s answer, over `reading` when one was taken, asked to record
+    no first sighting: this check writes nothing."""
+    if reading is not None:
+        kwargs["reading"] = reading
+    return reader(project, cfg, record=False, **kwargs)
+
+
+def check_diverges_grant(rep, project, cfg, cfg_mod, reading=None):
+    """Is the owner's standing review-diverges grant armed, since when, in
+    which tree's journal, and how many diverges answers went through it? The
+    same reader as the high-risk row, asked for the `diverges` grant; an
+    unread journal is a warning, since the drive then asks the stop."""
+    name = "standing diverges grant"
+    reader = getattr(cfg_mod, "standing_approval_across", None)
+    if reader is None or "diverges" not in getattr(cfg_mod, "STANDING_GRANTS", {}):
+        rep.warn(name, "the hooks' _config could not be loaded or has no reader "
+                 "for the diverges grant, so whether one is armed cannot be said")
+        return
+    try:
+        state = _standing_state(reader, project, cfg, reading, grant="diverges")
+    except Exception as exc:                                   # noqa: BLE001
+        rep.warn(name, "could not read the journal: %s" % (exc,))
+        return
+    if state.get("unread"):
+        rep.warn(name, "could not read every tree's journal, so a diverges "
+                 "review answer asks: %s" % ("; ".join(state["unread"]),))
+        return
+    if state["armed"]:
+        rep.ok(name, "ARMED since %s by the owner's prompt (row %s, in the "
+               "journal of tree %s); %d diverges answer(s) went through it - "
+               "type %s to revoke"
+               % (state["since"], state["row"], state.get("tree"),
+                  state["uses"], cfg_mod.DIVERGES_REVOKE_KEYWORD))
+        return
+    detail = "not armed - a diverges review answer asks"
+    if state["revokedAt"]:
+        detail += "; last revoked %s" % (state["revokedAt"],)
+    rep.ok(name, detail)
+
+
+def _high_risk_row(rep, project, cfg, cfg_mod, reading=None):
+    """Is the owner's standing high-risk approval armed, since when, in which
+    tree's journal, and how many commits went through it?
+
+    The reading is the hooks' own over this tree's journal and the main
+    worktree's (`_config.standing_approval_across`), the module whose prompt hook writes
+    the arming rows, so this row and the drive that lets a commit through
+    cannot disagree about whether one is armed. A journal that cannot be read,
+    in any tree, or hooks with no such reader, is a warning that says which:
+    the drive reads that case as not armed and asks, and "not armed" is a
+    claim the journal nobody read does not support."""
+    reader = getattr(cfg_mod, "standing_approval_across", None)
     if reader is None:
         rep.warn("standing approval",
                  "the hooks' _config could not be loaded or has no standing-"
                  "approval reader, so whether one is armed cannot be said")
         return
     try:
-        state = reader(_journal_io.read_all(project, cfg))
+        state = _standing_state(reader, project, cfg, reading)
     except Exception as exc:                                   # noqa: BLE001
         rep.warn("standing approval", "could not read the journal: %s" % (exc,))
         return
+    if state.get("unread"):
+        rep.warn("standing approval",
+                 "could not read every tree's journal, so a high-risk task "
+                 "asks before its commit: %s" % ("; ".join(state["unread"]),))
+        return
     if state["armed"]:
         rep.ok("standing approval",
-               "ARMED since %s by the owner's prompt (row %s); %d commit(s) "
-               "went through it - type %s to revoke"
-               % (state["since"], state["row"], state["uses"],
-                  cfg_mod.STANDING_REVOKE_KEYWORD))
+               "ARMED since %s by the owner's prompt (row %s, in the journal of "
+               "tree %s); %d commit(s) went through it - type %s to revoke"
+               % (state["since"], state["row"], state.get("tree"),
+                  state["uses"], cfg_mod.STANDING_REVOKE_KEYWORD))
         return
     detail = "not armed - a high-risk task asks before its commit"
     if state["revokedAt"]:
@@ -1320,14 +1412,17 @@ _TRAIL_GAP_FIX = ("the writer of this event left no row: check that the "
                   "verify`); do not write the row by hand, which would hide the gap")
 
 
-def check_trail_complete(rep, project, manifest, cfg, cfg_mod):
+def check_trail_complete(rep, project, manifest, cfg, cfg_mod, journal=None):
     """Does every event the plan holds have its journal row?
 
     A FINDING per event past `meta.trailSince` with no row, so a writer that
     skipped its row cannot go unnoticed; one WARNING counting those the plan
     does not claim (`_trail_audit.plan_trail`). A journal switched off is the
     user's own switch (COMPATIBILITY.md), so it is a WARNING that nothing was
-    checked and never a FINDING per event - and never an OK either."""
+    checked and never a FINDING per event - and never an OK either.
+
+    `journal` is `own_journal`'s reader, when the run shares one reading of
+    this tree's journal between its checks; None reads it here."""
     if not cfg_mod.journal_enabled(cfg):
         rep.warn(TRAIL_COMPLETE_CHECK, _trail_audit.TRAIL_OFF,
                  "remove journal.enabled false to keep the trail from here on")
@@ -1347,8 +1442,9 @@ def check_trail_complete(rep, project, manifest, cfg, cfg_mod):
                "no plan was read, so no event was looked for a row of")
         return
     try:
-        found = _trail_audit.plan_trail(manifest,
-                                        _journal_io.read_all(project, cfg))
+        rows = (journal()[0] if journal is not None
+                else _journal_io.read_all(project, cfg))
+        found = _trail_audit.plan_trail(manifest, rows)
     except Exception as exc:
         rep.warn(TRAIL_COMPLETE_CHECK,
                  "whether the trail is complete could not be computed: %s" % (exc,),
@@ -1401,7 +1497,7 @@ def task_start_counts(rows):
     return counts
 
 
-def check_task_restarts(rep, project, config=None):
+def check_task_restarts(rep, project, config=None, journal=None):
     """Has any task needed to be started more times than the rest?
 
     A STATE can only say a task IS `in_progress`; this is the question that
@@ -1416,9 +1512,12 @@ def check_task_restarts(rep, project, config=None):
     beyond the OK line below the floor. A trail with no `task.start` rows at
     all is NOT ESTABLISHED rather than clean - a manifest that has never
     started a task has not earned an OK about restarts, it has earned a
-    warning saying the question cannot be answered yet."""
+    warning saying the question cannot be answered yet.
+
+    `journal` is `own_journal`'s reader, as `check_trail_complete` takes it."""
     try:
-        rows = _journal_io.read_all(project, config)
+        rows = (journal()[0] if journal is not None
+                else _journal_io.read_all(project, config))
     except Exception as exc:
         rep.warn("task restarts", "could not read the journal: %s" % (exc,))
         return

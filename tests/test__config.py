@@ -62,10 +62,11 @@ import json
 import os
 import shlex
 import sys
+import threading
 import time
 from pathlib import Path
 
-import _harness                                    # sets sys.path for scripts/ + hooks/
+import _harness                                   # sets sys.path for scripts/ + hooks/
 import _output                                     # noqa: E402  (PLUGIN_ROOT, the anchor)
 from _output import safe_stdio                     # noqa: E402
 import _config as M                                # noqa: E402  (the module under test)
@@ -2846,13 +2847,16 @@ def _cases(check):
           "%r vs %r" % (M.TASK_MARKER_FILE, _wtmod.PROVENANCE_FILE))
     _tb = tempfile.mkdtemp(prefix="config-tb-")
     try:
+        _tb_repo = os.path.join(_tb, "tb-repo")
+        _harness.git(None, "init", "-q", _tb_repo)
+        _harness.git(_tb_repo, "commit", "-q", "--allow-empty", "-m", "base")
+
         def _tb_tree(name, marker):
+            """A real linked worktree: git, not the tree's `.git` file, names
+            its admin directory."""
             tree = os.path.join(_tb, name)
-            admin = os.path.join(_tb, "admin-" + name)
-            os.makedirs(tree)
-            os.makedirs(admin)
-            with open(os.path.join(tree, ".git"), "w") as fh:
-                fh.write("gitdir: %s\n" % admin)
+            _harness.git(_tb_repo, "worktree", "add", "-q", "--detach", tree)
+            admin = M._admin_of_tree(tree)
             if marker is not None:
                 with open(os.path.join(admin, M.TASK_MARKER_FILE), "w") as fh:
                     fh.write(marker if isinstance(marker, str)
@@ -3801,8 +3805,11 @@ def _standing_tie_cases(check):
     later = "2026-11-02T08:00:01Z"
 
     def row(act, ts, writer, n):
+        """A row chained after row `n - 1` of its writer's file, as `append`
+        writes it: one session's order is its chain."""
         entry = M.standing_entry(act, "words %d" % (n,), writer, None)
         entry.update({"ts": ts, "hash": "%064x" % (n,),
+                      "prev": "%064x" % (n - 1,),
                       "_file": "2026-11.%s.jsonl" % (writer,)})
         return entry
 
@@ -5102,7 +5109,7 @@ _FILES_ALONE_EXEMPT = (
      "hold dirt another attempted task also enumerates - whose unfinished "
      "work a file holds, asked before any run makes the path a pattern "
      "would cover, never whether a change is declared"),
-    ("audit-task.py", "_no_change_moves", False,
+    ("_scoped_commit.py", "declared_change", False,
      "a no-change close's evidence: whether any enumerated `files` entry "
      "moved since the start; a pattern names no path until a run makes one, "
      "and a no-change close made none"),
@@ -5183,10 +5190,8 @@ _FILES_ALONE_EXEMPT = (
      "never whether a change is declared"),
     ("commit-task-work.py", "work_names", False,
      _WORK_NAMES + "narrowed to the git-root paths the commit holds as work"),
-    ("commit-task-work.py", "earlier_attempt", False,
-     _WORK_NAMES + "the attempt's span asks which earlier commit changed one"),
     ("commit-task-work.py", "_commit_work", False,
-     _WORK_NAMES + "handed to the close-evidence refusal and the span"),
+     _WORK_NAMES + "handed to the close-evidence refusal"),
     ("commit-task-work.py", "ways_past", False,
      _WORK_NAMES + "the refusal's `--adopt` suggestion respells a dirty path "
      "under an enumerated entry the way the plan spells that entry, so the "
@@ -6014,8 +6019,352 @@ def _documented_key_cases(check):
           findings == [] and len(warnings) == 1 and "readerDoc" in warnings[0])
 
 
+def _worktree_entry_cases(check):
+    """`worktree_entries` hands back the platform's own spelling of git's path."""
+    import ntpath
+    listing = ("worktree C:/Users/runner/repo\0HEAD %s\0branch refs/heads/main\0\0"
+               "worktree C:/Users/runner/repo-P1\0HEAD %s\0branch refs/heads/p1\0\0"
+               "worktree C:/Users/runner/bare.git\0bare\0\0" % ("a" * 40, "b" * 40))
+    real_path = os.path
+    os.path = ntpath
+    try:
+        win = [e["worktree"] for e in M.worktree_entries(listing)]
+    finally:
+        os.path = real_path
+    check("wl1 a forward-slash listing parses to backslashed paths where os.path "
+          "is ntpath, and the bare record stays out: %r" % (win,),
+          win == ["C:\\Users\\runner\\repo", "C:\\Users\\runner\\repo-P1"])
+    mixed = "worktree /repo\0branch refs/heads/main\0\0worktree C:/x/y\0\0"
+    os.path = ntpath
+    try:
+        on_nt = [e["worktree"] for e in M.worktree_entries(mixed)]
+    finally:
+        os.path = real_path
+    check("wl3 where os.path is ntpath a drive-less POSIX path passes through "
+          "unchanged and a drive path becomes backslashed: %r" % (on_nt,),
+          on_nt == ["/repo", "C:\\x\\y"])
+    posix = "worktree /tmp/a/repo\0branch refs/heads/main\0\0"
+    check("wl2 THE ALLOW CASE for wl1: an absolute POSIX path comes back as git "
+          "printed it",
+          [e["worktree"] for e in M.worktree_entries(posix)] == ["/tmp/a/repo"])
+
+
+def _standing_boundary_cases(check):
+    """Which trees the standing grants are read from, and what a row's own
+    stamp may do: only the reading process's own tree and the main worktree
+    are read, so an arming in a task tree, a detached tree, a task tree whose
+    `.git` file names a decoy repository planted inside it, or a tree added
+    from a task tree does not arm; a genuine arming in the main worktree arms
+    a phase checkout's drive, and a phase checkout's own arming arms its own
+    drive. An arming stamped in the future does not outlive a revocation."""
+    root = Path(os.path.realpath(_harness.fixture_root("cfg-standing-trees-")))
+
+    def git(cwd, *argv):
+        return _harness.git(str(cwd) if cwd is not None else None, *argv)
+
+    def plant(tree, ts, n, kind="arm"):
+        row = M.standing_entry(kind, "owner said so", "s%d" % n, None)
+        row.update({"ts": ts, "hash": "%064x" % (n,)})
+        journal = tree / "docs" / "audit" / "journal"
+        journal.mkdir(parents=True, exist_ok=True)
+        with open(str(journal / ("2026-11.s%d.jsonl" % n)), "a",
+                  encoding="utf-8") as fh:
+            fh.write(json.dumps(row) + "\n")
+
+    def mark(tree, tid):
+        admin = Path(M._admin_of_tree(str(tree)))
+        (admin / M.TASK_MARKER_FILE).write_text(json.dumps(
+            {"createdBy": "audit", "taskId": tid, "phaseTree": str(repo)}),
+            encoding="utf-8")
+        return admin
+    try:
+        repo = root / "repo"
+        git(None, "init", "-q", "-b", "main", str(repo))
+        git(repo, "commit", "-q", "--allow-empty", "-m", "base")
+        phase = root / "phase"
+        git(repo, "worktree", "add", "-q", "-b", "phase-x", str(phase))
+        task = root / "task"
+        git(repo, "worktree", "add", "-q", "--detach", str(task))
+        admin = mark(task, "X1.1")
+        plant(task, "2026-11-02T08:00:00Z", 11)
+        state = M.standing_approval_across(str(repo))
+        check("sb1 an owner-prompt arming planted in a task tree's journal does "
+              "not arm, and the task tree is not read: %r" % (state,),
+              state["armed"] is False and state["trees"] == ["main"])
+        loose = root / "loose"
+        git(repo, "worktree", "add", "-q", "--detach", str(loose))
+        plant(loose, "2026-11-02T08:00:00Z", 12)
+        state = M.standing_approval_across(str(repo))
+        check("sb2 an arming in a detached tree with no marker does not arm: %r"
+              % (state,), state["armed"] is False and state["trees"] == ["main"])
+        # A task tree on a branch whose `.git` file names a repository its
+        # writer planted inside it, with an admin entry holding no marker.
+        decoy = root / "decoy"
+        git(repo, "worktree", "add", "-q", "-b", "audit/t2", str(decoy))
+        mark(decoy, "X1.2")
+        fake = decoy / ".decoy"
+        git(None, "init", "-q", "--bare", str(fake))
+        fake_admin = fake / "worktrees" / "t"
+        fake_admin.mkdir(parents=True)
+        (fake_admin / "gitdir").write_text(str(decoy / ".git") + "\n",
+                                           encoding="utf-8")
+        (fake_admin / "commondir").write_text("../..\n", encoding="utf-8")
+        (fake_admin / "HEAD").write_text(
+            (repo / ".git" / "worktrees" / "decoy" / "HEAD").read_text(
+                encoding="utf-8"), encoding="utf-8")
+        with open(str(decoy / ".git"), "r+", encoding="utf-8") as pointer:
+            pointer.write("gitdir: %s\n" % (fake_admin,))
+            pointer.truncate()
+        plant(decoy, "2026-11-02T08:00:00Z", 14)
+        across = [M.standing_approval_across(str(t)) for t in (repo, phase)]
+        check("sd1 a task tree whose .git file names a decoy common directory "
+              "inside it is never read as a standing source, from the main "
+              "tree or a phase checkout: %r" % (across,),
+              [s["armed"] for s in across] == [False, False]
+              and [s["trees"] for s in across] == [["main"], ["phase-x", "main"]])
+        bound = M.task_binding(str(decoy), "x.json")
+        check("sd2 task_binding fails closed on that tree rather than reading "
+              "it unbound: %r" % (bound,),
+              bound.get("bound") is True and "admin directory" in bound.get(
+                  "error", ""))
+        check("sd3 THE TWIN OF sd2: the phase checkout, whose common directory "
+              "lies outside it, still reads unbound: %r"
+              % (M.task_binding(str(phase), "x.json"),),
+              M.task_binding(str(phase), "x.json") == {"bound": False})
+        nested = task / ".nested"
+        git(task, "worktree", "add", "-q", "-b", "audit/p9", str(nested))
+        plant(nested, "2026-11-02T08:00:00Z", 15)
+        across = [M.standing_approval_across(str(t)) for t in (repo, phase)]
+        check("sn1 a tree a writer adds from its task tree with git worktree "
+              "add carries no marker and is still never read: %r" % (across,),
+              [s["armed"] for s in across] == [False, False]
+              and [s["trees"] for s in across] == [["main"], ["phase-x", "main"]])
+        state = M.standing_approval_across(str(task))
+        check("sb4 a reading from a task tree reads itself and the main tree, "
+              "and no phase tree: %r" % (state,),
+              state["trees"] == ["task", "main"])
+        plant(phase, "2026-11-02T08:00:00Z", 13)
+        own = M.standing_approval_across(str(phase))
+        main = M.standing_approval_across(str(repo))
+        check("sb3 a phase checkout's own hook arming arms its own drive, and "
+              "a reading from the main tree does not read it: %r"
+              % ((own, main),),
+              own["armed"] is True and own["tree"] == "phase-x"
+              and main["armed"] is False)
+        _harness.remove_tree(str(phase / "docs"))
+        plant(repo, "2026-11-02T09:00:00Z", 16)
+        state = M.standing_approval_across(str(phase))
+        check("sm1 THE TWIN OF sd1 and sn1: a genuine hook arming in the main "
+              "worktree arms a drive in a phase checkout: %r" % (state,),
+              state["armed"] is True and state["tree"] == "main"
+              and state["trees"] == ["phase-x", "main"])
+        loose_admin = M._admin_of_tree(str(loose))
+        # Windows refuses to recreate a hidden file with mode 'w', and git
+        # marks a worktree's `.git` file hidden, so it is rewritten in place.
+        with open(str(task / ".git"), "r+", encoding="utf-8") as pointer:
+            pointer.write("gitdir: %s\n" % (loose_admin,))
+            pointer.truncate()
+        got = M._admin_of_tree(str(task))
+        check("sb9 a task tree whose .git file points at another tree's admin "
+              "directory is still read through its own, so its marker holds: %r"
+              % (got,),
+              got is not None and M._same_tree(got, str(admin))
+              and M.task_binding(str(task), "x.json").get("bound") is True)
+        check("sb10 THE TWIN OF sb9: the tree it pointed at keeps its own admin "
+              "directory, which holds no marker, and the main tree has none",
+              M._same_tree(M._admin_of_tree(str(loose)), loose_admin)
+              and M._admin_of_tree(str(repo)) == "")
+    finally:
+        _harness.remove_tree(str(root))
+
+    def stamped(kind, ts, n):
+        row = M.standing_entry(kind, "owner said so", "s%d" % n, None)
+        row.update({"ts": ts, "hash": ("%02d" % n) * 32, "_file": "f%d" % n})
+        return row
+    now = 1798761600                       # 2027-01-01T00:00:00Z
+    revoke = stamped("revoke", "2026-12-31T09:00:00Z", 21)
+    future = stamped("arm", "2099-01-01T00:00:00Z", 22)
+    state = M.standing_approval([revoke, future], now=now)
+    check("sb5 a future-stamped arming does not override a revocation, and is "
+          "named: %r" % (state,),
+          state["armed"] is False and state["future"] == [("22" * 32)[:12]]
+          and state["revokedAt"] == "2026-12-31T09:00:00Z")
+    later = stamped("arm", "2026-12-31T23:58:00Z", 23)
+    state = M.standing_approval([revoke, later], now=now)
+    check("sb6 THE TWIN OF sb5: an arming after the revocation and before "
+          "now arms: %r" % (state,),
+          state["armed"] is True and state["future"] == [])
+    older = stamped("arm", "2026-12-31T08:00:00Z", 24)
+    older["_file"] = "g24"
+    state = M.standing_approval([revoke, older], now=now)
+    check("sb7 an arming older than a revocation another writer made stays "
+          "revoked: %r" % (state,), state["armed"] is False)
+    forged = stamped("arm", "2026-12-31T10:00:00Z", 25)
+    forged["actor"] = dict(forged["actor"], kind="agent")
+    state = M.standing_approval([revoke, forged], now=now)
+    check("sb8 an owner-prompt via without kind owner does not arm: %r"
+          % (state,), state["armed"] is False)
+    ahead = stamped("arm", "2026-12-31T20:00:00Z", 26)
+    behind = stamped("revoke", "2026-12-31T09:00:00Z", 27)
+    behind.update({"_file": "f26", "prev": ahead["hash"]})
+    state = M.standing_approval([behind, ahead], now=now)
+    check("sb11 an arming stamped ahead of the revocation chained after it in "
+          "its own file stays refused once its stamp has passed: %r" % (state,),
+          state["armed"] is False and state["future"] == [("26" * 32)[:12]])
+    first = stamped("revoke", "2026-12-31T09:00:00Z", 28)
+    then = stamped("arm", "2026-12-31T10:00:00Z", 29)
+    then.update({"_file": "f28", "prev": first["hash"]})
+    state = M.standing_approval([first, then], now=now)
+    check("sb12 THE TWIN OF sb11: an arming chained after a revocation it is "
+          "stamped after arms: %r" % (state,),
+          state["armed"] is True and state["future"] == [])
+    unread = stamped("arm", "not a moment", 30)
+    state = M.standing_approval([unread], now=now)
+    check("sb13 an arming whose ts names no moment does not arm: %r" % (state,),
+          state["armed"] is False and state["future"] == [("30" * 32)[:12]])
+
+
+def _standing_sighting_cases(check):
+    """A standing arming's moment is never later than the first time this
+    reading tree saw it: a row first seen while stamped ahead of the clock
+    stays refused once the clock passes its stamp, a row first seen after its
+    stamp arms, and a first-seen record that cannot be written reads as not
+    armed with the reason."""
+    root = Path(os.path.realpath(_harness.fixture_root("cfg-standing-seen-")))
+
+    def repo_with(name, ts, n):
+        repo = root / name
+        _harness.git(None, "init", "-q", "-b", "main", str(repo))
+        _harness.git(str(repo), "commit", "-q", "--allow-empty", "-m", "base")
+        row = M.standing_entry("arm", "owner said so", "s%d" % n, None)
+        row.update({"ts": ts, "hash": "%064x" % (n,)})
+        journal = repo / "docs" / "audit" / "journal"
+        journal.mkdir(parents=True, exist_ok=True)
+        (journal / ("2026-12.s%d.jsonl" % n)).write_text(
+            json.dumps(row) + "\n", encoding="utf-8")
+        return repo, ("%064x" % (n,))[:12]
+
+    def record(repo):
+        path = repo / ".claude" / "state" / M.STANDING_SIGHTINGS_FILE
+        return json.loads(path.read_text(encoding="utf-8"))["rows"]
+    now = 1798761600                       # 2027-01-01T00:00:00Z
+    try:
+        ahead, ref = repo_with("ahead", "2027-01-01T01:00:00Z", 41)
+        first = M.standing_approval_across(str(ahead), now=now)
+        check("fsn1 an arming stamped an hour ahead of the clock, with no row "
+              "chained after it, is refused and named on its first reading: %r"
+              % (first,), first["armed"] is False and first["future"] == [ref])
+        check("fsn2 the first reading records the row's first sighting at the "
+              "reading clock in the reading tree's state",
+              record(ahead) == {"%064x" % (41,): now})
+        later = M.standing_approval_across(str(ahead), now=now + 7200)
+        check("fsn3 the same arming still does not arm once the clock has "
+              "passed its stamp, and is still named: %r" % (later,),
+              later["armed"] is False and later["future"] == [ref]
+              and record(ahead) == {"%064x" % (41,): now})
+        behind, bref = repo_with("behind", "2026-12-31T23:00:00Z", 42)
+        state = M.standing_approval_across(str(behind), now=now)
+        again = M.standing_approval_across(str(behind), now=now + 7200)
+        check("fsn4 THE TWIN OF fsn3: an arming first seen after its stamp arms, "
+              "at its stamp, and keeps arming: %r %r" % (state, again),
+              state["armed"] is True and state["row"] == bref
+              and state["since"] == "2026-12-31T23:00:00Z"
+              and state["future"] == [] and again["armed"] is True
+              and again["since"] == "2026-12-31T23:00:00Z")
+        blocked, _bref = repo_with("blocked", "2026-12-31T23:00:00Z", 43)
+        (blocked / ".claude").mkdir()
+        (blocked / ".claude" / "state").write_text("not a directory",
+                                                    encoding="utf-8")
+        state = M.standing_approval_across(str(blocked), now=now)
+        check("fsn5 THE TWIN OF fsn4: the same arming in a tree whose first-seen "
+              "record cannot be written reads as not armed, with the reason: %r"
+              % (state,),
+              state["armed"] is False and len(state["unread"]) == 1
+              and M.STANDING_SIGHTINGS_FILE in state["unread"][0])
+        quiet, qref = repo_with("quiet", "2026-12-31T23:00:00Z", 44)
+        state = M.standing_approval_across(str(quiet), now=now, record=False)
+        check("fsn6 a reading asked to record nothing writes no first-seen "
+              "record and still reads the arming as the recording reading "
+              "does: %r" % (state,),
+              not (quiet / ".claude" / "state" / M.STANDING_SIGHTINGS_FILE).exists()
+              and state["armed"] is True and state["row"] == qref
+              and state["since"] == "2026-12-31T23:00:00Z"
+              and state["future"] == [])
+        hush, href = repo_with("hush", "2027-01-01T01:00:00Z", 45)
+        state = M.standing_approval_across(str(hush), now=now, record=False)
+        check("fsn7 THE TWIN OF fsn6: an arming stamped ahead is refused by a "
+              "reading that records nothing, and nothing is written: %r"
+              % (state,),
+              state["armed"] is False and state["future"] == [href]
+              and not (hush / ".claude" / "state"
+                       / M.STANDING_SIGHTINGS_FILE).exists())
+        M.standing_approval_across(str(hush), now=now)
+        state = M.standing_approval_across(str(hush), now=now + 7200,
+                                           record=False)
+        check("fsn8 a sighting the drive recorded is read by a reading that "
+              "records nothing, so the arming stays refused once its stamp has "
+              "passed, and the record is left as it was: %r" % (state,),
+              state["armed"] is False and state["future"] == [href]
+              and record(hush) == {"%064x" % (45,): now})
+        # -- fsn9..fsn11: two readers writing the record at once ---------------
+        race_dir = root / "race"
+        race = str(race_dir / M.STANDING_SIGHTINGS_FILE)
+        race_lock = str(race_dir / M.STANDING_SIGHTINGS_LOCK)
+        ha, hb = "%064x" % (46,), "%064x" % (47,)
+        real_read = M._read_sightings
+        entered = {"done": False, "writer": None}
+
+        def read_then_let_b_write(path):
+            result = real_read(path)
+            if not entered["done"]:
+                entered["done"] = True
+                entered["writer"] = threading.Thread(
+                    target=M._add_sightings, args=(race, race_lock, {}, [hb], now + 5))
+                entered["writer"].start()
+                entered["writer"].join(0.3)
+            return result
+        M._read_sightings = read_then_let_b_write
+        try:
+            M._add_sightings(race, race_lock, {}, [ha], now)
+            entered["writer"].join(10)
+        finally:
+            M._read_sightings = real_read
+        settled = json.loads(Path(race).read_text(encoding="utf-8"))["rows"]
+        check("fsn9 a second reader that starts writing while the first sits "
+              "between its re-read and its write loses nothing: both sightings "
+              "are in the record, each at its own moment: %r" % (settled,),
+              settled == {ha: now, hb: now + 5})
+        held, _href = repo_with("held", "2026-12-31T23:00:00Z", 48)
+        held_path = str(held / ".claude" / "state"
+                        / M.STANDING_SIGHTINGS_FILE)
+        fd = M._lock_sightings(str(held / ".claude" / "state"
+                                  / M.STANDING_SIGHTINGS_LOCK))
+        real_wait = M.SIGHTINGS_LOCK_WAIT
+        M.SIGHTINGS_LOCK_WAIT = 0.1
+        try:
+            state = M.standing_approval_across(str(held), now=now)
+        finally:
+            M.SIGHTINGS_LOCK_WAIT = real_wait
+            os.close(fd)
+        check("fsn10 a reader that cannot take the record's lock in time reads "
+              "the arming as not armed, naming the first-seen record, and "
+              "writes nothing: %r" % (state,),
+              state["armed"] is False and len(state["unread"]) == 1
+              and "held by another reader" in state["unread"][0]
+              and not os.path.exists(held_path))
+        state = M.standing_approval_across(str(held), now=now)
+        check("fsn11 THE TWIN OF fsn10: once the lock is released the same "
+              "arming arms and its sighting is written: %r" % (state,),
+              state["armed"] is True and os.path.exists(held_path))
+    finally:
+        _harness.remove_tree(str(root))
+
+
 def _all_cases(check):
     _cases(check)
+    _worktree_entry_cases(check)
+    _standing_boundary_cases(check)
+    _standing_sighting_cases(check)
     _documented_key_cases(check)
     _unreadable_plan_state_cases(check)
     _resave_shard_cases(check)
@@ -6030,6 +6379,84 @@ def _all_cases(check):
     _standing_tie_cases(check)
     _standing_kind_cases(check)
     _house_lift_cases(check)
+    _tree_reading_cases(check)
+
+
+def _tree_reading_cases(check):
+    """`read_tree_journals`: a journal file naming no standing action is not
+    parsed, a file byte-identical in two trees is parsed once, a reading taken
+    once answers every grant exactly as a reading per grant does, and the tree
+    standing at the project is not read when its rows are handed in."""
+    root = Path(os.path.realpath(_harness.fixture_root("cfg-tree-reading-")))
+    journal_mod = M.journal_lib()
+    real_parse = journal_mod.rows_from_text
+    seen = []
+
+    def counting(text):
+        seen.append(text)
+        return real_parse(text)
+
+    def plant(tree, name, text):
+        directory = tree / "docs" / "audit" / "journal"
+        directory.mkdir(parents=True, exist_ok=True)
+        with open(str(directory / name), "w", encoding="utf-8") as fh:
+            fh.write(text)
+    try:
+        repo = root / "repo"
+        _harness.git(None, "init", "-q", str(repo))
+        _harness.git(str(repo), "commit", "-q", "--allow-empty", "-m", "base")
+        side = root / "side"
+        _harness.git(str(repo), "worktree", "add", "-q", "-b", "side", str(side))
+        arm = M.standing_entry("arm", "owner said so", "aaa", None)
+        arm.update({"ts": "2026-11-02T08:00:00Z", "hash": "%064x" % (31,)})
+        armed_text = json.dumps(arm) + "\n"
+        noise = json.dumps({"ts": "2026-11-02T08:00:01Z", "action": "task.start",
+                            "hash": "%064x" % (32,)}) + "\n"
+        for tree in (repo, side):
+            plant(tree, "2026-11.aaa.jsonl", armed_text)
+            plant(tree, "2026-11.bbb.jsonl", noise)
+        journal_mod.rows_from_text = counting
+        try:
+            reading = M.read_tree_journals(str(side))
+        finally:
+            journal_mod.rows_from_text = real_parse
+        check("trd1 two trees carrying the same arming file parse it once, and a "
+              "file naming no standing action not at all: parsed %d, rows %d"
+              % (len(seen), len(reading["rows"])),
+              seen == [armed_text] and len(reading["rows"]) == 1
+              and len(reading["trees"]) == 2)
+        twice = [M.standing_approval_across(str(side), grant=g)
+                 for g in ("high-risk", "diverges")]
+        shared = [M.standing_approval_across(str(side), grant=g, reading=reading)
+                  for g in ("high-risk", "diverges")]
+        check("trd2 one reading answers both grants as a reading each does: %r"
+              % (shared,), shared == twice and shared[0]["armed"] is True
+              and shared[1]["armed"] is False)
+        journal_mod.rows_from_text = counting
+        del seen[:]
+        try:
+            handed = M.read_tree_journals(
+                str(side), own=(list(reading["rows"]), []))
+        finally:
+            journal_mod.rows_from_text = real_parse
+        check("trd3 THE TWIN OF trd1: rows handed in for the tree at the project "
+              "are used and its files not parsed (the other tree's file is): "
+              "parsed %d, rows %d" % (len(seen), len(handed["rows"])),
+              len(seen) == 1 and len(handed["rows"]) == 1)
+        plant(repo, "2026-11.ccc.jsonl", json.dumps(
+            {"ts": "2026-11.02", "note": "\\u0073tanding"}) + "\n")
+        del seen[:]
+        journal_mod.rows_from_text = counting
+        try:
+            M.read_tree_journals(str(side))
+        finally:
+            journal_mod.rows_from_text = real_parse
+        check("trd4 a file spelling a character as an escape is parsed, since "
+              "an action name could be written through one: parsed %d" % (len(seen),),
+              any("\\u0073" in t for t in seen))
+    finally:
+        journal_mod.rows_from_text = real_parse
+        _harness.remove_tree(str(root))
 
 
 def _selftest():

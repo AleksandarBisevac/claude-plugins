@@ -222,9 +222,11 @@ MERGE_UNITS = (
     ("finding", ("status", "commit", "resolution", "acceptedReason", "carriedTo"),
      "whole", "one finding's disposition: fixed in a commit with what the resolution "
               "says, or accepted with its reason, or carried with where to"),
-    ("finding", ("fixTask", "commit"), "whole",
-     "the task fixing the finding and the commit it landed in - `add --fixes` writes "
-     "the task alone, a landing writes both beside the disposition"),
+    ("finding", ("fixTask", "heldBy", "commit"), "whole",
+     "the task fixing the finding, the task a re-open handed it back to, and the "
+     "commit it landed in - `add --fixes` writes the task alone, `reopen --hands` "
+     "the holder, a landing writes the task and commit beside the disposition, and "
+     "a cancel or amend moves the task and the holder together"),
     ("task", ("tests",), "container", "an authored spec whose fields different verbs set"),
     ("task.tests", ("gate", "gateBasis"), "whole",
      "one gate answer: the commands and the word naming who chose them"),

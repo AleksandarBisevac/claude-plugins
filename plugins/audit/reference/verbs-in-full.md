@@ -376,8 +376,9 @@ per add is the class of error the script exists to delete.
 
 A task added to fix review findings names them: `--fixes P3-R1,P3-R2` writes `task.fixes` and
 each finding's `fixTask`, in the write that adds the task. It refuses, writing nothing, a
-finding outside the new task's own phase and one that already names a fix task; no other verb
-takes the flag. Under `review.perTask: phase` this is what lets the task close `--intent
+finding outside the new task's own phase, one that already names a fix task (whatever that
+task's status), and one a pending or in-progress task holds by `heldBy` (`reopen --hands`,
+below; refused as *handed back to* that task); no other verb takes the flag. Under `review.perTask: phase` this is what lets the task close `--intent
 not-asked --intent-basis "<why>"` instead of owing the phase review its answers — and only
 while each finding it names still names it: a `resolve-finding` that points one at another
 task, or a `move` taking the task away from its findings, ends it, and the landing then
@@ -1133,6 +1134,15 @@ It resets `status`, `attempts`, `commit`, `completedAt`, `verifiedBy`, `outcome`
 `task.reopen` row carrying the reason. **Refused:** a task that is not done, a phase id, and a
 task whose phase is signed off (done, or signed off and awaiting its merge) — the new work
 there is a new task in an open phase or a bug.
+
+`--hands <findingId>[,<findingId>]` hands open review findings back to the re-opened task: it
+writes each finding's `heldBy` (the task holding it) in the same write as the re-open, and the
+`task.reopen` row's `changes` name each one. It refuses, writing nothing, a finding that is not
+open, one outside the task's own phase, and one another pending or in-progress task already
+holds. `heldBy` is not `fixTask`: closing the holder records no fix commit on the finding, which
+stays open until a validation pass settles it. While the holder is pending or in progress,
+`add --fixes` refuses the finding; `cancel` takes `heldBy` off it and `amend` points it at the
+successor, exactly as both do `fixTask`, and `move` rewrites it.
 
 ### Subcommand: `block <taskId> --reason "<why>"`
 

@@ -3298,15 +3298,9 @@ def leftover_throwaways(root, timeout=120):
     if code != 0:
         return []
     out = []
-    seen_main = False
-    for ln in listing.splitlines():
-        if not ln.startswith("worktree "):
-            continue
-        path = ln[len("worktree "):]
-        if not seen_main:
-            seen_main = True
-            continue
-        holder = posixpath.basename(posixpath.dirname(path))
+    for rec in _worktrees.parse_list(listing)[1:]:
+        path = rec["path"]
+        holder = os.path.basename(os.path.dirname(path))
         if not holder.startswith(THROWAWAY_PREFIX):
             continue
         pid = None

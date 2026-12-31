@@ -1131,7 +1131,10 @@ def effective_bug_status(bug, task_by_id):
     `task.bugId`) reads 'fixed' once that task is done, whatever `bug.status`
     stores - the close that makes it so stores it too (`audit-task.py done`), but a
     plan closed before that, or by hand, still carries the old value and still
-    reads 'fixed' here. A human verdict always wins — `HUMAN_BUG_VERDICT`
+    reads 'fixed' here. A stored `in_progress` whose task was cancelled reads
+    'triaged': the work the status promised is not going to happen, and the
+    bug is free for a new fix task (a reader never rewrites the stored value;
+    `settle` stores it). A human verdict always wins — `HUMAN_BUG_VERDICT`
     above is the pair, and reading the tuple rather than testing one word is what
     keeps the second one from being learned here and nowhere else; an
     un-materialized bug keeps its reported status (open / triaged / in_progress).
@@ -1152,6 +1155,9 @@ def effective_bug_status(bug, task_by_id):
     task = task_by_id.get(tid) if keyable_id(tid) else None
     if isinstance(task, dict) and task.get("status") == "done":
         return "fixed"
+    if (stored == "in_progress" and isinstance(task, dict)
+            and task.get("status") == "cancelled"):
+        return "triaged"
     return stored
 
 
@@ -1289,6 +1295,9 @@ def bug_basis(bug, task_by_id):
         return "no fix task linked"
     task = _fix_task(bug, task_by_id)
     if task is None:
+        linked = task_by_id.get(tid) if keyable_id(tid) else None
+        if isinstance(linked, dict) and linked.get("status") == "cancelled":
+            return "fix task %s is cancelled" % (tid,)
         return "fix task %s is not done" % (tid,)
     return "fix task %s is done at %s" % (tid, task.get("commit") or "no commit")
 

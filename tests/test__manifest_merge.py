@@ -1477,14 +1477,6 @@ _CO_WRITES_APART = {
         "`amend` builds the successor, a record created under a new id with a fresh "
         "run record; it arrives in the task list as one element, so there is no "
         "other side holding the same id to merge against",
-    ("task", ("bugId", "supersededBy")):
-        "`amend` cancels a task: it takes `supersededBy` and gives up `bugId` to the "
-        "successor, which inherits it. Each is a value of its own on the cancelled "
-        "task; the other end of the link, the bug's `taskId`, is a leaf on another "
-        "record that the same write moves. The cost: a branch that cancels the task "
-        "this way against one that edits its `bugId` conflicts on `bugId` alone, "
-        "and the validator, not the merge, refuses a task and a bug left naming "
-        "each other unreciprocated",
     ("task", ("description", "fixes", "title")): "authored fields of a task being drafted",
     ("task", ("files", "tests")): "authored fields copied into a brief",
     ("task", ("model", "skills")): "a panel edit applying the fields it is given",
@@ -1696,7 +1688,39 @@ def _scan_shape_cases(check):
           "functions, are no co-write: %r" % (loud,), loud == [])
 
 
+def _held_by_unit_cases(check):
+    """A finding's `fixTask` and `heldBy` are moved together by one write (a
+    cancel or amend re-points both), so the table holds them as one unit and
+    the co-write scanner, reading such a write, finds it answered."""
+    import os
+    import shutil
+    import tempfile
+    keys = ("fixTask", "heldBy")
+    b, o, t = ({k: v for k in keys} for v in ("b", "o", "t"))
+    units = [tuple(sorted(u)) for u in M._units("finding", b, o, t)]
+    check("wv-hb1 RED-FIRST: fixTask and heldBy on one finding are one merge "
+          "unit: %r" % (units,),
+          [u for u in units if set(keys) <= set(u)] != []
+          and len([u for u in units if set(u) & set(keys)]) == 1)
+    root = tempfile.mkdtemp()
+    try:
+        with open(os.path.join(root, "w.py"), "w", encoding="utf-8") as fh:
+            fh.write("def repoint(entry, to):\n"
+                     "    entry[\"fixTask\"] = to\n"
+                     "    entry[\"heldBy\"] = to\n")
+        found = _co_writes(root)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    pair = [k for k in found if k[0] == "finding" and set(keys) <= set(k[1])]
+    loud = [k for k in pair if not any(set(k[1]) <= set(u) for u in
+                                       M._units("finding", b, o, t))]
+    check("wv-hb2 ...and the scanner finds that write and stays quiet about it: "
+          "found %r, unanswered %r" % (pair, loud),
+          len(pair) == 1 and loud == [])
+
+
 def _co_write_cases(check):
+    _held_by_unit_cases(check)
     _scan_shape_cases(check)
     found = _co_writes()
     rows = [(row[0], row[1]) for row in M.MERGE_UNITS if row[2] == "whole"]

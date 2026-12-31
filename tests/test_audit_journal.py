@@ -677,6 +677,28 @@ def _cases(check):
         check("j11b a non-object --details is a usage error too", code == 2, txt)
         check("j11c neither wrote anything",
               M.verify(c2proj)["rows"] == 1, repr(M.verify(c2proj)))
+        # Rows only the prompt hook writes: the owner-prompt via and the
+        # standing grants' arm and revoke actions are refused from the CLI, while
+        # a near row - another via, the grant's `used` action - still lands.
+        c3proj = os.path.join(tmp, "cli3")
+        os.makedirs(c3proj)
+        owner_only = [
+            ("oa1", ["--action", "task.move", "--via", "owner-prompt"]),
+            ("oa2", ["--action", "risk.standing.armed", "--via", "cli"]),
+            ("oa3", ["--action", "risk.standing.revoked"]),
+            ("oa4", ["--action", "review.diverges.armed", "--via", "owner-prompt"]),
+            ("oa5", ["--action", "review.diverges.revoked"]),
+        ]
+        for cid, argv in owner_only:
+            code, txt = run(["append"] + argv, c3proj)
+            check("%s append refuses %s (exit 1, says refused)" % (cid, argv[1:]),
+                  code == 1 and "refused" in txt, txt)
+        check("oa6 none of the refused appends wrote a row",
+              M.verify(c3proj)["rows"] == 0, repr(M.verify(c3proj)))
+        code, txt = run(["append", "--action", "risk.standing.used",
+                         "--via", "owner-typed"], c3proj)
+        check("oa7 THE TWIN: a near via and the grant's used action still append",
+              code == 0 and M.verify(c3proj)["rows"] == 1, txt)
         M.append(c2proj, {"action": "x", "summary": "s", "details": "a string",
                         "actor": {"sessionId": "s"}})
         check("j12 a non-dict details via the API is ignored, the row stays v1",
@@ -1592,6 +1614,62 @@ def _cases(check):
             mhput(side, "yours", "2026-08-03T00:00:00Z", action="task.commit")
             return (root, live, os.path.basename(live), ours,
                     M.journal_files(M.journal_dir(side, mhcfg))[0])
+
+        def owner_side(tag, action, via):
+            """`diverged`, with one more row only the theirs side holds."""
+            got = diverged(tag)
+            side = os.path.dirname(os.path.dirname(got[4]))
+            M.append(side, {"action": action, "target": "", "summary": "armed",
+                            "ts": "2026-08-04T00:00:00Z",
+                            "actor": {"sessionId": "s-hand", "via": via,
+                                      "kind": "owner"}}, config=mhcfg)
+            return got
+        oa, oafile, oaname, oaours, oatheirs = owner_side(
+            "ownerarm", "risk.standing.armed", "owner-prompt")
+        oabefore = open(oafile, "rb").read()
+        code, txt = run(["merge", "--file", "j/" + oaname, "--ours", oaours,
+                         "--theirs", oatheirs], oa)
+        check("om1 merge refuses a theirs side carrying an owner-prompt arming "
+              "the target does not hold, and leaves the file as it was",
+              code == 1 and txt.count("REFUSED:") == 1
+              and "risk.standing.armed" in txt
+              and open(oafile, "rb").read() == oabefore, txt)
+        ob, obfile, obname, obours, obtheirs = owner_side(
+            "ownernear", "risk.standing.used", "owner-typed")
+        code, txt = run(["merge", "--file", "j/" + obname, "--ours", obours,
+                         "--theirs", obtheirs], ob)
+        check("om2 THE TWIN: a near row - the grant's used action, another via "
+              "- in one side still merges",
+              code == 0 and [r.get("summary") for r in M.read_file(obfile)[0]][:4]
+              == ["shared", "mine", "yours", "armed"], txt)
+        # Both sides supplied by the caller carry the same forged arming row:
+        # only the target counts as holding it.
+        bb, bbfile, bbname, _bbours, bbtheirs = owner_side(
+            "ownerboth", "risk.standing.armed", "owner-prompt")
+        bbbefore = open(bbfile, "rb").read()
+        code, txt = run(["merge", "--file", "j/" + bbname, "--ours", bbtheirs,
+                         "--theirs", bbtheirs], bb)
+        check("om4 merge refuses a reserved row carried on BOTH sides that the "
+              "target does not hold, once, and leaves the file as it was",
+              code == 1 and txt.count("(risk.standing.armed), which the "
+                                      "target does not hold") == 1
+              and [r.get("action") for r in M.read_file(bbfile)[0]].count(
+                  "risk.standing.armed") == 0
+              and open(bbfile, "rb").read() == bbbefore, txt)
+        bt, btfile, btname, _btours, bttheirs = owner_side(
+            "ownerheld", "risk.standing.armed", "owner-prompt")
+        shutil.copyfile(bttheirs, btfile)
+        code, txt = run(["merge", "--file", "j/" + btname, "--ours", bttheirs,
+                         "--theirs", bttheirs], bt)
+        check("om5 THE TWIN: the same row on both sides merges when the target "
+              "already holds it",
+              code == 0 and "REFUSED:" not in txt
+              and [r.get("action") for r in M.read_file(btfile)[0]].count(
+                  "risk.standing.armed") == 1, txt)
+        code, txt = run(["append", "--action", " risk.standing.armed ",
+                         "--via", "cli"], oa)
+        check("om3 append refuses a padded owner-only action",
+              code == 1 and "refused" in txt, txt)
 
         mh, mhfile, mhname, mhours, mhtheirs = diverged("byhand")
         code, txt = run(["merge", "--file", "j/" + mhname, "--ours", mhours,

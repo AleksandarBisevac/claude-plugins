@@ -202,7 +202,12 @@ LAYERS = (
      # among them - so it sits at the floor, which is the layer its readers
      # import it from: `drive-phase` (the decisions and `next`'s exit code),
      # `audit-status` (`open_stop`) and `_filed_returns` (`DRIVE_KEY`).
-     "_decide"),
+     "_decide",
+     # `_still_owed` answers whether a claim recorded earlier is still owed
+     # before a paid dispatch acts on it. It reaches `_output` and nothing
+     # else - the caller gathers every fact - so it sits at the floor, below
+     # every dispatcher that asks it.
+     "_still_owed"),
     # `_deps` (this module) and `_refs` are NOT here: they live under `tools/lints/`,
     # outside the plugin, and import only `_output`. A layer table orders what a user
     # installs, so development code has no row in it - `tests_import_violations()`
@@ -277,6 +282,11 @@ LAYERS = (
      # `hooks/_config.py` loads it too - a hook may not import scripts/, so the
      # SMALLER the module it resolves by path on every tool call, the better.
      "_locks",
+     # `_git_paths` reads git's NUL-separated path listings and names the argv
+     # words that make a call one. It runs no git and reaches nothing but
+     # `_output`; `_scoped_commit` and `commit-task-work` read through it, and the
+     # listing lint in `_output_lints` reads its word set.
+     "_git_paths",
      # `_journal_io` is `audit-journal.py`'s trail: the row shape, the chain, where
      # a journal lives, and what `verify` checks. Same reasoning as `_locks`, and
      # the same hook argument - `hooks/_config.py` asks it for `journal_dir` on
@@ -730,7 +740,14 @@ LAYERS = (
      # index a commit carrying a shard carries. It is a module rather than part
      # of that command because other entry points read pieces of it, and
      # nothing may import a hyphenated entry point.
-     "_scoped_commit"),
+     "_scoped_commit",
+     # `_carry` names the ref a filed task's work is carried in and reads, moves
+     # and drops it, here and (only under `ci.pushCarry`, read through
+     # `_config_rules`) on the remote. Here because the step driver and the task
+     # verbs that re-key or keep a carry are entry points that may not import
+     # each other, so the one naming and the one set of ref moves live below
+     # both. It reaches `_output` and `_config_rules`, and runs git.
+     "_carry"),
     ("_panel_write", "_report_page",
      # `_live_copy` is the one reader of a phase in flight elsewhere - which copy
      # holds it live, read from a linked worktree's file or a branch tip. Here
@@ -2005,6 +2022,9 @@ _SAME_CHECKOUT = ("paths a tree lists are read back as bytes from that same "
 _DOCTOR = ("a doctor check names repository files in its finding; nothing it "
            "lists is compared with a plan entry")
 GIT_PATH_BASE_EXEMPT = (
+    ("_git_paths.py", "<module>",
+     "`LISTING_WORDS` is the word set the listing lint reads, not a git call; "
+     "the module runs no git and its readers return git's own spelling"),
     ("audit-lookup.py", "_numstat",
      "the generated-file split's own listings: git spells the paths from the "
      "checkout's top and so did the pathspecs `_git_specs` built them from; "
@@ -3023,6 +3043,8 @@ OTHER_WRITERS = (
     ("hooks/_config.py", "append_gate_event",
      ("<write>", "_config.atomic_write_text"), _PW_HOOK_FILE),
     ("hooks/_config.py", "record_call_start", "_config.atomic_write_text",
+     _PW_HOOK_FILE),
+    ("hooks/_config.py", "standing_sightings", "_config._add_sightings",
      _PW_HOOK_FILE),
     ("hooks/guard-capabilities.py", "_mark_seen", "_config.atomic_write_text",
      _PW_HOOK_FILE),

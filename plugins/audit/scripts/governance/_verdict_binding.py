@@ -66,6 +66,7 @@ This module carries no `--selftest` of its own; its cases live in
 import json
 import os
 import re
+import subprocess
 import sys
 
 # The path bootstrap: byte-identical in every `.py` under `scripts/`, counted by
@@ -92,6 +93,7 @@ _output.install_path()
 
 import _evidence_io  # noqa: E402  (the ledger, the subject rule, the recorder's own paths)
 import _journal_io  # noqa: E402  (the ledger's config and its line parser)
+import _loader  # noqa: E402  (load_hooks_config: checkout_top/git_to_plan, git's path base to the plan's)
 import _manifest_io as _mio  # noqa: E402  (which gate measures a task or a phase)
 import _manifest_vocab  # noqa: E402  (review-only entries: a read, never a step the phase gate runs)
 import _tree_stamp  # noqa: E402  (the declared-work digest a gate row records)
@@ -974,3 +976,145 @@ if __name__ == "__main__":
     from _output import safe_stdio  # same dir; sys.path[0] when run as a command
     safe_stdio()
     print(__doc__.strip())
+
+
+# --- the code identity: do two commits or trees hold the same code ------------
+#
+# THE SHARED SOUNDNESS LIMIT of `code_key` and `code_moved`: both leave the
+# recorder's paths (`_evidence_io.recorded_paths` - the plan, the journal, the
+# filed returns) out, so a commit touching nothing else reads as the same code.
+# A check that reads the plan while its command names no recorder path is
+# therefore not re-measured by a record-only change. The gate's reuse key takes
+# that limit on the same terms, and `grades_left_out` in run-test-gate.py is
+# the escape: an entry naming a left-out path is measured on every run.
+
+CODE_SAME, CODE_MOVED, CODE_UNESTABLISHED = "same", "moved", "unestablished"
+
+
+def _git(where, args):
+    """`(code, stdout_bytes, stderr_text)` of one git call in `where`; code 127
+    and the exception's name when git could not be started."""
+    try:
+        done = subprocess.run(["git", "-C", where] + list(args),
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              timeout=120)
+    except Exception as exc:                                   # noqa: BLE001
+        return 127, b"", exc.__class__.__name__
+    return (done.returncode, done.stdout,
+            done.stderr.decode("utf-8", "replace").strip())
+
+
+def recorded_path(path, recorded):
+    """Whether the project-relative `path` is one of the prefixes `recorded`
+    (`_evidence_io.recorded_paths`' first half) or lies under one."""
+    return any(path == r or path.startswith(r.rstrip("/") + "/")
+               for r in recorded)
+
+
+def code_key(project, manifest_path, commit=None, tree=None, config=None):
+    """`{key, basis, excluded, unexcluded}` - the content identity of `commit`,
+    or of the live tree (`tree`, else `project`) when no commit is named, with
+    the recorder's paths left out.
+
+    A commit goes through `_tree_stamp.commit_digest` and a tree through
+    `content_digest`, which hash one payload, so a commit and a clean checkout
+    of it get ONE key. `key` is None, with `basis` saying why, when the content
+    could not be established; a None never equals a None as an identity, and a
+    caller comparing two keys has to refuse an empty one. `excluded` and
+    `unexcluded` are `recorded_paths`' own answer: the exclusions as
+    project-relative prefixes, and any write it could not turn into one."""
+    excluded, unexcluded = _evidence_io.recorded_paths(project, manifest_path,
+                                                       config)
+    if commit is not None:
+        key, basis = _tree_stamp.commit_digest(project, commit,
+                                               excluded=excluded)
+    else:
+        key, basis = _tree_stamp.content_digest(
+            project if tree is None else tree, excluded=excluded)
+    return {"key": key, "basis": basis, "excluded": excluded,
+            "unexcluded": unexcluded}
+
+
+def same_code_key(one, other):
+    """Whether two `code_key` answers name one code: both keys established
+    and equal. An unestablished key agrees with nothing, itself included."""
+    return (one.get("key") is not None and other.get("key") is not None
+            and one["key"] == other["key"])
+
+
+def _within(path, scope):
+    return any(path == s or path.startswith(s.rstrip("/") + "/")
+               for s in scope)
+
+
+def code_moved(project, manifest_path, since, now, within=None, config=None,
+               git=None):
+    """`(verdict, paths, basis)` - whether commit `now` holds the code commit
+    `since` held. `verdict` is 'same', 'moved' or 'unestablished'; a question
+    that could not be asked - a commit not named, git refusing to compare - is
+    never read as 'same'. `paths` are the changed paths that count, spelled
+    the plan's way.
+
+    The same commit is 'same' without asking git. Otherwise git lists the
+    paths the two differ in from the checkout's top, each is spelled the
+    plan's way (`checkout_top` + `git_to_plan`, so a project nested in a
+    larger repository leaves out its own records and a path outside it,
+    spelled with `../`, is never one), the recorder's paths are dropped, and
+    when `within` is given the rest is narrowed to that declared scope
+    (`_tree_stamp.declared_scope`). 'moved' when anything is left.
+
+    `git` is a runner `(where, args) -> (code, stdout_bytes, stderr_text)`,
+    injectable so a caller's own git wrapper is the one that runs."""
+    run = git or _git
+    if not since or not now:
+        return CODE_UNESTABLISHED, [], "%s is not named" % (
+            "the earlier commit" if not since else "the later commit")
+    if _evidence_io.same_head(since, now):
+        return CODE_SAME, [], "the same commit"
+    hc = _loader.load_hooks_config(modname="audit__config")
+    top = hc.checkout_top(project) or project
+    code, out, err = run(top, ["diff", "--name-only", "--no-renames", "-z",
+                               since, now])
+    if code != 0:
+        return (CODE_UNESTABLISHED, [],
+                "git could not compare the two (%s)" % (err,))
+    recorded = _evidence_io.recorded_paths(project, manifest_path, config)[0]
+    changed = [hc.git_to_plan(p, top, project)
+               for p in out.decode("utf-8", "replace").split("\0") if p]
+    paths = [p for p in changed if not recorded_path(p, recorded)]
+    if within is not None:
+        scope = _tree_stamp.declared_scope(within)
+        paths = [p for p in paths if _within(p, scope)]
+    if not paths:
+        return CODE_SAME, [], ("differs only inside the recorder's paths"
+                               if changed else "no path differs")
+    return (CODE_MOVED, paths, "moved outside the recorder's paths%s: %s"
+            % ("" if within is None else " within the declared scope",
+               ", ".join(paths)))
+
+
+def same_tree(project, a, b, git=None):
+    """`(verdict, basis)` - whether commits `a` and `b` hold one WHOLE tree
+    (`git rev-parse <sha>^{tree}` equal): 'same', 'moved' or 'unestablished'.
+
+    The identity for a reader outside the drive that reads the committed plan
+    (CI): what it grades includes the plan, so the recorder's paths count here
+    and a record-only commit is a move. A commit git cannot resolve is
+    'unestablished', never 'same'."""
+    run = git or _git
+    trees = []
+    for sha in (a, b):
+        if not sha or str(sha).startswith("-"):
+            return CODE_UNESTABLISHED, "%r is not a commit name" % (sha,)
+        code, out, err = run(project, ["rev-parse", "--verify", "--quiet",
+                                       "%s^{tree}" % (sha,)])
+        tree = out.decode("utf-8", "replace").strip()
+        if code != 0 or not tree:
+            return (CODE_UNESTABLISHED,
+                    "git could not resolve %s to a tree (%s)"
+                    % (str(sha)[:12], err or "no output"))
+        trees.append(tree)
+    if trees[0] == trees[1]:
+        return CODE_SAME, "both name tree %s" % (trees[0][:12],)
+    return CODE_MOVED, "tree %s against tree %s" % (trees[0][:12],
+                                                    trees[1][:12])

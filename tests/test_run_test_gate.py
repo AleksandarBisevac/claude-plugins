@@ -19406,11 +19406,70 @@ def _rcp_repo():
     return root, mp, shard
 
 
+# `reuse_identity`'s key over `_reuse_pin_repo`, as the gate computed it
+# before its content went through `_verdict_binding.code_key`: a recorded run's
+# key has to keep matching, so this literal never changes with a refactor.
+REUSE_KEY_PIN = ("1:sha256:"
+                 "e15cb5e88b827bce22f364d36afc4f464b48f139382e38640856ded96c7d35d8")
+
+
+def _reuse_pin_repo(root):
+    """A fixed plan, a fixed source file and a journal line, committed: every
+    byte the reuse key reads is pinned, the recorder's journal included."""
+    files = {
+        "src/a.py": "x = 1\n",
+        "docs/audit/audit-plan.json": json.dumps(
+            {"meta": {"version": 3, "buildCommands": {"ok": "true"}},
+             "phases": [{"id": "P1", "title": "one",
+                         "shard": "phases/P1.json"}]}, sort_keys=True),
+        "docs/audit/phases/P1.json": json.dumps(
+            {"id": "P1", "title": "one", "status": "in_progress",
+             "testGate": ["ok"], "tasks": []}, sort_keys=True),
+        "docs/audit/journal/2026-12.t.jsonl": "{}\n",
+    }
+    for rel, text in sorted(files.items()):
+        path = os.path.join(root, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", newline="\n") as fh:
+            fh.write(text)
+    _harness.git(None, "init", "-q", root, prefix=_PLAIN_GIT)
+    for arg in (["add", "--", "docs", "src"],
+                ["-c", "user.email=fixture@example.com",
+                 "-c", "user.name=Fixture", "-c", "commit.gpgsign=false",
+                 "commit", "-qm", "fixture"]):
+        _harness.git(root, *arg, prefix=_PLAIN_GIT)
+    return os.path.join(root, "docs", "audit", "audit-plan.json")
+
+
+def _reuse_key_pin_case(check):
+    """(rkp1) The reuse key of a fixed tree is the literal it was before the
+    content went through the shared code identity. THE TWIN: one byte of code
+    changed gives another key, so the pin is not a constant the function
+    ignores."""
+    root = _harness.fixture_root("rtg-reuse-pin-")
+    try:
+        mp = _reuse_pin_repo(root)
+        manifest = {"meta": {"version": 3, "buildCommands": {"ok": "true"}}}
+        key = M.reuse_identity(root, mp, manifest, [("ok", "true")],
+                               ["src/a.py"])["key"]
+        with open(os.path.join(root, "src", "a.py"), "w") as fh:
+            fh.write("x = 2\n")
+        moved = M.reuse_identity(root, mp, manifest, [("ok", "true")],
+                                 ["src/a.py"])["key"]
+    finally:
+        _harness.remove_tree(root)
+    check("rkp1 the reuse key of a fixed tree is the pinned literal; THE "
+          "TWIN, a changed code byte gives another key: %r"
+          % ((key, moved),),
+          key == REUSE_KEY_PIN and moved not in (None, REUSE_KEY_PIN))
+
+
 def _recorded_paths_cases(check):
     """(rcp) The set of paths a recorded run writes is what `recorded_paths`
     names - measured by git status over a task, a phase and a full run - and
     the plan's meta moves across each run only in the keys the recorder
     writes itself, so the reuse key a run is matched on holds still."""
+    _reuse_key_pin_case(check)
     root, mp, _shard = _rcp_repo()
     try:
         def meta_now():
@@ -20686,7 +20745,9 @@ def _gate_resource_cases(check):
     """`executor.gateResources`: two gate runs in two worktrees of one
     repository whose `e2e` entry holds `emulator` run their e2e steps one
     after the other, one recording `waited`; with no resources the same steps
-    overlap, and a lint step holding nothing overlaps in both."""
+    overlap, and a lint step holding nothing overlaps in both. No outcome
+    reads a fixed sleep: the steps meet at a rendezvous or wait for the
+    waiter's own report, so a run that starts late changes nothing."""
     import threading
     root = _mini_repo("rtg-resources-")
     _harness.git(root, "commit", "-q", "--allow-empty", "-m", "base",
@@ -20696,28 +20757,79 @@ def _gate_resource_cases(check):
     _harness.git(root, "worktree", "add", "-q", "--detach", other,
                  prefix=_PLAIN_GIT)
     stamps = tempfile.mkdtemp(prefix="rtg-res-stamps-")
-    script = os.path.join(stamps, "window.py")
-    with open(script, "w", encoding="utf-8") as fh:
-        fh.write("import sys, time\nstart = time.time()\ntime.sleep(0.8)\n"
-                 "open(sys.argv[1], 'a').write('%f %f\\n' % (start, "
-                 "time.time()))\n")
+    # One file per step, so the e2e step's command alone begins with the
+    # plan's e2e entry.
+    scripts = {step: os.path.join(stamps, "window-%s.py" % (step,))
+               for step in ("lint", "e2e")}
+    # `meet`: wait at a barrier until both runs' steps have started, then
+    # hold a fixed half second before recording the window, so each window
+    # spans the barrier by that margin however coarse the clock and however
+    # loaded the runner - two unlocked steps overlap by construction, and a
+    # lock that serializes them leaves the first waiting out the bound below
+    # with no overlap. `signal`: hold until the waiter's report appears, then
+    # a little longer, so the waiter has visibly waited whenever the lock is
+    # exclusive. Either gives up after a bound and records what it has, so a
+    # broken lock is red. `pause`: record the window after sleeping `sync`
+    # seconds.
+    source = ("import os, sys, time\n"
+              "mode, out, sync = sys.argv[1:4]\n"
+              "start = time.time()\n"
+              "limit = start + 12\n"
+              "if mode == 'pause':\n"
+              "    time.sleep(float(sync))\n"
+              "elif mode == 'meet':\n"
+              "    os.makedirs(sync, exist_ok=True)\n"
+              "    open(os.path.join(sync, os.path.basename(out)), "
+              "'w').close()\n"
+              "    while len(os.listdir(sync)) < 2 and time.time() < "
+              "limit:\n"
+              "        time.sleep(0.05)\n"
+              "    time.sleep(0.5)\n"
+              "else:\n"
+              "    while not os.path.exists(sync) and time.time() < "
+              "limit:\n"
+              "        time.sleep(0.05)\n"
+              "    time.sleep(0.5)\n"
+              "open(out, 'a').write('%f %f\\n' % (start, time.time()))\n")
+    for script in scripts.values():
+        with open(script, "w", encoding="utf-8") as fh:
+            fh.write(source)
 
-    def two_runs(label, resources, derived_from=None):
+    def two_runs(label, resources, derived_from=None, exclusive=False,
+                 late=0.0):
+        """Both runs' windows and results. `exclusive`: the e2e step is
+        expected to hold a lock, so it waits for the waiter's report instead
+        of meeting the other run; `late` is the seconds the second run's lint
+        step takes, so its e2e step starts that much after the first's."""
         windows = {}
         results = {}
+        signal = os.path.join(stamps, "%s-signal" % (label,))
+
+        def said(line):
+            if " waits for " in line:
+                open(signal, "w").close()
 
         def one(where, who):
             mark = os.path.join(stamps, "%s-%s" % (label, who))
-            commands = [(step, _step(sys.executable, script,
-                                     "%s-%s" % (mark, step)))
-                        for step in ("lint", "e2e")]
+
+            def command(step):
+                if late and step == "lint":
+                    return _step(sys.executable, scripts[step], "pause",
+                                 "%s-%s" % (mark, step),
+                                 "%s" % (late if who == "b" else 0))
+                mode = "signal" if exclusive and step == "e2e" else "meet"
+                sync = signal if mode == "signal" else os.path.join(
+                    stamps, "%s-%s-sync" % (label, step))
+                return _step(sys.executable, scripts[step], mode,
+                             "%s-%s" % (mark, step), sync)
+            commands = [(step, command(step)) for step in ("lint", "e2e")]
             plan = None
             if derived_from is not None:
                 # The e2e step is derived: its own gate lists lint alone, and
                 # the entry it descends from is only in the plan.
                 commands[1] = ("affected/e2e-changed: a.spec", commands[1][1])
                 plan = M.plan_declared(derived_from, "P1")
-            results[who] = M.run_gate(where, commands, say=lambda _l: None,
+            results[who] = M.run_gate(where, commands, say=said,
                                       resources=resources, plan_entries=plan)
         threads = [threading.Thread(target=one, args=(w, k))
                    for w, k in ((root, "a"), (other, "b"))]
@@ -20751,23 +20863,37 @@ def _gate_resource_cases(check):
         return [s.get("waited") for r in results.values()
                 for s in r["steps"] if s.get("waited")]
     try:
-        held_w, held_r = two_runs("held", {"e2e": ("emulator",)})
+        held_w, held_r = two_runs("held", {"e2e": ("emulator",)},
+                                  exclusive=True)
         free_w, free_r = two_runs("free", None)
 
         def plan_of(e2e):
             return {"meta": {"buildCommands": {
-                "lint": _step(sys.executable, script, "lint-unused"),
+                "lint": _step(sys.executable, scripts["lint"],
+                              "lint-unused"),
                 "e2e": e2e}},
                 "phases": [{"id": "P1", "testGate": ["e2e"], "tasks": [
                     {"id": "P1.1", "tests": {"gate": ["lint"]}}]}]}
-        held_plan = plan_of(_step(sys.executable, script))
+        held_plan = plan_of(_step(sys.executable, scripts["e2e"]))
         derived_w, derived_r = two_runs("derived", {"e2e": ("emulator",)},
-                                        held_plan)
+                                        held_plan, exclusive=True)
         # The twin: the plan's e2e entry is another command, so the derived
         # step descends from no entry that holds anything.
+        stray_plan = plan_of(_step(sys.executable, scripts["e2e"] + ".other"))
         stray_w, stray_r = two_runs("stray", {"e2e": ("emulator",)},
-                                    plan_of(_step(sys.executable,
-                                                  script + ".other")))
+                                    stray_plan)
+        # The same two plans with the second run's e2e step starting well
+        # after the first's has begun: a derived step still meets the lock,
+        # and one descending from no entry still meets the other run.
+        dlate_w, dlate_r = two_runs("derivedlate", {"e2e": ("emulator",)},
+                                    held_plan, exclusive=True, late=1.5)
+        slate_w, slate_r = two_runs("straylate", {"e2e": ("emulator",)},
+                                    stray_plan, late=1.5)
+        # A second run whose e2e step starts well after the first's has begun
+        # still meets the lock, and with no lock still meets the other run.
+        late_w, late_r = two_runs("late", {"e2e": ("emulator",)},
+                                  exclusive=True, late=1.5)
+        late_free_w, late_free_r = two_runs("latefree", None, late=1.5)
     finally:
         _harness.git(root, "worktree", "remove", "--force", other,
                      prefix=_PLAIN_GIT)
@@ -20817,9 +20943,34 @@ def _gate_resource_cases(check):
           "overlaps and records nothing waited: %r" % ((stray_w,),),
           overlap(stray_w, "e2e") and waited(stray_r) == []
           and not_clean(stray_r) == [])
+    got = waited(late_r)
+    check("grl7 a run whose e2e step starts long after the other's began "
+          "still waits for emulator, and never overlaps it: %r"
+          % ((late_w, got),),
+          not overlap(late_w, "e2e") and len(got) == 1
+          and got[0]["resource"] == "emulator" and got[0]["seconds"] > 0.3
+          and not_clean(late_r) == [])
+    check("grl8 THE TWIN of grl7: with gateResources absent the same late run "
+          "overlaps the other's e2e step and nothing records waited: %r"
+          % ((late_free_w,),),
+          overlap(late_free_w, "e2e") and waited(late_free_r) == []
+          and not_clean(late_free_r) == [])
     plan = plan_of("npx playwright test")
     plan["meta"]["nodePreamble"] = "nvm use 20 &&"
     names = M.plan_declared(plan, "P1")
+    got = waited(dlate_r)
+    check("grl9 a derived e2e step that starts long after the other run's "
+          "began still resolves to the plan's e2e entry: the windows do not "
+          "overlap and exactly one records waited for emulator: %r"
+          % ((dlate_w, got),),
+          not overlap(dlate_w, "e2e") and len(got) == 1
+          and got[0]["resource"] == "emulator" and got[0]["seconds"] > 0.3
+          and not_clean(dlate_r) == [])
+    check("grl10 THE TWIN of grl9: a late derived step descending from no "
+          "plan entry overlaps the other run's e2e step and records nothing "
+          "waited: %r" % ((slate_w,),),
+          overlap(slate_w, "e2e") and waited(slate_r) == []
+          and not_clean(slate_r) == [])
     check("grl6 plan_declared lists the phase's entry and each other "
           "buildCommands key once, with no preamble in front, and a phase "
           "the plan lacks still gets the buildCommands: %r"
@@ -20829,6 +20980,104 @@ def _gate_resource_cases(check):
           and M.plan_declared(plan, "P9") == [
               ("e2e", "npx playwright test"),
               ("lint", plan["meta"]["buildCommands"]["lint"])])
+
+
+def _writer_session_hook_cases(check):
+    """A hook selftest a gate step runs from inside a runner-started session
+    does not read that session's writer mark as part of its fixtures, while the
+    hook itself, started under the mark, still arms nothing."""
+    cfg = _loader.load_hooks_config()
+    hook = os.path.join(_output.REPO_ROOT, ".claude", "hooks",
+                        "arm-release-bypass.py")
+    env = dict(os.environ)
+    env[cfg.WRITER_SESSION_ENV] = "writer"
+    own = subprocess.run([sys.executable, hook, "--selftest"],
+                         capture_output=True, text=True, encoding="utf-8",
+                         errors="replace", env=env, timeout=300)
+    tail = (own.stdout or "").strip().splitlines()[-1:]
+    check("hse1 the arming hook's selftest, started with the writer-session "
+          "mark in its environment, passes every case: rc=%r last=%r"
+          % (own.returncode, tail),
+          own.returncode == 0 and "SELFTEST FAILED" not in (own.stdout or "")
+          and (own.stdout or "").count("FAIL rb") == 0)
+    tmp = tempfile.mkdtemp(prefix="rtg-arm-hook-")
+    try:
+        env["CLAUDE_PROJECT_DIR"] = tmp
+        armed = subprocess.run(
+            [sys.executable, hook],
+            input=json.dumps({"hook_event_name": "UserPromptSubmit",
+                              "prompt": "#release-with-bugs",
+                              "session_id": "s1"}),
+            capture_output=True, text=True, encoding="utf-8",
+            errors="replace", env=env, cwd=tmp, timeout=120)
+        env.pop(cfg.WRITER_SESSION_ENV)
+        owner = subprocess.run(
+            [sys.executable, hook],
+            input=json.dumps({"hook_event_name": "UserPromptSubmit",
+                              "prompt": "#release-with-bugs",
+                              "session_id": "s1"}),
+            capture_output=True, text=True, encoding="utf-8",
+            errors="replace", env=env, cwd=tmp, timeout=120)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    check("hse2 THE TWIN: the same keyword typed under the writer mark arms "
+          "nothing and says nothing, and typed without it arms and says so: "
+          "%r / %r" % (armed.stdout, owner.stdout[:60]),
+          armed.returncode == 0 and armed.stdout == ""
+          and "release bypass armed" in owner.stdout)
+
+
+def _demo_recorder_env_cases(check):
+    """The demo recorder replays the gate hook's refusal as an orchestrator's
+    session got it, so the marks of a runner-started session it is itself run
+    from (a gate step is one) must not reach the hook."""
+    cfg = _loader.load_hooks_config()
+    cap = _loader.load(os.path.join(_output.REPO_ROOT, "tools",
+                                    "capture-demo-gif.py"),
+                       modname="rtg_capture_demo_gif")
+    marks = {cfg.WRITER_SESSION_ENV: "writer",
+             cfg.SESSION_SUBJECT_ENV: "P1.1"}
+    edit = {"content": "".join("export const line%d = %d;\n" % (n, n)
+                               for n in range(150))}
+    d = tempfile.mkdtemp(prefix="rtg-demo-env-")
+    saved = dict((k, os.environ.get(k)) for k in marks)
+    try:
+        cap.build_fixture(d)
+        real = os.path.realpath(d)
+        edit["file_path"] = os.path.join(real, cap.OUT_OF_PLAN_REL)
+        os.environ.update(marks)
+        marked = cap.fire_payload(real, "Write", edit, "demo-env")
+        for k in marks:
+            os.environ.pop(k)
+        plain = cap.fire_payload(real, "Write", edit, "demo-env")
+        direct = subprocess.run(
+            [sys.executable, os.path.join(_output.HOOKS_DIR, "require-plan.py")],
+            input=json.dumps({"session_id": "demo-env", "cwd": real,
+                              "hook_event_name": "PreToolUse",
+                              "tool_name": "Write", "tool_input": edit}),
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            env=dict(os.environ, CLAUDE_PROJECT_DIR=real, **marks), timeout=120)
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        _harness.remove_tree(d)
+    check("dre1 a refusal replayed from a process carrying the writer-session "
+          "marks is the orchestrator's refusal, the one an unmarked process "
+          "gets: %r" % ((marked or "")[:80],),
+          bool(marked) and marked == plain
+          and "YOU ARE A SUBAGENT" not in marked
+          and cap.refusal_shape_problems(marked) == [])
+    check("dre2 THE TWIN: the same hook, handed the marks directly, answers as "
+          "a subagent, so the fixture is one the marks can change: %r"
+          % ((direct.stdout or "")[:80],),
+          direct.returncode == 0 and "YOU ARE A SUBAGENT" in direct.stdout)
+    env = cap.hook_env("/x", dict(marks, PATH="/bin", CLAUDE_PROJECT_DIR="/old"))
+    check("dre3 hook_env drops exactly the two marks, keeps the rest and "
+          "points the project at the fixture: %r" % (sorted(env),),
+          env == {"PATH": "/bin", "CLAUDE_PROJECT_DIR": "/x"})
 
 
 STAGES = (("grl-block", "_gate_resource_cases"),
@@ -20919,7 +21168,9 @@ STAGES = (("grl-block", "_gate_resource_cases"),
           ("bsb-block", "_beside_budget_cases"),
           ("ldd-block", "_landed_cases"),
           ("fid-block", "_full_identity_cases"),
-          ("jx-block", "_junit_report_gate_cases"))
+          ("jx-block", "_junit_report_gate_cases"),
+          ("hse-block", "_writer_session_hook_cases"),
+          ("dre-block", "_demo_recorder_env_cases"))
 
 
 if __name__ == "__main__":

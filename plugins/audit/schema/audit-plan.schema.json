@@ -3141,6 +3141,10 @@
               "type": "string",
               "description": "The task whose commit settled this finding, written by `audit-task.py resolve-finding`. An id, so a task move rewrites it (`_id_refs.SCALAR_REFS`)."
             },
+            "heldBy": {
+              "type": "string",
+              "description": "The task a confirmed finding was handed back to, written by `audit-task.py reopen <task> --hands`. Kept apart from `fixTask`: a landing records a fix commit on every finding whose `fixTask` names the task, while a held finding stays open until a validation pass settles it. `add --fixes` refuses a finding a pending or in-progress holder holds, and `cancel`/`amend` release or re-point it as they do `fixTask`. An id, so a task move rewrites it (`_id_refs.SCALAR_REFS`)."
+            },
             "commit": {
               "type": "string",
               "description": "The SHA `fixTask` landed in, written with it; `audit-task.py reopen` of that task removes it, so a finding never reads as fixed by work the plan has undone."

@@ -1059,10 +1059,8 @@
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
         "tests/test_drive_phase.py",
-        "tests/test__git_paths.py (new",
-        "created by FT.1)",
-        "plugins/audit/scripts/governance/_git_paths.py (new",
-        "created by FT.1)",
+        "tests/test__git_paths.py",
+        "plugins/audit/scripts/governance/_git_paths.py",
         "changelog.d/P234.18.fixed.md"
       ],
       "tests": {
@@ -1073,7 +1071,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test__git_paths.py"
         ],
         "gateBasis": "tests.add"
       },

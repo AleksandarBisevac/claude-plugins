@@ -54,6 +54,16 @@
   background:var(--bg);border:1px solid var(--border);border-radius:var(--pill);
   transition:border-color var(--dur),box-shadow var(--dur)}
 #audit-q::placeholder{color:var(--muted)}
+/* A short screen, a phone on its side, spends its height on the rows under the
+   bar. With a filter on, the count no longer fits beside View and Clear in a
+   wide font and takes a row of its own, which put the pinned stack over the
+   phone's share of the screen. Tighter vertical padding on the bar and the
+   search field shortens every row of it; the horizontal padding, which the
+   width checks measure, is unchanged. */
+@media (max-height:30rem){
+  .sectools{padding:var(--sp-0) var(--sp-2)}
+  #audit-q{padding:var(--sp-0) var(--sp-2)}
+}
 .tbl{font-size:.76rem;color:var(--muted);margin-left:.25rem}
 #audit-phase-status{display:inline-flex;gap:.25rem;flex-wrap:wrap}
 

@@ -3870,17 +3870,23 @@ def _close_evidence_cases(check, repos):
     nothing over no declared change, and a `tests.add` file never written;
     real work with its test present commits."""
     fx = repos.make()
-    _file_executor_return(fx)
+    _restartable(fx)
+    scode, _said = _start(fx)
+    _file_started_return(fx, "not-attempted")
     _gate(fx)
     before = _head(fx)
-    code, text = _run(fx)
+    code, text = _run(fx, TASK, "--json")
+    answer = json.loads(text)
     check("ctw-ce1 a filed return whose red-first is `not-attempted`, with no "
           "change in any declared file - only the records pending - is refused "
-          "by name and offers restart or cancel; nothing is committed or left "
-          "staged: %r" % ((code, text[:500]),),
-          code == 1 and "not-attempted" in text and "cancel" in text
-          and "/audit:task start" in text and _head(fx) == before
-          and _staged(fx) == [])
+          "at exit 1 by name, offers restart or cancel, and says in `declared` "
+          "that the work is unchanged; nothing is committed or left staged: %r"
+          % ((scode, code, answer["refused"][:500]),),
+          scode == 0 and code == 1 and "not-attempted" in answer["refused"]
+          and "cancel" in answer["refused"]
+          and "/audit:task start" in answer["refused"]
+          and answer.get("declared", {}).get("state") == "unchanged"
+          and _head(fx) == before and _staged(fx) == [])
 
     fx = repos.make()
     _file_executor_return(fx)
@@ -4170,6 +4176,87 @@ def _earlier_commit_cases(check, repos):
           % ((scode, code, text[:600]),),
           scode == 0 and code == 1 and "--no-change" in text
           and "--commit" not in text)
+
+
+    # THE REFUSAL OVER AN EMPTY DECLARED DIFF names the no-change close FIRST,
+    # with the basis, and says so in `--json`: nothing declared moved since the
+    # start, so a filed return over it is the no-change case.
+    fx = repos.make()
+    _restartable(fx)
+    scode, said = _start(fx)
+    _file_started_return(fx, "could-not-prove")
+    _gate(fx)
+    held = TI._git(fx["root"], "log", "-1", "--format=%H", "--", OWNED).strip()
+    before = _head(fx)
+    code, text = _run(fx, TASK, "--json")
+    answer = json.loads(text)
+    refused = answer["refused"]
+    order = [refused.find(word) for word in
+             ("done %s --no-change" % (TASK,), "/audit:task start",
+              "/audit:task cancel")]
+    check("ctw-dg1 a records-only tree over a filed return is refused at exit 1 "
+          "with `declared.state` `unchanged`, nothing staged, and the refusal "
+          "names `done <id> --no-change` before restart and cancel, with the "
+          "commit it is unchanged since: %r"
+          % ((scode, said[-200:], code, answer.get("declared"), refused[-500:]),),
+          scode == 0 and code == 1 and answer.get("refusalKind") == "close-evidence"
+          and answer.get("declared", {}).get("state") == "unchanged"
+          and answer.get("declared", {}).get("uncommitted") == []
+          and answer.get("declared", {}).get("committed") == []
+          and 0 <= order[0] < order[1] < order[2]
+          and "%s is unchanged since %s" % (OWNED, held[:12]) in refused
+          and _head(fx) == before and _staged(fx) == [])
+
+    # A span commit another task of the plan records as its own is not this
+    # task's change: the refusal names that task and commit as its basis.
+    fx = repos.make()
+    _restartable(fx)
+    scode, said = _start(fx)
+    _file_started_return(fx, "could-not-prove")
+    _write(os.path.join(fx["root"], OWNED), "a = 2  # another task's work\n")
+    TI._git(fx["root"], "add", "--", OWNED)
+    TI._git(fx["root"], "commit", "-q", "-m", "the other task's work", "--", OWNED)
+    theirs = _head(fx)
+    shard = _mio.read_json(fx["shard"])
+    [t for t in shard["tasks"] if t.get("id") == SIBLING_TASK][0].update(
+        {"status": "done", "commit": theirs})
+    TI._write_json(fx["shard"], shard)
+    _gate(fx)
+    code, text = _run(fx, TASK, "--json")
+    answer = json.loads(text)
+    refused = answer["refused"]
+    check("ctw-dg2 a span commit another plan task records as its own leaves "
+          "the refusal naming that task and commit as the basis, the state "
+          "`unchanged` and the commit listed under `landedByOthers`: %r"
+          % ((scode, said[-200:], code, answer.get("declared"), refused[-400:]),),
+          scode == 0 and code == 1
+          and answer.get("declared", {}).get("state") == "unchanged"
+          and answer.get("declared", {}).get("landedByOthers")
+          == [[OWNED, theirs, SIBLING_TASK]]
+          and answer.get("declared", {}).get("committed") == []
+          and "%s was already landed by %s in %s" % (OWNED, SIBLING_TASK,
+                                                     theirs[:12]) in refused
+          and refused.find("--no-change") < refused.find("/audit:task start"))
+
+    # THE TWIN THAT KEEPS THE COMMIT PATH: an uncommitted change to a declared
+    # file still commits at exit 0, and its answer carries the reading.
+    fx = repos.make()
+    _restartable(fx)
+    scode, said = _start(fx)
+    _file_started_return(fx, "could-not-prove")
+    _write(os.path.join(fx["root"], OWNED), "a = 2  # the task's own work\n")
+    _gate(fx)
+    before = _head(fx)
+    code, text = _run(fx, TASK, "--json")
+    answer = json.loads(text)
+    check("ctw-dg3 an uncommitted declared change still commits at exit 0, and "
+          "its answer carries `declared.state` `changed` listing the file: %r"
+          % ((scode, said[-200:], code, answer.get("declared"),
+              answer["refused"]),),
+          scode == 0 and code == 0 and answer["committed"] is True
+          and _head(fx) != before and answer["refused"] == ""
+          and answer.get("declared", {}).get("state") == "changed"
+          and answer.get("declared", {}).get("uncommitted") == [OWNED])
 
 
 def _json_attempt(fx):
@@ -6352,6 +6439,372 @@ def _record_place_cases(check, repos):
           plain == [True, False] and followed == [False, True])
 
 
+# --- the kind each refusal is named by ----------------------------------------
+# Kinds the CLI cannot reach from a fixture: a staging git refuses, a HEAD that
+# moved before the temporary-index commit, a commit git refuses with no hook
+# behind it, a required journal row that would not write. `test__scoped_commit`
+# answers for them.
+KINDS_ANSWERED_BY_THE_SCOPED_SUITE = ("stage", "head-moved", "git-refused",
+                                      "journal-row")
+
+
+def _kind_answer(fx, *extra):
+    """`(exitCode, answer)` of one `--json` task commit, in-process."""
+    code, text = _run(fx, TASK, "--json", *extra)
+    return code, (_one_object(text) or {})
+
+
+def _set_shard_task(fx, **fields):
+    shard = _mio.read_json(fx["shard"])
+    for task in shard["tasks"]:
+        if task.get("id") == TASK:
+            task.update(fields)
+    TI._write_json(fx["shard"], shard)
+
+
+@_own_repos
+def _refusal_kind_cases(check, repos):
+    """Every refusal names its kind, the row of one table; a commit that landed
+    names none."""
+    seen = set()
+
+    def kind(label, fx_or_answer, want, extra=None):
+        answer = fx_or_answer
+        got = answer.get("refusalKind")
+        seen.add(got)
+        check("rk-%s the refusal over `%s` answers refusalKind %r: %r"
+              % (label, want, want, (got, answer.get("refused", "")[:160])),
+              got == want and bool(answer.get("refused"))
+              and (extra is None or extra(answer)))
+
+    # THE TWIN: a commit that lands carries no kind - an always-on key would
+    # read every success as a refusal.
+    fx = repos.make()
+    _dirty_work(fx)
+    _gate(fx)
+    code, ok = _kind_answer(fx)
+    check("rk-ok a task commit that lands carries no refusalKind and no "
+          "closeEvidence: %r" % ((code, sorted(ok)),),
+          code == 0 and ok.get("committed") is True and not ok.get("refused")
+          and "refusalKind" not in ok and "closeEvidence" not in ok)
+
+    fx = repos.make()
+    _set_shard_task(fx, status="done", commit="a" * 40)
+    kind("done-closed", _kind_answer(fx)[1], "done-closed")
+
+    fx = repos.make()
+    _set_shard_task(fx, status="pending")
+    kind("not-running", _kind_answer(fx)[1], "not-running")
+
+    fx = repos.make()
+    _dirty_work(fx)
+    _gate(fx)
+    TI._git(fx["root"], "add", "--", "src/stray.py")
+    kind("foreign-staged", _kind_answer(fx)[1], "foreign-staged")
+
+    fx = repos.make()
+    _ignored_dir(fx)
+    _set_task(fx, files=[OWNED, IGN_UNTRACKED])
+    _write(os.path.join(fx["root"], IGN_UNTRACKED), "new\n")
+    _write(os.path.join(fx["root"], OWNED), "a = 2\n")
+    _gate(fx)
+    kind("ignored-declared", _kind_answer(fx)[1], "ignored-declared")
+
+    fx = repos.make()
+    _dirty_work(fx)
+    _gate(fx)
+    real = M._scoped_commit.foreign_staged
+    M._scoped_commit.foreign_staged = lambda git_root, allowed: (
+        [], "git would not list the staged paths (boom)")
+    try:
+        kind("unreadable-status", _kind_answer(fx)[1], "unreadable-status")
+    finally:
+        M._scoped_commit.foreign_staged = real
+
+    fx = repos.make()
+    _dirty_work(fx)
+    _gate(fx)
+    real = M.decided_carry
+    M.decided_carry = lambda phase, manifest_path, git_root: {
+        "unheld": [("src/ghost.py", TASK)]}
+    try:
+        answer = _kind_answer(fx)[1]
+    finally:
+        M.decided_carry = real
+    kind("unheld-index-rows", answer, "unheld-index-rows",
+         lambda a: a.get("indexRows") == [["src/ghost.py", TASK]])
+
+    fx = repos.make()
+    path = _file_executor_return(fx)
+    _write(path, "{ not json\n")
+    _dirty_work(fx)
+    _gate(fx)
+    kind("return-unread", _kind_answer(fx)[1], "return-unread")
+
+    fx = repos.make()
+    _file_executor_return(fx)
+    _gate(fx)
+    kind("close-evidence-records", _kind_answer(fx)[1], "close-evidence",
+         lambda a: a.get("closeEvidence") == ["records-only"])
+    fx = repos.make()
+    _file_executor_return(fx)
+    _owe_test(fx)
+    _write(os.path.join(fx["root"], OWNED), "a = 2  # the task's own work\n")
+    _gate(fx)
+    kind("close-evidence-tests", _kind_answer(fx)[1], "close-evidence",
+         lambda a: a.get("closeEvidence") == ["tests-add-missing"])
+    fx = repos.make()
+    _file_executor_return(fx)
+    _owe_test(fx)
+    _gate(fx)
+    kind("close-evidence-both", _kind_answer(fx)[1], "close-evidence",
+         lambda a: a.get("closeEvidence") == ["records-only",
+                                              "tests-add-missing"])
+
+    fx = repos.make()
+    _restartable(fx)
+    _write(os.path.join(fx["root"], OWNED), "a = 9  # another task's dirt\n")
+    _start(fx)
+    _gate(fx)
+    kind("attempt", _kind_answer(fx)[1], "attempt")
+
+    fx = repos.make()
+    _dirty_work(fx)
+    _set_task(fx, gate=["false"])
+    _gate(fx)
+    kind("verdict", _kind_answer(fx)[1], "verdict")
+
+    fx = repos.make()
+    _dirty_work(fx)
+    _set_task(fx, gate=["false"])
+    _gate(fx)
+    kind("trailer", _kind_answer(fx, "--override-verdict", "one\ntwo")[1],
+         "trailer")
+
+    fx = repos.make()
+    _dirty_work(fx)
+    _gate(fx)
+    _hook(fx, "pre-commit", "exit 1")
+    before = _head(fx)
+    code, answer = _kind_answer(fx)
+    kind("hook", answer, "hook", lambda a: code == 1 and _head(fx) == before)
+
+    # ...and the same hook letting the commit through is no refusal.
+    fx = repos.make()
+    _dirty_work(fx)
+    _gate(fx)
+    _hook(fx, "pre-commit", "exit 0")
+    code, answer = _kind_answer(fx)
+    check("rk-hook-ok a hook that passes leaves a commit with no refusalKind: "
+          "%r" % ((code, answer.get("refusalKind")),),
+          code == 0 and "refusalKind" not in answer)
+
+    if hasattr(os, "killpg"):
+        fx = repos.make()
+        _dirty_work(fx)
+        _gate(fx)
+        _hook(fx, "pre-commit", "sleep 60")
+        kind("timeout", _kind_answer(fx, "--commit-timeout", "1")[1],
+             "timeout")
+    else:
+        seen.add("timeout")
+
+    fx = repos.make()
+    _kept_deletion(fx)
+    real = M._scoped_commit.run_git_group
+    sibling = {}
+
+    def racing(git_root, args, *rest, **kwargs):
+        if list(args[:1]) == ["commit"] and not sibling:
+            head = TI._git(fx["root"], "rev-parse", "HEAD").strip()
+            tree = TI._git(fx["root"], "rev-parse", "HEAD^{tree}").strip()
+            sibling["sha"] = TI._git(fx["root"], "commit-tree", tree, "-p",
+                                     head, "-m", "sibling").strip()
+            TI._git(fx["root"], "update-ref", "HEAD", sibling["sha"], head)
+        return real(git_root, args, *rest, **kwargs)
+    M._scoped_commit.run_git_group = racing
+    try:
+        answer = _kind_answer(fx)[1]
+    finally:
+        M._scoped_commit.run_git_group = real
+    kind("committed-refused", answer, "committed-refused",
+         lambda a: a.get("committed") is True and bool(a.get("commit")))
+
+    # THE `--state` PATH.
+    fx = repos.make()
+    _structural_edit(fx)
+    _write(os.path.join(fx["root"], "src", "stray.py"), "stray = 1\n")
+    TI._git(fx["root"], "add", "--", "src/stray.py")
+    code, stdout, _stderr = _state_json(fx, keep_tokens=False)
+    kind("state-foreign-staged", _one_object(stdout) or {}, "foreign-staged")
+
+    fx = repos.make()
+    _structural_edit(fx)
+    claim = _plant_index_claim(fx, os.getppid())
+    code, stdout, _stderr = _state_json(fx, keep_tokens=False)
+    os.unlink(claim)
+    kind("state-lock", _one_object(stdout) or {}, "lock",
+         lambda a: a.get("lockCode") == _locks.E_LIVE)
+
+    fx = repos.make()
+    _structural_edit(fx)
+    real = M.shutil.which
+    M.shutil.which = lambda name, *a, **kw: None
+    lines = []
+    try:
+        M.main([fx["manifest"], PHASE, "--state", "--project", fx["root"],
+                "--json"], out=lines.append)
+    finally:
+        M.shutil.which = real
+    kind("state-git-missing", _one_object("\n".join(lines)) or {},
+         "git-missing")
+
+    # A REFUSAL NAMES A ROW OF THE TABLE, or the answer refuses to be built.
+    for label, call in (
+            ("none", lambda: M._scoped_commit.answer([], refused="no kind")),
+            ("unknown", lambda: M._scoped_commit.answer(
+                [], refused="x", kind="made-up")),
+            ("evidence", lambda: M._scoped_commit.answer(
+                [], refused="x", kind="close-evidence"))):
+        try:
+            call()
+            raised = False
+        except ValueError:
+            raised = True
+        check("rk-raise-%s an answer refusing with %s kind raises rather than "
+              "defaulting" % (label, label), raised)
+    check("rk-quiet THE TWIN: an answer with no refusal needs no kind: %r"
+          % (sorted(M._scoped_commit.answer([], quiet="nothing")),),
+          "refusalKind" not in M._scoped_commit.answer([], quiet="nothing"))
+
+    table = set(M._scoped_commit.REFUSAL_KINDS)
+    seen.discard(None)
+    check("rk-table every row of REFUSAL_KINDS is reached by a case here or "
+          "named as answered by `test__scoped_commit`, and no case names a row "
+          "the table lacks: %r"
+          % (sorted(table - seen - set(KINDS_ANSWERED_BY_THE_SCOPED_SUITE)),),
+          seen == table - set(KINDS_ANSWERED_BY_THE_SCOPED_SUITE))
+
+
+def _racing_head(fx):
+    """Move HEAD to a sibling's commit the moment this verb's `git commit`
+    starts - the one way a fixture gets a commit that is made and then refused.
+    Returns the function that puts the real runner back."""
+    real = M._scoped_commit.run_git_group
+    sibling = {}
+
+    def racing(git_root, args, *rest, **kwargs):
+        if list(args[:1]) == ["commit"] and not sibling:
+            head = TI._git(fx["root"], "rev-parse", "HEAD").strip()
+            tree = TI._git(fx["root"], "rev-parse", "HEAD^{tree}").strip()
+            sibling["sha"] = TI._git(fx["root"], "commit-tree", tree, "-p",
+                                     head, "-m", "sibling").strip()
+            TI._git(fx["root"], "update-ref", "HEAD", sibling["sha"], head)
+        return real(git_root, args, *rest, **kwargs)
+    M._scoped_commit.run_git_group = racing
+
+    def restore():
+        M._scoped_commit.run_git_group = real
+    return restore
+
+
+@_own_repos
+def _drive_stub_state_cases(check, repos):
+    """Every state the drive suite's commit-verb stand-in offers is one the real
+    verb reaches: the same exit code and the same `--json` keys, `declared`'s
+    own keys included, and for a do-nothing state the same `quiet` sentence."""
+    import test_drive_phase as TDP
+
+    reached = {}
+
+    def real_state(fx):
+        code, text = _state(fx, "--json")
+        return code, (_one_object(text) or {})
+
+    fx = repos.make()
+    _dirty_work(fx)
+    _gate(fx)
+    reached["committed"] = _kind_answer(fx)
+
+    fx = repos.make()
+    _kept_deletion(fx)
+    restore = _racing_head(fx)
+    try:
+        reached["landed"] = _kind_answer(fx)
+    finally:
+        restore()
+
+    fx = repos.make()
+    TI._git(fx["root"], "checkout", "--", SHARD_REL)
+    _unclosed(fx)
+    TI._git(fx["root"], "commit", "-q", "-m", "fixture: P1.1 unclosed", "--",
+            SHARD_REL)
+    reached["nothing-uncommitted"] = _kind_answer(fx)
+
+    fx = repos.make()
+    _restartable(fx)
+    _write(os.path.join(fx["root"], OWNED), "a = 9  # another task's dirt\n")
+    _start(fx)
+    _gate(fx)
+    reached["refused/attempt"] = _kind_answer(fx)
+
+    fx = repos.make()
+    _dirty_work(fx)
+    _set_task(fx, gate=["false"])
+    _gate(fx)
+    reached["refused/verdict"] = _kind_answer(fx)
+
+    fx = repos.make()
+    _file_executor_return(fx)
+    _gate(fx)
+    reached["refused/close-evidence"] = _kind_answer(fx)
+
+    fx = repos.make(leave_dirty=True)
+    _exhaust(fx)
+    reached["state-committed"] = real_state(fx)
+
+    fx = repos.make()
+    TI._git(fx["root"], "add", SHARD_REL)
+    TI._git(fx["root"], "commit", "-q", "-m", "chore: settle the shard")
+    reached["state-nothing-uncommitted"] = real_state(fx)
+
+    offered = {
+        "committed": ("committed", {}),
+        "landed": ("landed", {}),
+        "nothing-uncommitted": ("nothing-uncommitted", {}),
+        "refused/attempt": ("refused", {"kind": "attempt",
+                                        "attempt": {"during": ["x"]}}),
+        "refused/verdict": ("refused", {"kind": "verdict",
+                                        "verdict": {"state": "refused"}}),
+        "refused/close-evidence": ("refused", {"kind": "close-evidence",
+                                               "causes": ["records-only"]}),
+        "state-committed": ("state-committed", {}),
+        "state-nothing-uncommitted": ("state-nothing-uncommitted", {})}
+    for label in sorted(offered):
+        state, fields = offered[label]
+        code, out, _err = TDP._commit_verb_answer(state, why="a sentence",
+                                                  **fields)
+        stub = json.loads(out)
+        real_code, real = reached[label]
+        check("dvs-%s the drive stand-in's `%s` answer is the real verb's: "
+              "exit %r vs %r, --json keys differ by %r, declared keys by %r, "
+              "quiet %r vs %r"
+              % (label, state, code, real_code,
+                 sorted(set(stub) ^ set(real)),
+                 sorted(set(stub.get("declared") or ())
+                        ^ set(real.get("declared") or ())),
+                 stub.get("quiet"), real.get("quiet")),
+              real_code == code and sorted(real) == sorted(stub)
+              and sorted(real.get("declared") or ())
+              == sorted(stub.get("declared") or ())
+              and real.get("quiet") == stub.get("quiet")
+              and real.get("committed") is stub.get("committed"))
+    check("dvs-all every state the stand-in offers is reached above: %r"
+          % (sorted(set(TDP.COMMIT_VERB_STATES)
+                    - set(v[0] for v in offered.values())),),
+          set(TDP.COMMIT_VERB_STATES) == set(v[0] for v in offered.values()))
+
+
 def _committed_refused_text_cases(check):
     """The text form of a run that committed and was then refused names the
     commit it made beside the refusal; a refusal that committed nothing names
@@ -6363,9 +6816,11 @@ def _committed_refused_text_cases(check):
         as_json = False
 
     M._print(M._scoped_commit.answer([], committed=True, commit=sha,
-                                     refused="HEAD moved during the commit"),
+                                     refused="HEAD moved during the commit",
+                                     kind="committed-refused"),
              1, _Args(), landed.append)
-    M._print(M._scoped_commit.answer([], refused="HEAD moved during the commit"),
+    M._print(M._scoped_commit.answer([], refused="HEAD moved during the commit",
+                                     kind="head-moved"),
              1, _Args(), plain.append)
     check("ctr1 the text form of a committed-and-refused run prints the SHA it "
           "made beside REFUSED: %r" % (landed,),
@@ -6412,7 +6867,9 @@ STAGES = (("nm-block", "_no_maintenance_cases"),
           ("lj-block", "_lock_json_cases"),
           ("co-block", "_coauthor_cases"),
           ("vt-block", "_verdict_trailer_cases"),
-          ("rp-block", "_record_place_cases"))
+          ("rp-block", "_record_place_cases"),
+          ("rk-block", "_refusal_kind_cases"),
+          ("dvs-block", "_drive_stub_state_cases"))
 
 
 if __name__ == "__main__":

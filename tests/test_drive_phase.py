@@ -71,6 +71,7 @@ import _output                                     # noqa: E402  (PLUGIN_ROOT)
 import _output_lints  # noqa: E402  (the lint half, development code)
 from _output import safe_stdio                     # noqa: E402
 import _loader                                     # noqa: E402  (script_path, load_script)
+import _branch                                     # noqa: E402  (phase_entry: the branch a fixture stands on)
 import _manifest_io as _mio                        # noqa: E402  (load_manifest, tasks_by_id)
 import _manifest_vocab as _vocab                   # noqa: E402  (LINT_PROBE_KEY: the key the driver and the default gate share)
 import _evidence_io as _evio                       # noqa: E402  (read_rows, project_config_for)
@@ -2867,6 +2868,8 @@ def _start_steps_once_cases(check):
         return
     root, mpath = _repo("start-once", task_ids=TASKS[:1],
                         executor=dict(WRITER_EXECUTOR, waveWidth=3))
+    with open(mpath, encoding="utf-8") as fh:
+        _stand_on_phase_branch(root, json.load(fh))
     reads, verbs = [], {}
     real_reads, real_verb = M.recorded_runs, M.run_verb
 
@@ -8193,6 +8196,88 @@ def _tr_fix_round(M, root, mpath, bindir, log, result, seed):
     return _signal_next(M, root, mpath)
 
 
+def _diverges_grant_cases(check):
+    """A review-answer stop whose one item is the reviewer's `diverges` is
+    answered `continue` by the drive while the owner's `#approve-diverges`
+    grant is armed, citing the grant row and leaving the findings open;
+    revoked, never armed, or armed by a row no prompt wrote, it asks."""
+    M, why = _load("drive_phase_diverges_grant")
+    if M is None:
+        check("dg1 the driver loads", False, why)
+        return
+    import _journal_io
+    root = os.path.realpath(_harness.fixture_root("drive-dg-"))
+    words = "#approve-diverges carry every diverges to sign-off today"
+    reviewer = {"intent": {"answer": "diverges"},
+                "findings": [{"id": "R1", "severity": "med", "issue": "f2 edited"},
+                             {"id": "R2", "severity": "low", "issue": "naming"}]}
+    calls = {"marks": [], "held": []}
+    saved = dict((n, getattr(M, n)) for n in (
+        "task_mark", "filed", "note_mark", "hold_signoff", "signoff_held",
+        "decision"))
+    M.decision = lambda ctx, kind, task, why: ("asked", kind, why)
+    M.task_mark = lambda ctx, task, kind: True
+    M.filed = lambda ctx, task, role: (reviewer, None)
+    M.note_mark = lambda ctx, task, kind, value=None: calls["marks"].append(
+        (kind, value))
+    M.hold_signoff = lambda ctx, what, **f: calls["held"].append(f)
+    M.signoff_held = lambda ctx: {}
+
+    def owed():
+        calls["marks"][:] = []
+        calls["held"][:] = []
+        ctx = {"project": root, "did": [],
+               "manifest": os.path.join(root, "docs", "audit", "audit-plan.json")}
+        said = M.review_answer_owed(ctx, {"id": "P1.1"})
+        return said, ctx["did"]
+
+    def row(action, via, reason):
+        _journal_io.append(root, {"action": action, "summary": action,
+                                  "details": {"reason": reason},
+                                  "actor": {"via": via, "kind": "owner"}})
+    try:
+        never, _did = owed()
+        row("review.diverges.armed", "cli", words)
+        forged, _did2 = owed()
+        check("dg1 THE TWIN: with no grant, and with an armed row the journal's "
+              "command line wrote rather than the owner's prompt, the diverges "
+              "stop asks: %r" % ((never, forged),),
+              never is not None and "review-answer" in str(never)
+              and forged is not None and "review-answer" in str(forged))
+        row("review.diverges.armed", "owner-prompt", words)
+        said, did = owed()
+        uses = [r for r in _journal_io.read_all(root)
+                if r.get("action") == "review.diverges.used"]
+        continued = (calls["held"][0].get("continued") if calls["held"] else None)
+        check("dg2 armed, the diverges stop is answered continue: no decision, "
+              "the ask is cleared, the continue carries the grant's words, one "
+              "use row is written, and the did-line names the task, the grant "
+              "row and both open findings: %r" % ((said, did, calls, len(uses)),),
+              said is None and calls["marks"] == [("reviewAsked", False)]
+              and continued is not None and len(continued) == 1
+              and words in continued[0] and len(uses) == 1
+              and len(did) == 1 and "P1.1" in did[0]
+              and "R1 med" in did[0] and "R2 low" in did[0]
+              and str(uses[0].get("details", {}).get("reason", ""))[:17]
+              == "standing approval" and "grant row" in did[0])
+        reviewer["intent"]["redFirst"] = "not-proved"
+        mixed, _did3 = owed()
+        del reviewer["intent"]["redFirst"]
+        check("dg3 THE TWIN: armed, a stop carrying red-first not-proved beside "
+              "the diverges still asks: %r" % (mixed,),
+              mixed is not None and "review-answer" in str(mixed))
+        row("review.diverges.revoked", "owner-prompt", "#revoke-diverges")
+        revoked, _did4 = owed()
+        check("dg4 revoked, the diverges stop asks again: %r" % (revoked,),
+              revoked is not None and "review-answer" in str(revoked)
+              and calls["held"] == [])
+    finally:
+        for name, value in saved.items():
+            setattr(M, name, value)
+        shutil.rmtree(root, ignore_errors=True)
+
+
+
 def _task_review_sendback_cases(check):
     """A task reviewer's finding above `low`, or an intent of `diverges` or
     `cannot-tell`, goes back to the task's writer session before anything is
@@ -9156,8 +9241,8 @@ def _pv_unit_cases(check):
     """The rule a finding is sorted by, case by case: it is placed by each
     task's own diff in the coordinates the brief showed, in every common cite
     spelling; a finding the drive cannot place is validated, never noted; a
-    re-open is recorded only once the verb took it, and re-opens every task a
-    finding spans; and a validation answer naming a finding twice is refused."""
+    re-open is recorded only once the verb took it, and re-opens the one task
+    that holds the finding; and a validation answer naming a finding twice is refused."""
     # `_pv_task_review` is the one door past P1.1's own reviewer: a fixture
     # whose reviewer is owed must not pass a step that is not its dispatch.
     stepped = _pv_task_review(None, None, None, None, None, 0, "wait P1: x", 0)
@@ -9252,8 +9337,11 @@ def _pv_unit_cases(check):
           and noted == ["P1.1"] and held == {}
           and standing[0] is None and "absent from the journal" in str(standing[1]))
 
+    took_args = []
+
     def took(_ctx, script, args, flag, text):
         calls.append(args[1])
+        took_args.append(list(args))
         return "re-opened", None
     M._verb_with_text = took
     del calls[:]
@@ -9261,17 +9349,93 @@ def _pv_unit_cases(check):
     for t in tasks:
         t.pop("notes", None)
     held = {}
+    by_id = dict((t["id"], t) for t in tasks)
+    # What each owner declares, as `_config.declared_git_rels` would spell it:
+    # the fixture's plan is not on disk, so the reading is stood in for.
+    declares = {"P1.1": ["x.py"], "P1.2": ["x.py"]}
+    real_declared = getattr(M, "owner_declared", None)
+    M.owner_declared = lambda _c, tids: (
+        dict((t, declares.get(t, [])) for t in tids), None)
     stop = M.hand_back(plan_ctx, phase, head,
                        [(findings[4], ["P1.1", "P1.2"])])
     fixes = dict((t["id"], M.review_fix(t)) for t in tasks)
-    check("pv12 a confirmed finding spanning two tasks' diffs re-opens each of "
-          "them, each hand-back noted on its own task with the finding and the "
-          "commit it cleared (the twin of pv10): %r" % ((stop, calls, fixes),),
-          stop is None and calls == ["P1.1", "P1.2"] and noted == ["P1.1", "P1.2"]
-          and all((fixes[t["id"]] or {}).get("findings") == ["P1-R5"]
-                  and (fixes[t["id"]] or {}).get("from") == t["commit"]
-                  for t in tasks if t["id"] in ("P1.1", "P1.2"))
-          and held == {})
+    check("pv12 a confirmed finding two tasks' diffs hold re-opens exactly one "
+          "of them, the owner with the most cited lines whose declared files "
+          "cover the cited paths, noted with the finding and the commit it "
+          "cleared; the other is neither noted nor re-opened: %r"
+          % ((stop, calls, noted, fixes),),
+          stop is None and calls == ["P1.1"] and noted == ["P1.1"]
+          and (fixes["P1.1"] or {}).get("findings") == ["P1-R5"]
+          and (fixes["P1.1"] or {}).get("from") == by_id["P1.1"]["commit"]
+          and fixes["P1.2"] is None and held == {})
+    hands = [a[a.index("--hands"):a.index("--hands") + 2] if "--hands" in a
+             else None for a in took_args]
+    check("hb1 the hand-back's re-open carries --hands with the findings it hands "
+          "its holder, so the verb writes heldBy on each in its own write: %r"
+          % (hands,), hands == [["--hands", "P1-R5"]])
+
+    def reset():
+        del calls[:]
+        del noted[:]
+        for t in tasks:
+            t.pop("notes", None)
+    reset()
+    declares.update({"P1.1": ["x.py"], "P1.2": ["x.py", "y.py"]})
+    two_paths = dict(findings[4], file="x.py:5, y.py:3")
+    stop = M.hand_back(plan_ctx, phase, head, [(two_paths, ["P1.1", "P1.2"])])
+    check("pv12b an owner declaring every cited path holds the finding over one "
+          "with more cited lines declaring only some, and only it is "
+          "re-opened (the twin of pv12's declared-files arm): %r"
+          % ((stop, calls, noted),),
+          stop is None and calls == ["P1.2"] and noted == ["P1.2"])
+    real_record = M.reopen_record
+    first = by_id["P1.1"]["commit"]
+    M.reopen_record = lambda _c, _p: ({first: "P1.1"}, {}, {}, None)
+    try:
+        reset()
+        declares["P1.2"] = ["x.py"]
+        _put_note(by_id["P1.1"], M.REVIEW_FIX,
+                  {"findings": ["P1-R5"], "head": "c" * 40, "from": first})
+        stop = M.hand_back(plan_ctx, phase, head,
+                           [(findings[4], ["P1.1", "P1.2"])])
+        check("pv12c of two owners, the top-ranked one spent - its last "
+              "hand-back of the finding closed at no new commit - the other is "
+              "re-opened and no stop is returned: %r" % ((stop, calls, noted),),
+              stop is None and calls == ["P1.2"] and noted == ["P1.2"])
+        reset()
+        _put_note(by_id["P1.1"], M.REVIEW_FIX,
+                  {"findings": ["P1-R2"], "head": "c" * 40, "from": first})
+        stop = M.hand_back(plan_ctx, phase, head,
+                           [(findings[4], ["P1.1", "P1.2"])])
+        check("pv12d an owner spent on another finding (its mark lists P1-R2 and "
+              "closed at no new commit) still holds P1-R5, which it owns: it "
+              "alone is re-opened and no stop is returned: %r"
+              % ((stop, calls, noted),),
+              stop is None and calls == ["P1.1"] and noted == ["P1.1"])
+        reset()
+        second = by_id["P1.2"]["commit"]
+        M.reopen_record = lambda _c, _p: (
+            {first: "P1.1", second: "P1.2"}, {"P1-R5": ["P1.1", "P1.2"]},
+            {"P1-R5": {"c" * 12}}, None)
+        reopened = [dict(by_id[tid], status="in_progress", commit=None)
+                    for tid in ("P1.1", "P1.2")]
+        for t, sha in zip(reopened, (first, second)):
+            _put_note(t, M.REVIEW_FIX,
+                      {"findings": ["P1-R5"], "head": "c" * 40, "from": sha})
+        old_mark = dict(phase, tasks=reopened + [
+            t for t in tasks if t["id"] not in ("P1.1", "P1.2")])
+        reader = getattr(M, "held_here", None)
+        real_owners = M.finding_owners
+        M.finding_owners = lambda _c, _s, _f, cache=None: (["P1.1", "P1.2"], None)
+        answers = dict((tid, reader(plan_ctx, old_mark, tid, "P1-R5")
+                        if reader else "no reader") for tid in ("P1.1", "P1.2"))
+        M.finding_owners = real_owners
+        check("pv12e held_here answers true for the holder alone over hand-back "
+              "marks that both name one finding two tasks hold: %r" % (answers,),
+              answers == {"P1.1": (True, None), "P1.2": (False, None)})
+    finally:
+        M.reopen_record = real_record
+        M.owner_declared = real_declared
     twice = M.read_verdicts({"findings": [
         {"id": "P1-R1", "verdict": "withdrawn", "kind": "other", "basis": "b"},
         {"id": "P1-R1", "verdict": "confirmed", "kind": "correctness",
@@ -9618,10 +9782,11 @@ def _reopened_writer_cases(check):
     real_record = M.reopen_record
 
     def record_with_strays(ctx, phase):
-        carried, handed_ids, why_r = real_record(ctx, phase)
+        carried, handed_ids, round_ids, why_r = real_record(ctx, phase)
         if carried is None:
-            return carried, handed_ids, why_r
-        return dict(carried, **{gone: "P1.1", unknown: "P1.1"}), handed_ids, why_r
+            return carried, handed_ids, round_ids, why_r
+        return (dict(carried, **{gone: "P1.1", unknown: "P1.1"}), handed_ids,
+                round_ids, why_r)
     M.reopen_record = record_with_strays
     try:
         _reopened_clause_steps(check, M, root, mpath, bindir, log,
@@ -10604,7 +10769,7 @@ def _stale_refusal_units(check):
         task["notes"] += [{"at": "z", "text": _fr.mark_note_text(None, task, k, v)}
                           for k, v in later]
         M.current_task = lambda ctx, t: (task, None)
-        return M.refused_commit(_step_ctx(), task)
+        return M.refused_commit(_step_ctx(), task)[1]
     standing = refused_over("R1")
     replaced = refused_over("R2")
     answered = refused_over("R1", (M.COMMIT_REFUSAL, False))
@@ -10633,7 +10798,7 @@ def _mark_record_units(check, M, asked):
         return "the verb refused the note"
     M.note_task = refusing
     del asked[:]
-    stopped = M.commit_refused(_step_ctx(), task, 1, "refused over", True)
+    _sha, stopped = M.commit_refused(_step_ctx(), task, 1, "refused over", True)
     check("mn5 a commit refusal whose record is refused is a stop naming the "
           "mark and the refusal, and no commit-refused question is put in its "
           "place: %r" % ((stopped, asked),),
@@ -10642,7 +10807,7 @@ def _mark_record_units(check, M, asked):
           and len(notes) == 1)
     M.note_task = lambda ctx, t, text, stages=(): notes.append(text)
     del asked[:]
-    decided = M.commit_refused(_step_ctx(), task, 1, "refused over", True)
+    _sha, decided = M.commit_refused(_step_ctx(), task, 1, "refused over", True)
     check("mn6 THE TWIN: recorded, the refusal is the decision at once, decided "
           "from the refusal just given while the plan read back holds no note "
           "of it: %r" % ((decided, asked),),
@@ -10944,8 +11109,14 @@ def _lock_stop_cases(check):
           "phase-%s: %r" % (PHASE, (code, text, held_now)),
           code == 2 and "needs --reason" in text and not held_now
           and "lock" not in _drive_state(root))
-    root, mpath = _repo("lockpending", task_ids=TASKS[:1], per_task="phase")
-    drive(M, root, mpath, findings=FINDINGS, answer=None)
+    # A high-risk task's confirmation is a decision asked before any close, so
+    # the drive stops on it whatever the close would decide.
+    root, mpath = _repo("lockpending", task_ids=TASKS[:1])
+
+    def high(plan):
+        plan["phases"][0]["tasks"][0]["risk"] = "high"
+    _commit_plan(root, mpath, high, "fixture: P1.1 is high risk")
+    drive(M, root, mpath, answer=None)
     pending_before = _waiting(root)
     code, text = _next(M, root, mpath, "--answer", "no-such-option", "--reason", "x")
     held_now = "phase-%s" % (PHASE,) in _verb(
@@ -12123,6 +12294,65 @@ def _journal_only_project(files):
         _write_lf(os.path.join(jdir, name),
                   "".join(json.dumps(row) + "\n" for row in rows))
     return root
+
+
+def _round_identity_checks(check, M):
+    """A hand-back round is counted once per validation pass that handed the
+    finding back, however many tasks it went to: two re-open rows naming one
+    pass spend one round, and two passes spend two."""
+    finding = {"id": "P1-R1", "severity": "med", "file": "src/f1.txt",
+               "issue": "the fix left f1 half said"}
+
+    def reopen(tid, head):
+        return {"ts": "2026-10-30T19:07:52Z", "action": M.TASK_REOPEN,
+                "target": tid, "details": {
+                    "taskId": tid, "reason": M.REOPEN_REASON % ("P1-R1", head)}}
+
+    tasks = [{"id": "P1.1", "status": "done", "commit": _HEAD_A},
+             {"id": "P1.2", "status": "done", "commit": _HEAD_B}]
+    real = dict((n, getattr(M, n)) for n in (
+        "git_head", "sort_findings", "validation_step", "resolve_fixed",
+        "hand_back", "cap_stop", "review_rounds"))
+    out = {}
+    for label, rows in (
+            ("one", [reopen("P1.1", "a" * 12), reopen("P1.2", "a" * 12)]),
+            ("two", [reopen("P1.1", "a" * 12), reopen("P1.2", "b" * 12)])):
+        root = _journal_only_project({"2026-10.drive.jsonl": rows})
+        ctx = _unit_ctx(project=root, gitRoot=root,
+                        config={"executor": dict(DEFAULT_EXECUTOR)})
+        phase = _unit_phase(tasks=tasks, findings=[finding])
+        handed, capped = [], []
+        try:
+            M.git_head = lambda c: _HEAD_A
+            M.sort_findings = lambda c, p, h, record: ({
+                "candidates": [], "fixed": [], "unowned": [],
+                "blocking": [(finding, ["P1.1", "P1.2"])]}, None)
+            M.validation_step = lambda *a: (_ for _ in ()).throw(
+                AssertionError("nothing is left to validate"))
+            M.resolve_fixed = lambda c, fixed: None
+            M.hand_back = lambda *a: handed.append(a) or None
+            M.cap_stop = lambda c, p, blocking, rounds, cap: (
+                capped.append((rounds, cap)) or "capped")
+            M.review_rounds = lambda c, p: (1, 3, None)
+            step = M.review_findings_step(ctx, phase, {"verdict": "findings"})
+            record = M.reopen_record(ctx, phase)
+        finally:
+            for name, fn in real.items():
+                setattr(M, name, fn)
+            shutil.rmtree(root, ignore_errors=True)
+        out[label] = (record[2], len(handed), capped,
+                      step is M.HANDED_BACK, step)
+    check("ri1 two re-open rows of one validation pass, for two tasks, are one "
+          "round: the record holds one identity, no cap stop fires at "
+          "maxRounds 3 and the finding goes back to a writer: %r" % (out["one"],),
+          out["one"][0] == {"P1-R1": {"a" * 12}} and out["one"][1] == 1
+          and out["one"][2] == [] and out["one"][3] is True)
+    check("ri2 THE TWIN: re-open rows of two validation passes are two rounds, "
+          "so the cap stop fires at maxRounds 3 with 3 rounds spent and no "
+          "writer is handed the finding: %r" % (out["two"],),
+          out["two"][0] == {"P1-R1": {"a" * 12, "b" * 12}}
+          and out["two"][1] == 0 and out["two"][2] == [(3, 3)]
+          and out["two"][4] == "capped")
 
 
 def _same_moment_cases(check, M):
@@ -13413,7 +13643,17 @@ def _wave_repo(prefix, width, red=(), per_task="phase", setup=None,
         json.dump(plan, fh, indent=2)
     for argv in (["add", "-A"], ["commit", "-qm", "wave fixture"]):
         _harness.git(root, *argv)
+    _stand_on_phase_branch(root, plan)
     return root, mpath
+
+
+def _stand_on_phase_branch(root, plan):
+    """Switch `root` to the branch the plan composes for its phase - what
+    `/audit:worktree add` checks out - since a drive of waves or rooted task
+    trees refuses to cut the phase branch in place unasked."""
+    entry = _branch.phase_entry(root, plan["meta"], plan["phases"][0])
+    if entry.get("state") == "cut":
+        _harness.git(root, "switch", "-q", "-c", entry["branch"])
 
 
 def _dispatched(text, role="executor"):
@@ -15255,6 +15495,65 @@ def _moved_regate_cases(check):
               for o in a.option_strings])
 
 
+def _count_rebind_in_close(M):
+    """Wraps the drive's re-filing (`rebind_claim`) and its close:
+    `{"inside", "outside"}` count the re-filings asked within a close and
+    outside one; `restore` unwraps."""
+    name = "rebind_claim"
+    real_rebind, real_close = getattr(M, name), M.close_task
+    seen, depth = {"inside": 0, "outside": 0}, []
+
+    def rebind(*args, **kwargs):
+        seen["inside" if depth else "outside"] += 1
+        return real_rebind(*args, **kwargs)
+
+    def close(*args, **kwargs):
+        depth.append(1)
+        try:
+            return real_close(*args, **kwargs)
+        finally:
+            depth.pop()
+
+    def restore():
+        setattr(M, name, real_rebind)
+        M.close_task = real_close
+    setattr(M, name, rebind)
+    M.close_task = close
+    seen["restore"] = restore
+    return seen
+
+
+def _refile_at_close(M, journal, prefix, **wave):
+    """`_refile_wave` with the close wrapped: `entries` holds, per close asked
+    for P1.2, how many re-filing rows of P1.2's the journal held on entry;
+    `inside` counts re-filings asked within a close; `decided` the decisions
+    the prints ask of P1.2."""
+    entries, real_close = [], M.close_task
+    seen = _count_rebind_in_close(M)
+    wrapped = M.close_task
+
+    def close(ctx, phase, task, *args, **kwargs):
+        if task.get("id") == "P1.2":
+            entries.append(len([
+                r for r in journal.read_all(ctx["project"])
+                if isinstance(r, dict) and r.get("action") == M.TASK_CLAIM_REFILED
+                and (r.get("details") or {}).get("taskId") == "P1.2"]))
+        return wrapped(ctx, phase, task, *args, **kwargs)
+    M.close_task = close
+    try:
+        root, mpath, prints, _answered = _refile_wave(M, prefix, **wave)
+    finally:
+        seen["restore"]()
+        M.close_task = real_close
+    task = tasks_of(mpath).get("P1.2", {})
+    said = "\n".join(prints)
+    return {"status": task.get("status"), "commit": task.get("commit"),
+            "entries": entries, "inside": seen["inside"],
+            "decided": [d for d in re.findall(r"^decide (\S+) P1\.2:", said, re.M)
+                        if d != "undeclared-change"],
+            "last": prints[-1] if prints else ""}
+
+
 def _refile_widen_cases(check):
     """A writer's claim filed before a widen answer, whose own file the
     integration then merged a sibling's bytes into, is filed again by the drive
@@ -15322,6 +15621,47 @@ def _refile_widen_cases(check):
           and "decide claim-unbound-writer P1.2:" in last
           and "--answer resume|block" in last and "rerun" not in
           [ln for ln in last.splitlines() if ln.startswith("answer:")][-1])
+    check("rfw16 THE TWIN of rfw15: with a resume round left the same moved "
+          "claim is claim-unbound-writer, never claim-unbound: %r" % (last[-400:],),
+          "decide claim-unbound-writer P1.2:" in last
+          and "decide claim-unbound P1.2:" not in last)
+    # THE RE-FILING IS THE INTEGRATION'S, NOT THE COMMIT'S: the close is asked
+    # with the re-filing row already in the journal, and no re-filing runs
+    # inside the close.
+    run = _refile_at_close(M, _journal_io, "refile-eager")
+    check("rfw12 a wave member integrated over a sibling's merge, the drive's "
+          "integration commit behind it, closes with no commit-refused and no "
+          "decision, its one re-filing row already written when the close is "
+          "asked and no re-filing asked inside the close: %r"
+          % ((run["status"], run["entries"], run["inside"], run["decided"]),),
+          run["status"] == "done" and run["entries"][:1] == [1]
+          and run["inside"] == 0 and run["decided"] == [])
+    run = _refile_at_close(M, _journal_io, "refile-eager-hand",
+                           hand="A\nb\nc\nX\ne\nF\n")
+    check("rfw13 THE TWIN: the member's claimed file edited in the phase tree "
+          "after its integration is not re-filed at the integration and its "
+          "commit is still refused: %r"
+          % ((run["status"], run["entries"], run["decided"]),),
+          run["status"] == "in_progress" and set(run["entries"]) == {0}
+          and run["decided"] == ["commit-refused"])
+    # THE CAP SPENT: no writer round is left to answer the moved claim again,
+    # so the decision is claim-unbound and the commit is never asked.
+    held_cap = M.MAX_RESUME_ROUNDS
+    M.MAX_RESUME_ROUNDS = 0
+    try:
+        run = _refile_at_close(M, _journal_io, "refile-unbound-cap",
+                               moved="A\nB\nc\nd\ne\nf\n")
+    finally:
+        M.MAX_RESUME_ROUNDS = held_cap
+    check("rfw15 a claim the drive's integration unbound, the writer's own file "
+          "moved and the resume cap spent, is decide claim-unbound offering "
+          "retry and block - no rerun - and the close is never asked, so "
+          "commit-task-work never runs: %r"
+          % ((run["status"], run["commit"], run["decided"], run["entries"],
+              run["last"][-600:]),),
+          run["decided"] == ["claim-unbound"] and run["entries"] == []
+          and run["status"] == "in_progress" and not run["commit"]
+          and "--answer retry|block" in run["last"])
     # A TASK WITH NO TREE OF ITS OWN: the scope widened after the filing and
     # accepted with `close`, the gate measured again under it - the claim is
     # filed again over the project, the tree the writer wrote, and said.
@@ -15346,6 +15686,28 @@ def _refile_widen_cases(check):
           and details[0].get("mode") == "widen"
           and details[0].get("to") == record.get("scopeDigest")
           and "src/f2.txt" in str(rebound.get("act")))
+    root, mpath = _repo("refile-plain-eager", task_ids=TASKS[:1],
+                        per_task="always")
+    _filed_then_widened(M, root, mpath)
+    _next(M, root, mpath)
+    seen = _count_rebind_in_close(M)
+    try:
+        _next(M, root, mpath, "--answer", "close", "--reason",
+              "the widened file is context only")
+        _file_reviewer(root, mpath, "P1.1")
+        _next(M, root, mpath)
+    finally:
+        seen["restore"]()
+    check("rfw14 a widen the drive applies re-binds the claim before the commit "
+          "is asked, outside it: re-filing asked outside the close, "
+          "none inside it, and the commit-time re-filing is gone: %r"
+          % ((seen["outside"], seen["inside"],
+              hasattr(M, "refile_moved_claim") or hasattr(M, "rebind_moved_claim"),
+              tasks_of(mpath).get("P1.1", {}).get("status")),),
+          seen["outside"] >= 1 and seen["inside"] == 0
+          and not hasattr(M, "refile_moved_claim")
+          and not hasattr(M, "rebind_moved_claim")
+          and tasks_of(mpath).get("P1.1", {}).get("status") == "done")
     # THE PHASE TREE ANSWERS TOO: the member's own tree still holds the claimed
     # bytes, so a check of that tree alone files the claim over a hand edit.
     # The edit sits two lines from both merged ones, so it reads as neither.
@@ -15762,15 +16124,14 @@ def _nested_plan_run(M, prefix, stray=False):
     ctx = {"gitRoot": app, "project": app, "manifest": os.path.join(
         app, "docs", "audit", "audit-plan.json"), "phase": "P1", "did": []}
     saved = dict((n, getattr(M, n)) for n in (
-        "member_records", "held_wave", "integration_state", "_verb_or_stop",
-        "_state_answer"))
+        "member_records", "held_wave", "integration_state", "_verb_or_stop"))
     try:
         M.member_records = lambda c: ["docs/audit/audit-plan.json"]
         M.held_wave = lambda c: {}
         M.integration_state = lambda c: (None, {})
-        M._verb_or_stop = lambda c, script, argv: (verbs.append(script) or "{}",
-                                                   None)
-        M._state_answer = lambda out: ("abcdef0123", [])
+        M._verb_or_stop = lambda c, script, argv: (
+            verbs.append(script) or _commit_verb_answer(
+                "state-committed", sha="abcdef0123")[1], None)
         stop = M.commit_member_records(ctx, {"id": "P1.1"})
     finally:
         for name, value in saved.items():
@@ -16201,11 +16562,11 @@ def _recut_lost_state_cases(check, M, kept_label, kept_task):
     real = M.rebind_claim
     died = []
 
-    def dying(*args):
+    def dying(*args, **kwargs):
         if not died:
             died.append(True)
             raise _Died("fixture: the run dies before the re-binding")
-        return real(*args)
+        return real(*args, **kwargs)
     M.rebind_claim = dying
     keyed, said = set(), []
     try:
@@ -18494,14 +18855,17 @@ def _close_evidence_cases(check):
         "src/f1.txt": _read(os.path.join(root, "src", "f1.txt")).decode("utf-8")})
     code, text = _next(M, root, mpath)
     task = tasks_of(mpath).get("P1.1", {})
-    check("ce1 a return filed `not-attempted` over an empty change is refused at "
-          "the close, as the decision commit-refused - the task stays in progress, nothing is printed closed, "
-          "and the refusal names the evidence and offers restart or cancel: %r"
+    # The empty change is decided before any commit: under the review this
+    # fixture files clean, the drive closes it no-change on that review's
+    # basis, and the commit verb's close-evidence refusal is never reached.
+    check("ce1 a return filed `not-attempted` over an empty change is never "
+          "refused at the commit: under a clean review it closes no-change on "
+          "the review's basis, with no commit: %r"
           % ((code, task.get("status"), text[:600]),),
-          code == 0 and "decide commit-refused P1.1" in text
-          and task.get("status") == "in_progress"
-          and not task.get("commit") and M.CLOSED not in text
-          and "not-attempted" in text and "cancel" in text)
+          code == 0 and "commit-refused" not in text
+          and task.get("status") == "done" and not task.get("commit")
+          and "is unchanged since" in str(
+              ((task.get("outcome") or {}).get("noChange") or {}).get("reason")))
 
     root, mpath = _repo("ce-absent", task_ids=TASKS[:1], per_task="phase")
     _commit_plan(root, mpath, _with_tests_add, "fixture: tests.add")
@@ -19213,9 +19577,9 @@ def _unrouted_stops(src, allowed):
             continue
         for call in ast.walk(fn):
             if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
-                    and call.func.id == "_stopped" and len(call.args) > 1):
+                    and call.func.id == "_stopped" and len(call.args) > 2):
                 continue
-            words = call.args[1]
+            words = call.args[2]
             if _is_paths_last(words) or (
                     isinstance(words, ast.Call)
                     and isinstance(words.func, ast.Name)
@@ -19233,19 +19597,118 @@ def _unrouted_stops(src, allowed):
 
 _PLANTED_STOPS = '''
 def bare(ctx, tree):
-    return _stopped(ctx, "the tree of P1.1 at %s is kept" % (tree,))
+    return _stopped(ctx, "environment", "the tree of P1.1 at %s is kept" % (tree,))
 def rooted(ctx, task):
-    return _stopped(ctx, "%s holds %s" % (ctx["gitRoot"], task["id"]))
+    return _stopped(ctx, "environment", "%s holds %s" % (ctx["gitRoot"], task["id"]))
 def routed(ctx, tree):
-    return _stopped(ctx, paths_last("the tree of P1.1 is kept", [("tree", tree)]))
+    return _stopped(ctx, "environment",
+                    paths_last("the tree of P1.1 is kept", [("tree", tree)]))
 def wrapper(tree):
     return paths_last("the tree of P1.1 is kept", [("tree", tree)])
 def wrapped(ctx, tree):
-    return _stopped(ctx, wrapper(tree))
+    return _stopped(ctx, "environment", wrapper(tree))
 def pathless(ctx, task):
-    return _stopped(ctx, "%s is not pending" % (task["id"],))
+    return _stopped(ctx, "environment", "%s is not pending" % (task["id"],))
 def excused(ctx, follower):
-    return _stopped(ctx, "the recipe for %s failed" % (follower["path"],))
+    return _stopped(ctx, "outside-edit",
+                    "the recipe for %s failed" % (follower["path"],))
+'''
+
+
+# The functions whose stops persist and are not yet decisions, with how many
+# such stops each holds. A new persisting stop cannot land without a row here,
+# and a row whose stops became decisions is stale and must go.
+_OWED_DECISION_SITES = {
+    "reviewer_unread": 1, "reviewer_session_step": 2, "scope_gate": 1,
+    "ci_red_stop": 1, "unsettled_stop": 1, "phase_review_session_step": 2,
+    "collective_return_unread": 1, "phase_return_unread_answer": 1,
+    "validation_step": 5, "hand_back": 2, "review_high_fix": 1,
+    "blocked_tree_stop": 1, "cap_stop": 1, "review_findings_step": 1,
+    "lint_probe": 3, "fix_refused_filing": 1, "deferred_red_answer": 1,
+    "drive_task": 1, "red_gate_stop": 1,
+}
+
+# A remedy naming one of these is a plugin verb the drive should run as an
+# answer, so an `environment` or `outside-edit` stop may not name it.
+_PLUGIN_VERB_WORDS = ("audit-task.py", "/audit:", "commit-task-work.py",
+                      "--accept-open", "by hand")
+
+# The functions that may stop with `relayed`: the relay itself and the one
+# stop re-emitting a relay it kept.
+_RELAYED_SITES = ("relay_refusal", "stop")
+
+_STOP_MAKERS = ("_stopped", "_stop_text")
+
+
+def _stop_kind_violations(src, kinds, owed):
+    """`{rule: [where]}` over the module source `src`: every `_stopped` or
+    `_stop_text` call whose kind is not a literal of `kinds`
+    (`kind`), an `environment`/`outside-edit` one whose literal words name a
+    plugin verb (`verb`), a `relayed` one outside `_RELAYED_SITES`
+    (`relayed`), an `owed-decision` count per function differing from `owed`
+    - a missing row and a stale row alike (`owed`) - and an `E_STOPPED` in a
+    return or an assignment inside a function other than the two makers
+    (`direct`)."""
+    found = {"kind": [], "verb": [], "relayed": [], "owed": [], "direct": []}
+    counted = {}
+
+    def visit(node, fn):
+        for child in ast.iter_child_nodes(node):
+            inner = child.name if isinstance(child, ast.FunctionDef) else fn
+            if (fn is not None and fn not in _STOP_MAKERS
+                    and isinstance(child, (ast.Return, ast.Assign))
+                    and child.value is not None
+                    and any(isinstance(n, ast.Name) and n.id == "E_STOPPED"
+                            for n in ast.walk(child.value))):
+                found["direct"].append("%s:%d" % (fn, child.lineno))
+            if (isinstance(child, ast.Call) and isinstance(child.func, ast.Name)
+                    and child.func.id in _STOP_MAKERS
+                    and fn not in _STOP_MAKERS):
+                at = "%s:%d" % (fn, child.lineno)
+                kind = child.args[1] if len(child.args) > 2 else None
+                if not (isinstance(kind, ast.Constant)
+                        and kind.value in kinds):
+                    found["kind"].append(at)
+                    kind = None
+                kind = kind.value if kind is not None else None
+                words = " ".join(
+                    n.value for n in ast.walk(child.args[-1])
+                    if isinstance(n, ast.Constant) and isinstance(n.value, str))
+                if kind in ("environment", "outside-edit") and any(
+                        v in words for v in _PLUGIN_VERB_WORDS):
+                    found["verb"].append(at)
+                if kind == "relayed" and fn not in _RELAYED_SITES:
+                    found["relayed"].append(at)
+                if kind == "owed-decision":
+                    counted[fn] = counted.get(fn, 0) + 1
+            visit(child, inner)
+
+    visit(ast.parse(src), None)
+    found["owed"] = sorted(
+        "%s holds %d, the table %d" % (name, counted.get(name, 0),
+                                       owed.get(name, 0))
+        for name in set(counted) | set(owed)
+        if counted.get(name, 0) != owed.get(name, 0))
+    return found
+
+
+_PLANTED_KINDS = '''
+def kindless(ctx):
+    return _stopped(ctx, "git could not read the tree")
+def unknown(ctx):
+    return _stopped(ctx, "transient", "git could not read the tree")
+def verbal(ctx, task):
+    return _stopped(ctx, "outside-edit",
+                    "run audit-task.py block %s" % (task["id"],))
+def unowed(ctx):
+    return _stopped(ctx, "owed-decision", "the round cap is spent")
+def borrowed(ctx, text):
+    return _stop_text(ctx, "relayed", text)
+def direct(ctx):
+    return E_STOPPED, "stopped - the tree moved"
+def compliant(ctx):
+    return _stopped(ctx, "outside-edit",
+                    "set review.maxRounds in the config, then next")
 '''
 
 
@@ -19320,6 +19783,86 @@ def _stop_wording_cases(check, M):
           "%r" % ((planted, planted_stale),),
           [u.split(":")[0] for u in planted] == ["bare", "rooted"]
           and planted_stale == ["gone tree"])
+    three, _ = _unrouted_stops(
+        'def kept(ctx, tree):\n'
+        '    return _stopped(ctx, "environment", "%s is kept" % (tree,))\n', {})
+    check("ps3 the walk reads a stop's words, the argument after its kind: an "
+          "unrouted path in a three-argument `_stopped` is named, once: %r"
+          % (three,), [u.split(":")[0] for u in three] == ["kept"])
+
+    kinds = getattr(M._decide, "STOP_KINDS", {})
+    real = _stop_kind_violations(src, kinds, _OWED_DECISION_SITES)
+    check("kd1 every stop in the driver declares a kind of STOP_KINDS; no "
+          "environment or outside-edit stop names a plugin verb as its remedy; "
+          "relayed is declared only by the relay; the owed-decision stops "
+          "match the frozen table function by function, a stale row "
+          "included; and no E_STOPPED is returned or assigned outside the two "
+          "stop makers. Whether a stop's condition persists is a judgement "
+          "made at the raise site and reviewed there: %r" % (real,),
+          bool(kinds) and all(v == [] for v in real.values()))
+    planted = _stop_kind_violations(
+        _PLANTED_KINDS, kinds, {"gone": 1})
+    names = dict((k, sorted(set(w.split(":")[0] for w in v)))
+                 for k, v in planted.items() if k != "owed")
+    check("kd2 the stop-kind lint is pinned both ways on a planted module: a "
+          "stop with no kind and one with an unknown kind, an outside-edit "
+          "remedy naming audit-task.py, an owed-decision outside the table, a "
+          "stale table row, a borrowed relayed and a bare E_STOPPED return "
+          "are each named; the compliant stop is not: %r" % (names,),
+          names == {"kind": ["kindless", "unknown"], "verb": ["verbal"],
+                    "relayed": ["borrowed"], "direct": ["direct"]}
+          and sorted(planted["owed"]) == [
+                        "gone holds 0, the table 1",
+                        "unowed holds 1, the table 0"])
+
+    scratch = _harness.fixture_root("drive-stop-kind-")
+    try:
+        mpath = os.path.join(scratch, "plan.json")
+        with open(mpath, "w", encoding="utf-8") as fh:
+            json.dump(_plan(TASKS[:1], ("true",)), fh)
+        try:
+            ctx = _corpus_ctx(mpath)
+            code, said = M._stopped(ctx, "environment",
+                                    "git could not read the phase checkout")
+            stopped = M.signal(ctx, code, said)
+            bare = _corpus_ctx(mpath)
+            plain = M.signal(bare, M.E_STOPPED, "%s P1: stopped - x" % (M.PREFIX,))
+            locked = _corpus_ctx(mpath)
+            lock = M.signal(locked, *M.relay_refusal(
+                locked, "audit-lock.py", 1, "the phase lock is held by s1"))
+            busy = _corpus_ctx(mpath)
+            index = M.signal(busy, *M.relay_refusal(
+                busy, "audit-task.py", 3, "the plan's index lock is held"))
+            held = _corpus_ctx(mpath)
+            held["stop"] = "stop-blocked"
+            blocked = M.signal(held, *M._stop_text(
+                held, "owed-decision", "%s P1: P1.1 is blocked" % (M.PREFIX,)))
+            refused = None
+            try:
+                M._stopped(_corpus_ctx(mpath), "transient", "x")
+            except ValueError as exc:
+                refused = str(exc)
+        except Exception as exc:                               # noqa: BLE001
+            stopped, plain, refused = {"raised": repr(exc)}, {}, None
+            lock, index, blocked = {}, {}, {}
+    finally:
+        _harness.remove_tree(scratch)
+    check("kd3 a `--signal` stop on an environment stop carries "
+          "stopKind environment with its step still stopped; a stop no maker "
+          "kinded carries no stopKind; and a kind outside STOP_KINDS raises "
+          "ValueError: %r" % ((stopped.get("stopKind"), stopped.get("step"),
+                               plain.get("stopKind", "absent"), refused),),
+          stopped.get("stopKind") == "environment"
+          and stopped.get("step") == "stopped"
+          and "stopKind" not in plain and refused is not None
+          and "transient" in refused)
+    named = [(s.get("step"), s.get("stopKind")) for s in (lock, index, blocked)]
+    check("kd4 a named stop carries its kind too: a relayed audit-lock.py "
+          "refusal is step stop-lock and an index-lock refusal step "
+          "stop-index-lock, each stopKind relayed, and the stalled task's "
+          "stop-blocked is stopKind owed-decision: %r" % (named,),
+          named == [("stop-lock", "relayed"), ("stop-index-lock", "relayed"),
+                    ("stop-blocked", "owed-decision")])
 
 
 def _stand_patch(M, root, mpath, task_id):
@@ -21679,8 +22222,9 @@ def _advance_plan_cases(check):
           got == (("gate", None), ("gate", None)))
 
     risk = {"risk": "high", "confirmed": None, "inAdvance": False,
-            "standing": None}
+            "standing": None, "declared": {"state": "changed"}}
     got = (plan("risk", {"risk": "low", "confirmed": _never("confirmed"),
+                         "declared": _never("declared"),
                          "inAdvance": _never("inAdvance"),
                          "standing": _never("standing")}),
            plan("risk", _facts(risk, inAdvance=True)))
@@ -21688,6 +22232,7 @@ def _advance_plan_cases(check):
           "nothing else; the high-risk twin confirmed in advance is: %r" % (got,),
           got == (("skip", None), ("in-advance", None)))
     got = (plan("risk", _facts(risk, confirmed=True, inAdvance=_never("inAdvance"),
+                               declared=_never("declared"),
                                standing=_never("standing"))),
            plan("risk", _facts(risk, inAdvance=True)))
     check("up17 a high-risk task already confirmed this start skips, with no "
@@ -21710,6 +22255,29 @@ def _advance_plan_cases(check):
           "standing approval is the decision; the confirmed twin skips: %r"
           % (got,),
           got == (("decision", None), ("skip", None)))
+    empty = {"state": "unchanged", "before": {"src/f1.txt": {"commit": "abc"}}}
+    got = plan("risk", _facts(risk, declared=empty, inAdvance=_never("inAdvance"),
+                              standing=_never("standing")))
+    check("uk1 a high-risk task whose declared work carries no change is not "
+          "asked: the skip-empty arm carries the reading, and neither the "
+          "advance answer nor the standing approval (whose use writes a row) "
+          "is read: %r" % (got,),
+          got == ("skip-empty", empty))
+    got = tuple(plan("risk", _facts(risk, declared=reading))
+                for reading in ({"state": "changed"},
+                                {"state": "cannot-tell", "why": "x"},
+                                {"state": "no-declared-work", "why": "y"}))
+    check("uk2 THE TWINS: a changed declared file, a reading that cannot tell "
+          "and a task with no declared work are each still the high-risk "
+          "decision - a reading that cannot see the work never skips: %r"
+          % (got,),
+          got == (("decision", None),) * 3)
+    got = (plan("risk", _facts(risk, declared=empty, inAdvance=True)),
+           plan("risk", _facts(risk, declared={"state": "changed"},
+                               inAdvance=True)))
+    check("uk3 an advance confirmation is not spent over an empty declared "
+          "diff; the changed twin spends it: %r" % (got,),
+          got == (("skip-empty", empty), ("in-advance", None)))
 
     close = {"key": "phase", "reviewed": False, "isFix": True, "owes": True,
              "fixes": ["P1-R1", "P1-R2"]}
@@ -21920,6 +22488,304 @@ def _pending_turn_cases(check):
           "decision, never asking whether the phase is terminal; the twin with "
           "none open is answered in advance: %r" % (got,),
           got == (("answer", None), ("advance", None)))
+
+
+def _relock_world(M, store, now, proof):
+    """Stub `M` so the re-lock at a drive's act runs over `store` (the writer
+    state), `now` (the locked paths' hashes in the tree) and `proof` (what the
+    red helper gives), with every outward verb recorded rather than run."""
+    import types
+    asked = []
+    M.writer_state = lambda ctx, task, key="writer": dict(store)
+    M.keep_writer = lambda ctx, task, key, held: store.update(held)
+    M.locked_paths_now = lambda ctx, lock, tree=None: now
+    M.load_phase = lambda ctx: ({}, {"id": "P1"})
+    M.writer_prove = lambda ctx, m, ph, t, tree=None, by_gate=True, \
+        capped=False: (asked.append(("prove", tree, capped)) or proof)
+    M.red_refused = lambda ctx, task, why: (asked.append(("refused", why))
+                                            or ("red-refused", why))
+    M.rebind_claim = lambda ctx, task, tree, head, act: None
+    M.task_mark = lambda ctx, task, name: "h1" if name == M.REBIND_OWED else None
+    M.note_mark = lambda ctx, task, name, value: (asked.append(("note", value))
+                                                  and None)
+    M.current_task = lambda ctx, task: (dict(task), None)
+    M._fr = types.SimpleNamespace(writer_record=lambda t: {"scopeDigest": "d"})
+    M.git_head = lambda ctx: "h2"
+    return asked
+
+
+def _relock_cases(check):
+    """`relock_moved_proof`: a locked test file the drive's own act moved -
+    the recut at the phase head, an integration merging a sibling's bytes - is
+    proved red again and re-locked with the act recorded, so the close asks no
+    `tests-moved`; one no act explains still asks it, and a re-proof that is
+    not red is `red-refused` naming the act."""
+    lock = {"files": [{"path": "tests/test_x.py", "sha256": "a0"}], "at": "t0"}
+    moved = {"files": [{"path": "tests/test_x.py", "sha256": "b1"}]}
+    red = ({"status": "proved", "at": "t1", "head": "h1", "testDigest": moved},
+           {}, None)
+    task = {"id": "P1.2"}
+    ctx = {"did": [], "gitRoot": "/nowhere", "manifest": "/nowhere/plan.json"}
+
+    M, why = _load("drive_phase_relock_recut")
+    if M is None:
+        check("rl1 the driver loads", False, why)
+        return
+    store = {"lock": dict(lock)}
+    asked = _relock_world(M, store, moved, red)
+    got = M.rebind_owed(ctx, task, "/tree-b", M.RECUT_ACT)
+    rec = store.get("lockRebound") or {}
+    left = M._close_plan("lock", {"changed": M.lock_moved(ctx, task, "/tree-b")})
+    check("rl1 a recut that carried another task's edit into a locked test "
+          "file re-proves it over the recut tree at one job, re-locks it with "
+          "the act, head and previous digest beside it, and the close goes on "
+          "without tests-moved: %r %r %r %r" % (got, asked, rec, left),
+          got is None and ("prove", "/tree-b", True) in asked
+          and store["lock"]["files"] == moved["files"]
+          and rec.get("act") == M.RECUT_ACT and rec.get("head") == "h1"
+          and rec.get("from") == lock and left == ("go-on", None))
+    M, why = _load("drive_phase_relock_still")
+    store = {"lock": dict(lock)}
+    asked = _relock_world(M, store, {"files": lock["files"]}, red)
+    got = M.rebind_owed(ctx, task, "/tree-b", M.RECUT_ACT)
+    check("rl2 twin: a recut that left every locked test file as it was "
+          "proves nothing and records no re-lock: %r %r" % (asked, store),
+          got is None and not [a for a in asked if a[0] == "prove"]
+          and "lockRebound" not in store and store["lock"] == lock)
+
+    M, why = _load("drive_phase_relock_integrated")
+    store = {"lock": dict(lock)}
+    asked = _relock_world(M, store, moved, red)
+    M.claim_moved_by = lambda ctx, fresh, record: ("integration: merged", [], True)
+    got = M.relock_integrated(ctx, task)
+    rec = store.get("lockRebound") or {}
+    left = M._close_plan("lock", {"changed": M.lock_moved(ctx, task)})
+    check("rl3 an integration that merged a sibling's bytes into a locked "
+          "test file re-proves it over the phase tree and re-locks it naming "
+          "the act; the close goes on: %r %r %r" % (got, rec, left),
+          got is None and ("prove", None, True) in asked
+          and store["lock"]["files"] == moved["files"]
+          and rec.get("act") == "integration: merged" and rec.get("head") == "h2"
+          and left == ("go-on", None))
+
+    M, why = _load("drive_phase_relock_own_edit")
+    store = {"lock": dict(lock)}
+    asked = _relock_world(M, store, moved, red)
+    M.claim_moved_by = lambda ctx, fresh, record: (None, [], False)
+    got = M.relock_integrated(ctx, task)
+    left = M._close_plan("lock", {"changed": M.lock_moved(ctx, task)})
+    check("rl4 a locked test file the writer itself edited after filing, no "
+          "act of the drive's noted, is never re-proved or re-locked, and the "
+          "close still asks tests-moved naming it: %r %r %r" % (got, asked, left),
+          got is None and not asked and store["lock"] == lock
+          and left == ("tests-moved", ["tests/test_x.py"]))
+
+    M, why = _load("drive_phase_relock_green")
+    store = {"lock": dict(lock)}
+    asked = _relock_world(M, store, moved, (None, None, "the helper gave no "
+                                            "block (exit 1): passes"))
+    got = M.rebind_owed(ctx, task, "/tree-b", M.RECUT_ACT)
+    refused = [a for a in asked if a[0] == "refused"]
+    check("rl5 a re-proof at the act that is not red is red-refused naming the "
+          "act and the moved file, the lock left as it was and the re-binding "
+          "still owed: %r %r %r" % (got, asked, store),
+          got is not None and got[0] == "red-refused" and len(refused) == 1
+          and "redo" in refused[0][1] and "tests/test_x.py" in refused[0][1]
+          and store["lock"] == lock and "lockRebound" not in store
+          and ("note", False) not in asked)
+    M, why = _load("drive_phase_relock_unproved")
+    store = {"lock": dict(lock)}
+    asked = _relock_world(M, store, moved, ({"status": "could-not-prove",
+                                             "at": "t1"}, None, None))
+    got = M.rebind_owed(ctx, task, "/tree-b", M.RECUT_ACT)
+    check("rl6 a re-proof that could not prove is no red either: red-refused, "
+          "the lock unmoved: %r %r" % (got, store),
+          got is not None and got[0] == "red-refused" and store["lock"] == lock)
+    _rebind_owed_cases(check)
+
+
+def _owing_world(M, marks, record, files, repoints=None, integrate=None):
+    """Stub `M` so the acts that owe a claim's re-binding run over `marks` (the
+    notes on the start, written by `note_mark`), the task `files` as the plan
+    holds them and the writer's `record`; `repoints` is what the moved-file
+    reader gives for the dropped paths, `integrate` what the integration verb
+    answers. Every outward verb is a stub."""
+    import types
+    M._fr = types.SimpleNamespace(writer_record=lambda t: record,
+                                  LAST_RUN_FIELD="lastRun")
+    M.plan_task = lambda ctx, task: {"id": task["id"], "files": list(files)}
+    M.current_task = lambda ctx, task: ({"id": task["id"], "files": list(files)},
+                                        None)
+    M.task_mark = lambda ctx, task, kind: marks.get(kind)
+    M.note_mark = lambda ctx, task, kind, value=None: marks.__setitem__(
+        kind, value)
+    M.repointed_drops = lambda ctx, dropped, kept: repoints if dropped else []
+    M.unsettled_stop = lambda ctx, task, tree: None
+    M.member_tree = lambda ctx, task_id: None
+    M.refused_integration = lambda ctx, task: None
+    M.integrated_before = lambda task: False
+    M.widen_task = lambda ctx, task, paths, basis: None
+    M.wave_row = lambda *args: None
+    M._integrate_run = lambda ctx, args: (0, "", "", integrate)
+
+
+def _rebind_owed_cases(check):
+    """An act of the drive's that moves the bytes a writer's claim was filed
+    over notes the re-binding owed with `claim_moved_by`'s words, where the act
+    is made: the integration of a member, a widen the drive applies and a
+    repoint. An act that moved nothing the claim was filed over notes none."""
+    task = {"id": "P1.2"}
+    ctx = {"did": [], "gitRoot": "/nowhere", "manifest": "/nowhere/plan.json",
+           "project": "/nowhere", "phase": "P1"}
+    record = {"scopeDigest": "d", "scope": ["a.txt"]}
+
+    M, why = _load("drive_phase_owed_widen")
+    if M is None:
+        check("rl7 the driver loads", False, why)
+        return
+    marks = {}
+    _owing_world(M, marks, record, ["a.txt", "b.txt"])
+    got = M.accept_scope(ctx, task, "widened by the answer")
+    want = M.claim_moved_by(ctx, {"id": "P1.2", "files": ["a.txt", "b.txt"]},
+                            record)[0]
+    check("rl7 a widen the drive accepts notes the re-binding owed with the "
+          "act words of the scope it moved: %r %r" % (got, marks.get(M.REBIND_OWED)),
+          got is None and marks.get(M.REBIND_OWED) == {"act": want}
+          and want.startswith("widen: the declared files grew by b.txt"))
+
+    M, why = _load("drive_phase_owed_still")
+    marks = {}
+    _owing_world(M, marks, record, ["a.txt"])
+    got = M.accept_scope(ctx, task, "the scope as it was")
+    check("rl8 twin: a scope that grew by nothing owes no re-binding, and the "
+          "scope acceptance is still noted: %r" % (marks,),
+          got is None and M.REBIND_OWED not in marks
+          and M.SCOPE_ACCEPTED in marks)
+
+    M, why = _load("drive_phase_owed_repoint")
+    marks = {}
+    _owing_world(M, marks, dict(record, scope=["old.txt"]), ["new.txt"],
+                 repoints=[("old.txt", ["new.txt"])])
+    got = M.accept_scope(ctx, task, "the moved file declared at its target")
+    owed = marks.get(M.REBIND_OWED) or {}
+    check("rl9 a repoint the drive accepts notes the re-binding owed with the "
+          "repoint words, the old path and its move target: %r" % (owed,),
+          got is None and (owed.get("act") or "").startswith(
+              "repoint: old.txt -> new.txt after the writer's claim was filed"))
+
+    M, why = _load("drive_phase_owed_integration")
+    marks = {}
+    _owing_world(M, marks, record, ["a.txt"], integrate={
+        "followers": [], "paths": ["a.txt"], "headBefore": "h0",
+        "regate": False})
+    got = M.integrate_member(ctx, {"id": "P1"}, task)
+    owed = marks.get(M.REBIND_OWED) or {}
+    check("rl10 the integration of a member notes the re-binding owed with the "
+          "integration words, once the integration is noted: %r %r"
+          % (got, owed),
+          got is None and isinstance(marks.get(M.INTEGRATED), dict)
+          and owed.get("act") == "integration: the member's tree was carried "
+          "into the phase tree")
+
+    M, why = _load("drive_phase_owed_integration_no_record")
+    marks = {}
+    _owing_world(M, marks, None, ["a.txt"], integrate={
+        "followers": [], "paths": ["a.txt"], "headBefore": "h0",
+        "regate": False})
+    got = M.integrate_member(ctx, {"id": "P1"}, task)
+    check("rl11 twin: a member with no claim record is integrated and owes "
+          "nothing: %r" % (marks,),
+          got is None and isinstance(marks.get(M.INTEGRATED), dict)
+          and M.REBIND_OWED not in marks)
+
+    _rebind_made_cases(check)
+
+
+def _owed_world(M, marks, outcomes, reviewer_out=False):
+    """Stub `M` so `rebind_owed` runs over `marks` and a re-filing that answers
+    each of `outcomes` in turn; `calls` records what it was asked."""
+    calls = []
+    M.task_mark = lambda ctx, task, kind: marks.get(kind)
+    M.note_mark = lambda ctx, task, kind, value=None: marks.__setitem__(
+        kind, value)
+    M.git_head = lambda ctx: "h2"
+    M.reviewer_out = lambda ctx, task: reviewer_out
+    M.rebind_claim = lambda ctx, task, tree, head, act, moved=False: (
+        calls.append((tree, head, act, moved)) or outcomes.pop(0))
+    return calls
+
+
+def _rebind_made_cases(check):
+    """When a drive act's owed re-binding is made: at the first step whose facts
+    hold, and then spent; left owed while they do not."""
+    task = {"id": "P1.2"}
+    ctx = {"did": []}
+    act = "widen: the declared files grew by b.txt after the writer's claim was filed"
+    owed = {"act": act}
+
+    M, why = _load("drive_phase_made_early")
+    if M is None:
+        check("rl12 the driver loads", False, why)
+        return
+    marks = {M.REBIND_OWED: dict(owed)}
+    calls = _owed_world(M, marks, [None])
+    got = M.rebind_owed(ctx, task, None, M.HAND_ACT)
+    check("rl12 a widen's re-binding whose facts hold at a step before the "
+          "close is made there, over the phase tree with the act it was noted "
+          "with, and spent: %r %r" % (got, (calls, marks)),
+          got is None and calls == [(None, "h2", act, True)]
+          and marks[M.REBIND_OWED] is False)
+
+    M, why = _load("drive_phase_made_not_yet")
+    marks = {M.REBIND_OWED: dict(owed)}
+    calls = _owed_world(M, marks, [M.NOT_YET])
+    got = M.rebind_owed(ctx, task, None, M.HAND_ACT)
+    check("rl13 twin: a re-binding whose facts do not hold yet is asked, "
+          "answers not yet, and stays owed with its act: %r %r"
+          % (got, (calls, marks)),
+          got is None and len(calls) == 1 and marks[M.REBIND_OWED] == owed)
+
+    M, why = _load("drive_phase_made_reviewer")
+    marks = {M.REBIND_OWED: dict(owed)}
+    calls = _owed_world(M, marks, [None], reviewer_out=True)
+    early = M.rebind_owed(ctx, task, None, M.HAND_ACT)
+    held = (list(calls), marks[M.REBIND_OWED])
+    last = M.rebind_owed(ctx, task, None, M.HAND_ACT, before_close=True)
+    check("rl14 with a reviewer handed out for the round the claim holds, an "
+          "early step leaves the re-binding owed and asks nothing; the step "
+          "before the close makes it: %r %r" % ((early, held), (last, calls, marks)),
+          early is None and held == ([], owed) and last is None
+          and len(calls) == 1 and marks[M.REBIND_OWED] is False)
+
+    M, why = _load("drive_phase_made_member")
+    marks = {M.REBIND_OWED: dict(owed)}
+    calls = _owed_world(M, marks, [None])
+    got = M.rebind_owed(ctx, task, "/tree-b", M.HAND_ACT)
+    marks[M.INTEGRATED] = {"regate": False}
+    after = M.rebind_owed(ctx, task, "/tree-b", M.HAND_ACT)
+    check("rl15 a member not integrated yet waits, its re-binding asked of "
+          "nothing; once integrated it is made, over the phase tree: %r %r"
+          % ((got, after), (calls, marks)),
+          got is None and after is None and calls == [(None, "h2", act, True)]
+          and marks[M.REBIND_OWED] is False)
+
+    M, why = _load("drive_phase_made_stop")
+    marks = {M.REBIND_OWED: dict(owed)}
+    calls = _owed_world(M, marks, [("decide", "claim-unbound-writer")])
+    got = M.rebind_owed(ctx, task, None, M.HAND_ACT)
+    check("rl16 a decision the re-binding comes to is the step's answer, and "
+          "the re-binding stays owed: %r %r" % (got, marks),
+          got == ("decide", "claim-unbound-writer")
+          and marks[M.REBIND_OWED] == owed)
+
+    M, why = _load("drive_phase_made_recut_kept")
+    marks = {M.REBIND_OWED: "h1"}
+    _owing_world(M, marks, {"scopeDigest": "d", "scope": ["a.txt"]},
+                 ["a.txt", "b.txt"])
+    got = M.accept_scope(ctx, task, "widened by the answer")
+    check("rl17 a recut's owed re-binding is not replaced by a widen's: the "
+          "mark stays the recut's head: %r %r" % (got, marks),
+          got is None and marks[M.REBIND_OWED] == "h1")
 
 
 def _close_plan_cases(check):
@@ -23025,7 +23891,7 @@ def _signoff_branch_units(check):
                                          "findings": [still]}})
     try:
         M.git_head = lambda ctx: _HEAD_A
-        M.reopen_record = lambda ctx, phase: ({}, {}, None)
+        M.reopen_record = lambda ctx, phase: ({}, {}, {}, None)
         M.sort_findings = lambda ctx, phase, head, record: (asked.append(head) or {
             "candidates": [], "fixed": [], "unowned": [],
             "blocking": [(still, ["P1.1"])]}, None)
@@ -23052,6 +23918,8 @@ def _signoff_branch_units(check):
           in _text_of(said_w)
           and [t for t, _text in noted] == ["P1.1"]
           and "review round 2 of 2 spent" in noted[0][1])
+
+    _round_identity_checks(check, M)
 
     over_test = {"id": "P1-R1", "severity": "low", "file": "tests/test_f1.py:3",
                  "issue": "no case pins f1", "resolution": "add one"}
@@ -23633,6 +24501,41 @@ def _findings_units(check, M):
                      "a fix task (P1.5), so it is dispositioned at sign-off "
                      "rather than given a second")
 
+    # A finding a re-open handed back (`heldBy`) while its holder is live.
+    first = _unit_phase()["tasks"][0]
+    held_live = _unit_phase(tasks=[dict(first, status="in_progress", commit=None)],
+                            findings=[dict(med, heldBy=first["id"]), low])
+    offered_hb, handed_hb = M.triage_findings(held_live)
+    check("hb2 a finding whose heldBy names a re-opened (in progress) task is "
+          "handed, not offered a fix: %r" % ((offered_hb, handed_hb),),
+          [f["id"] for f in offered_hb] == ["P1-R2"]
+          and [(f["id"], f.get("heldBy")) for f in handed_hb]
+          == [("P1-R1", first["id"])])
+    held_done = _unit_phase(tasks=[dict(first, status="done")],
+                            findings=[dict(med, heldBy=first["id"]), low])
+    offered_hd, handed_hd = M.triage_findings(held_done)
+    check("hb3 THE TWIN: once that holder is done again it holds nothing, so the "
+          "finding is offered again: %r" % ((offered_hd, handed_hd),),
+          [f["id"] for f in offered_hd] == ["P1-R1", "P1-R2"] and handed_hd == [])
+
+    # Who fixed a withdrawn finding: `heldBy` first, the journal for a plan
+    # written before the field.
+    fb_tasks = [{"id": "P1.1", "status": "done", "commit": "a" * 40},
+                {"id": "P1.2", "status": "done", "commit": "b" * 40},
+                {"id": "P1.3", "status": "in_progress", "commit": None}]
+    journal = {"P1-R1": ["P1.1"]}
+
+    def fb_phase(finding):
+        return {"id": PHASE, "tasks": fb_tasks, "review": {"findings": [finding]}}
+    got = (M.fixed_by(fb_phase(dict(med, heldBy="P1.2")), journal, "P1-R1"),
+           M.fixed_by(fb_phase(dict(med)), journal, "P1-R1"),
+           M.fixed_by(fb_phase(dict(med, heldBy="P1.3")), journal, "P1-R1"))
+    check("hb4 fixed_by names the heldBy task once it is done at a commit of its "
+          "own (P1.2, not the journal's P1.1); with no heldBy it reads the "
+          "journal's last hand-back (P1.1); a heldBy holder still running fixed "
+          "nothing: %r" % (got,),
+          got == ("P1.2", "P1.1", None))
+
 
 def _decline_units(check, M):
     """A human's no on sign-off's decisions hands back to the work; their
@@ -23844,6 +24747,7 @@ def _signoff_verb_cases(check):
         return
     _round_cost_verb_cases(check, M)
     _standing_verb_cases(check, M)
+    _standing_across_trees_cases(check, M)
     _reuse_gate_verb_cases(check, M)
     _blocked_verb_cases(check, M)
     _fix_scope_cases(check, M)
@@ -23901,9 +24805,17 @@ def _reopened_risk_verb_cases(check, M):
     tied = [(r.get("ts"), r.get("_file"), r.get("action"))
             for r in _journal_io.read_all(root)
             if r.get("action") in (M.RISK_CONFIRMED, M.TASK_REOPEN)]
-    risk = {"risk": "high", "confirmed": False, "standing": lambda: None}
+    risk = {"risk": "high", "confirmed": False, "standing": lambda: None,
+            "declared": {"state": "changed"}}
     turn = (M._advance_plan("risk", dict(risk, inAdvance="P1.1" in before)),
             M._advance_plan("risk", dict(risk, inAdvance="P1.1" in after)))
+    empty = {"state": "unchanged", "before": {}}
+    skipped = M._advance_plan("risk", dict(risk, declared=empty,
+                                           inAdvance="P1.1" in after))
+    check("hr3b the same reopened high-risk task with nothing to change is not "
+          "asked to confirm a commit of nothing; the changed run above is: %r"
+          % ((skipped, turn),),
+          skipped == ("skip-empty", empty) and turn[1] == ("decision", None))
     # The precondition names WHICH row sorts first, not only that two files
     # differ: the reopen's file must sort before the confirmation's, or a
     # replay in file-name order would read the reopen as the older row and
@@ -23961,6 +24873,7 @@ def _standing_verb_cases(check, M):
         with _Env(root):
             turn = M._advance_plan("risk", {
                 "risk": "high", "confirmed": False, "inAdvance": False,
+                "declared": {"state": "changed"},
                 "standing": lambda: M.standing_use(ctx, phase, task)})
         rows = _journal_io.read_all(root)
         return root, armed, turn, rows
@@ -24002,6 +24915,106 @@ def _standing_verb_cases(check, M):
           turn[0] == "standing" and len(uses) == 1
           and use.get("taskId") == "P1.1" and bool(digest) and digest in named
           and turn2 == ("decision", None))
+
+
+
+def _standing_across_trees_cases(check, M):
+    """The owner arms the standing approval in one working tree and a drive in
+    another tree of the same repository honours it, writing its use row in its
+    own journal; a revocation in the first tree, a journal that cannot be read,
+    or an arming in an unrelated repository leaves the decision asked."""
+    import _journal_io
+
+    def risky(plan):
+        for task in plan["phases"][0]["tasks"]:
+            if task["id"] == "P1.1":
+                task["risk"] = "high"
+
+    def git(cwd, *args):
+        return subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+             "-C", cwd] + list(args), capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=60).returncode
+
+    def drive_in(root, mpath):
+        phase = _phase_of(mpath)
+        task = _mio.tasks_by_id(_mio.load_manifest(mpath))["P1.1"]
+        ctx = _verb_ctx(root, mpath)
+        with _Env(root):
+            turn = M._advance_plan("risk", {
+                "risk": "high", "confirmed": False, "inAdvance": False,
+                "declared": {"state": "changed"},
+                "standing": lambda: M.standing_use(ctx, phase, task)})
+        return turn, ctx["did"]
+
+    def uses_in(root):
+        return [r for r in _journal_io.read_all(root)
+                if r.get("action") == "risk.standing.used"]
+
+    root_a, mpath_a = _repo("standing-tree-a", task_ids=TASKS[:2])
+    _commit_plan(root_a, mpath_a, risky, "P1.1 is high risk")
+    root_b = root_a + "-tree-b"
+    added = git(root_a, "worktree", "add", "-q", "-b", "drive-side", root_b)
+    mpath_b = os.path.join(root_b, os.path.relpath(mpath_a, root_a))
+    branch_a = subprocess.run(["git", "-C", root_a, "branch", "--show-current"],
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=60).stdout.strip()
+    try:
+        armed = _owner_types(root_a, "#approve-high-risk")
+        arms = [r for r in _journal_io.read_all(root_a)
+                if r.get("action") == "risk.standing.armed"]
+        arms_b = [r for r in _journal_io.read_all(root_b)
+                  if r.get("action") == "risk.standing.armed"]
+        turn, _did = drive_in(root_b, mpath_b)
+        uses_b, uses_a = uses_in(root_b), uses_in(root_a)
+        use = (uses_b[0].get("details") or {}) if len(uses_b) == 1 else {}
+        ref = str(arms[0].get("hash"))[:12] if len(arms) == 1 else "<none>"
+        check("sx2a an approval armed in tree A's journal lets a drive in tree B "
+              "of the same repository through the high-risk step, and B's journal "
+              "holds exactly one use row citing A's arming row and naming A's "
+              "branch, while A's journal holds none: %r"
+              % ((added, armed, turn, use, branch_a),),
+              added == 0 and armed == 0 and arms_b == [] and turn[0] == "standing"
+              and len(uses_b) == 1 and uses_a == []
+              and use.get("reason", "").startswith("standing approval %s armed " % (ref,))
+              and bool(branch_a) and use.get("basis", "").endswith(
+                  "; the arming row is in the journal of tree %s" % (branch_a,)))
+        jdir = os.path.join(root_a, "docs", "audit", "journal")
+        os.chmod(jdir, 0)
+        try:
+            turn_u, did_u = drive_in(root_b, mpath_b)
+        finally:
+            os.chmod(jdir, 0o755)
+        check("sx2b a tree whose journal cannot be read makes the reading not "
+              "armed: the drive in B asks the high-risk decision and says which "
+              "tree's journal it could not read: %r" % ((turn_u, did_u),),
+              os.name != "posix" or (turn_u == ("decision", None) and any(
+                  "standing approval not read" in d and branch_a in d for d in did_u)))
+        # A journal directory chmod'ed to 0 stays readable off POSIX, so the
+        # unreadable-journal drive above may have written a use row there; the
+        # revocation is judged by the rows it adds, not by a fixed total.
+        uses_before = len(uses_in(root_b))
+        time.sleep(1.1)
+        revoked = _owner_types(root_a, "#revoke-high-risk")
+        turn_r, _did_r = drive_in(root_b, mpath_b)
+        uses_after = len(uses_in(root_b))
+        check("sx2c a revocation typed in tree A after the arming stops tree B at "
+              "its next high-risk commit, and writes no further use row: %r"
+              % ((revoked, turn_r, uses_before, uses_after),),
+              revoked == 0 and turn_r == ("decision", None)
+              and uses_before >= 1 and uses_after == uses_before)
+    finally:
+        git(root_a, "worktree", "remove", "--force", root_b)
+        _harness.remove_tree(root_b)
+    root_x, _mpath_x = _repo("standing-unrelated-x", task_ids=TASKS[:2])
+    root_y, mpath_y = _repo("standing-unrelated-y", task_ids=TASKS[:2])
+    _commit_plan(root_y, mpath_y, risky, "P1.1 is high risk")
+    armed_x = _owner_types(root_x, "#approve-high-risk")
+    turn_y, _did_y = drive_in(root_y, mpath_y)
+    check("sx2d THE TWIN: an approval armed in an unrelated repository is never "
+          "honoured - the drive there asks the high-risk decision and writes no "
+          "use row: %r" % ((armed_x, turn_y),),
+          armed_x == 0 and turn_y == ("decision", None) and uses_in(root_y) == [])
 
 
 def _reuse_gate_verb_cases(check, M):
@@ -24185,6 +25198,199 @@ def _step_plan(phase, meta=None):
     return {"meta": dict(meta or {}), "phases": [phase]}
 
 
+# --- the commit verb's answers, built the way the verb builds them -------------
+# A stand-in for `commit-task-work.py` answers only what the verb itself can
+# answer: every answer is `_scoped_commit.answer` plus the fields the verb adds
+# for that state, worded with the verb's own constants and printed by the
+# verb's own `_print`. `tests/test_commit_task_work.py` drives the real verb into
+# each of these states and compares exit code and `--json` keys, so a state the
+# verb cannot reach is not one this table may offer.
+COMMIT_VERB_STATES = ("committed", "landed", "nothing-uncommitted", "refused",
+                      "state-committed", "state-nothing-uncommitted")
+_CV_SHA = "abc1234def5abc1234def5abc1234def5abc1234"
+
+
+def _cv_declared(verb):
+    """The `declared` an answer reached after the read carries."""
+    return verb._scoped_commit.declared_field({
+        "state": "changed", "uncommitted": ["src/f1.txt"], "committed": [],
+        "landedByOthers": [], "ignored": [], "why": ""})
+
+
+def _cv_task_answer(verb, state, sha, why, kind, verdict, attempt, causes):
+    """`(exit code, answer)` of a task commit in `state`, with the fields
+    `commit_work` and the committed branch add after `answer`."""
+    sc = verb._scoped_commit
+    declared = _cv_declared(verb)
+    done = {"nonce": "0123abcd", "carried": True}
+    if state == "nothing-uncommitted":
+        code, answer = verb.E_OK, sc.answer([], quiet=verb.NOTHING_UNCOMMITTED)
+    elif state == "refused":
+        code, answer = verb.E_FAIL, sc.answer(
+            [], declared=declared, refused=why, kind=kind,
+            close_evidence=causes)
+        answer["verdict"] = verdict
+    elif state == "landed":
+        code, answer = verb.E_FAIL, sc.answer(
+            [], declared=declared, committed=True, commit=sha,
+            staged=["src/f1.txt"], refused=why, journalled=True, done=done,
+            kind="committed-refused")
+        answer["verdict"] = None
+        answer["overridden"] = False
+    else:
+        code, answer = verb.E_OK, sc.answer(
+            [], declared=declared, committed=True, commit=sha,
+            staged=["src/f1.txt"], journalled=True, done=done)
+        answer["verdict"] = None
+        answer["overridden"] = False
+        answer["claims"] = ""
+        answer.update(verb.needs_fields(None))
+    answer["attempt"] = attempt
+    answer.setdefault("verdict", None)
+    answer.setdefault("overridden", False)
+    answer.setdefault("bugLinks", [])
+    answer.setdefault("indexRows", [])
+    return code, answer
+
+
+def _commit_verb_answer(state, text=False, sha=_CV_SHA, why="", kind="",
+                        verdict=None, attempt=None, causes=None):
+    """`(code, out, err)` of the commit verb in `state` (`COMMIT_VERB_STATES`):
+    its `--json` object, or its lines with `text`. `sha` is the commit a
+    committing state names; `why`, `kind`, `verdict`, `attempt` and `causes`
+    (the `closeEvidence` list) belong to `refused`, and `why` to `landed`."""
+    if state == "landed" and not why:
+        why = "HEAD moved during the commit"
+    if state not in COMMIT_VERB_STATES:
+        raise ValueError("the commit verb has no state %r; it answers in %r"
+                         % (state, COMMIT_VERB_STATES))
+    verb = _loader.load_script("commit-task-work.py", "ctw_for_drive")
+    sc = verb._scoped_commit
+    if state.startswith("state-"):
+        if state == "state-committed":
+            code, answer = verb.E_OK, sc.answer(
+                [], committed=True, commit=sha, staged=["docs/audit/p.json"],
+                journalled=True, done={"nonce": "0123abcd", "carried": True})
+            answer["indexCarried"] = None
+            answer["indexLeft"] = []
+        else:
+            code, answer = verb.E_OK, sc.answer(
+                [], quiet=verb.STATE_NOTHING_UNCOMMITTED)
+        answer = verb.state_answer(answer)
+    else:
+        code, answer = _cv_task_answer(
+            verb, state, sha, why, kind, verdict, attempt, causes)
+    lines = []
+
+    class _Args(object):
+        as_json = not text
+    verb._print(answer, code, _Args(), lines.append)
+    return code, "\n".join(lines) + ("\n" if text else ""), ""
+
+
+_COMMIT_VERB = "commit-task-work.py"
+
+
+def _int_first_tuples(node):
+    """The tuple literals under `node` whose first element is an int literal:
+    the `(exit code, out, err)` a verb stand-in returns."""
+    return [n for n in ast.walk(node) if isinstance(n, ast.Tuple) and n.elts
+            and isinstance(n.elts[0], ast.Constant)
+            and type(n.elts[0].value) is int]
+
+
+def _names_commit_verb(node):
+    return any(isinstance(n, ast.Constant) and n.value == _COMMIT_VERB
+               for n in ast.walk(node))
+
+
+def literal_commit_stubs(source):
+    """How many places in `source` answer the commit verb with a literal
+    `(code, out, err)` tuple: a `return` of one inside a branch whose test names
+    the verb, or one anywhere under a value of a dict keyed by the verb."""
+    found = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.If) and _names_commit_verb(node.test):
+            for stmt in node.body:
+                found.update(
+                    (r.lineno, r.col_offset) for r in ast.walk(stmt)
+                    if isinstance(r, ast.Return)
+                    and r.value in _int_first_tuples(r.value))
+        if isinstance(node, ast.Dict):
+            for key, value in zip(node.keys, node.values):
+                if key is not None and _names_commit_verb(key):
+                    found.update((t.lineno, t.col_offset)
+                                 for t in _int_first_tuples(value))
+    return len(found)
+
+
+_CV_PLANTS = (
+    ("a returned literal in a branch naming the verb",
+     'def stub(script):\n    if script == "commit-task-work.py":\n'
+     '        return 0, "nothing to commit\\n", ""\n'),
+    ("a literal under a dict key naming the verb",
+     'ANSWERS = {("commit-task-work.py", "plan.json"): (0, "{}", "")}\n'),
+    ("a literal behind a lambda under such a key",
+     'ANSWERS = {"commit-task-work.py": lambda args: (0, "{}", "")}\n'))
+
+
+def _commit_stub_cases(check):
+    """The suite stands in for the commit verb only through
+    `_commit_verb_answer`: no literal answer of it is left, the scan finds each
+    shape of one when it is planted, and finds none in the helper-built twin or
+    in a literal answer of another verb."""
+    with open(os.path.abspath(__file__), "r", encoding="utf-8") as fh:
+        source = fh.read()
+    left = literal_commit_stubs(source)
+    check("cvs1 this suite holds no literal (code, out, err) answer of the "
+          "commit verb: %r" % (left,), left == 0)
+    for n, (label, plant) in enumerate(_CV_PLANTS, 2):
+        got = literal_commit_stubs(source + "\n\n" + plant)
+        check("cvs%d the scan counts %s planted in a copy of the suite's text, "
+              "one more than the suite holds: %r" % (n, label, got), got == 1)
+    twin = ('def stub(script):\n    if script == "commit-task-work.py":\n'
+            '        return _commit_verb_answer("nothing-uncommitted")\n')
+    other = ('def stub(script):\n    if script == "audit-lock.py":\n'
+             '        return 0, "acquired", ""\n')
+    check("cvs5 THE TWIN: a helper-built stub of the commit verb and a literal "
+          "answer of another verb are not counted: %r"
+          % ((literal_commit_stubs(source + "\n\n" + twin),
+              literal_commit_stubs(source + "\n\n" + other)),),
+          literal_commit_stubs(source + "\n\n" + twin) == 0
+          and literal_commit_stubs(source + "\n\n" + other) == 0)
+    kinds = {"refused": "verdict"}
+    built = dict((st, _commit_verb_answer(st, kind=kinds.get(st, "")))
+                 for st in COMMIT_VERB_STATES)
+    texts = dict((st, _commit_verb_answer(st, text=True,
+                                          kind=kinds.get(st, ""))[1])
+                 for st in COMMIT_VERB_STATES)
+    check("cvs6 each state answers as a JSON object whose `committed` and "
+          "`quiet` say what the state is, in the exit code the verb gives it: "
+          "%r" % (dict((k, (v[0], sorted(json.loads(v[1]))[:3]))
+                       for k, v in built.items()),),
+          [built[st][0] for st in COMMIT_VERB_STATES] == [0, 1, 0, 1, 0, 0]
+          and [json.loads(built[st][1])["committed"]
+               for st in COMMIT_VERB_STATES]
+          == [True, True, False, False, True, False]
+          and json.loads(built["nothing-uncommitted"][1])["quiet"]
+          == _loader.load_script(_COMMIT_VERB, "ctw_for_drive").NOTHING_UNCOMMITTED
+          and "declared" not in json.loads(built["nothing-uncommitted"][1])
+          and json.loads(built["committed"][1])["declared"]["state"] == "changed")
+    check("cvs7 the text form is the verb's own lines: a refusal opens with "
+          "REFUSED and the sentence, a commit names its SHA's first twelve "
+          "characters: %r" % (texts,),
+          _commit_verb_answer("refused", text=True, why="x", kind="verdict")[1]
+          .startswith("[commit-task-work] REFUSED: x\n")
+          and texts["committed"].startswith(
+              "[commit-task-work] committed %s\n" % (_CV_SHA[:12],))
+          and not texts["committed"].lstrip().startswith("{"))
+    answered, said = _harness.attempt(_commit_verb_answer, "nothing-to-stage")
+    check("cvs8 a state the verb has no answer for raises instead of answering: "
+          "%r" % (said,),
+          not answered and said.startswith("ValueError")
+          and "nothing-to-stage" in said)
+
+
 def _verb_rig(answers=None):
     """`(run_verb, calls)`: a `run_verb` answering `(script, first argument)`
     or `script` from `answers` - `(code, out, err)`, or a function of the args
@@ -24193,9 +25399,8 @@ def _verb_rig(answers=None):
     stock = {"run-test-gate.py": (0, "[run-test-gate] GATE GREEN: true\n", ""),
              "audit-lookup.py": (0, "written: .claude/state/briefs/P1.1/b.md\n",
                                  ""),
-             "commit-task-work.py": (0, json.dumps({
-                 "committed": True, "commit": "abc1234def5", "refused": ""}),
-                 ""),
+             "commit-task-work.py": lambda args: _commit_verb_answer(
+                 "state-committed" if "--state" in args else "committed"),
              "audit-lock.py": (0, "[audit-lock] acquired phase-P1\n", "")}
     calls = []
 
@@ -24216,7 +25421,8 @@ def _verb_rig(answers=None):
                 fh.write("# Brief for P1.1 (reviewer, mode: task)\n\n"
                          "## The recorded gate run\nNo run is recorded for "
                          "this task (no task.testEvidence).\n")
-        return stock.get(script, (0, "", ""))
+        held = stock.get(script, (0, "", ""))
+        return held(args) if callable(held) else held
     return run_verb, calls
 
 
@@ -31015,7 +32221,8 @@ def _deferred_run_units(check):
 
         # ORDINARY EXIT (the allow twin of dfk1): the run of both suites exits
         # 1 while each is green alone - a real failure in company, not a kill,
-        # so it is still charged to every suite and a finding filed for each.
+        # so it is still charged to every suite, and the output naming no
+        # suite files one finding for the run.
         M, _w = _unit_driver("drive_phase_deferred_exit_one")
         phase = _step_phase([_deferring_task("P1.1", "R-A", [suite]),
                              _deferring_task("P1.2", "R-B", [other]),
@@ -31033,8 +32240,8 @@ def _deferred_run_units(check):
                  for f in json.loads(i or "[]")]
         check("dfk3 the run of all the suites exits 1 (no signal, no timeout) "
               "while each is green alone: still red charged to every suite "
-              "with TOGETHER_RED, never inconclusive, a finding filed for each, "
-              "and deferred-red asked: %r" % ((said, result, asked, filed),),
+              "with TOGETHER_RED, never inconclusive, one finding filed for the "
+              "run its output names no suite of, and deferred-red asked: %r" % ((said, result, asked, filed),),
               "inconclusive" not in said + asked
               and "red: %s, %s" % (other, suite) in said
               and "inconclusive" not in result
@@ -31042,7 +32249,7 @@ def _deferred_run_units(check):
                       and r.get("tail", "").startswith(M.TOGETHER_RED % (1,))
                       for r in (result.get("suites") or {}).values())
               and len(result.get("suites") or {}) == 2
-              and len(filed) == 2
+              and len(filed) == 1
               and asked.startswith("decide deferred-red "))
 
         # TOGETHER CLIP: a reason longer than the tail budget leaves no room
@@ -31067,6 +32274,51 @@ def _deferred_run_units(check):
               and all(r.get("code") == 3
                       and r.get("tail") == M.TOGETHER_RED % (3,)
                       for r in stored.values()))
+
+        # FAN-OUT: five suites red together, each green alone. An output
+        # naming one suite charges that suite alone and files one finding for
+        # it; an output naming none files one finding for the run. Charging
+        # every suite filed five findings for either output.
+        five = ["tests/test_fan_%s.py" % (c,) for c in "abcde"]
+        named = five[1]
+        for key, output in (("dfr21", "FAIL  %s: case grl4 red" % (named,)),
+                            ("dfr22", "FAIL  only in company")):
+            M, _w = _unit_driver("drive_phase_deferred_fan_%s" % (key,))
+            phase = _step_phase(
+                [_deferring_task("P1.%d" % (n + 1,), "R-%d" % (n,), [s])
+                 for n, s in enumerate(five)]
+                + [_step_task("P1.6", status="pending")])
+            calls, ran = _deferred_rig(M, phase, state, lambda c, o=output: (
+                (3, o) if all(s in c for s in five) else (0, "")))
+            _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+            _caught(M.deferred_run, _step_ctx(stateDir=state))
+            stored = ((M.deferred_held(_step_ctx(stateDir=state))
+                       .get("result") or {}).get("suites") or {})
+            _caught(M.drive_phase, _step_ctx(stateDir=state), phase)
+            filed = [f for sc, a, i in calls
+                     if sc == "audit-task.py" and a[:1] == ["finding"]
+                     for f in json.loads(i or "[]")]
+            files = [f.get("file", "") for f in filed]
+            if key == "dfr21":
+                check("dfr21 five suites red together, green alone, the "
+                      "output naming %s: exactly one finding, for that suite "
+                      "alone, and only it charged: %r"
+                      % (named, (files, stored)),
+                      len(filed) == 1
+                      and files[0].split(", ")[0] == named
+                      and not any(s in files[0] for s in five if s != named)
+                      and [s for s in five
+                           if stored.get(s, {}).get("code") != 0] == [named])
+            else:
+                check("dfr22 five suites red together, green alone, the "
+                      "output naming none: exactly one finding, naming the "
+                      "run and every suite of it: %r" % ((filed, stored),),
+                      len(filed) == 1
+                      and files[0].split(", ") == five
+                      and "the run of the deferred suites" in filed[0].get(
+                          "issue", "")
+                      and all(stored.get(s, {}).get("code") == 3
+                              for s in five))
     finally:
         shutil.rmtree(state, ignore_errors=True)
 
@@ -31753,8 +33005,9 @@ def _preflight_units(check):
               ("audit-task.py", ["scope", "P1.1", "audit-plan.json",
                                  "--project-dir", "/nowhere", "--files",
                                  "src/f1.txt,vitest.config.ts"])])
-    calls = _step_rig(M, phase, answers={("commit-task-work.py", "audit-plan.json"):
-                                         (0, json.dumps({"commit": "abc1234"}), "")})
+    calls = _step_rig(M, phase, answers={
+        ("commit-task-work.py", "audit-plan.json"): _commit_verb_answer(
+            "state-committed", sha="abc1234")})
     blocked = _caught(M.apply_answer, _step_ctx(), _step_plan(phase), phase, dict(gap),
                              "block", "the human will widen it by hand")
     check("pf3 block blocks the task through the verb, keeps the record, and "
@@ -34698,7 +35951,8 @@ def _prs_resumed_step(M, root, first_invoked, resumed_session):
         submitted.append((args.slice, text))
         if PRS_SKILL in (json.loads(text).get(M.INVOKED_FIELD) or []):
             return 0, None
-        return M._stopped(ctx_, "the phase return does not name the review skill")
+        return M._stopped(ctx_, "outside-edit",
+                              "the phase return does not name the review skill")
     M.submit = judging
     setting = M.writer_setting(ctx["config"])[0]
     first = _runs_of(ctx["project"], M.phase_review_session_dispatch(
@@ -34784,7 +36038,7 @@ def _phase_review_refused_units(check, M):
 
         def refusing(ctx_, manifest, args, cmd, text):
             submitted.append((args.slice, text))
-            return M._stopped(ctx_, refusal)
+            return M._stopped(ctx_, "environment", refusal)
         M.submit = refusing
         setting = M.writer_setting(ctx["config"])[0]
         first = _runs_of(ctx["project"], M.phase_review_session_dispatch(ctx, phase, head,
@@ -36138,44 +37392,40 @@ def _timing_close_cases(check):
           and (excess <= 0 or ("resolution" in summary["windowBasis"]
                                and summary["windowMs"] == summary["attributedMs"])))
 
-    # (b) THE NO-CHANGE ANSWER: the commit finds nothing to commit, the drive
-    # asks, and the answer closes the task through `done --no-change`. On the
-    # Agent route nothing writes the task between the hand-outs and the close,
-    # so every stage queued rides the close or is lost.
-    # HEAD already holds the bytes the executor writes, so its edit changes
-    # nothing and the gate's verdict is of a tree the close finds clean; the
-    # commit step answers as the writer path's verb does over such a tree.
+    # (b) THE NO-CHANGE CLOSE: HEAD already holds the bytes the executor
+    # writes, so the declared work carries no change since the start, and the
+    # clean review closes it `--no-change` before any commit is asked - the
+    # real commit verb, never run. On the Agent route nothing writes the task
+    # between the hand-outs and the close, so every stage queued rides the
+    # close or is lost.
     root_n, mpath_n = _repo("tm-nochange", task_ids=TASKS[:1])
     _edit(root_n, "P1.1", "changed by P1.1\n")
     _harness.git(root_n, "commit", "-qam", "the work, already there")
     _to_close(M, root_n, mpath_n, duration=1200)
     real = M.run_verb
+    verbs_n = []
 
-    def no_commit(ctx, name, args, *rest, **kw):
-        if name == "commit-task-work.py":
-            return 0, "nothing to commit\n", ""
+    def watched(ctx, name, args, *rest, **kw):
+        verbs_n.append(name)
         return real(ctx, name, args, *rest, **kw)
-    # The verb answers the same way on the call that answers: the decision is
-    # computed again there, from the verb's answer.
-    M.run_verb = no_commit
+    M.run_verb = watched
     try:
         code_a, text_a = _next_text(M, root_n, mpath_n)
-        code_b, text_b = _next(M, root_n, mpath_n, "--answer", "no-change",
-                               "--reason", "the work was already there")
     finally:
         M.run_verb = real
+    code_b, text_b = None, ""
     task_n = _tm_task(mpath_n)
     # The gate recorder's own stages are in the shard beside the queued ones,
     # written by the run itself; the drive's are every other.
     drive_n = [s for s in _tm_stages(mpath_n)
                if "(run-test-gate --record)" not in str(s.get("basis"))]
-    check("tm11 a task closed by the no-change answer carries every stage queued "
+    check("tm11 a task the drive closes no-change carries every stage queued "
           "for it - the writer's and the reviewer's among them - once each, and "
           "the drive's state keeps no queue for it: %r"
           % ((code_a, text_a[-400:], code_b, text_b[-300:],
               task_n.get("status"), task_n.get("timing"), _drive_state(root_n)),),
-          instruction(text_a) == ("decide", "no-change", None)
-          and code_b == 0 and task_n.get("status") == "done"
+          "commit-task-work.py" not in verbs_n
+          and code_a == 0 and task_n.get("status") == "done"
           and not task_n.get("commit")
           and set(s.get("kind") for s in drive_n) >= {"writer", "reviewer"}
           and len(drive_n) == len(set(
@@ -36433,16 +37683,20 @@ def _commit_calls(calls):
 
 
 _LC_SHA = "abc1234def5abc1234def5abc1234def5abc1234"
-_LC_OK = (0, json.dumps({"committed": True, "commit": _LC_SHA, "refused": ""}), "")
-_LC_LANDED = (1, json.dumps({"committed": True, "commit": _LC_SHA,
-                             "refused": "HEAD moved during the commit"}), "")
+def _lc_ok():
+    return _commit_verb_answer("committed", sha=_LC_SHA)
+
+
+def _lc_landed():
+    return _commit_verb_answer("landed", sha=_LC_SHA)
 
 
 def _lc_drive(M, phase, reply, own):
     """A step rig whose task commit answers `reply` to every `--json` ask and
     whose `own_commit` names `own`; the commit asks are counted by the rig."""
     calls = _step_rig(M, phase, answers={"commit-task-work.py": lambda args: (
-        (0, '{"commit": null}', "") if "--state" in args else reply())})
+        _commit_verb_answer("state-nothing-uncommitted") if "--state" in args
+        else reply())})
     M.own_commit = lambda ctx, task: own
     return calls
 
@@ -36459,7 +37713,7 @@ def _landed_commit_cases(check):
         return
     task_u = _step_task()
     phase = _step_phase([task_u], key="phase")
-    calls = _lc_drive(M, phase, lambda: _LC_LANDED, _LC_SHA)
+    calls = _lc_drive(M, phase, _lc_landed, _LC_SHA)
     ctx = _step_ctx()
     sha, stop = M.executor_commit(ctx, task_u)
     check("ldc1 a commit answer with committed true, a SHA and a refusal (HEAD "
@@ -36469,7 +37723,7 @@ def _landed_commit_cases(check):
           sha == _LC_SHA and stop is None
           and any("HEAD moved during the commit" in d for d in ctx["did"])
           and len(_commit_calls(calls)) == 1)
-    calls = _lc_drive(M, phase, lambda: _LC_LANDED, None)
+    calls = _lc_drive(M, phase, _lc_landed, None)
     ctx = _step_ctx()
     sha_n, stop_n = M.executor_commit(ctx, task_u)
     text = _text_of(stop_n)
@@ -36498,9 +37752,9 @@ def _landed_commit_cases(check):
           and _scripts(calls)[-1] == ("audit-task.py", "done")
           and [a for s, a, _i in calls if s == "audit-task.py"
                and a[:1] == ["done"] and _LC_SHA in a])
-    refusal = (1, json.dumps({"committed": False, "refused": "undeclared",
-                              "attempt": {"during": ["x.txt"]}}), "")
-    replies = [refusal, _LC_OK]
+    refusal = _commit_verb_answer("refused", why="undeclared", kind="attempt",
+                                  attempt={"during": ["x.txt"]})
+    replies = [refusal, _lc_ok()]
     calls = _lc_drive(M, phase, lambda: replies.pop(0), None)
     M.undeclared_split = lambda answer: ((["x.txt"], []) if not (answer or {})
                                         .get("committed") else ([], []))
@@ -36515,6 +37769,217 @@ def _landed_commit_cases(check):
           sha_w == _LC_SHA[:12] and stop_w is None and len(settled) == 1
           and len(_commit_calls(calls)) == 2
           and all("--json" in a for a in _commit_calls(calls)))
+    _refusal_landed_cases(check)
+    _refusal_restored_twin_cases(check)
+
+
+_LR_WHY = "the commit is refused over the attempt. A second sentence follows"
+
+
+def _lr_refuse():
+    return _commit_verb_answer("refused", why=_LR_WHY, kind="attempt")
+
+
+def _lr_refused_start(label, answers=None, refusal=_lr_refuse):
+    """A fresh driver whose task's start holds a commit refusal, recorded by
+    one refused executor commit while no commit of the attempt is found;
+    `(M, phase, task, calls, ctx)`, or `(None, why)` when it does not load."""
+    M, why = _unit_driver(label)
+    if M is None:
+        return None, why
+    task_u = _step_task()
+    phase = _step_phase([task_u], key="phase")
+    said = {"commit-task-work.py": lambda args: (
+        _commit_verb_answer("state-nothing-uncommitted") if "--state" in args
+        else refusal())}
+    said.update(answers or {})
+    calls = _step_rig(M, phase, answers=said)
+    M.own_commit = lambda ctx, task: None
+    # The refusal's words as a clone keeps them off the plan.
+    kept = {}
+    M.keep_words = lambda ctx, task, kind, words: kept.update(
+        {kind: words}) or None
+    M.kept_words = lambda ctx, task, kind, digest: (kept.get(kind), "unkept")
+    ctx = _step_ctx()
+    _sha, stop = M.executor_commit(ctx, task_u)
+    if not _text_of(stop).startswith("decide commit-refused P1.1"):
+        return None, "the refusal was not recorded: %r" % (stop,)
+    return M, phase, task_u, calls, ctx
+
+
+def _cut_commit_run():
+    """A commit run killed at the drive's bound: the verb's exit and stderr,
+    with its stdout - the JSON answer - cut off."""
+    code, _out, err = _commit_verb_answer("refused", why="killed at the bound",
+                                          kind="attempt")
+    return code, "", err
+
+
+def _done_calls(calls):
+    return [a for s, a, _i in calls if s == "audit-task.py" and a[:1] == ["done"]]
+
+
+def _refusal_landed_cases(check):
+    """A commit refusal is never offered over this attempt's commit once it has
+    landed: the refusal recomputed on a later step, and one decided over a run
+    that printed no answer, close on that commit, the refusal's first sentence
+    a did-line. A refusal with no landed commit is the same decision as
+    before, and a close the verdict binding refuses raises it again."""
+    got = _lr_refused_start("drive_phase_lr1")
+    if got[0] is None:
+        check("rlc1 the refused start is set up", False, got[1])
+        return
+    M, phase, task_u, calls, ctx = got
+    asks = len(_commit_calls(calls))
+    M.own_commit = lambda ctx, task: _LC_SHA
+    ctx2 = dict(ctx, did=[])
+    closed = _caught(M.close_task, ctx2, phase, task_u)
+    did = " | ".join(ctx2["did"])
+    check("rlc1 a start holding a commit refusal, after which this attempt's "
+          "commit lands, is closed on that commit by the next step - no "
+          "commit-refused, no commit asked again, the refusal's first "
+          "sentence a did-line: %r" % ((closed, _done_calls(calls), did),),
+          closed is None
+          and [_LC_SHA in a for a in _done_calls(calls)] == [True]
+          and len(_commit_calls(calls)) == asks
+          and did.count("%s of this attempt landed over the refusal: [commit-task-"
+                        "work] REFUSED: the commit is refused over the attempt" % (_LC_SHA[:12],)) == 1
+          and "A second sentence follows" not in did)
+    got = _lr_refused_start("drive_phase_lr1t")
+    if got[0] is None:
+        check("rlc1t the refused start is set up", False, got[1])
+        return
+    M, phase, task_u, calls, ctx = got
+    asks = len(_commit_calls(calls))
+    again = _caught(M.close_task, dict(ctx, did=[]), phase, task_u)
+    check("rlc1t THE TWIN: a stored refusal with no landed commit is the same "
+          "commit-refused decision, its words printed, with no close and no "
+          "commit asked: %r" % ((_text_of(again)[:300], _done_calls(calls)),),
+          _text_of(again).startswith("decide commit-refused P1.1")
+          and "the commit is refused over the attempt" in _text_of(again)
+          and _done_calls(calls) == [] and len(_commit_calls(calls)) == asks)
+    M, why = _unit_driver("drive_phase_lr2")
+    if M is None:
+        check("rlc2 the driver loads", False, why)
+        return
+    task_u = _step_task()
+    phase = _step_phase([task_u], key="phase")
+    calls = _step_rig(M, phase, answers={"commit-task-work.py": lambda args: (
+        _cut_commit_run())})
+    # The commit lands while the run is being weighed: absent at the first
+    # ask, present at the next.
+    seen = []
+    M.own_commit = lambda ctx, task: seen.append(1) or (
+        _LC_SHA if len(seen) > 1 else None)
+    ctx = _step_ctx()
+    sha, stop = M.executor_commit(ctx, task_u)
+    check("rlc2 a commit step whose run printed no readable answer, its commit "
+          "landed by the time the refusal is decided, closes on that commit - "
+          "no commit-refused, the refusal spent: %r" % ((sha, stop),),
+          sha == _LC_SHA and stop is None
+          and M.refused_commit(ctx, task_u) == (None, None))
+    refused_done = (1, "[audit-task] REFUSED: P1.1 cannot close over its newest "
+                    "gate verdict - the recorded gate is red. Nothing written.\n"
+                    "    or pass --override-verdict \"<why this closes over "
+                    "it>\"\n", "")
+    gate_red = {"state": "refused", "sentence": "the recorded gate is red",
+                "row": None, "notes": []}
+
+    def over_verdict():
+        return _commit_verb_answer("refused", why="the recorded gate is red",
+                                   kind="verdict", verdict=gate_red)
+
+    def done(args):
+        # `done --commit` refuses the verdict that does not hold unless the
+        # close carries its own override.
+        return ((0, "[audit-task] P1.1 done\n", "") if any(
+            a.startswith("--override-verdict=") for a in args) else refused_done)
+    got = _lr_refused_start("drive_phase_lr3", {("audit-task.py", "done"): done},
+                            over_verdict)
+    if got[0] is None:
+        check("rlc3 the refused start is set up", False, got[1])
+        return
+    M, phase, task_u, calls, ctx = got
+    M.own_commit = lambda ctx, task: _LC_SHA
+    ctx3 = dict(ctx, did=[])
+    said = _caught(M.close_task, ctx3, phase, task_u)
+    M.own_commit = lambda ctx, task: None
+    held = M.refused_commit(ctx3, task_u)
+    check("rlc3 a commit landed by hand over a refused verdict, whose close "
+          "`done --commit`'s verdict binding refuses, raises commit-refused "
+          "again with the task not closed, and the refusal stays recorded: %r"
+          % ((_text_of(said)[:300], ctx3["did"], held),),
+          _text_of(said).startswith("decide commit-refused P1.1")
+          and not any(d.startswith(M.CLOSED) for d in ctx3["did"])
+          and _text_of(held[1]).startswith("decide commit-refused P1.1"))
+    M.own_commit = lambda ctx, task: _LC_SHA
+    pending = _computed(M)
+    manifest, phase_now = M.load_phase(ctx3)
+    answered = _caught(M.apply_answer, ctx3, manifest, phase_now, pending,
+                       "override", "reviewed by hand")
+    ctx4 = dict(ctx3, did=[])
+    closed = _caught(M.close_task, ctx4, phase, task_u)
+    carried = [a for a in _done_calls(calls)
+               if "--override-verdict=reviewed by hand" in a]
+    check("rlc4 `override` answered on that restored decision closes the task "
+          "on the landed commit, the human's reason carried to `done` as its "
+          "own --override-verdict: %r"
+          % ((answered, _text_of(closed)[:300], _done_calls(calls)[-1:],
+              ctx4["did"]),),
+          "override" not in M._decide.withheld(pending)
+          and pending.get("verdict") is True
+          and answered is None and closed is None
+          and len(carried) == 1 and _LC_SHA in carried[0]
+          and any(d.startswith(M.CLOSED) for d in ctx4["did"]))
+
+
+def _refusal_restored_twin_cases(check):
+    """A landed commit whose close is refused for a reason other than the
+    verdict check keeps the close's own stop, and the verdict check's words
+    are the ones `audit-task.py done` carries."""
+    with open(os.path.join(_output.SCRIPTS_DIR, "manifest", "audit-task.py"),
+              encoding="utf-8") as fh:
+        verb_source = fh.read()
+    M, why = _unit_driver("drive_phase_rlc5")
+    if M is None:
+        check("rlc5 the driver loads", False, why)
+        return
+    check("rlc5 the words the drive reads a verdict refusal by are the words "
+          "`done` refuses a close with: %r" % (M.VERDICT_CLOSE_REFUSED,),
+          verb_source.count("cannot close over its newest gate verdict") == 1
+          and M.VERDICT_CLOSE_REFUSED
+          == "cannot close over its newest gate verdict")
+    # Each of these is a close refused for something other than the verdict
+    # check; one is the index lock, which the verb answers with exit 3.
+    others = (
+        ("index lock", (3, "[audit-task] REFUSED: the plan's index lock is "
+                        "held by another run\n", "")),
+        ("missing return", (1, "[audit-task] REFUSED: P1.1 has no filed "
+                            "return to close from. Nothing written.\n", "")),
+    )
+    for n, (name, refused_done) in enumerate(others):
+        got = _lr_refused_start("drive_phase_rlc6%d" % (n,),
+                                {("audit-task.py", "done"):
+                                 lambda args, r=refused_done: r})
+        if got[0] is None:
+            check("rlc6 the refused start is set up (%s)" % (name,), False,
+                  got[1])
+            return
+        M, phase, task_u, calls, ctx = got
+        M.own_commit = lambda ctx, task: _LC_SHA
+        ctx6 = dict(ctx, did=[])
+        said = _caught(M.close_task, ctx6, phase, task_u)
+        words = _text_of(said)
+        check("rlc6 THE TWIN (%s): a commit landed over the refusal whose close "
+              "is refused for a reason other than the verdict check keeps the "
+              "close's own stop - not commit-refused, the verb's words in it, "
+              "the refusal not asked again, and the task not closed: %r"
+              % (name, (words[:300], ctx6["did"])),
+              isinstance(said, tuple) and said[0] == M.E_STOPPED
+              and not words.startswith("decide commit-refused")
+              and refused_done[1].strip().split("] ", 1)[1] in words
+              and not any("closing on" in d for d in ctx6["did"])
+              and not any(d.startswith(M.CLOSED) for d in ctx6["did"]))
 
 
 def _commit_refused_cases(check):
@@ -36522,21 +37987,25 @@ def _commit_refused_cases(check):
     drive never asks the same commit again without an answer, and each answer
     does what it says - rerun asks once more, override carries the human's
     reason to the commit verb, block stops the task."""
-    refusal = ("[commit-task-work] REFUSED: the recorded gate is red\n"
-               "  `--override-verdict <reason>` commits anyway\n")
-    ok = (0, "[commit-task-work] committed abc1234def5\n", "")
+    gate_red = {"state": "refused", "sentence": "the recorded gate is red",
+                "row": None, "notes": []}
+    refusal = _commit_verb_answer(
+        "refused", text=True, kind="verdict", verdict=gate_red,
+        why="the recorded gate is red\n  `--override-verdict <reason>` commits "
+            "anyway")
+    ok = _commit_verb_answer("committed", text=True)
     task_u = _step_task()
     phase = _step_phase([task_u], key="phase")
     # The verb's `--json` answer to the same refusal, which says WHICH check
     # refused: the verdict check carries the verdict it refused over, every
     # earlier check carries none.
-    def reply(verdict, attempt=None, why="the recorded gate is red"):
-        return (1, json.dumps({"committed": False, "refused": why,
-                               "verdict": verdict, "attempt": attempt}), "")
+    def reply(verdict, attempt=None, why="the recorded gate is red",
+              kind="verdict", causes=None):
+        return _commit_verb_answer("refused", why=why, kind=kind,
+                                   verdict=verdict, attempt=attempt,
+                                   causes=causes)
 
-    gate_red = {"state": "refused", "sentence": "the recorded gate is red",
-                "row": None, "notes": []}
-    mode = {"now": (1, refusal, ""), "json": reply(gate_red)}
+    mode = {"now": refusal, "json": reply(gate_red)}
 
     def drive(label, writer=False):
         M, why = _unit_driver(label)
@@ -36547,13 +38016,14 @@ def _commit_refused_cases(check):
         # The record commit a block makes (`--state`) is not the task's.
         calls = _step_rig(M, phase, answers={
             "commit-task-work.py": lambda args: (
-                (0, '{"commit": null}', "") if "--state" in args
-                else _LC_OK if mode["now"][0] == 0 else mode["json"])})
+                _commit_verb_answer("state-nothing-uncommitted")
+                if "--state" in args
+                else _lc_ok() if mode["now"][0] == 0 else mode["json"])})
         if writer:
             M.recorded_session = lambda task_: "s-writer"
         return M, calls, None
 
-    mode["now"] = (1, refusal, "")
+    mode["now"] = refusal
     M, calls, why = drive("drive_phase_commit_refused")
     if M is None:
         check("cf1 the driver loads", False, why)
@@ -36622,7 +38092,7 @@ def _commit_refused_cases(check):
           "task is then closed on the commit it made: %r"
           % ((stop, redone, len(ran), [a for a in ran[1:]],
               _scripts(calls)[-2:]),),
-          stop is None and M.refused_commit(ctx, task_u) is None
+          stop is None and M.refused_commit(ctx, task_u) == (None, None)
           and redone is None
           and len(ran) == 2
           and not [a for a in ran[1] if a.startswith("--override-verdict")]
@@ -36630,7 +38100,7 @@ def _commit_refused_cases(check):
 
     # override: the reason reaches the commit verb as --override-verdict, which
     # is what becomes the Audit-Override trailer.
-    mode["now"] = (1, refusal, "")
+    mode["now"] = refusal
     M, calls, _w = drive("drive_phase_commit_override")
     ctx = _step_ctx()
     _caught(M.close_task, ctx, phase, task_u)
@@ -36659,7 +38129,7 @@ def _commit_refused_cases(check):
     mutant.commit_args = lambda ctx_, task_, override=None: [
         ctx_["manifest"], task_["id"], "--project", ctx_["project"],
         "--subject", str(task_.get("title") or task_["id"])]
-    mode["now"] = (1, refusal, "")
+    mode["now"] = refusal
     ctx_m = _step_ctx()
     _caught(mutant.close_task, ctx_m, phase, task_u)
     pending_m = _computed(mutant)
@@ -36675,11 +38145,11 @@ def _commit_refused_cases(check):
           len(ran_m) == 2
           and not [a for a in ran_m[1] if a.startswith("--override-verdict")])
 
-    # AN OVERRIDE IS SPENT BY THE ASK IT ANSWERED: the close after it re-files
+    # AN OVERRIDE IS SPENT BY THE ASK IT ANSWERED: the step after it re-files
     # the writer's claim first, and when that asks claim-unbound-writer
     # instead, the resume has the writer answer again over code the human
     # never saw - so the commit a later close asks carries no override.
-    mode["now"] = (1, refusal, "")
+    mode["now"] = refusal
     M, calls, _w = drive("drive_phase_commit_override_unbound")
     ctx = _step_ctx()
     _caught(M.close_task, ctx, phase, task_u)
@@ -36690,13 +38160,15 @@ def _commit_refused_cases(check):
             "the red is the base's own")
     unbound = [(M.E_OK, "decide claim-unbound-writer P1.1: the writer answers "
                 "again")]
-    M.refile_moved_claim = lambda ctx_, task_: unbound.pop() if unbound else None
-    asked = _caught(M.close_task, ctx, phase, task_u)
+    M.relock_integrated = lambda ctx_, task_: None
+    M.rebind_owed = lambda ctx_, task_, tree_, act_, **kw: (
+        unbound.pop() if unbound else None)
+    asked = _caught(M.rebind_moved_step, ctx, task_u)
     spent = _fr.start_mark(M.plan_task(ctx, task_u), M.COMMIT_OVERRIDE)
     _caught(M.close_task, ctx, phase, task_u)
     ran = _commit_calls(calls)
     check("cf5u an override answered for a refused commit is not applied to a "
-          "later commit after a claim-unbound-writer resume: the close the "
+          "later commit after a claim-unbound-writer resume: the step the "
           "answer reaches stops at the re-filing's decision with no commit "
           "asked, the override is spent on that start, and the commit the next "
           "close asks holds no --override-verdict: %r"
@@ -36706,7 +38178,7 @@ def _commit_refused_cases(check):
           and not [a for a in ran[1] if a.startswith("--override-verdict")])
 
     # block: the task is stopped with the human's reason, nothing is committed.
-    mode["now"] = (1, refusal, "")
+    mode["now"] = refusal
     M, calls, _w = drive("drive_phase_commit_block")
     ctx = _step_ctx()
     _caught(M.close_task, ctx, phase, task_u)
@@ -36727,7 +38199,7 @@ def _commit_refused_cases(check):
 
     # THE WRITER'S ROUTE refuses the same way: a refusal that is not paths to
     # set aside is the decision too, and one close asks no commit twice.
-    mode["now"] = (1, refusal, "")
+    mode["now"] = refusal
     M, calls, _w = drive("drive_phase_commit_writer", writer=True)
     ctx = _step_ctx()
     said = _caught(M.close_task, ctx, phase, task_u)
@@ -36763,12 +38235,13 @@ def _commit_refused_cases(check):
     undeclared = {"during": ["docs/other.md"], "cleanAtStart": ["docs/other.md"]}
     earlier = [("cf9 an undeclared path (the attempt check)",
                 reply(None, undeclared, "docs/other.md changed during the "
-                     "attempt and no task declares it"), False),
+                     "attempt and no task declares it", kind="attempt"), False),
                ("cf9b a close without evidence (the close-evidence check)",
-                reply(None, None, "P1.1 changed none of the files it declares"),
+                reply(None, None, "P1.1 changed none of the files it declares",
+                      kind="close-evidence", causes=["records-only"]),
                 True)]
     for label, answer_json, writer in earlier:
-        mode["now"], mode["json"] = (1, refusal, ""), answer_json
+        mode["now"], mode["json"] = refusal, answer_json
         M, calls, _w = drive("drive_phase_commit_earlier_%s" % (label.split()[0],),
                              writer=writer)
         ctx = _step_ctx()
@@ -36780,24 +38253,27 @@ def _commit_refused_cases(check):
         kept_e = [_caught(M.answer_refusal, ctx, pending_e, a, "r")
                   for a in ("rerun", "block")]
         check("%s: the refusal came before the verdict check, so the decision "
-              "offers rerun and block and not override - the answer line and "
+              "offers block alone, as its kind is one no answer clears - the answer line and "
               "the reason line name no override, and --answer override is "
-              "refused whatever the reason - while rerun and block stay "
-              "answerable: %r" % (label, (text_e[-200:], refused_e, kept_e)),
+              "refused whatever the reason, as is rerun, naming the kind - "
+              "while block stays answerable: %r"
+              % (label, (text_e[-200:], refused_e, kept_e)),
               isinstance(said_e, dict)
               and text_e.startswith("decide commit-refused P1.1")
-              and "--answer rerun|block" in text_e
+              and "--answer block" in text_e
               and "override" not in text_e.split("--answer", 1)[1]
               and pending_e.get("decision") == "commit-refused"
               and not pending_e.get("verdict")
               and isinstance(refused_e, str) and "override" in refused_e
-              and kept_e == [None, None]
+              and isinstance(kept_e[0], str)
+              and "kind %r" % (pending_e.get("refusalKind"),) in kept_e[0]
+              and kept_e[1] is None
               and len(_commit_calls(calls)) == 1)
 
     # THE OTHER DIRECTION: a guard that withheld override everywhere would pass
     # the two cases above. The verdict check's refusal carries the verdict, and
     # there override is offered and a reason is taken.
-    mode["now"], mode["json"] = (1, refusal, ""), reply(gate_red)
+    mode["now"], mode["json"] = refusal, reply(gate_red)
     M, calls, _w = drive("drive_phase_commit_verdict")
     ctx = _step_ctx()
     said_v = _caught(M.close_task, ctx, phase, task_u)
@@ -36816,7 +38292,7 @@ def _commit_refused_cases(check):
 
     # A reason starting with a dash is a value, never a flag: one argument.
     dashed = "-the red is the base's own"
-    mode["now"], mode["json"] = (1, refusal, ""), reply(gate_red)
+    mode["now"], mode["json"] = refusal, reply(gate_red)
     M, calls, _w = drive("drive_phase_commit_dashed")
     ctx = _step_ctx()
     _caught(M.close_task, ctx, phase, task_u)
@@ -36836,6 +38312,7 @@ def _commit_refused_cases(check):
           and ("--override-verdict=" + dashed) in ran_d[1]
           and dashed not in ran_d[1])
     _refusal_off_plan_cases(check)
+    _refusal_kind_route_cases(check)
 
 
 # A refusal's words name what the verb saw: an untracked file's name, a commit
@@ -36860,17 +38337,120 @@ def _rk_names(text):
     return [w for w in (_RK_PATH, "untracked-notes", _RK_HOOK) if w in plain]
 
 
+def _refusal_kind_route_cases(check):
+    """A commit refusal offers the answers its kind can be cleared by: a hook
+    refusal is the writer's, so `resume` sends its words to the writer session
+    and `rerun` is withheld; a foreign-staged refusal is asked again only once
+    the index or the declared files changed; a verdict refusal keeps `rerun`
+    and `override`."""
+    hook_words = "pre-commit hook refused: trailing whitespace in src/a.py"
+    root = os.path.realpath(_harness.fixture_root("drive-refusal-kind-"))
+    _harness.git(root, "init", "-q")
+    try:
+        M, why = _unit_driver("drive_phase_refusal_kind")
+        if M is None:
+            check("rkr1 the driver loads", False, why)
+            return
+
+        def refused(kind, words, verdict=False):
+            task_u = _step_task()
+            phase = _step_phase([task_u], key="phase")
+            held = {"state": "refused"} if verdict else None
+            answer = _commit_verb_answer("refused", why=words, kind=kind,
+                                         verdict=held)
+            text = _commit_verb_answer("refused", text=True, why=words,
+                                       kind=kind, verdict=held)
+            _step_rig(M, phase, answers={"commit-task-work.py": lambda args: (
+                answer if "--json" in args else text)})
+            ctx = _step_ctx(gitRoot=root, project=root)
+            M.recorded_session = lambda task: "sess-1"
+            said = _text_of(_caught(M.close_task, ctx, phase, task_u))
+            return ctx, phase, task_u, said, dict(_computed(M))
+
+        ctx, phase, task_u, said, pending = refused("hook", hook_words)
+        sent = []
+        M.spend_run = lambda ctx, task: None
+        M.resume_writer = lambda ctx, task, pend, tree=None: sent.append(
+            M.resume_prompt(pend.get("failing") or [], pend.get("prompt"))) or None
+        manifest = M.load_phase(ctx)[0]
+        resumed = M.apply_answer(ctx, manifest, phase, pending, "resume", "")
+        check("rkr1 a hook refusal offers resume and withholds rerun, and "
+              "--answer resume sends the hook's words to the writer session: %r"
+              % ((said[:400], pending.get("refusalKind"), resumed, sent),),
+              pending.get("refusalKind") == "hook"
+              and M._decide.withheld(pending) == ("rerun", "override", "reindex")
+              and "--answer resume|block" in said
+              and len(sent) == 1 and sent[0].count(hook_words) == 1
+              and resumed is None)
+
+        staged_words = "the git index holds src/other.py, which no task declares"
+        ctx, phase, task_u, said, pending = refused("foreign-staged", staged_words)
+        manifest = M.load_phase(ctx)[0]
+        M.ask_rerun = lambda ctx, task: None
+        same = _text_of(M.apply_answer(ctx, manifest, phase, pending, "rerun", ""))
+        with open(os.path.join(root, "other.py"), "w", encoding="utf-8") as fh:
+            fh.write("x = 1\n")
+        _harness.git(root, "add", "other.py")
+        changed = M.apply_answer(ctx, manifest, phase, pending, "rerun", "")
+        check("rkr2 a foreign-staged refusal answered rerun over an unchanged "
+              "index is refused naming what must change, and accepted once the "
+              "index changed: %r" % ((said[:300], pending.get("inputs"), same,
+                                      changed),),
+              "--answer rerun|block" in said and bool(pending.get("inputs"))
+              and "unchanged since the refusal" in same
+              and "'foreign-staged'" in same
+              and changed is None)
+
+        # A refusal over a commit that landed keeps `rerun`, which closes on
+        # that commit, whatever its kind, and the inputs digest does not hold
+        # it; the twin, the same kind with no commit, is offered block alone.
+        landed_words = "the commit was made and the journal row is missing"
+        ctx, phase, task_u, said, pending = refused("committed-refused",
+                                                    landed_words)
+        manifest = M.load_phase(ctx)[0]
+        twin = dict(pending)
+        landed = dict(pending, landed="abc123def456", landedWhy="not confirmed")
+        on_landed = M.answer_refusal(ctx, landed, "rerun", "")
+        on_twin = M.answer_refusal(ctx, twin, "rerun", "")
+        block_twin = M.answer_refusal(ctx, twin, "block", "r")
+        changed = dict(pending, refusalKind="head-moved",
+                       inputs=M.rerun_inputs_digest(ctx, task_u),
+                       landed="abc123def456", landedWhy="not confirmed")
+        closed_on = M.apply_answer(ctx, manifest, phase, changed, "rerun", "")
+        check("rkr4 a committed-refused refusal carrying landed accepts rerun, "
+              "and a landed head-moved one is not held by an unchanged inputs "
+              "digest, while the twin with no landed is offered block alone: %r"
+              % ((said[:200], on_landed, on_twin, block_twin, closed_on),),
+              pending.get("refusalKind") == "committed-refused"
+              and "--answer block" in said
+              and on_landed is None and block_twin is None
+              and isinstance(on_twin, str) and "'committed-refused'" in on_twin
+              and closed_on is None)
+
+        ctx, phase, task_u, said, pending = refused(
+            "verdict", "the gate verdict refuses", verdict=True)
+        check("rkr3 THE TWIN: a verdict refusal still offers rerun and override, "
+              "and no resume: %r" % ((said[:300], M._decide.withheld(pending)),),
+              M._decide.withheld(pending) == ("resume", "reindex")
+              and "--answer rerun|override|block" in said)
+    finally:
+        _harness.remove_tree(root)
+
+
 def _refusal_off_plan_cases(check):
     """What the plan keeps of a refused commit is what the decision needs - the
     exit code, the run it refused over, whether it is the verdict's refusal and
     a digest of the words - and never the words: those are printed from the
     verb's live output, and on a later `next` from a record this clone keeps
     outside the plan, or said to be held nowhere."""
-    refusal = ("[commit-task-work] REFUSED: %s changed during the attempt and "
-               "no task declares it\n%s\n" % (_RK_PATH, _RK_HOOK))
-    answer = (1, json.dumps({"committed": False, "refused": (
-        "%s changed during the attempt and no task declares it\n%s"
-        % (_RK_PATH, _RK_HOOK)), "verdict": None, "attempt": None}), "")
+    words = ("%s changed during the attempt and no task declares it\n%s"
+             % (_RK_PATH, _RK_HOOK))
+    held_attempt = {"during": [_RK_PATH], "declaredPredates": [], "mixed": [],
+                    "cleanAtStart": []}
+    answer = _commit_verb_answer("refused", why=words, kind="attempt",
+                                 attempt=held_attempt)
+    refusal = _commit_verb_answer("refused", text=True, why=words,
+                                  kind="attempt", attempt=held_attempt)
     root = os.path.realpath(_harness.fixture_root("drive-refusal-words-"))
     _harness.git(root, "init", "-q")
     try:
@@ -36881,7 +38461,7 @@ def _refusal_off_plan_cases(check):
         task_u = _step_task()
         phase = _step_phase([task_u], key="phase")
         calls = _step_rig(M, phase, answers={"commit-task-work.py": lambda args: (
-            answer if "--json" in args else (1, refusal, ""))})
+            answer if "--json" in args else refusal)})
         ctx = _step_ctx(gitRoot=root)
         said = _caught(M.close_task, ctx, phase, task_u)
         held = _fr.start_mark(task_u, M.COMMIT_REFUSAL) or {}
@@ -37851,8 +39431,8 @@ def _lm_drive(M, label, lose, last="triage-again", refusals=None,
     refusals the task's notes record once the last call ran: a commit asked
     again records another, with the same print as a refusal read back. With
     `undo` the writer's edit to the task's declared file is undone before the
-    confirm, so the commit after it carries no change the task declares and
-    is refused."""
+    confirm, so the declared work carries no change and the close is the
+    no-change decision, asked before any commit."""
     root, mpath = _repo("lm-" + label, task_ids=TASKS[:1], per_task="always")
     with open(os.path.join(root, "notes.txt"), "w", encoding="utf-8") as fh:
         fh.write("v0\n")
@@ -37946,26 +39526,26 @@ def _lost_marks_cases(check):
           "fact asks for - so an equal pair is not two drives losing the same "
           "facts alike: %r" % (kept,),
           kept == expected)
-    # A REFUSED COMMIT READ BACK WITH THE STATE FILE LOST: a writer session's
-    # undeclared change is set aside at the commit, so the refusal here is the
-    # one a session's commit does meet - the writer's edit undone, the task's
-    # declared files carrying no change. It must be read off the plan and
-    # git, never off the state file, or the next call after it is lost asks
-    # something else.
+    # AN EMPTY DECLARED DIFF READ BACK WITH THE STATE FILE LOST: the writer's
+    # edit undone, the task's declared files carry no change, so the close of
+    # this high-risk task is the no-change decision, asked before any commit
+    # and never a commit refusal. It must be read off the plan and git, never
+    # off the state file, or the next call after it is lost asks something
+    # else.
     refused = []
     kept_r, keyed_r = _lm_drive(M, "kept-r", False, "refused-again",
                                 refused, undo=True)
     lost_r, _n = _lm_drive(M, "lost-r", True, "refused-again", refused,
                            undo=True)
     check("lm1r with the drive's state file deleted before every call, "
-          "a refused commit prints the same sequence as with it kept, "
-          "the file kept holds no entry for the task, and each run "
-          "records the refusal once - read back after it, never asked "
-          "again: %r" % ((keyed_r, refused, kept_r, lost_r),),
-          lost_r == kept_r and keyed_r == [] and refused == [1, 1])
-    check("lm2r THE TWIN: the kept sequence ends on the commit refused, "
-          "asked again after the answer - so an equal pair is not two "
-          "drives that never reached the refusal: %r" % (kept_r,),
+          "an empty declared diff prints the same sequence as with it kept, "
+          "the file kept holds no entry for the task, and neither run "
+          "records a commit refusal - the commit is never asked: %r"
+          % ((keyed_r, refused, kept_r, lost_r),),
+          lost_r == kept_r and keyed_r == [] and refused == [0, 0])
+    check("lm2r THE TWIN: the kept sequence ends on the no-change decision, "
+          "asked again on the next call - so an equal pair is not two "
+          "drives that never reached the close: %r" % (kept_r,),
           kept_r == [("start", 0, ("dispatch", "executor", "P1.1")),
                      ("red", 0, ("decide", "gate-red-writer", None)),
                      ("rerun", 0, ("dispatch", "reviewer", "P1.1")),
@@ -37973,9 +39553,9 @@ def _lost_marks_cases(check):
                      ("scope", 0, ("decide", "scope-changed", None)),
                      ("accept", 0, ("decide", "high-risk", None)),
                      ("risk-again", 0, ("decide", "high-risk", None)),
-                     ("confirm", 0, ("decide", "commit-refused", None)),
+                     ("confirm", 0, ("decide", "no-change", None)),
                      ("refused-again", 0,
-                      ("decide", "commit-refused", None))])
+                      ("decide", "no-change", None))])
 
 
 # --- a lost drive state, between every two calls of a wave driven to sign-off -------
@@ -39918,6 +41498,165 @@ def _undeclared_excerpt_cases(check):
           in missing[1])
 
 
+def _phase_tree_cases(check):
+    """`next` from a checkout on the parent while a linked worktree holds the
+    phase's recorded branch is the `phase-tree` decision naming that worktree,
+    and writes neither the plan nor the drive's state; the same `next` from
+    the worktree holding the branch walks, with no such decision."""
+    M = _load("drive_phase_tree")[0]
+    # A wave of two, so a drive that walks from the parent plans the wave and
+    # writes state; unchanged bytes below then show nothing was written.
+    root, mpath = _repo("ptree", task_ids=TASKS[:2],
+                        executor=dict(WRITER_EXECUTOR, waveWidth=2))
+    tree = os.path.realpath(_harness.fixture_root("drive-ptree-wt-"))
+    shutil.rmtree(tree, ignore_errors=True)
+    try:
+        with open(mpath, encoding="utf-8") as fh:
+            plan = json.load(fh)
+        plan["phases"][0]["branch"] = "audit/p1-one"
+        with open(mpath, "w", encoding="utf-8") as fh:
+            json.dump(plan, fh, indent=2)
+        _harness.git(root, "commit", "-qam", "phase branch recorded")
+        _harness.git(root, "worktree", "add", "-q", "-b", "audit/p1-one", tree)
+        before = (_plan_bytes(root), _drive_dir(root))
+        code, text = _next_plain(M, root, mpath)
+        after = (_plan_bytes(root), _drive_dir(root))
+        check("ptr1 next from the parent while a worktree holds the phase branch "
+              "is the phase-tree decision naming that worktree, offering "
+              "go-there|block: %r" % ((code, text),),
+              text.count("decide phase-tree %s: " % (PHASE,)) == 1
+              and ("which the worktree %s holds" % (tree,)) in text
+              and "--answer go-there|block" in text)
+        check("ptr2 ...and the plan bytes and the drive state are as they were: "
+              "%r" % ((before[1:], after[1:]),),
+              before == after)
+        tmpath = os.path.join(tree, "docs", "audit", "audit-plan.json")
+        code_t, text_t = _next_plain(M, tree, tmpath)
+        check("ptr3 the same next from the worktree holding the phase branch "
+              "walks, with no phase-tree decision: %r" % ((code_t, text_t),),
+              "phase-tree" not in text_t and code_t != M.E_USAGE
+              and text_t.strip() != "")
+    finally:
+        # The walk from the phase tree cuts task trees beside it: every linked
+        # worktree of the fixture goes, not only the one this case made.
+        listed = _harness.git(root, "worktree", "list", "--porcelain")
+        for linked in [line[len("worktree "):] for line in listed.splitlines()
+                       if line.startswith("worktree ")][1:]:
+            _harness.git(root, "worktree", "remove", "--force", linked)
+            _harness.remove_tree(linked)
+        _harness.remove_tree(tree)
+        _harness.remove_tree(root)
+
+
+def _composed_branch(M, root, mpath):
+    """The name the plan composes for the fixture's first phase - the one
+    `/audit:worktree add` checks out when the plan records no branch."""
+    with open(mpath, encoding="utf-8") as fh:
+        plan = json.load(fh)
+    return M._branch.phase_answer(
+        plan.get("meta") or {}, plan["phases"][0],
+        M._worktrees.git_user_name(root))["branch"]
+
+
+def _remove_linked_trees(root):
+    """Every linked worktree of `root` and its directory."""
+    listed = _harness.git(root, "worktree", "list", "--porcelain")
+    for linked in [line[len("worktree "):] for line in listed.splitlines()
+                   if line.startswith("worktree ")][1:]:
+        _harness.git(root, "worktree", "remove", "--force", linked)
+        _harness.remove_tree(linked)
+
+
+def _phase_tree_composed_cases(check):
+    """A phase whose plan records no branch, with a linked worktree holding the
+    name the plan composes for it, is the `phase-tree` decision from the parent
+    and writes nothing; the same plan with that name on a branch no worktree
+    holds is not."""
+    M = _load("drive_phase_tree_composed")[0]
+    executor = dict(WRITER_EXECUTOR, waveWidth=2)
+    root, mpath = _repo("ptcmp", task_ids=TASKS[:2], executor=executor)
+    tree = os.path.realpath(_harness.fixture_root("drive-ptcmp-wt-"))
+    shutil.rmtree(tree, ignore_errors=True)
+    try:
+        name = _composed_branch(M, root, mpath)
+        _harness.git(root, "worktree", "add", "-q", "-b", name, tree)
+        before = (_plan_bytes(root), _drive_dir(root))
+        code, text = _next_plain(M, root, mpath)
+        after = (_plan_bytes(root), _drive_dir(root))
+        check("ptc1 a plan recording no branch, with a linked worktree holding "
+              "the composed name %s, is the phase-tree decision from the "
+              "parent, naming that worktree and offering go-there|block: %r"
+              % (name, (code, text)),
+              text.count("decide phase-tree %s: " % (PHASE,)) == 1
+              and ("phase %s runs on %s, which the worktree %s holds"
+                   % (PHASE, name, tree)) in text
+              and "--answer go-there|block" in text)
+        check("ptc2 ...and the plan bytes and the drive state are as they were: "
+              "%r" % ((before[1:], after[1:]),),
+              before == after)
+    finally:
+        _remove_linked_trees(root)
+        _harness.remove_tree(tree)
+        _harness.remove_tree(root)
+    root_t, mpath_t = _repo("ptcmq", task_ids=TASKS[:2], executor=executor)
+    try:
+        _harness.git(root_t, "branch", _composed_branch(M, root_t, mpath_t))
+        code_t, text_t = _next_plain(M, root_t, mpath_t)
+        check("ptc3 THE TWIN: the composed name on a branch no worktree holds "
+              "is no phase-tree decision: %r" % ((code_t, text_t),),
+              "phase-tree" not in text_t and text_t.strip() != "")
+    finally:
+        _remove_linked_trees(root_t)
+        _harness.remove_tree(root_t)
+
+
+def _phase_tree_make_cases(check):
+    """A phase of waves with no branch, driven from its parent, is the
+    `phase-tree` decision offering make-tree|here; `--answer make-tree` makes
+    the phase's worktree through `manage-worktrees.py add` and prints the chain
+    line into it, writing no plan byte here; `--answer here` walks from this
+    checkout."""
+    M = _load("drive_phase_tree_make")[0]
+    root, mpath = _repo("ptmk", task_ids=TASKS[:1],
+                        executor=dict(WRITER_EXECUTOR, waveWidth=2))
+    made = []
+    try:
+        code, text = _next_plain(M, root, mpath)
+        check("ptr4 a phase of waves with no branch, driven from its parent, is "
+              "the phase-tree decision offering make-tree|here: %r" % ((code, text),),
+              text.count("decide phase-tree %s: " % (PHASE,)) == 1
+              and "--answer make-tree|here" in text)
+        before = _plan_bytes(root)
+        code_m, text_m = _next_plain(M, root, mpath, "--answer", "make-tree")
+        # The listing goes through the parser the drive reads it with, so the
+        # path is spelled as the drive spells it (native on a drive letter).
+        listed = M._worktrees.list_worktrees(root)
+        trees = [t for t in listed["trees"] if not t["isMain"]]
+        made = [t["path"] for t in trees]
+        check("ptr5 --answer make-tree makes the phase's worktree on its branch "
+              "and prints the chain line into it, writing no plan byte here: %r"
+              % ((code_m, text_m, listed),),
+              not listed["error"] and len(made) == 1
+              and (trees[0]["ref"] or "").startswith("refs/heads/audit/")
+              and text_m.count("chain: run `next %s` from %s" % (PHASE, made[0])) == 1
+              and _plan_bytes(root) == before)
+        root_h, mpath_h = _repo("pthere", task_ids=TASKS[:1],
+                                executor=dict(WRITER_EXECUTOR, waveWidth=2))
+        try:
+            code_h, text_h = _next_plain(M, root_h, mpath_h, "--answer", "here")
+            check("ptr6 --answer here walks from this checkout: the task starts "
+                  "and no phase-tree decision is printed: %r" % ((code_h, text_h),),
+                  "decide phase-tree" not in text_h
+                  and "started P1.1" in text_h)
+        finally:
+            _harness.remove_tree(root_h)
+    finally:
+        for tree in made:
+            _harness.git(root, "worktree", "remove", "--force", tree)
+            _harness.remove_tree(tree)
+        _harness.remove_tree(root)
+
+
 def _resource_wait_cases(check):
     """A launched gate whose run waits for a machine resource is read as
     waiting, past the launch bound, and never as cancelled - for a launch
@@ -39979,6 +41718,9 @@ def _resource_wait_cases(check):
 
 
 STAGES = (("rwt-block", "_resource_wait_cases"),
+          ("pt-block", "_phase_tree_cases"),
+          ("ptc-block", "_phase_tree_composed_cases"),
+          ("ptm-block", "_phase_tree_make_cases"),
           ("e2e-steps", "_e2e_steps_cases"),
           ("skc-block", "_skill_claim_cases"),
           ("lwx-block", "_launch_brief_submit_cases"),
@@ -40000,6 +41742,7 @@ STAGES = (("rwt-block", "_resource_wait_cases"),
           ("rrr-block", "_reviewer_refused_cases"),
           ("rnj-block", "_reviewer_unread_cases"),
           ("tr-block", "_task_review_sendback_cases"),
+          ("dg-block", "_diverges_grant_cases"),
           ("rh-block", "_review_high_cases"),
           ("prs-block", "_phase_reviewer_session_cases"),
           ("pv-block", "_phase_validation_cases"),
@@ -40099,6 +41842,7 @@ STAGES = (("rwt-block", "_resource_wait_cases"),
           ("ut-block", "_triage_plan_cases"),
           ("uq-block", "_pending_turn_cases"),
           ("uc-block", "_close_plan_cases"),
+          ("rl-block", "_relock_cases"),
           ("us-block", "_signoff_unit_cases"),
           ("uv-block", "_signoff_verb_cases"),
           ("ux-block", "_steps_unit_cases"),
@@ -40113,6 +41857,7 @@ STAGES = (("rwt-block", "_resource_wait_cases"),
           ("tm-block", "_timing_cases"),
           ("tm10-block", "_timing_close_cases"),
           ("ssg-block", "_settle_stale_gate_cases"),
+          ("cvs-block", "_commit_stub_cases"),
           ("cf-block", "_commit_refused_cases"),
           ("ldc-block", "_landed_commit_cases"),
           ("dsr-block", "_drive_record_cases"),
@@ -40917,14 +42662,14 @@ MACHINE_TEXT_CLAUSE = ("a scope widening whose note text holds a run of spaces a
 # what the drive builds into the other is a hex head prefix, which holds none
 # of those marks.
 ARGV_PROSE_EXEMPT = ("review_outcome",)
-# A flag read by NAME cannot tell which verb takes it, and `--override-verdict`
-# is also `commit-task-work.py`'s - a verb that reads its reason for emptiness
-# and a line break only, never for the marks of a shell - which the drive passes
-# in `commit_args`, from the human's own `--reason` as they typed it, not from
-# text it built. That one function is spared that one flag; the same flag built
-# into an argv anywhere else is still reported, and `audit-task.py`'s own is
-# the one the list above exists for.
-ARGV_PROSE_FUNCTION_EXEMPT = {"commit_args": ("--override-verdict",)}
+# `--override-verdict` carries the human's own `--reason` as they typed it, not
+# text the drive built, to both verbs that take it: `commit-task-work.py`,
+# which reads it for emptiness and a line break only, and `audit-task.py done`,
+# whose reading of the marks a shell leaves is the right test for a line a
+# person typed. `override_args` is the one function that spells it, and it is
+# spared that one flag; the same flag built into an argv anywhere else is
+# still reported.
+ARGV_PROSE_FUNCTION_EXEMPT = {"override_args": ("--override-verdict",)}
 STDIN_TEXT_HELPER = "_verb_with_text"
 
 
@@ -41201,25 +42946,25 @@ def _machine_text_cases(check):
                  "and a non-prose flag beside a built value are not reported; "
                  "got %r" % (argv_prose_violations(fine),)),
           argv_prose_violations(fine) == [])
-    spared = ('def commit_args(ctx, task, override=None):\n'
+    spared = ('def override_args(override):\n'
               '    return ["--override-verdict", override]\n'
               '\n\n'
               'def elsewhere(ctx, built):\n'
               '    return ["--override-verdict", built]\n'
               '\n\n'
-              'def commit_args_too(ctx, built):\n'
+              'def override_args_too(ctx, built):\n'
               '    return ["--text", built]\n')
     reported = argv_prose_violations(spared)
     check(clause("mt4b", "THE SPARED FLAG IS SPARED IN ONE FUNCTION: a built "
-                 "value after `--override-verdict` inside `commit_args` is not "
+                 "value after `--override-verdict` inside `override_args` is not "
                  "reported, the same flag in another function is, and so is "
                  "another flag in a function that only starts with the spared "
                  "name; got %r" % (reported,)),
           sorted(reported) == sorted(["line 6: --override-verdict",
                                       "line 10: --text"]))
     # The same spare in the joined spelling (`flag=value`, one argument), which
-    # `commit_args` uses so a reason with a leading dash stays a value.
-    joined = ('def commit_args(ctx, task, override=None):\n'
+    # `override_args` uses so a reason with a leading dash stays a value.
+    joined = ('def override_args(override):\n'
               '    return ["--override-verdict=%s" % (override,)]\n'
               '\n\n'
               'def elsewhere(ctx, built):\n'
@@ -41230,7 +42975,7 @@ def _machine_text_cases(check):
     reported_joined = argv_prose_violations(joined)
     check(clause("mt4c", "THE SPARE HOLDS FOR THE JOINED SPELLING TOO, in the "
                  "one function and for the one flag: `--override-verdict=<built>` "
-                 "inside `commit_args` is not reported, the same joined flag "
+                 "inside `override_args` is not reported, the same joined flag "
                  "in another function is, and so is another joined flag; got "
                  "%r" % (reported_joined,)),
           sorted(reported_joined) == sorted(["line 6: --override-verdict",
@@ -45353,22 +47098,73 @@ def _base_record_commit_cases(check):
 
     ctx2 = {"gitRoot": root2, "project": root2, "manifest": mpath2,
             "config": {}}
-    asked = getattr(M2, "code_moved", None)
-    answers = ([asked(ctx2, red_head2, red_head2),
-                asked(ctx2, red_head2, moved2),
-                asked(ctx2, "0123456789abcdef0123", moved2),
-                asked(ctx2, None, moved2)] if asked else ["no code_moved"])
+    asked = getattr(getattr(M2, "_vb", None), "code_moved", None)
+
+    def ask(since, now):
+        return asked(ctx2["project"], ctx2["manifest"], since, now,
+                     config=ctx2["config"])
+    answers = ([ask(red_head2, red_head2), ask(red_head2, moved2),
+                ask("0123456789abcdef0123", moved2), ask(None, moved2)]
+               if asked else ["no code_moved"])
     check("brc5 HEAD asked whether it still holds the red's code: the same "
-          "commit is the same code; a code path moved, a head git cannot "
-          "compare and a head nobody recorded are each a sentence, never "
-          "the same code: %r" % (answers,),
-          len(answers) == 4 and answers[0] is None
-          and "src/other.txt" in str(answers[1])
-          and "git could not compare" in str(answers[2])
-          and "unrecorded head" in str(answers[3]))
+          "commit is 'same'; a code path moved is 'moved' naming it, and a "
+          "head git cannot compare or nobody recorded is 'unestablished', "
+          "never 'same': %r" % (answers,),
+          len(answers) == 4 and answers[0][0] == "same"
+          and answers[1][0] == "moved" and answers[1][1] == ["src/other.txt"]
+          and answers[2][0] == "unestablished"
+          and "git could not compare" in answers[2][2]
+          and answers[3][0] == "unestablished")
     _base_twice_unmeasurable_case(check, k02)
     _base_new_start_case(check)
     _base_nested_project_case(check)
+    _member_move_records_case(check)
+
+
+def _member_move_records_case(check):
+    """`advance_member` reads a head moved by the member tree's own records as
+    no move, and a head moved by a recorder path outside those records as a
+    move - its record definition is `member_records`, not the code identity's
+    recorder paths. THE TWIN: the same check, a path the member's records do
+    not hold."""
+    M, why = _load("drive_phase_member_move_records")
+    if M is None:
+        check("mmr1 the driver loads", False, why)
+        return
+    real_wt = M._worktrees
+    moved = []
+
+    class _Stop(Exception):
+        pass
+
+    class _Mover(object):
+        def __getattr__(self, name):
+            return getattr(real_wt, name)
+
+        @staticmethod
+        def advance_task_tree(tree, task_id, head, **_kw):
+            moved.append(head)
+            raise _Stop()
+    M._worktrees = _Mover()
+    M.member_base = lambda ctx, task: "1111111111"
+    M.git_head = lambda ctx: "2222222222"
+    M.member_records = lambda ctx: ["docs/audit/phases/P1.json"]
+    answers = []
+    for changed in (["docs/audit/phases/P1.json"],
+                    ["docs/audit/journal/2026-12.x.jsonl"]):
+        M._changed_between = (lambda where, a, b, paths=None, c=changed:
+                              (list(c), ""))
+        del moved[:]
+        try:
+            answers.append((M.advance_member({"gitRoot": "/nowhere"},
+                                             {"id": "P1.1"}, "/nowhere"),
+                            len(moved)))
+        except _Stop:
+            answers.append(("moved", len(moved)))
+    check("mmr1 a head moved only by the member tree's records is no move; "
+          "THE TWIN, a recorder path outside those records moves the tree "
+          "once: %r" % (answers,),
+          answers == [(None, 0), ("moved", 1)])
 
 
 def _base_nested_project_case(check):
@@ -45378,7 +47174,8 @@ def _base_nested_project_case(check):
     recorder's paths is the same code only once the two are put in one
     frame; THE TWIN, a commit of the nested project's code is a move."""
     M, why = _load("drive_phase_base_nested")
-    if M is None or getattr(M, "code_moved", None) is None:
+    if M is None or getattr(getattr(M, "_vb", None), "code_moved",
+                            None) is None:
         check("brc6 the driver loads, with code_moved", False,
               why or "no code_moved")
         return
@@ -45398,18 +47195,18 @@ def _base_nested_project_case(check):
     _harness.git(root, "add", "-A", "--", "sub/src/f1.txt")
     _harness.git(root, "commit", "-qm", "a change to the code")
     code = _git_out(root, "rev-parse", "HEAD").strip()
-    ctx = {"gitRoot": root, "project": project, "manifest": mpath,
-           "config": {}}
     try:
-        answers = [M.code_moved(ctx, red, recorded), M.code_moved(ctx, red, code)]
+        answers = [M._vb.code_moved(project, mpath, red, recorded),
+                   M._vb.code_moved(project, mpath, red, code)]
     except Exception as exc:                                   # noqa: BLE001
         answers = ["raised %s: %s" % (type(exc).__name__, exc)]
     check("brc6 a project nested in a subdirectory of its repository, HEAD "
           "moved by a commit of only the recorder's paths, is the same code; "
           "THE TWIN, HEAD moved by a commit of the project's code is a move "
           "naming that path: %r" % ((red[:12], recorded[:12], answers),),
-          recorded != red and len(answers) == 2 and answers[0] is None
-          and "f1.txt" in str(answers[1]))
+          recorded != red and len(answers) == 2
+          and answers[0][0] == "same" and answers[1][0] == "moved"
+          and answers[1][1] == ["src/f1.txt"])
 
 
 def _base_twice_unmeasurable_case(check, k02):
@@ -46693,6 +48490,306 @@ def _next_text(M, root, mpath):
     return code, "\n".join(said)
 
 
+def _noop_close_cases(M, check):
+    """An empty declared diff is decided before the commit: a clean review
+    closes it no-change on its basis, anything else is the no-change decision,
+    never commit-refused."""
+    def unchanged_repo(name, answer="matches", shape=None):
+        root, mpath = _repo(name, task_ids=TASKS[:1])
+        if shape is not None:
+            _commit_plan(root, mpath, shape, "fixture: the task's shape")
+        _edit(root, "P1.1", "changed by P1.1\n")
+        _harness.git(root, "commit", "-qam", "the work, already there")
+        _next_text(M, root, mpath)
+        _file_executor(root, mpath, "P1.1")
+        _next_text(M, root, mpath)
+        if answer is not None:
+            _file_reviewer(root, mpath, "P1.1", answer)
+        return root, mpath
+
+    root, mpath = unchanged_repo("nc-clean")
+    real, verbs = M.run_verb, []
+
+    def watched(ctx, name, args, *rest, **kw):
+        verbs.append(name)
+        return real(ctx, name, args, *rest, **kw)
+    M.run_verb = watched
+    try:
+        code, text = _next_text(M, root, mpath)
+    finally:
+        M.run_verb = real
+    task = tasks_of(mpath).get("P1.1") or {}
+    held = str(((task.get("outcome") or {}).get("noChange") or {}).get("reason"))
+    check("nc1 an empty declared diff under a clean review is closed no-change "
+          "by the drive, its reason quoting the reviewer's note and the basis, "
+          "and commit-task-work never runs: %r"
+          % ((code, text[-400:], task.get("status"), held, verbs),),
+          code == 0 and task.get("status") == "done" and not task.get("commit")
+          and "commit-task-work.py" not in verbs
+          and held.count("as asked: ") == 1
+          and "is unchanged since" in held
+          and held.count("reviewer session %s" % (WRITER_SESSION,)) == 1
+          and "commit-refused" not in text)
+
+    # A bug's fix task: never closed no-change, whatever its review; the
+    # decision withholds the no-change answer and names the route.
+    def bug_fix(plan):
+        plan["phases"][0]["tasks"][0]["bugId"] = "BUG-1"
+        plan["bugs"] = [{"id": "BUG-1", "title": "f1 is wrong", "status": "open",
+                         "taskId": "P1.1", "description": "f1 is wrong"}]
+    root, mpath = unchanged_repo("nc-bug", shape=bug_fix)
+    code, text = _next_text(M, root, mpath)
+    code_a, text_a = _next(M, root, mpath, "--answer", "no-change", "--reason",
+                           "nothing needed to change")
+    task = tasks_of(mpath).get("P1.1") or {}
+    check("nc7 a bug's fix task with an empty declared diff and a clean review "
+          "is never closed no-change: the decision names the cancel-then-bug-"
+          "close route and refuses the no-change answer: %r"
+          % ((code, text[-500:], code_a, text_a[-300:], task.get("status")),),
+          code == 0 and instruction(text) == ("decide", "no-change", None)
+          and "/audit:bug close" in text and "/audit:task cancel" in text
+          and code_a == 2 and task.get("status") == "in_progress"
+          and not task.get("noChange") and M.CLOSED not in text)
+
+    # A high-risk task under the same clean review: confirmation is not asked
+    # over an empty declared diff, and the step goes on to the no-change
+    # decision with its reason given, which one answer closes; nc1 is the twin
+    # without risk.
+    import _journal_io
+
+    def high(plan):
+        plan["phases"][0]["tasks"][0]["risk"] = "high"
+    root, mpath = unchanged_repo("nc-high", shape=high)
+    code_r, text_r = _next_text(M, root, mpath)
+    ctx = _verb_ctx(root, mpath)
+    task = _mio.tasks_by_id(_mio.load_manifest(mpath))["P1.1"]
+    marked = M.task_mark(ctx, task, M.CONFIRMED)
+    used = [r for r in _journal_io.read_all(root)
+            if r.get("action") == "risk.standing.used"]
+    check("nc8 a high-risk task with an empty declared diff is never asked "
+          "high-risk: the step goes on to the close, whose no-change decision "
+          "carries its reason, and the did-line says confirmation was not "
+          "asked over the empty declared diff: %r"
+          % ((code_r, text_r.count("confirmation not asked"),
+              text_r.count("src/f1.txt"), instruction(text_r)),),
+          code_r == 0 and instruction(text_r) == ("decide", "no-change", None)
+          and "decide high-risk" not in text_r
+          # The did-line and the `changed:` line each carry the step's clauses.
+          and text_r.count("high-risk P1.1: confirmation not asked - its "
+                           "declared work carries no change") >= 1
+          and "src/f1.txt" in text_r
+          and "reason to give: the per-task review answers intent matches"
+          in text_r)
+    check("nc8b ...the skip writes no confirmed mark and no standing-approval "
+          "row, so nothing downstream reads it as a confirmation, and the task "
+          "is not closed without the no-change answer: %r"
+          % ((marked, used, task.get("status")),),
+          not marked and used == []
+          and (tasks_of(mpath).get("P1.1") or {}).get("status") == "in_progress")
+    # A later round of the same start that changes a declared file meets the
+    # risk point again and is asked, since the skip marked nothing confirmed.
+    member = tempfile.mkdtemp(prefix="nc-member-")
+    tree = os.path.join(member, "tree")
+    try:
+        _harness.git(root, "worktree", "add", "-q", "--detach", tree, "HEAD")
+        _write_lf(os.path.join(tree, "src", "f1.txt"), "member's own work\n")
+        in_phase = M.declared_reading(ctx, task)
+        in_member = M.declared_reading(ctx, task, tree)
+        member_turn = M._advance_plan("risk", {
+            "risk": "high", "confirmed": lambda: M.task_mark(ctx, task, M.CONFIRMED),
+            "declared": lambda: M.declared_reading(ctx, task, tree),
+            "inAdvance": False, "standing": lambda: None})
+    finally:
+        subprocess.run(_GIT + ["worktree", "remove", "--force", tree], cwd=root,
+                       capture_output=True, timeout=60)
+        _harness.remove_tree(member)
+    check("nc8c a wave member's risk point reads the member's tree: work present "
+          "only there is changed and asked, while the phase tree reads "
+          "unchanged: %r" % ((in_phase.get("state"), in_member.get("state"),
+                              member_turn),),
+          in_phase.get("state") == "unchanged"
+          and in_member.get("state") == "changed"
+          and member_turn == ("decision", None))
+    _edit(root, "P1.1", "a later round's change\n")
+    later = M._advance_plan("risk", {
+        "risk": "high", "confirmed": lambda: M.task_mark(ctx, task, M.CONFIRMED),
+        "declared": lambda: M.declared_reading(ctx, task),
+        "inAdvance": False, "standing": lambda: None})
+    check("nc8d a later change to a declared file in the same start is asked "
+          "high-risk, the skip having marked nothing confirmed: %r" % (later,),
+          later == ("decision", None))
+    _harness.git(root, "checkout", "--", "src/f1.txt")
+    code_a, text_a = _next(M, root, mpath, "--answer", "no-change", "--reason",
+                           "the review's reason, given")
+    closed = tasks_of(mpath).get("P1.1") or {}
+    check("nc8e ...and the no-change answer closes it, with no commit: %r"
+          % ((code_a, text_a[-300:], closed.get("status")),),
+          code_a == 0 and closed.get("status") == "done"
+          and not closed.get("commit"))
+
+    # The risk point of a wave member, driven: `advance` reads the declared
+    # work in the member's tree, where it sits before integration. P1.1's
+    # work present only there is asked high-risk; the twin, whose member
+    # writes what the phase head already holds, is not asked.
+    def wave_risk(name, already):
+        root, mpath = _wave_repo(name, 2)
+
+        def shape(plan):
+            p11 = plan["phases"][0]["tasks"][0]
+            p11["risk"] = "high"
+            if already:
+                p11["tests"]["gate"] = ['"%s" -c "import sys; sys.exit(0)"'
+                                        % (sys.executable,)]
+        _commit_plan(root, mpath, shape, "fixture: P1.1 is high risk")
+        if already:
+            _edit(root, "P1.1", "changed by P1.1\n")
+            _harness.git(root, "commit", "-qam", "P1.1's work, already there")
+        _code, first = _next_wave(M, root, mpath)
+        _file_wave_executors(root, mpath, _dispatched(first))
+        member = _tree_of(root, "P1.1")
+        seen = []
+        for _n in range(6):
+            code, text = _next_wave(M, root, mpath)
+            seen.append(text)
+            if code != 0 or instruction(text)[0] == "decide":
+                break
+        return member, seen, (tasks_of(mpath).get("P1.1") or {})
+
+    member, seen, p11 = wave_risk("nc-wave-risk", False)
+    check("hrw1 a wave member whose high-risk work is present only in its own "
+          "tree is asked high-risk at the driven risk point, before any close: "
+          "%r" % ((member, [instruction(t) for t in seen], seen[-1][-400:],
+                   p11.get("status")),),
+          bool(member) and instruction(seen[-1]) == ("decide", "high-risk", None)
+          and "decide high-risk P1.1" in seen[-1]
+          and not any("confirmation not asked" in t for t in seen)
+          and p11.get("status") == "in_progress" and not p11.get("commit"))
+    member, seen, p11 = wave_risk("nc-wave-empty", True)
+    check("hrw1b THE TWIN: a wave member whose tree carries no change to its "
+          "declared work is not asked high-risk; the drive says confirmation "
+          "was not asked and stops on the no-change decision: %r"
+          % ((member, [instruction(t) for t in seen], seen[-1][-400:],
+              p11.get("status")),),
+          bool(member) and instruction(seen[-1]) == ("decide", "no-change", None)
+          and not any("decide high-risk" in t for t in seen)
+          and any("high-risk P1.1: confirmation not asked" in t for t in seen)
+          and p11.get("status") == "in_progress")
+
+    # A declared file another task's recorded commit landed during the
+    # attempt: the reading is unchanged, and the close names that task and
+    # commit. Its twin is nc1, where no other task landed anything.
+    root, mpath = _repo("nc-landed", task_ids=TASKS[:2])
+    _next_text(M, root, mpath)
+    _file_executor(root, mpath, "P1.1")
+    _next_text(M, root, mpath)
+    _file_reviewer(root, mpath, "P1.1")
+    # Landed after both sessions filed, so neither reads it as its own move.
+    _harness.git(root, "commit", "-qm", "the work, landed by another task",
+                 "--", "src/f1.txt")
+    landed = _git_out(root, "rev-parse", "HEAD").strip()
+
+    def records_it(plan):
+        plan["phases"][0]["tasks"][1]["commit"] = landed
+    _commit_plan(root, mpath, records_it, "fixture: P1.2 records the commit")
+    code, text = _next_text(M, root, mpath)
+    task = tasks_of(mpath).get("P1.1") or {}
+    said = str(((task.get("outcome") or {}).get("noChange") or {}).get("reason"))
+    check("nc9 an empty declared diff whose file another task's recorded commit "
+          "landed closes no-change with a reason naming that task and commit: %r"
+          % ((code, text[-400:], task.get("status"), said),),
+          task.get("status") == "done" and not task.get("commit")
+          and said.count("src/f1.txt was already landed by P1.2 in %s"
+                         % (landed[:12],)) == 1)
+
+    # A review answering `diverges` over the empty diff, asked again after its
+    # one send-back: the no-change decision naming it, never commit-refused and
+    # never a close. nc1 is the twin whose review matches.
+    root, mpath = unchanged_repo("nc-diverges", answer="diverges")
+    steps = [_next_text(M, root, mpath)]
+    _file_executor(root, mpath, "P1.1")
+    steps.append(_next_text(M, root, mpath))
+    _file_reviewer(root, mpath, "P1.1", "diverges")
+    code, text = _next_text(M, root, mpath)
+    task = tasks_of(mpath).get("P1.1") or {}
+    check("nc10 an empty declared diff under a review answering diverges is the "
+          "no-change decision naming the intent, not commit-refused and not a "
+          "close: %r" % ((code, [t[-200:] for _c, t in steps], text[-500:],
+                          task.get("status")),),
+          instruction(text) == ("decide", "no-change", None)
+          and "the review answers intent diverges" in text
+          and "commit-refused" not in text
+          and task.get("status") == "in_progress" and M.CLOSED not in text)
+
+    # No per-task review filed: the close point asked over the real tree of a
+    # started task whose reviewer has not filed, as the close a not-asked
+    # answer makes reaches it. nc1, with its review filed, is the twin.
+    root, mpath = unchanged_repo("nc-unreviewed", answer=None)
+    ctx = _drive_ctx(root, mpath)
+    with open(os.path.join(root, ".claude", "audit.config.json"),
+              encoding="utf-8") as fh:
+        ctx["config"] = json.load(fh)
+    _manifest, phase = M.load_phase(ctx)
+    task = [t for t in phase["tasks"] if t["id"] == "P1.1"][0]
+    with _Env(root):
+        said = M.noop_close(ctx, task, None)
+    pending = _waiting(root) or {}
+    check("nc11 an empty declared diff with no per-task review filed is the "
+          "no-change decision whose reason says no review is filed: %r"
+          % ((said, pending),),
+          said not in (None, False) and pending.get("decision") == "no-change"
+          and " ".join((said or {}).get("lines") or []).count(
+              "no per-task review is filed for this start") == 1
+          and "commit-refused" not in str(said)
+          and (tasks_of(mpath).get("P1.1") or {}).get("status") == "in_progress")
+
+    # The planner's arms, each beside the near input where it stays quiet.
+    def plan(state, bugs=(), gaps=(), risk=None):
+        return M._close_plan("noop", {
+            "declared": {"state": state}, "bugs": list(bugs),
+            "gaps": list(gaps), "risk": risk})
+    check("nc2 only an unchanged reading is decided here; changed, cannot-tell "
+          "and no-declared-work go on to the commit",
+          [plan(s)[0] for s in ("changed", "cannot-tell", "no-declared-work",
+                                "unchanged")]
+          == ["go-on", "go-on", "go-on", "close-no-change"])
+    check("nc3 a bug's fix task is never closed no-change, clean review or not",
+          plan("unchanged", bugs=["BUG-1"]) == ("bug-fix", ["BUG-1"])
+          and plan("unchanged")[0] == "close-no-change")
+    check("nc4 a high-risk task under a clean review is the no-change decision a "
+          "human answers, never a close; its twin without the risk closes",
+          plan("unchanged", risk="high")[0] == "ask-no-change"
+          and plan("unchanged", risk="medium")[0] == "close-no-change")
+    clean = {"findings": [], "intent": {"answer": "matches", "note": "n"}}
+    keep = M.review_holding
+    M.review_holding = lambda ctx, task, reviewer: []
+    try:
+        gaps = dict((k, M.no_change_gaps(None, None, r)) for k, r in (
+            ("clean", clean), ("none", None),
+            ("diverges", dict(clean, intent={"answer": "diverges"})),
+            ("med", dict(clean, findings=[{"severity": "med"}])),
+            ("low", dict(clean, findings=[{"severity": "low"}]))))
+    finally:
+        M.review_holding = keep
+    check("nc5 the review gaps: none for a clean review or a low finding, and a "
+          "said gap for no review filed, an intent that diverges, and a finding "
+          "above low: %r" % (gaps,),
+          gaps["clean"] == [] and gaps["low"] == []
+          and gaps["none"] == ["no per-task review is filed for this start"]
+          and gaps["diverges"] == ["the review answers intent diverges"]
+          and gaps["med"] == ["the review holds 1 finding(s) above low"]
+          and plan("unchanged", gaps=gaps["diverges"])[0] == "no-change")
+    reading = {"before": {"a.py": {"commit": "f" * 40}},
+               "landedByOthers": [("b.py", "e" * 40, "P9.9")]}
+    reason = M.no_change_reason(clean, "s-1", reading)
+    unsaid = M.no_change_reason(clean, None, reading)
+    check("nc6 the reason names the reviewer's note, its session, and a file "
+          "another task landed by that task and commit: %r" % (reason,),
+          "noting: n" in reason and "reviewer session s-1" in reason
+          and "no reviewer session is recorded" in unsaid
+          and "b.py was already landed by P9.9 in %s" % ("e" * 12,) in reason
+          and "a.py is unchanged since %s" % ("f" * 12,) in reason)
+
+
 def _to_close(M, root, mpath, duration=None):
     """Play the main loop up to the step that commits and closes P1.1: its
     executor and its reviewer have filed, nothing else has happened. With
@@ -46783,63 +48880,71 @@ def _committed_close_cases(check):
           and carriers[0].startswith(str(task3.get("commit")))
           and head.startswith(str(task3.get("commit"))))
 
-    # The twin that keeps the fix from firing on everything, with a REAL carrier:
-    # the commit step makes the commit and reports nothing to commit, and a
-    # withdrawal row then takes its row back (as the writer appends when the
-    # commit it announced was not made). The commit stands in history carrying
-    # its trailer, and the task still has no commit of its own - no-change is
-    # the question it is asked. A step that listed every carrier would close it.
-    root_n, mpath_n = _repo("tcc-none", task_ids=TASKS[:1])
-    _to_close(M, root_n, mpath_n)
-
-    def commit_then_withdraw(code, out, err):
-        for row in M._journal_io.read_all(root_n):
+    # A carrier whose row was withdrawn is in the attempt's span, so the
+    # declared work changed since the start: the step goes to the commit path
+    # and is never offered no-change, and the real verb, finding nothing left
+    # to commit, refuses naming the commit to close on. The twin keeps the row,
+    # and the step closes on that commit (`own_commit`).
+    def landed_by_hand(name, withdraw):
+        root, mpath = _repo(name, task_ids=TASKS[:1])
+        _to_close(M, root, mpath)
+        title = str((tasks_of(mpath).get("P1.1") or {}).get("title") or "P1.1")
+        with _Env(root):
+            made = _verb(root, "commit-task-work.py", [
+                mpath, "P1.1", "--project", root, "--subject", title])
+        for row in M._journal_io.read_all(root) if withdraw else ():
             details = row.get("details") if isinstance(row, dict) else None
             nonce = (details or {}).get(M._invariants.NONCE_KEY)
             if nonce and details.get("taskId") == "P1.1":
-                M._journal_io.append(root_n, {
+                M._journal_io.append(root, {
                     "action": M._invariants.ACTION_COMMIT_WITHDRAWN,
                     "actor": {"via": "fixture"}, "target": "P1.1",
                     "summary": "the commit was refused",
                     "details": {"taskId": "P1.1", M._invariants.NONCE_KEY: nonce,
                                 "reason": "a hook refused it"}})
-        return 0, "nothing to commit\n", ""
+        real, verbs = M.run_verb, []
 
-    real = _after_verb(M, "commit-task-work.py", commit_then_withdraw)
-    try:
-        code_n, text_n = _next_text(M, root_n, mpath_n)
-    finally:
-        M.run_verb = real
-    task_n = tasks_of(mpath_n).get("P1.1") or {}
-    carriers_n = _git_out(root_n, "log", "--format=%H", "--grep=Audit-Row: ").split()
-    check("tcc4 a task whose only carrier in the range is a commit its row "
-          "withdrew is still asked no-change - the carrier is really in history: %r"
-          % ((code_n, text_n[-300:], task_n.get("status"), carriers_n),),
-          len(carriers_n) == 1
-          and instruction(text_n) == ("decide", "no-change", None)
-          and "no-change" in text_n and task_n.get("status") == "in_progress"
-          and not task_n.get("commit"))
+        def watched(ctx, verb, args, *rest, **kw):
+            verbs.append(verb)
+            return real(ctx, verb, args, *rest, **kw)
+        M.run_verb = watched
+        try:
+            code, text = _next_text(M, root, mpath)
+        finally:
+            M.run_verb = real
+        carriers = _git_out(root, "log", "--format=%H",
+                            "--grep=Audit-Row: ").split()
+        return (made, code, text, tasks_of(mpath).get("P1.1") or {}, carriers,
+                verbs)
+    made_n, code_n, text_n, task_n, carriers_n, verbs_n = landed_by_hand(
+        "tcc-none", True)
+    check("tcc4 a task whose only carrier in the span is a commit its row "
+          "withdrew is never offered no-change: the step asks the real commit "
+          "verb, whose refusal names done --commit with that commit: %r"
+          % ((made_n, code_n, text_n[-500:], task_n.get("status"), carriers_n,
+              verbs_n),),
+          made_n[0] == 0 and len(carriers_n) == 1
+          and instruction(text_n)[:2] == ("decide", "commit-refused")
+          and "decide no-change" not in text_n
+          and "--commit %s" % (carriers_n[0][:12],) in text_n
+          and verbs_n.count("commit-task-work.py") == 1
+          and task_n.get("status") == "in_progress" and not task_n.get("commit"))
+    made_k, code_k, text_k, task_k, carriers_k, verbs_k = landed_by_hand(
+        "tcc-kept", False)
+    check("tcc4b THE TWIN: the carrier's row kept, the step closes on the "
+          "commit the attempt landed, never no-change: %r"
+          % ((made_k, code_k, text_k[-400:], task_k.get("status"),
+              task_k.get("commit"), carriers_k),),
+          made_k[0] == 0 and len(carriers_k) == 1
+          and task_k.get("status") == "done"
+          and carriers_k[0].startswith(str(task_k.get("commit") or "-"))
+          and not task_k.get("noChange") and "decide no-change" not in text_k)
 
-    # ...and the plain twin: a commit step that made no commit and left the work
-    # in the tree is a task with no commit of its own.
-    root_p, mpath_p = _repo("tcc-plain", task_ids=TASKS[:1])
-    _to_close(M, root_p, mpath_p)
-    real = M.run_verb
-
-    def no_commit(ctx, name, args, *rest, **kw):
-        if name == "commit-task-work.py":
-            return 0, "nothing to commit\n", ""
-        return real(ctx, name, args, *rest, **kw)
-    M.run_verb = no_commit
-    try:
-        code_p, text_p = _next_text(M, root_p, mpath_p)
-    finally:
-        M.run_verb = real
-    task_p = tasks_of(mpath_p).get("P1.1") or {}
-    check("tcc5 a task that made no commit at all is still asked no-change: %r"
-          % ((code_p, text_p[-300:], task_p.get("status")),),
-          instruction(text_p) == ("decide", "no-change", None)
-          and task_p.get("status") == "in_progress")
+    # No twin stands here for a commit step that made no commit over
+    # uncommitted declared work: the real commit verb never answers that way
+    # for such a tree, and a commit an attempt did land is the own-commit
+    # cases' (`oc*`). The empty declared diff is decided before the commit:
+    _noop_close_cases(M, check)
 
 
 # --- own_commit, one filter at a time ----------------------------------------
@@ -47924,19 +50029,24 @@ def _base_tree_setup_cases(check):
            _evio.BASE_RED_KEY: {"head": "abcdef0123"}}
     ctx = {"config": {"executor": {"worktreeSetup": "pnpm install"}}}
     M.base_held = lambda c, t: {"setup": {"status": "ran"}}
+    compared = {"verdict": "base-only", "run": 9, "introduced": [],
+                "atBase": ["unit::test_a", "e2e::test_b"], "unknown": []}
     try:
-        env = M.environment_red(ctx, {"id": "P1.1"}, reading, row)
+        env = M.environment_red(ctx, {"id": "P1.1"}, compared, row)
+        uncompared = M.environment_red(ctx, {"id": "P1.1"}, reading, row)
         own = M.environment_red(ctx, {"id": "P1.1"}, dict(
             reading, verdict="introduced", introduced=["unit"],
             unknown=[neither % "e2e"]), row)
         bare = M.environment_red({"config": {}}, {"id": "P1.1"}, reading, row)
     except Exception as exc:
-        env = own = bare = "raised %s: %s" % (type(exc).__name__, exc)
+        env = uncompared = own = bare = "raised %s: %s" % (
+            type(exc).__name__, exc)
     options = M._decide.DECISIONS["gate-red-base"][0]
-    check("bts5 a two-step gate red on both steps at task and base, neither "
-          "naming a case, both trees set up, is worded the environment's, and "
-          "the decision it is asked offers no resume: %r" % ((env, options),),
-          isinstance(env, str)
+    check("bts5 a two-step gate red on both steps at task and base, its cases "
+          "compared at base, both trees set up, is worded the environment's, "
+          "and the decision it is asked offers no resume; neither run naming a "
+          "case is never the environment's: %r" % ((env, uncompared, options),),
+          isinstance(env, str) and uncompared is None
           and "every red step is red at base abcdef01 in a tree the same "
               "executor.worktreeSetup built" in env
           and "code generation" in env and "resume" not in options)
@@ -47945,28 +50055,41 @@ def _base_tree_setup_cases(check):
           "%r" % ((own, bare),), own is None and bare is None)
     env_sentence = ("every red step is red at base abcdef01 in a tree the "
                     "same executor.worktreeSetup built")
+    setup_note = ("the base tree executor.worktreeSetup built at abcdef01 "
+                  "was red on the same steps, and neither run names its "
+                  "cases, so which cases are the task's is not knowable")
     both = dict(reading)
     name, why, extra = _bts_decide(M, both, ["unit", "e2e"])
-    check("bts7 gate_red_decision asks gate-red-base of a two-step gate red "
-          "on both steps at task and base, neither naming a case, the start's "
-          "setup ran: the environment basis, no writer session and no failing "
-          "lines a resume would carry: %r" % ((name, why, extra),),
-          name == "gate-red-base" and env_sentence in why
-          and "session" not in extra and "failing" not in extra)
+    check("bts7 gate_red_decision asks gate-red-base-unknown, never "
+          "gate-red-base, of a two-step gate red on both steps at task and "
+          "base, neither naming a case, the start's setup ran: no environment "
+          "basis, the setup fact once as a note, and the writer session a "
+          "resume would send: %r" % ((name, why, extra),),
+          name == "gate-red-base-unknown" and env_sentence not in why
+          and why.count(setup_note) == 1
+          and extra.get("session") == "sess-0123456789")
     name, why, extra = _bts_decide(M, both, ["unit"])
     check("bts8 THE QUIET TWIN: one red step red at base is not the "
           "environment's - it is asked as the unknown base, as before: %r"
           % ((name, why, extra),),
-          name == "gate-red-base-unknown" and "environment" not in why)
+          name == "gate-red-base-unknown" and "environment" not in why
+          and "executor.worktreeSetup" not in why)
     name, why, extra = _bts_decide(M, both, ["unit", "e2e"], setup="")
     check("bts9 THE QUIET TWIN: a project declaring no setup names no "
           "environment for the same red: %r" % ((name, why, extra),),
-          name == "gate-red-base-unknown" and "environment" not in why)
+          name == "gate-red-base-unknown" and "environment" not in why
+          and "executor.worktreeSetup" not in why)
     named_base = {"verdict": "base-only", "run": 9, "introduced": [],
                   "atBase": ["unit::test_a", "e2e::test_b"], "unknown": []}
     name, why, extra = _bts_decide(M, named_base, ["unit", "e2e"])
-    check("bts10 THE QUIET TWIN: a two-step base red whose cases both runs "
-          "named keeps the ordinary base-red wording: %r" % ((name, why, extra),),
+    check("bts10 a two-step base red whose cases were compared at base, in a "
+          "base tree the setup built, is asked as gate-red-base with the "
+          "environment basis and no writer session: %r" % ((name, why, extra),),
+          name == "gate-red-base" and why.count(env_sentence) == 1
+          and "session" not in extra)
+    name, why, extra = _bts_decide(M, named_base, ["unit"])
+    check("bts10b THE QUIET TWIN: the same compared base red on one step "
+          "keeps the ordinary base-red wording: %r" % ((name, why, extra),),
           name == "gate-red-base" and "environment" not in why)
     recs = ["docs/audit/journal/x.jsonl"]
     name, why, extra = _bts_decide(M, dict(both, verdict="base-only"),
@@ -48106,7 +50229,17 @@ def _bts_hand_off_case(check, M, cut):
     """(bts17) `take_base` over a cut setup keeps the cut on the start's mark
     undone, which is what makes the caller launch the background base."""
     ran, kept = [], {}
-    M.code_moved = lambda ctx, since, now: None
+    real_vb = M._vb
+
+    class _SameCode(object):
+        # The drive's own `_vb`, answering 'same' for the code identity only.
+        def __getattr__(self, name):
+            return getattr(real_vb, name)
+
+        @staticmethod
+        def code_moved(*_a, **_k):
+            return "same", [], "the same commit"
+    M._vb = _SameCode()
     M.tree_head = lambda ctx, tree: "abcdef0123"
 
     def remove(ctx, holder):

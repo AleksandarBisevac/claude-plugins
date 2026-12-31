@@ -136,6 +136,10 @@ DECISIONS = {
     # stands (`resume`, a round); `block` keeps the task. No `rerun`: the
     # commit would be asked over the same record and refused the same way.
     "claim-unbound-writer": (("resume", "block"), ("block",)),
+    # The same claim with no writer round left, or no session recorded: only a
+    # writer's new answer binds it, so `retry` starts the task afresh (an
+    # attempt) and `block` keeps the task; no `rerun`, for the same reason.
+    "claim-unbound": (("retry", "block"), ("block",)),
     "clauses-uncovered": (("retry", "block"), ("block",)),
     # A test file changed after the filed proof the commit is bound to.
     "tests-moved": (("retry", "block"), ("block",)),
@@ -153,7 +157,12 @@ DECISIONS = {
     # no refusal a new start must clear: the drive asks the reviewer again for
     # the round the task holds before it asks the commit, so no `retry` is
     # offered here.
-    "commit-refused": (("rerun", "override", "block"), ("override", "block")),
+    # Which of `rerun`, `override`, `resume` and `reindex` is open is read off
+    # the refusal's kind (`COMMIT_REFUSAL_ROUTES`, through `withheld`): `resume`
+    # sends the refusal's words to the recorded writer session, `reindex` runs
+    # the plan's reindex verb and asks the commit again.
+    "commit-refused": (("rerun", "override", "resume", "reindex", "block"),
+                       ("override", "block")),
     "no-reviewer-return": (("redispatch", "not-asked"), ("not-asked",)),
     # A reviewer session's last message the drive's own filing refused for its
     # shape: the refusal is kept on the start, so the session is never filed
@@ -237,8 +246,38 @@ DECISIONS = {
     "runtime-boot": (("booted", "not-reachable", "decline"),
                      ("booted", "not-reachable", "decline")),
     "not-fast-forward": (("no-ff", "leave"), ("leave",)),
+    # The checkout `next` runs in does not hold the phase's branch: `go-there`
+    # and `block` when another worktree holds it, `make-tree` and `here` when
+    # the branch would be cut here for a phase of waves or rooted task trees.
+    # The drive offers only the pair its reading opens and writes nothing
+    # while it is asked.
+    "phase-tree": (("go-there", "block", "make-tree", "here"), ("block",)),
 }
 # The decisions sign-off owns, answered by `apply_phase_answer`.
+# What a drive stop is, by whether its condition holds again on the next
+# `next`. A stop whose condition persists is owed as a decision with an answer
+# that changes an input to it; `owed-decision` marks one not yet converted.
+STOP_KINDS = {
+    "environment": "git, a file, a process or a launch failed or was "
+                   "unreadable at this call; the next `next` asks again.",
+    "outside-edit": "the remedy is an edit only a human can make outside the "
+                    "plugin's records - config, the work tree, a command the "
+                    "plan names; the words name that edit and never a "
+                    "plugin verb.",
+    "verb-refusal": "refuses the caller's own invocation - submit, --slice, "
+                    "deferred-run - and is not printed by `next` as a step.",
+    "answer-outcome": "an answer could not be carried out, and the decision "
+                      "is recomputed with its answers on the next `next`.",
+    "terminal": "the step stands, and nothing re-asks it.",
+    "defect": "an input the drive built itself is malformed; only a code "
+              "fix clears it.",
+    "relayed": "a sub-verb's refusal in its own words and remedy; "
+               "persistence is the verb's.",
+    "owed-decision": "a stop whose condition persists, not yet converted to "
+                     "a decision.",
+}
+
+
 PHASE_DECISIONS = ("triage", "round-cap", "no-phase-review-return",
                    "phase-return-unread",
                    "invariant-breach", "gate-coverage", "runtime-boot",
@@ -270,6 +309,7 @@ SIGNAL_VERBS = {
     "decide-commit-refused": "judge",
     "decide-clauses-uncovered-writer": "judge", "decide-clauses-uncovered": "judge",
     "decide-claim-unbound-writer": "judge",
+    "decide-claim-unbound": "judge",
     "decide-integration-refused": "judge", "decide-undeclared-change": "judge",
     "decide-tree-behind": "judge", "decide-tree-not-moved": "ask",
     "decide-scope-gap": "judge", "decide-gate-red": "judge",
@@ -284,7 +324,7 @@ SIGNAL_VERBS = {
     "decide-review-high": "judge",
     "decide-stalled": "ask", "decide-round-cap": "ask",
     "decide-invariant-breach": "ask", "decide-not-fast-forward": "ask",
-    "decide-gate-coverage": "ask",
+    "decide-gate-coverage": "ask", "decide-phase-tree": "ask",
     "decide-triage": "review",
     "follow-browser": "wait", "stop-index-lock": "wait",
     "done": "done", "done-chain-next": "done", "done-task": "done",
@@ -311,6 +351,58 @@ EXIT_CODES = {"done": 0, "stop": 1, "usage": 2, "dispatch": 3, "wait": 4,
 CANCELLED_BOUND = 2
 
 # --- deciding ------------------------------------------------------------------
+# How a commit refusal is answered, by the kind the task commit verb names it
+# with (its `refusalKind`): `resume` - the writer can change what was refused;
+# `reindex` - the plan's reindex verb can; `verdict` - the gate is measured
+# again, or the verdict overridden; `changed` - asking again is open, and
+# refused while the inputs it re-reads are unchanged since the refusal;
+# `block` - no answer of the drive changes it. A kind with no row here is
+# offered `block` alone. `close-evidence` routes by its cause: a missing
+# tests.add file is the writer's, a records-only diff is no work to commit.
+COMMIT_REFUSAL_ROUTES = {
+    "hook": "resume", "close-evidence": "resume",
+    "unheld-index-rows": "reindex",
+    "verdict": "verdict",
+    "foreign-staged": "changed", "ignored-declared": "changed",
+    "unreadable-status": "changed", "lock": "changed", "timeout": "changed",
+    "stage": "changed", "head-moved": "changed", "git-refused": "changed",
+    "journal-row": "changed",
+    "not-running": "block", "done-closed": "block", "attempt": "block",
+    "trailer": "block", "return-unread": "block", "committed-refused": "block",
+    "git-missing": "block"}
+# The answers each route leaves open besides `block`.
+ROUTE_ANSWERS = {"resume": ("resume",), "reindex": ("reindex",),
+                 "verdict": ("rerun", "override"), "changed": ("rerun",),
+                 "block": ()}
+
+
+def commit_refusal_route(pending):
+    """The route of a commit-refused record: the row of its `refusalKind`, the
+    route `close-evidence` takes by its `closeEvidence` cause, and `block` for
+    a kind with no row or a record naming no kind."""
+    kind = (pending or {}).get("refusalKind")
+    if kind == "close-evidence" and "tests-add-missing" not in (
+            (pending or {}).get("closeEvidence") or ()):
+        return "block"
+    return COMMIT_REFUSAL_ROUTES.get(kind, "block")
+
+
+def commit_refusal_why(pending, answer):
+    """The words a commit-refused `answer` its route does not open is refused
+    with, naming the refusal's kind."""
+    kind = (pending or {}).get("refusalKind") or "unnamed"
+    route = commit_refusal_route(pending)
+    if route == "resume" and answer == "resume":
+        return WITHHELD_WHY["resume"]
+    if route == "verdict" and answer == "override":
+        return WITHHELD_WHY["override"]
+    if kind not in COMMIT_REFUSAL_ROUTES:
+        return ("the refusal's kind %r has no row in the drive's routes, so "
+                "only block answers it" % (kind,))
+    return ("the refusal is of kind %r, which %s answers" % (kind, " or ".join(
+        ROUTE_ANSWERS[route] + ("block",))))
+
+
 # Why an answer is withheld, each in the words an answer to it is refused
 # with: a `commit-refused`'s `override`, and a `review-high`'s `resume`.
 WITHHELD_WHY = {
@@ -322,7 +414,10 @@ WITHHELD_WHY = {
     "redispatch": "the reviewer session it names stated findings and is "
                   "unresolved, and a fresh session would replace them unread",
     "re-review": "the reviewer session it names stated findings and is "
-                 "unresolved, and a fresh session would replace them unread"}
+                 "unresolved, and a fresh session would replace them unread",
+    "no-change": "the task is the fix task of a bug, and `done --no-change` "
+                 "refuses one: cancel the task, then record the verdict on "
+                 "the bug with /audit:bug close"}
 # The `redispatch` of a `phase-return-unread` over a validation pass is
 # withheld for a different cause than a session that stated findings: no fresh
 # session replaces a validation pass's.
@@ -340,6 +435,8 @@ def withheld_why(pending, answer):
     """The words `answer` is refused with for the withheld answer of `pending`:
     `WITHHELD_WHY`'s, except a refused reviewer return's `resume`
     (`REFUSED_RESUME_WHY`)."""
+    if (pending or {}).get("decision") == "commit-refused":
+        return commit_refusal_why(pending, answer)
     if (pending or {}).get("decision") == "reviewer-return-refused" \
             and answer == "resume":
         return REFUSED_RESUME_WHY
@@ -351,21 +448,37 @@ def withheld_why(pending, answer):
 
 def withheld(pending):
     """The answers `pending`'s own record says cannot be honoured, as a tuple,
-    in `WITHHELD_WHY`'s order: of a `commit-refused`, `override` when its
-    refusal did not carry the gate verdict (`verdict` false or absent); of a
+    in `WITHHELD_WHY`'s order: of a `commit-refused`, every one of `rerun`,
+    `override`, `resume` and `reindex` its route (`commit_refusal_route`) does
+    not open, `override` too when the refusal did not carry the gate verdict
+    (`verdict` false or absent), and `resume` too when the record does not say
+    a writer session has a round left (`resumable`), and never `rerun` while
+    the record names a commit that landed (`landed`); of a
     `review-high`, `resume` when the record does not say a writer session is
     there with a round left (`resumable` false or absent); of a
     `reviewer-return-refused`, `re-review` when the session stated findings
     (`statedFindings`) and `resume` when it did not; of a
     `phase-return-unread`, `redispatch` unless the record says its `scope` is
-    the phase `review` and `statedFindings` is false. A record that does
+    the phase `review` and `statedFindings` is false; of a `no-change`,
+    `no-change` when the record names the bugs the task fixes (`bugs`). A
+    record that does
     not say is read as the answer not open, so it fails closed; any other
     decision withholds nothing. Pure: the one reading both the printed offer
     and the refusal of an answer ask."""
     decision = (pending or {}).get("decision")
     if decision == "commit-refused":
-        return tuple(a for a, held in (("override", pending.get("verdict")),)
-                     if not held)
+        route = commit_refusal_route(pending)
+        open_now = set(ROUTE_ANSWERS[route])
+        if route == "verdict" and not pending.get("verdict"):
+            open_now.discard("override")
+        if route == "resume" and not pending.get("resumable"):
+            open_now.discard("resume")
+        # A refusal over a commit that was made closes on that commit by
+        # `rerun`, whatever its kind.
+        if pending.get("landed"):
+            open_now.add("rerun")
+        return tuple(a for a in ("rerun", "override", "resume", "reindex")
+                     if a not in open_now)
     if decision == "review-high":
         return () if pending.get("resumable") else ("resume",)
     # A reviewer session that stated findings is never replaced by a fresh one
@@ -381,6 +494,9 @@ def withheld(pending):
         open_over = (pending.get("scope") == "review"
                      and pending.get("statedFindings") is False)
         return () if open_over else ("redispatch",)
+    # A fix task's no-change close would store its bug fixed with no fix commit.
+    if decision == "no-change":
+        return ("no-change",) if pending.get("bugs") else ()
     return ()
 
 

@@ -388,6 +388,12 @@ def _selftest():
             fh.write("{not json")
         env = dict(os.environ)
         env["CLAUDE_PROJECT_DIR"] = tmp
+        # `typed_prompt` answers "" under the runner's writer-session mark, so
+        # a selftest started from inside one would never see the keyword arm.
+        guard_now = _load_guard()
+        cfg_now = guard_now._hooks_config(tmp) if guard_now else None
+        env.pop(getattr(cfg_now, "WRITER_SESSION_ENV", "AUDIT_WRITER_SESSION"),
+                None)
         proc = subprocess.run(
             [sys.executable, os.path.abspath(__file__)],
             input=json.dumps({"hook_event_name": "UserPromptSubmit",

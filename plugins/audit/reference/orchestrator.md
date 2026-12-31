@@ -425,8 +425,7 @@ absent `{initials}` has to collapse **together with the separator behind it**, o
 report, because `git switch -c` is about to fail anyway.
 
 **Phase entry is `audit-task start`'s**, on every path that starts work — `phase`, `next`,
-`run`, and a task started by hand. It was prose the orchestrator ran before the verb, so a phase
-driven through the verbs never got a branch; the verb performs it now, before it writes anything:
+`run`, and a task started by hand, before it writes anything:
 - **`phase.branch` is null** (first task of the phase): it resolves the parent and the name through
   the same answer `resolve-branch.py` prints, and — **HEAD on that resolved parent** — writes
   `phase.branch` and `phase.baseRef`, revalidates, then `git switch -c <branch>` (the write is
@@ -439,6 +438,8 @@ driven through the verbs never got a branch; the verb performs it now, before it
   not record. On a refusal, **STOP and ask the human** — do not branch by hand to get past it.
 - Outside a git repository the phase runs with no branch, and the verb says so. `/audit:doctor`
   names any running phase that has no branch.
+- **`next` asks it first**, writing nothing while it prints `phase-tree`: the branch is in
+  another worktree, or task trees would cut it here.
 - **The same write also claims the phase (sharded layout) and checks readiness, and both refusals
   are `start`'s**: relay either the way `reference/manifest-conventions.md` → *The operator's
   words go in unchanged* states.
@@ -734,6 +735,10 @@ of `dispatch` (an agent to send, its prompt naming `drive-phase.py brief --role`
 decision you answer), `ask` (one the human answers first), `review` (the phase review's triage),
 `wait` (something outside the drive finishes first), `done` and `stop`. `drive-phase.py`'s
 `SIGNAL_VERBS` maps every step to one, and `test_drive_phase.py` fails a step that has none.
+
+A stop's step carries `stopKind` in the `--signal` JSON (`_decide.STOP_KINDS`): `environment`
+may clear on the next `next`, `outside-edit` owes the edit its words name, the rest are told there.
+
 `next <phase> --explain <subject>` prints the step whole: the decision with its options, the
 rule, a stop's own words, read-only. Relay the line and lay no other progress out by hand; nothing checks
 either, so the run's transcript is the only record of it. One line is yours,
@@ -744,9 +749,7 @@ since no step prints it: a refusal of your own tool call by the classifier is
 only thing that decides whether you are done: re-read the ready list before ending a turn, and if it
 is non-empty the run continues — naming the next wave is not running it.
 `/audit:status --gate --fail-on unfinished-run` asks the same question from outside, and it fails a
-run that stopped here. This is written down because it happened: a run with twenty ready tasks
-committed wave 1 of eight, reported which four came next, and sat idle for a day with its lock still
-held and nothing refusing anything.
+run that stopped here.
 
 **The entry view is rendered too**:
 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/status/audit-status.py" <manifestPath> --short` carries

@@ -332,9 +332,12 @@ of a med-or-worse finding is taken only when the stream read a file that
 finding cites (`unread_demotions`); otherwise the drive stops. A verdict is
 read only while HEAD is the commit it was given at. The triage leaves a note
 out, and sign-off records it `--accept-open` with the note as its reason. A
-confirmed blocking finding re-opens every task whose own diff - in the
-coordinates the phase brief showed it, a deleted line or file included
-(`finding_owners`) - holds a cited line; that task's next writer dispatch
+confirmed blocking finding re-opens one task, its holder (`finding_holder`):
+of the tasks whose own diff - in the coordinates the phase brief showed it, a
+deleted line or file included (`finding_owners`) - holds a cited line, the one
+with the most cited lines whose declared files cover every cited path, else the
+one with the most, skipping any whose last hand-back of the finding closed at
+no commit of its own; the holder's next writer dispatch
 resumes its last session when the session's saved stream was last written under
 `CACHE_LIFE_SECONDS` ago in the same tree, else starts a fresh session on the
 task's brief and the findings. The finding is fixed (`resolve-finding`) only
@@ -439,6 +442,7 @@ import _filed_returns as _fr  # noqa: E402  (where a filed return lives, and its
 #                                            the per-task review key a task holds;
 #                                            the drive's working directory, needs_human)
 import _config_rules  # noqa: E402  (review_per_task_mode: the config's reading now)
+import _carry  # noqa: E402  (carry_ref, carry_git, read/move/push/drop of a carry ref)
 import _areas  # noqa: E402  (resolve_review_skill: whether the phase review has a skill, and the one a phase-scope reviewer session starts with; resolve_skills: what a session starts with)
 import _status_facts  # noqa: E402  (ready_tasks: the one readiness rule)
 import _verdict_binding as _vb  # noqa: E402  (phase_binding: whether a held phase
@@ -739,6 +743,13 @@ STEPS = {
         "rule": ("redo recuts its tree at the phase HEAD with the work carried "
                  "over and spends no attempt; block keeps the tree and tells "
                  "the human.",)},
+    "decide-phase-tree": {
+        "line": "decide phase-tree %(phase)s: %(why)s",
+        "rule": ("go-there drives the phase from the worktree holding its "
+                 "branch; block stops on the human's reason; make-tree makes "
+                 "the phase's worktree with manage-worktrees.py add; here cuts "
+                 "the branch in this checkout, as a task start does. Nothing is "
+                 "written until it is answered.",)},
     "decide-tree-behind": {
         "line": "decide tree-behind %(task)s: no gate runs at the base the phase "
                 "has left - %(why)s",
@@ -831,6 +842,14 @@ STEPS = {
                 "nothing was filed",
         "rule": ("recommended: resume - the uncovered clauses go to the session "
                  "that wrote it and no attempt is spent; block keeps the task.",)},
+    "decide-claim-unbound": {
+        "line": "decide claim-unbound %(task)s: the writer's claim is bound to no "
+                "tree the commit can stand on, and no writer round is left to "
+                "answer it again (%(why)s)",
+        "rule": ("recommended: retry - the task starts afresh and an attempt is "
+                 "spent, since only a writer's new answer binds a claim; block "
+                 "keeps the task. No rerun is offered: it would ask the commit "
+                 "over the same record.",)},
     "decide-claim-unbound-writer": {
         "line": "decide claim-unbound-writer %(task)s: the writer's claim is bound "
                 "to no tree the commit can stand on (%(why)s)",
@@ -858,8 +877,12 @@ STEPS = {
         "line": "decide commit-refused %(task)s: commit-task-work.py refused the "
                 "task's commit - %(why)s",
         "rule": ("The commit is not asked again until an answer: the verb's "
-                 "own words say which check refused. rerun asks it once more, "
-                 "for when the tree or the plan was settled meanwhile - over a "
+                 "own words say which check refused, and its kind which "
+                 "answers are offered. resume sends those words to the writer "
+                 "session, for a hook or a missing tests.add file; reindex "
+                 "runs the plan's reindex verb and asks the commit again; "
+                 "rerun asks it once more, refused while the index and the "
+                 "declared files are as they were at the refusal - over a "
                  "refused gate verdict it measures the gate first, and the "
                  "commit is asked over that run; override "
                  "is offered only when the refusal is the gate verdict's, and "
@@ -924,7 +947,7 @@ STEPS = {
         "rule": ("Ask the human (AskUserQuestion); confirm only on their yes, "
                  "else block with their reason.",)},
     "decide-no-change": {
-        "line": "decide no-change %(task)s: the commit found nothing to commit",
+        "line": "decide no-change %(task)s: %(why)s",
         "rule": ()},
     "decide-review-answer": {
         "line": "decide review-answer %(task)s: %(why)s - a human action item",
@@ -1137,8 +1160,8 @@ READ_TOOLS = ("Read", "NotebookRead", "Grep")
 FINDING_VERDICTS = ("confirmed", "withdrawn")
 BLOCKING_KINDS = ("correctness", "requirement")
 FINDING_KINDS = BLOCKING_KINDS + ("other",)
-# A confirmed finding's way back: each task whose own diff holds the cited
-# lines is re-opened, and the hand-back is noted on the start it re-opens
+# A confirmed finding's way back: the one task that holds it
+# (`finding_holder`) is re-opened, and the hand-back is noted on the start it re-opens
 # (`REVIEW_FIX`): the findings, the head, the commit it carried, and its last
 # writer session - the session id, the dispatch and start that ran it, and the
 # key of the tree it ran in (`_evidence_io.tree_key`, never the path, which the
@@ -1150,8 +1173,10 @@ REVIEW_FIX = "reviewFix"
 REVIEW_FIX_SENT = "reviewFixSent"
 REOPEN_REASON = ("the phase review's finding(s) %s, confirmed by the validation "
                  "pass at %s, go back to this task's writer")
+# Group 2 is the identity of the validation pass the hand-back followed, read as
+# one opaque string; a reason that names none leaves it unmatched.
 _REOPEN_IDS = re.compile(r"^the phase review's finding\(s\) ([^\s,]+(?:,[^\s,]+)*),"
-                         r" confirmed by the validation pass")
+                         r" confirmed by the validation pass(?: at ([^\s,]+),)?")
 # How long a writer session's prompt cache lives: a session last active longer
 # ago than this is resumed at a full re-read, so a fresh one is started instead.
 CACHE_LIFE_SECONDS = 3600
@@ -1463,7 +1488,8 @@ def relay_refusal(ctx, script, code, text):
         kind = "stopped"
     ctx["stop"] = kind
     rule = STEPS[kind]["rule"]
-    return E_STOPPED, "\n".join([head, (text or "").rstrip("\n")] + list(rule))
+    return _stop_text(ctx, "relayed",
+                      "\n".join([head, (text or "").rstrip("\n")] + list(rule)))
 
 
 def _verb_or_stop(ctx, script, args, stdin=None):
@@ -1492,7 +1518,7 @@ def _verb_with_text(ctx, script, args, flag, text):
     if not text:
         return _verb_or_stop(ctx, script, list(args) + [flag, text or ""])
     if not text.strip():
-        return None, _stopped(ctx, "%s was built as %r, whitespace alone, which "
+        return None, _stopped(ctx, "defect", "%s was built as %r, whitespace alone, which "
                               "holds no text for %s to write; nothing was run"
                               % (flag, text, script))
     return _verb_or_stop(ctx, script, list(args) + [flag, "-"], stdin=text)
@@ -2891,7 +2917,7 @@ def decision(ctx, name, task, why, extra=None):
     and the offered answer would never leave the decision."""
     problem = writer_setting(ctx["config"])[1] if task else None
     if problem and "retry" in DECISIONS.get(name, ((),))[0]:
-        return _stopped(ctx, problem)
+        return _stopped(ctx, "outside-edit", problem)
     return park(ctx, dict({"decision": name,
                                   "task": task["id"] if task else None,
                                   "start": start_key(task) if task else None,
@@ -3791,7 +3817,7 @@ def dispatch(ctx, phase, task, role, tree=None, beside_gate=False,
     session, problem = task_writer(ctx, task) if role in (
         "executor", "reviewer") else (None, None)
     if problem or not session:
-        return _stopped(ctx, problem or NO_SESSION_STOP % (task["id"],))
+        return _stopped(ctx, "outside-edit", problem or NO_SESSION_STOP % (task["id"],))
     writer = session if role == "executor" else None
     # A reviewer here is always a session, which files nothing: its brief is
     # written without the return section an Agent reviewer's keeps.
@@ -3813,7 +3839,7 @@ def dispatch(ctx, phase, task, role, tree=None, beside_gate=False,
         refused = note_task(ctx, task, stop_note_text(
             task, role, "session" if writer else "agent"), stage_args(ctx, task))
         if refused is not None:
-            return _stopped(ctx, "the hand-out of %s's brief could not be "
+            return _stopped(ctx, "environment", "the hand-out of %s's brief could not be "
                             "recorded on the task (%s), and without it a resume "
                             "cannot tell the executor was handed anything; "
                             "nothing was dispatched" % (task["id"], refused))
@@ -3824,7 +3850,7 @@ def dispatch(ctx, phase, task, role, tree=None, beside_gate=False,
                        sort_keys=True, separators=(",", ":"))),
             stage_args(ctx, task))
         if refused is not None:
-            return _stopped(ctx, "the hand-out of %s's reviewer brief could not "
+            return _stopped(ctx, "environment", "the hand-out of %s's reviewer brief could not "
                             "be recorded on the task (%s), and without it the "
                             "next step cannot tell the reviewer was handed "
                             "anything; nothing was dispatched"
@@ -3834,7 +3860,7 @@ def dispatch(ctx, phase, task, role, tree=None, beside_gate=False,
     fix, spent, why_fix = (standing_review_fix(ctx, task) if writer
                            else (None, None, None))
     if why_fix is not None:
-        return _stopped(ctx, "%s, so whether %s's writer takes a phase review's "
+        return _stopped(ctx, "environment", "%s, so whether %s's writer takes a phase review's "
                         "findings is not known" % (why_fix, task["id"]))
     if spent:
         ctx["did"].append(_clip(spent, 160))
@@ -3996,7 +4022,7 @@ def writer_preflight(ctx, task):
     run will need could run, else the stop naming what keeps one from running
     (`preflight_problem`)."""
     problem = preflight_problem(ctx, task)
-    return _stopped(ctx, problem) if problem else None
+    return _stopped(ctx, "outside-edit", problem) if problem else None
 
 
 def sessions_dir(ctx):
@@ -4149,13 +4175,13 @@ def reviewer_dispatch(ctx, phase, task, session, brief, tree=None,
     reviewer role."""
     setting, problem = reviewer_session_setting(phase, session, ctx["config"])
     if problem:
-        return _stopped(ctx, problem)
+        return _stopped(ctx, "outside-edit", problem)
     try:
         with open(os.path.join(ctx["project"], brief), "r",
                   encoding="utf-8", newline="") as fh:
             brief_text = fh.read()
     except OSError as exc:
-        return _stopped(ctx, paths_last(
+        return _stopped(ctx, "environment", paths_last(
             "%s's reviewer brief could not be read, so the reviewer session "
             "has no input; nothing was dispatched" % (task["id"],),
             [("brief", brief), ("read", exc)]))
@@ -5023,7 +5049,7 @@ def reviewer_unread(ctx, task, run, seq):
         held[RESPENT_FIELD] = seq
         keep_writer(ctx, task, REVIEWER_KEY, held)
         return None
-    return _stopped(ctx, "%s's reviewer sessions %s opened no file, so no review "
+    return _stopped(ctx, "owed-decision", "%s's reviewer sessions %s opened no file, so no review "
                     "is on record (cannot-tell) and there is no third dispatch. "
                     "The task's notes name them; read the changed code and "
                     "file the reviewer's return by hand, or block the task." % (
@@ -5056,7 +5082,7 @@ def reviewer_session_step(ctx, manifest, task):
     if kind == "no-result":
         return None, None
     if kind == "uncountable":
-        return None, _stopped(ctx, "%s's reviewer session %s left a stream the "
+        return None, _stopped(ctx, "owed-decision", "%s's reviewer session %s left a stream the "
                               "drive cannot count tool calls in (%s), so whether "
                               "it opened a file is not known and nothing was "
                               "filed" % (task["id"], what[0]["session"], what[1]))
@@ -5078,7 +5104,7 @@ def reviewer_session_step(ctx, manifest, task):
     # refused decision's words, which are recorded and printed.
     machine = machine_path_refusal(ctx["project"], body)
     if machine:
-        return None, _stopped(ctx, "the reviewer return for %s: %s" % (
+        return None, _stopped(ctx, "owed-decision", "the reviewer return for %s: %s" % (
             task["id"], machine))
     target, phase = submit_target(manifest, task["id"])
     problems = submitted_shape("reviewer", body, [],
@@ -5107,7 +5133,7 @@ def reviewer_session_step(ctx, manifest, task):
         return None, (code, said)
     reviewer, problem = filed(ctx, task, "reviewer")
     if problem:
-        return None, _stopped(ctx, problem)
+        return None, _stopped(ctx, "environment", problem)
     return reviewer, None
 
 
@@ -5484,7 +5510,7 @@ def resume_writer(ctx, task, pending, tree=None):
         return stop
     writer, problem = task_writer(ctx, task)
     if problem or not writer:
-        return _stopped(ctx, problem or NO_SESSION_STOP % (task["id"],))
+        return _stopped(ctx, "outside-edit", problem or NO_SESSION_STOP % (task["id"],))
     held = writer_state(ctx, task)
     round_n = held["resumes"] + 1
     prompt = session_record(ctx, task, held["seq"])[:-len(".jsonl")] + ".prompt.md"
@@ -5497,7 +5523,7 @@ def resume_writer(ctx, task, pending, tree=None):
                 else resumed_corrections(ctx, task, pending.get("session"),
                                          pending.get(OPERATOR_REASON_KEY))))
     except OSError as exc:
-        return _stopped(ctx, paths_last(
+        return _stopped(ctx, "environment", paths_last(
             "the resume prompt for %s could not be written" % (task["id"],),
             [("why", exc), ("prompt", prompt)]))
     _record, argv = open_dispatch(ctx, task, round_n, lambda record: writer_argv(
@@ -6084,12 +6110,13 @@ SPENDS_ROUND = "a session round"
 ANSWER_SPENDS = {
     "accept": None, "block": None, "booted": None, "carry": None,
     "close": None, "confirm": None, "continue": None, "decline": None,
-    "discard": None, "file": None, "fix": None, "leave": None,
+    "discard": None, "file": None, "fix": None, "go-there": None,
+    "here": None, "leave": None, "make-tree": None,
     "measure-base": None, "no-change": None, "no-ff": None, "not-asked": None,
     "not-reachable": None, "one-more-round": None, "override": None,
     "queued": None, "re-review": None,
-    "recheck": None, "redispatch": None, "redo": None, "rerun": None,
-    "resume": SPENDS_ROUND, "retry": SPENDS_ATTEMPT, "sign-off": None,
+    "recheck": None, "redispatch": None, "redo": None, "reindex": None,
+    "rerun": None, "resume": SPENDS_ROUND, "retry": SPENDS_ATTEMPT, "sign-off": None,
     "widen": None, ("review-high", "resume"): SPENDS_ROUND}
 # The key the start's base mark carries while a red decided over it is
 # unknown and its base can still be measured - stopped before a reading, or
@@ -6773,7 +6800,17 @@ def measure_base(ctx, phase, row, tree=None, placed=None, started=None,
     any tree is built in it, `started(pid)` once the run's process does, so
     the caller can record both before anything can kill the run."""
     want = (row.get(_evio.BASE_RED_KEY) or {}).get("head")
-    moved = code_moved(ctx, want, tree_head(ctx, tree))
+    now = tree_head(ctx, tree)
+    verdict, _paths, basis = _vb.code_moved(ctx["project"], ctx["manifest"],
+                                            want, now, config=ctx["config"],
+                                            git=carry_git)
+    moved = None
+    if verdict != _vb.CODE_SAME:
+        moved = ("the red run was at %s and HEAD is %s now" % (
+            want or "an unrecorded head", now or "unknown")
+            if not want or not now else
+            "the red run was at %s and HEAD is %s now, %s" % (
+                want[:12], now[:12], _clip(basis, 200)))
     if moved is not None:
         return {"reading": None, "kept": None, "cut": None, "measurable": False,
                 "moved": True,
@@ -6797,52 +6834,6 @@ def measure_base(ctx, phase, row, tree=None, placed=None, started=None,
     return {"reading": reading, "said": said, "cut": cut,
             "measurable": measurable, "moved": False, "setup": setup,
             "kept": holder if kept is not None else None}
-
-
-def code_moved(ctx, since, now):
-    """None when HEAD `now` holds the code `since` held: the same commit, or
-    one that differs from it only inside the paths this plugin's recorder
-    writes (`_evidence_io.recorded_paths` - the plan, the journal, the filed
-    returns), as a record commit does. Else the sentence saying how HEAD
-    moved, or why that could not be told: a head nobody names, or git unable
-    to compare the two, is never read as the same code.
-
-    THE ONE READING of "did HEAD move under this run" wherever the run's
-    subject is the code rather than the commit. git prints the paths from the
-    checkout's top and the recorder names them from the project, so each
-    printed path is spelled the plan's way first (`_config.git_to_plan`): a
-    project nested in a larger repository leaves out its own records, and a
-    path outside the project, spelled with `../`, is never one of them."""
-    if not since or not now:
-        return "the red run was at %s and HEAD is %s now" % (
-            since or "an unrecorded head", now or "unknown")
-    if _evio.same_head(since, now):
-        return None
-    hc = _loader.load_hooks_config(modname="audit__config")
-    top = hc.checkout_top(ctx["gitRoot"]) or ctx["gitRoot"]
-    code, out, err = carry_git(top, [
-        "diff", "--name-only", "--no-renames", "-z", since, now])
-    if code != 0:
-        return ("the red run was at %s and HEAD is %s now, and git could not "
-                "compare the two (%s)" % (since[:12], now[:12], err))
-    recorded = _evio.recorded_paths(ctx["project"], ctx["manifest"],
-                                    ctx["config"])[0]
-    changed = [hc.git_to_plan(p, top, ctx["project"])
-               for p in out.decode("utf-8", "replace").split("\0") if p]
-    code_paths = [p for p in changed if not under_recorded(p, recorded)]
-    if not code_paths:
-        return None
-    return ("the red run was at %s and HEAD is %s now, moved outside the "
-            "recorder's paths: %s" % (since[:12], now[:12],
-                                      _clip(", ".join(code_paths), 160)))
-
-
-def under_recorded(path, recorded):
-    """Whether the project-relative `path` is one of the recorder's paths
-    `recorded` (`_evidence_io.recorded_paths`'s prefixes) or lies under one -
-    the one test `code_moved` and `records_red` both ask."""
-    return any(path == r or path.startswith(r.rstrip("/") + "/")
-               for r in recorded)
 
 
 # A path a failing line REPORTS, as the project spells it. A path is where the
@@ -6909,7 +6900,7 @@ def records_red(ctx, row):
             named = [p for p in (n[2:] if n.startswith("./") else n
                                  for n in reported_paths(str(line)))
                      if p not in own]
-            if not named or not all(under_recorded(p, recorded)
+            if not named or not all(_vb.recorded_path(p, recorded)
                                     for p in named):
                 return []
             found.update(named)
@@ -7950,10 +7941,13 @@ def measure_launch(ctx, phase, task, launch):
     if row is None:
         said = "%s's base not measured: %s" % (task_id, why)
         keep(ran=True, done=True, unknowable=True, measurable=True, said=said)
-        return E_STOPPED, "%s %s: %s" % (PREFIX, ctx["phase"], said)
+        return _stop_text(ctx, "verb-refusal",
+                          "%s %s: %s" % (PREFIX, ctx["phase"], said))
     got = take_base(ctx, phase, task, row, held.get("memberTree"), keep, None)
-    code = E_OK if isinstance(got["reading"], dict) else E_STOPPED
-    return code, "%s %s: %s" % (PREFIX, ctx["phase"], got["said"])
+    text = "%s %s: %s" % (PREFIX, ctx["phase"], got["said"])
+    if isinstance(got["reading"], dict):
+        return E_OK, text
+    return _stop_text(ctx, "verb-refusal", text)
 
 
 def ran_open(ctx, task, held):
@@ -8267,12 +8261,12 @@ def note_mark(ctx, task, kind, value=None):
     fresh = plan_task(ctx, task)
     text = _fr.mark_note_text(ctx["project"], fresh, kind, value)
     if _journal_io.redacted_free_text(ctx["project"], text) != text:
-        return _stopped(ctx, "the %s mark of %s would not survive the save's "
+        return _stopped(ctx, "defect", "the %s mark of %s would not survive the save's "
                         "path scrub as written, so it was not noted, and "
                         "nothing is decided without it" % (kind, task["id"]))
     refused = note_task(ctx, fresh, text)
     if refused is not None:
-        return _stopped(ctx, "the %s mark of %s could not be noted on its start "
+        return _stopped(ctx, "environment", "the %s mark of %s could not be noted on its start "
                         "(%s), and nothing is decided without it; next asks "
                         "again once the refusal is cleared"
                         % (kind, task["id"], refused))
@@ -8387,8 +8381,10 @@ def gate_red_decision(ctx, manifest, phase, task, text, tree=None):
     """The decision a red task gate asks: red at base (`gate-red-base`) when
     the base run fails every case it fails, so no session is sent - said as
     the plan's own records' red, never the base commit's, when every failing
-    line names only record paths (`records_red`); a base
-    nobody can know (`gate-red-base-unknown`), which sends none either; else
+    line names only record paths (`records_red`), else the environment's when
+    the compared base tree was set up (`environment_red`); a base
+    nobody can know (`gate-red-base-unknown`), which sends none either and
+    notes an uncompared set-up base (`uncompared_setup_note`); else
     resume of the recorded writer session while a round is left, carrying the
     failing lines; past the last round, the plain gate-red, after a note on the
     task naming each resumed run. Every one carries the run it stands on
@@ -8440,8 +8436,10 @@ def gate_red_decision(ctx, manifest, phase, task, text, tree=None):
             # What `--answer resume` sends, should the owner answer it.
             extra.update(session=session,
                          failing=failing_lines(gate_row(ctx, text), text))
-        return decision(ctx, "gate-red-base-unknown", task, "%s; %s" % (
-            head, _clip(unknown, 200)), extra=extra)
+        setup = uncompared_setup_note(ctx, task, reading, gate_row(ctx, text))
+        return decision(ctx, "gate-red-base-unknown", task, "%s; %s%s" % (
+            head, _clip(unknown, 200), "; " + setup if setup else ""),
+            extra=extra)
     if session is None:
         return decision(ctx, "gate-red", task, why, extra=verdict)
     if name == "gate-red-writer":
@@ -8466,26 +8464,28 @@ def gate_red_decision(ctx, manifest, phase, task, text, tree=None):
 # What `run-test-gate.py --base-of` writes beside a step red at the task and at
 # base where neither run named a failing suite.
 NEITHER_NAMED = "red at base too, and neither run named its failing"
+# Said only of a reading that compared the at-base cases (`base-only`): every
+# failing case was found failing at base too, in a tree the setup built.
 ENVIRONMENT_RED = ("every red step is red at base %s in a tree the same "
                    "executor.worktreeSetup built - the environment, not the "
                    "work, is the likely cause: the setup must make everything "
                    "the gate needs (dependency install AND code generation)")
+# Said beside the unknown base when the same set-up base tree was red on the
+# same steps but no case was compared, so no cause is named.
+SETUP_UNCOMPARED = ("the base tree executor.worktreeSetup built at %s was red "
+                    "on the same steps, and neither run names its cases, so "
+                    "which cases are the task's is not knowable")
 
 
-def environment_red(ctx, task, reading, row):
-    """`ENVIRONMENT_RED` filled with the base commit when the red task gate
-    `row` is red at base on every red step in a base tree the declared
-    `executor.worktreeSetup` provisioned (the start's base mark records a setup
-    that ran or was kept): no step is the task's own, at least one step is red
-    at base too with neither run naming a case and every step the reading
-    cannot compare is, and the gate has more than one step. A base red whose
-    cases both runs named is the ordinary base red, and one red step red at
-    base is too. None otherwise, a project declaring no setup included: its
-    base tree is the commit alone, so nothing says the two environments
-    match. `gate_red_decision` asks only when the red is not the records'
-    (`records_red`), whose wording wins."""
+def setup_base_head(ctx, task, reading, row):
+    """The base commit of a red task gate `row` of more than one step whose
+    base tree the declared `executor.worktreeSetup` provisioned (the start's
+    base mark records a setup that ran or was kept), with `reading` naming no
+    case as the task's - else None. A project declaring no setup has none:
+    its base tree is the commit alone, so nothing says the two environments
+    match."""
     if not _doctor_setup.worktree_setup_command(ctx.get("config")) \
-            or not isinstance(reading, dict):
+            or not isinstance(reading, dict) or reading.get("introduced"):
         return None
     held = base_held(ctx, task) or {}
     setup = held.get(BASE_SETUP_KEY) if isinstance(held, dict) else None
@@ -8494,15 +8494,40 @@ def environment_red(ctx, task, reading, row):
     steps = (row or {}).get("steps") if isinstance(row, dict) else None
     if not isinstance(steps, list) or len(steps) < 2:
         return None
-    unknown = [str(u) for u in reading.get("unknown") or []]
-    if reading.get("verdict") not in ("base-only", "not-knowable") \
-            or reading.get("introduced") \
-            or not unknown \
-            or any(NEITHER_NAMED not in u for u in unknown):
-        return None
     head = ((row.get(_evio.BASE_RED_KEY) or {}).get("head")
             or held.get("head") or "")
-    return ENVIRONMENT_RED % (str(head)[:8],)
+    return str(head)[:8]
+
+
+def environment_red(ctx, task, reading, row):
+    """`ENVIRONMENT_RED` filled with the base commit when `reading` compared
+    the at-base cases and found every failing one failing at base too
+    (`base-only`), in a set-up base tree of a gate of more than one step
+    (`setup_base_head`). A `not-knowable` reading compared nothing, so it is
+    never the environment's - `uncompared_setup_note` says its setup fact
+    beside the unknown base instead. One red step red at base is the ordinary
+    base red. None otherwise. `gate_red_decision` asks only when the red is
+    not the records' (`records_red`), whose wording wins."""
+    if not isinstance(reading, dict) or reading.get("verdict") != "base-only":
+        return None
+    head = setup_base_head(ctx, task, reading, row)
+    return None if head is None else ENVIRONMENT_RED % (head,)
+
+
+def uncompared_setup_note(ctx, task, reading, row):
+    """`SETUP_UNCOMPARED` filled with the base commit when `reading` is
+    `not-knowable` only because steps red at the task and at base named no
+    case in either run (every unknown entry is `NEITHER_NAMED`), in a set-up
+    base tree of a gate of more than one step (`setup_base_head`) - else
+    None. A note on the unknown-base decision, never a cause."""
+    if not isinstance(reading, dict) \
+            or reading.get("verdict") != "not-knowable":
+        return None
+    unknown = [str(u) for u in reading.get("unknown") or []]
+    if not unknown or any(NEITHER_NAMED not in u for u in unknown):
+        return None
+    head = setup_base_head(ctx, task, reading, row)
+    return None if head is None else SETUP_UNCOMPARED % (head,)
 
 
 def base_note(reading):
@@ -8804,7 +8829,7 @@ def carried_paths(ctx, phase, task, tree=None):
     HEAD` says it is in HEAD's history: one a reset took out, or a sha git does
     not know, delivers nothing at this HEAD. It is left out and named in
     `left`, one `"<sha12> <reason>"` each, never counted and never a stop."""
-    carried, _handed, why = reopen_record(ctx, phase)
+    carried, _handed, _rounds, why = reopen_record(ctx, phase)
     if why is not None:
         return None, None, why
     shas = sorted(sha for sha, tid in carried.items() if tid == task["id"])
@@ -10371,7 +10396,7 @@ def widen_requested(ctx, task, pending):
         ctx, fresh, pending.get("session"), pending.get(OPERATOR_REASON_KEY))})
     refused = note_task(ctx, fresh, stop_note_text(fresh, "executor", "session"))
     if refused is not None:
-        return _stopped(ctx, "the widened scope of %s could not be noted as the "
+        return _stopped(ctx, "environment", "the widened scope of %s could not be noted as the "
                         "resumed session's hand-out (%s); nothing was "
                         "dispatched" % (task["id"], refused))
     stop = spend_run(ctx, fresh)
@@ -11088,13 +11113,14 @@ def prove_beside(ctx, task_id, token):
             ctx["did"].append(said if code is None else _clip(said, 300))
             keep_beside(ctx, task, dict(done, did=list(ctx["did"])))
         if code == E_STOPPED:
-            return E_STOPPED, said
+            return _stop_text(ctx, "verb-refusal", said)
     if why is None:
         return E_OK, ("%s %s: red-first proof of %s %s"
                       % (PREFIX, ctx["phase"], task_id, "held beside the gate"
                          if left is None else "left to the next step - " + left))
-    return E_STOPPED, ("%s %s: the red-first proof of %s did not hold - %s"
-                       % (PREFIX, ctx["phase"], task_id, _clip(why, 300)))
+    return _stop_text(ctx, "verb-refusal", (
+        "%s %s: the red-first proof of %s did not hold - %s"
+        % (PREFIX, ctx["phase"], task_id, _clip(why, 300))))
 
 
 # --- the fix leg beside the task gate ----------------------------------------------
@@ -11537,16 +11563,19 @@ def judge_review_session(ctx, task):
     body, why = (_cc.parse_answer(what[1]) if kind == "read"
                  else (None, "the session's outcome is %s" % (kind,)))
     if body is not None and review_sends_back(ctx, task, body):
-        return E_STOPPED, ("%s %s: the review of %s beside its gate sends it "
+        return _stop_text(ctx, "verb-refusal", (
+                           "%s %s: the review of %s beside its gate sends it "
                            "back; the gate's run is stopped"
-                           % (PREFIX, ctx["phase"], task["id"]))
+                           % (PREFIX, ctx["phase"], task["id"])))
     if body is None:
         # No readable return is not a review that sends nothing back: what the
         # session said is unknown, so the gate beside it does not run on.
-        return E_STOPPED, ("%s %s: the review of %s beside its gate left no "
+        return _stop_text(ctx, "verb-refusal", (
+                           "%s %s: the review of %s beside its gate left no "
                            "return the drive can read (%s; session exit %s, "
                            "%s); the gate's run is stopped" % (
-                               PREFIX, ctx["phase"], task["id"], why, code, kind))
+                               PREFIX, ctx["phase"], task["id"], why, code,
+                               kind)))
     return E_OK, ("%s %s: the review of %s beside its gate sends nothing back "
                   "(session exit %s, %s); the gate runs on" % (
                       PREFIX, ctx["phase"], task["id"], code, kind))
@@ -11722,7 +11751,7 @@ def writer_answer(ctx, manifest, phase, task, tree=None):
     not hold is named."""
     answer, gap, why = answer_reading(ctx, manifest, phase, task, tree)
     if why is not None:
-        return None, _stopped(ctx, why)
+        return None, _stopped(ctx, "environment", why)
     if gap is not None:
         return None, clauses_uncovered(ctx, task, *gap)
     return answer, None
@@ -11800,7 +11829,7 @@ def file_writer_return(ctx, manifest, phase, task, tree=None, gate=True):
         return stop
     drift, _changed = tree_since_proof(ctx, task, tree)
     if drift:
-        return _stopped(ctx, "the tree of %s moved while its proof ran (%s), so "
+        return _stopped(ctx, "environment", "the tree of %s moved while its proof ran (%s), so "
                         "nothing was filed; next proves it again"
                         % (task["id"], "; ".join(drift)))
     # A FIX LEG LEFT TO THE GATE IS FILED ONLY BOUND TO IT: the green run this
@@ -11872,7 +11901,7 @@ def file_writer_return(ctx, manifest, phase, task, tree=None, gate=True):
     # (`filed_over_run`).
     over, why_over = filed_over_run(ctx, task, gate)
     if why_over is not None:
-        return _stopped(ctx, "%s's return was not filed: %s" % (
+        return _stopped(ctx, "environment", "%s's return was not filed: %s" % (
             task["id"], why_over))
     if over is not None:
         body[_fr.FILED_OVER_FIELD] = over
@@ -12186,7 +12215,7 @@ def scope_gate(ctx, manifest, phase, task, tree=None):
     if word in (_tree_stamp.AGREES, _tree_stamp.NOT_DECLARED):
         return None
     if word == SCOPE_SETTLED:
-        return _stopped(ctx, "%s: whether its green was measured under the files "
+        return _stopped(ctx, "owed-decision", "%s: whether its green was measured under the files "
                         "it declares now is not established - %s; a run of the "
                         "gate would answer the same, and a close over it is "
                         "refused by the commit for the same reason"
@@ -12204,10 +12233,16 @@ SCOPE_ACCEPTED = "scopeAccepted"
 
 def accept_scope(ctx, task, why):
     """Record that the scope `task` holds now is the one its filing is closed
-    under, so the drive does not ask about it again within this start."""
+    under, so the drive does not ask about it again within this start. A scope
+    that moved the declared-work digest off the writer's claim - a widen, a
+    repoint - leaves the claim's re-binding owed (`owe_rebind`). None, or the
+    stop."""
     held = plan_task(ctx, task)
-    return note_mark(ctx, held, SCOPE_ACCEPTED, {
+    stop = note_mark(ctx, held, SCOPE_ACCEPTED, {
         "scope": _tree_stamp.declared_scope(held.get("files")), "why": why})
+    if stop is not None:
+        return stop
+    return owe_rebind(ctx, task)
 
 
 def project_relative(ctx, path):
@@ -12505,7 +12540,7 @@ def follow_red_gate(ctx, phase, task, text, tree=None):
     for follower in made:
         code, said = _evio.run_recipe(follower["recipe"], where)
         if code != 0:
-            return _stopped(ctx, "the recipe for %s %s: %s" % (
+            return _stopped(ctx, "outside-edit", "the recipe for %s %s: %s" % (
                 follower["path"], "could not run" if code is None else "exited %d"
                 % (code,), _excerpt.reason_of(*said) or "no output")), None
         ctx["did"].append("%s regenerated by its recipe" % (follower["path"],))
@@ -13040,7 +13075,8 @@ def ci_preflight(ctx):
     or no preflight is set."""
     conditions, problem = _config_rules.ci_preflight_setting(ctx["config"])
     if problem:
-        return (E_STOPPED, "CI not dispatched: %s" % (problem,))
+        return _stop_text(ctx, "outside-edit",
+                          "CI not dispatched: %s" % (problem,))
     if conditions is None:
         return None
     code, out, err = run_verb(ctx, "audit-status.py", [
@@ -13050,7 +13086,7 @@ def ci_preflight(ctx):
         return None
     said = _clip(((out or "") + (err or "")).strip()
                  or "exit %d" % (code,), 600)
-    return (E_STOPPED, "CI not dispatched: the preflight (audit-status.py "
+    return _stop_text(ctx, "outside-edit", "CI not dispatched: the preflight (audit-status.py "
             "--gate --ci-job --fail-on %s) failed with exit %d:\n%s\n%s" % (
                 ",".join(conditions), code, said, CI_PREFLIGHT_WAY_ON))
 
@@ -13167,7 +13203,7 @@ def ci_red_stop(ctx, phase, what):
         then = ("the head is the one CI graded red, so add a task that fixes "
                 "it (`/audit:task add`) - a task gate does not count this "
                 "record - and the run at its head is read the same way")
-    return _stopped(ctx, "%s is held: CI is red at the phase head - %s. %s. %s"
+    return _stopped(ctx, "owed-decision", "%s is held: CI is red at the phase head - %s. %s. %s"
                     % (what, ci_red_said(red), then, CI_WAY_ON))
 
 
@@ -13204,7 +13240,17 @@ def commit_args(ctx, task, override=None):
     parser would read it as an option."""
     args = [ctx["manifest"], task["id"], "--project", ctx["project"],
             "--subject", str(task.get("title") or task["id"])]
-    return args + ["--override-verdict=%s" % (override,)] if override else args
+    return args + override_args(override)
+
+
+def override_args(override):
+    """`--override-verdict=<reason>` for a human's `override` reason, else
+    nothing. The commit verb and `audit-task.py done` spell the flag alike,
+    and each asks the verdict binding on its own. The reason is the human's
+    own `--reason` as typed, so it goes on argv, where a verb's reading of the
+    marks a shell leaves is the right test; joined to the flag, a leading dash
+    stays a value."""
+    return ["--override-verdict=%s" % (override,)] if override else []
 
 
 # --- a refusal's words, kept off the plan ------------------------------------------
@@ -13308,9 +13354,34 @@ def words_or_not_kept(ctx, task, kind, digest, remedy):
 # again (`refused_commit`). It holds the exit code, the run it refused over,
 # whether it is the verdict's refusal and the words' digest - never the words.
 COMMIT_REFUSAL = "commitRefusal"
+# The head of the prompt a commit refusal's `resume` sends the writer session.
+COMMIT_REFUSED_HEAD = ("The task commit was refused, and the refusal names "
+                       "something in your change to fix:")
 
 
-def commit_refused(ctx, task, code, text, verdict=False, landed=None):
+def rerun_inputs_digest(ctx, task):
+    """A digest of what asking the commit again re-reads: the index's staged
+    list and the porcelain status of the task's declared files, in the tree the
+    task runs in. None when git would not describe either - never a digest an
+    unreadable tree could share with a readable one."""
+    tree = member_tree(ctx, task["id"]) or ctx["gitRoot"]
+    hc = _loader.load_hooks_config(modname="audit__config")
+    top = hc.checkout_top(tree) or tree
+    project = member_project(ctx, tree) or ctx["project"]
+    specs = sorted(set(spec for spec in (
+        hc.plan_to_git(str(f).split(":")[0], top, project)
+        for f in plan_task(ctx, task).get("files") or []) if spec))
+    staged = _git_run(top, ["diff", "--cached", "--name-only", "-z"])
+    status = _git_run(top, ["status", "--porcelain", "-z",
+                            "--untracked-files=all", "--no-renames", "--"]
+                      + specs) if specs else (0, b"", None)
+    if staged[0] != 0 or status[0] != 0:
+        return None
+    return hashlib.sha256(staged[1] + b"\0--\0" + status[1]).hexdigest()[:16]
+
+
+def commit_refused(ctx, task, code, text, verdict=False, landed=None,
+                   kind="", causes=None):
     """The decision a refused task commit stops at, `commit-refused`: the verb's
     own words, whole - the refusal and the remedy it names are what the human
     answers over - collapsed to one line, which the signal line bounds as it
@@ -13325,15 +13396,25 @@ def commit_refused(ctx, task, code, text, verdict=False, landed=None):
     (`carries_verdict`): `override` is offered only then (`_decide.withheld`).
     `landed` is `{"sha", "why"}` for a run that committed and was not
     confirmed as this attempt's commit: the decision carries the SHA as
-    `landed` and the reason as `landedWhy`, and `rerun` closes on it."""
+    `landed` and the reason as `landedWhy`, and `rerun` closes on it.
+    `kind` is the answer's `refusalKind` and `causes` its `closeEvidence`: the
+    answers open are read off them (`_decide.commit_refusal_route`), and the
+    refusal records the inputs digest an asking again is refused over while
+    it is unchanged (`rerun_inputs_digest`).
+    `(sha, None)` when this attempt's commit has landed after all, else
+    `(None, decision)` (`refusal_decision`)."""
     words = " ".join((text or "").split())
     held = {"code": code, WORDS_DIGEST: words_digest(words),
             "verdict": bool(verdict), "run": newest_run_id(plan_task(ctx, task))}
+    if kind:
+        held.update({"refusalKind": kind, "inputs": rerun_inputs_digest(ctx, task)})
+        if causes:
+            held["closeEvidence"] = sorted(causes)
     if landed:
         held.update({"landed": landed["sha"], "landedWhy": landed["why"]})
     stop = note_mark(ctx, task, COMMIT_REFUSAL, held)
     if stop is not None:
-        return stop
+        return None, stop
     unkept = keep_words(ctx, plan_task(ctx, task), COMMIT_REFUSAL, words)
     if unkept:
         ctx["did"].append("%s: the commit refusal's words are printed now and "
@@ -13341,33 +13422,102 @@ def commit_refused(ctx, task, code, text, verdict=False, landed=None):
     return refusal_decision(ctx, task, held, words)
 
 
+def held_words(ctx, task, held, words=None):
+    """`words`, else the ones kept off the plan for the refusal `held` records
+    (`words_or_not_kept`)."""
+    if words is not None:
+        return words
+    return words_or_not_kept(
+        ctx, plan_task(ctx, task), COMMIT_REFUSAL, held.get(WORDS_DIGEST),
+        "answer rerun to ask the commit again and read them")
+
+
+def first_sentence(text):
+    """The first sentence of `text`, on one line: up to its first `. `."""
+    line = " ".join((text or "").split())
+    return line.split(". ", 1)[0]
+
+
 def refusal_decision(ctx, task, held, words=None):
+    """`(sha, None)` when this attempt's commit has landed (`own_commit`),
+    else `(None, decision)` - the commit-refused decision over the refusal
+    `held` records, or the stop a failed record names.
+
+    A REFUSAL IS NEVER OFFERED OVER A LANDED COMMIT. The work can land after
+    the verb refused or printed nothing - a hook that finished past the
+    drive's bound, a commit made by hand, a sibling's move that put it on
+    HEAD - and the refusal, recomputed from its record on a later `next`,
+    would otherwise ask over work already committed. The refusal is spent and
+    its first sentence printed as a did-line; the caller closes on the SHA,
+    and a close that is refused raises the decision again
+    (`refusal_question`)."""
+    own = own_commit(ctx, task)
+    if not own:
+        return None, refusal_question(ctx, task, held, words)
+    stop = note_mark(ctx, task, COMMIT_REFUSAL, False)
+    if stop is not None:
+        return None, stop
+    ctx["did"].append("%s: commit %s of this attempt landed over the refusal: "
+                      "%s" % (task["id"], own[:12],
+                              first_sentence(held_words(ctx, task, held, words))))
+    return own, None
+
+
+def refusal_question(ctx, task, held, words=None):
     """The commit-refused decision over the refusal `held` records, printing
-    `words` - else the ones kept off the plan for it (`words_or_not_kept`)."""
-    if words is None:
-        words = words_or_not_kept(
-            ctx, plan_task(ctx, task), COMMIT_REFUSAL, held.get(WORDS_DIGEST),
-            "answer rerun to ask the commit again and read them")
+    `words` (`held_words`)."""
+    words = held_words(ctx, task, held, words)
+    session = recorded_session(task)
     return decision(ctx, "commit-refused", task,
                     "exit %d: %s" % (held["code"], words),
                     extra=dict({"code": held["code"], "verdict": held["verdict"],
+                                "session": session, "resumable": session is not None
+                                and writer_state(ctx, task)["resumes"] < MAX_RESUME_ROUNDS,
+                                "failing": [words], "prompt": COMMIT_REFUSED_HEAD,
                            STOP_BASIS: "exit %d: the task's commit was refused%s"
                            % (held["code"], " at its gate verdict"
                               if held["verdict"] else "")},
-                               **{k: held[k] for k in ("landed", "landedWhy")
-                                  if held.get(k)}))
+                               **{k: held[k] for k in (
+                                   "landed", "landedWhy", "refusalKind",
+                                   "closeEvidence", "inputs") if held.get(k)}))
 
 
 def refused_commit(ctx, task):
-    """The commit-refused decision `task`'s current start owes, computed from
-    the refusal its commit recorded (`COMMIT_REFUSAL`) while no answer has
-    spent it and no run has been recorded since the one it refused over;
-    else None."""
+    """`(sha, decision)` over the refusal `task`'s current start recorded
+    (`COMMIT_REFUSAL`) while no answer has spent it and no run has been
+    recorded since the one it refused over (`refusal_decision`); else
+    `(None, None)`."""
     fresh = plan_task(ctx, task)
     held = _fr.start_mark(fresh, COMMIT_REFUSAL)
     if not isinstance(held, dict) or held.get("run") != newest_run_id(fresh):
-        return None
+        return None, None
     return refusal_decision(ctx, task, held)
+
+
+def commit_refusal_repair(ctx, task, pending, answer, reason):
+    """`resume` or `reindex` of a commit-refused decision. `resume` sends the
+    refusal's words to the recorded writer session as its prompt, in the next
+    round (`resume_writer`), the gate run it stood on spent so the round is
+    measured afresh; `reindex` runs the plan's reindex verb, and the close the
+    step reaches next asks the commit again. Either spends the recorded
+    refusal; None when the step goes on, else the stop."""
+    stop = note_mark(ctx, task, COMMIT_REFUSAL, False)
+    if stop is not None:
+        return stop
+    if answer == "resume":
+        stop = spend_run(ctx, task)
+        if stop is not None:
+            return stop
+        return resume_writer(ctx, task, dict(pending, **{
+            OPERATOR_REASON_KEY: reason, RESUME_KIND_KEY: "commit refusal"}),
+            member_tree(ctx, task["id"]))
+    _out, stop = _verb_or_stop(ctx, "audit-task.py", [
+        "reindex", ctx["manifest"], "--project-dir", ctx["project"]])
+    if stop is not None:
+        return stop
+    ctx["did"].append("%s: the plan's fileIndex was re-derived, and the commit "
+                      "is asked again" % (task["id"],))
+    return None
 
 
 def carries_verdict(answer):
@@ -13467,8 +13617,11 @@ def refused_or_landed(ctx, task, code, answer, text):
             "the commit of this attempt is %s, not this one" % (own[:12],)
             if own else "no commit of this attempt carrying its journal row "
             "and holding its declared files is found")}
-    return None, commit_refused(ctx, task, code, text,
-                                verdict=carries_verdict(answer), landed=landed)
+    read = answer if isinstance(answer, dict) else {}
+    return commit_refused(ctx, task, code, text,
+                                verdict=carries_verdict(answer), landed=landed,
+                                kind=str(read.get("refusalKind") or ""),
+                                causes=read.get("closeEvidence"))
 
 
 HELD_ASIDE = "dirty before the attempt, or no start snapshot to tell"
@@ -13703,9 +13856,12 @@ def settle_aside(ctx, phase, task, paths, code, text):
     if why is None:
         patch, why = set_aside(ctx, task, plan_paths)
     if why is not None:
-        return commit_refused(ctx, task, code, "%s\n%s %s not set "
-                              "aside: %s" % (text.rstrip("\n"), PREFIX,
-                                             ", ".join(plan_paths), why))
+        # A landed commit spends the refusal; the commit asked again finds it.
+        _sha, stop = commit_refused(ctx, task, code, "%s\n%s %s not set "
+                                    "aside: %s" % (text.rstrip("\n"), PREFIX,
+                                                   ", ".join(plan_paths), why),
+                                    kind="attempt")
+        return stop
     rel = project_relative(ctx, patch)
     said = ("set aside before the commit, outside the task's files: %s - the "
             "writer's change kept as %s (`git apply` it from the checkout's top to "
@@ -14081,12 +14237,25 @@ def _held_turn(facts):
 
 
 def _risk_turn(facts):
-    """A high-risk commit not yet confirmed this start: answered in advance,
-    let through by the standing approval (whose use is its did-line), or the
-    decision. `standing` is read only when no answer was given in advance,
-    because reading it writes the journal row of its use."""
+    """A high-risk commit not yet confirmed this start: not asked when the
+    declared work carries no change (`skip-empty`, its reading the detail),
+    answered in advance, let through by the standing approval (whose use is
+    its did-line), or the decision.
+
+    Confirmation guards a commit, so it is asked only over one that would
+    carry a change: `declared` is read only for a high-risk task, and only its
+    `unchanged` state skips - `cannot-tell` and `no-declared-work` ask, so a
+    reading that cannot see the work never lets it through. The skip marks
+    nothing confirmed and reads neither the advance answer (left unspent) nor
+    `standing` (reading it writes the journal row of its use), so a later
+    round that does change a declared file meets this point again.
+    `standing` is read only when no answer was given in advance, for the same
+    reason."""
     if _fact(facts, "risk") != "high" or _fact(facts, "confirmed"):
         return "skip", None
+    declared = _fact(facts, "declared")
+    if isinstance(declared, dict) and declared.get("state") == "unchanged":
+        return "skip-empty", declared
     if _fact(facts, "inAdvance"):
         return "in-advance", None
     said = _fact(facts, "standing")
@@ -14263,6 +14432,26 @@ def _commit_turn(facts):
     return "close", sha
 
 
+def _noop_turn(facts):
+    """An empty declared diff is decided before any commit is asked: a reading
+    (`declared`) of `changed`, `cannot-tell` or `no-declared-work` goes on to
+    the commit; `unchanged` is a bug's fix task's decision with no-change
+    refused (`bugs`), the no-change decision naming what the review lacks
+    (`gaps`), the no-change decision a human answers over a high-risk task, or
+    else a close no-change on the clean review."""
+    if (_fact(facts, "declared") or {}).get("state") != "unchanged":
+        return "go-on", None
+    bugs = _fact(facts, "bugs")
+    if bugs:
+        return "bug-fix", bugs
+    gaps = _fact(facts, "gaps")
+    if gaps:
+        return "no-change", gaps
+    if _fact(facts, "risk") == "high":
+        return "ask-no-change", None
+    return "close-no-change", None
+
+
 def _answer_turn(facts):
     """A reviewer answer only a human settles (`items`, one clause) is the
     review-answer decision after the close - only once the start's one
@@ -14280,13 +14469,13 @@ def _answer_turn(facts):
 
 
 CLOSE_POINTS = {"findings": _findings_turn, "lock": _lock_turn,
-                "route": _commit_route, "commit": _commit_turn,
+                "noop": _noop_turn, "route": _commit_route, "commit": _commit_turn,
                 "answer": _answer_turn}
 
 
 def _close_plan(point, facts):
     """`(arm, detail)` at one point of `close_task`, in the order it asks them:
-    `findings`, `lock`, `route`, `commit`, `answer`."""
+    `findings`, `lock`, `noop`, `route`, `commit`, `answer`."""
     return _at_point(CLOSE_POINTS, "_close_plan", point, facts)
 
 
@@ -14309,6 +14498,131 @@ def _reviewer_facts(ctx, task, due, reviewer, stepped):
 
 
 # --- a task's close and advance: the facts read, the arm performed ------------
+def declared_reading(ctx, task, tree=None):
+    """`_scoped_commit.declared_change` of `task`, read in the tree the drive
+    closes in - a wave member's bytes are integrated there and show as
+    uncommitted - or in the member's own `tree` when one is given, which is
+    where its work sits before integration. A journal or a reading that
+    raises is `cannot-tell`, never `unchanged`."""
+    try:
+        rows = _journal_io.read_all(ctx["project"], ctx.get("config"))
+        manifest, phase = load_phase(ctx)
+        return _scoped_commit.declared_change(
+            member_project(ctx, tree) or ctx["project"], tree or ctx["gitRoot"],
+            manifest, phase, plan_task(ctx, task),
+            start_head=_scoped_commit.start_head_of(rows, task))
+    except Exception as exc:                                   # noqa: BLE001
+        return {"state": "cannot-tell", "why": "the reading failed: %s" % (exc,)}
+
+
+def risk_skip_line(task, reading):
+    """The did-line of a high-risk confirmation not asked: the declared work
+    carries no change, with the paths the reading found unchanged as its
+    basis."""
+    paths = sorted((reading or {}).get("before") or {})
+    return ("high-risk %s: confirmation not asked - its declared work carries "
+            "no change since its start (declared_change unchanged over %s); "
+            "nothing is marked confirmed" % (task["id"], ", ".join(paths)
+                                             or "no path the reading named"))
+
+
+def fixed_bugs(ctx, task):
+    """The ids of the bugs `task` is the fix task of - its `bugId`, and each
+    bug whose `taskId` names it: the reading `done --no-change` refuses on."""
+    manifest = load_phase(ctx)[0]
+    node = plan_task(ctx, task)
+    own = [str(node["bugId"])] if node.get("bugId") else []
+    return sorted(set(own) | set(
+        str(b.get("id")) for b in manifest.get("bugs") or []
+        if isinstance(b, dict) and b.get("taskId") == task["id"] and b.get("id")))
+
+
+def no_change_gaps(ctx, task, reviewer):
+    """What keeps `task`'s filed review from carrying a no-change close, each
+    said; empty for a clean one: no finding above low (`sendback_owed`), an
+    intent answering `matches` with red-first not `not-proved`
+    (`review_items`), and no finding held (`review_holding`)."""
+    if reviewer is None:
+        return ["no per-task review is filed for this start"]
+    above, _intent = sendback_owed(reviewer)
+    gaps = (["the review holds %d finding(s) above low" % (len(above),)]
+            if above else [])
+    items = review_items(reviewer)
+    if items:
+        gaps.append("the review answers %s" % (items,))
+    elif ((reviewer.get("intent") or {}).get("answer")) != "matches":
+        gaps.append("the review's intent does not answer matches")
+    held = review_holding(ctx, task, reviewer)
+    if held:
+        gaps.append("%d finding(s) of the review are held" % (len(held),))
+    return gaps
+
+
+def no_change_reason(reviewer, session, reading):
+    """The reason a no-change close over an empty declared diff carries: the
+    reviewer's own intent note, its `session` (None when the start records
+    none), and the reading's basis - each declared path's state at the start
+    and each commit another task landed."""
+    intent = (reviewer or {}).get("intent") or {}
+    note = str(intent.get("note") or "").strip()
+    basis = _scoped_commit.unchanged_basis(reading)
+    return "%s; %s; basis: %s" % (
+        "the per-task review answers intent matches, noting: %s" % (note,)
+        if note else "the per-task review answers intent matches with no note",
+        "reviewer session %s" % (session,) if session
+        else "no reviewer session is recorded for this start",
+        "; ".join(basis) if basis
+        else "the reading of the declared work states no basis")
+
+
+def noop_close(ctx, task, reviewer):
+    """The `noop` point of `close_task`: None when the commit path goes on,
+    False when it closed the task no-change on a clean review, else the
+    decision or stop to print."""
+    read = []
+
+    def declared():
+        read.append(declared_reading(ctx, task))
+        return read[0]
+    arm, detail = _close_plan("noop", {
+        "declared": declared, "bugs": lambda: fixed_bugs(ctx, task),
+        "gaps": lambda: no_change_gaps(ctx, task, reviewer),
+        "risk": lambda: plan_task(ctx, task).get("risk")})
+    if arm == "go-on":
+        return None
+    if arm == "bug-fix":
+        return decision(ctx, "no-change", task, (
+            "the declared work carries no change since the start, but %s is the "
+            "fix task of %s and `done --no-change` refuses a fix task, so the "
+            "no-change answer is refused: cancel the task (/audit:task cancel "
+            "%s --reason ...), then record the verdict on the bug (/audit:bug "
+            "close %s not_a_bug|wontfix)" % (task["id"], ", ".join(detail),
+                                             task["id"], detail[0])),
+            extra={"bugs": detail})
+    if arm == "no-change":
+        return decision(ctx, "no-change", task, (
+            "the declared work carries no change since the start, and the drive "
+            "does not close it no-change because %s" % ("; ".join(detail),)))
+    sessions = [e.get("sessionId") for e in task_sessions(
+        plan_task(ctx, task), "reviewer") if e.get("sessionId")]
+    reason = no_change_reason(reviewer, sessions[-1] if sessions else None,
+                              read[0])
+    if arm == "ask-no-change":
+        return decision(ctx, "no-change", task, (
+            "the declared work carries no change since the start and the review "
+            "is clean, but the task is high-risk, so a human answers the close; "
+            "reason to give: %s" % (reason,)), extra={"reason": reason})
+    stop = close_carrying(
+        ctx, task, ["--no-change"],
+        lambda argv: _verb_with_text(ctx, "audit-task.py", argv, "--reason",
+                                     reason))
+    if stop is not None:
+        return stop
+    ctx["did"].append("%s %s (no change): the drive closed it no-change on the "
+                      "review - %s" % (CLOSED, task["id"], reason))
+    return False
+
+
 def close_carrying(ctx, task, args, send=None):
     """Close `task` through `audit-task.py done <args>`, carrying every stage
     queued for it (`stage_args`) - the one way the drive closes a task, so no
@@ -14755,7 +15069,7 @@ def close_task(ctx, phase, task, intent_basis=None):
     asked after the close."""
     reviewer, problem = filed(ctx, task, "reviewer")
     if problem:
-        return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
+        return _stopped(ctx, "environment", problem)
     findings = with_comment_findings(ctx, load_phase(ctx)[0],
                                      (reviewer or {}).get("findings") or [],
                                      plan_task(ctx, task))
@@ -14777,6 +15091,14 @@ def close_task(ctx, phase, task, intent_basis=None):
     if moved == "tests-moved":
         return decision(ctx, "tests-moved", task, ", ".join(changed),
                         extra={"changed": changed})
+    # AN EMPTY DECLARED DIFF IS DECIDED BEFORE THE COMMIT: the commit verb
+    # refuses a tree with nothing declared to commit, so asking it first turns
+    # "nothing needed to change" into a refusal.
+    noop = noop_close(ctx, task, reviewer)
+    if noop is False:
+        return None
+    if noop is not None:
+        return noop
     route, _none = _close_plan("route", {
         "session": lambda: recorded_session(task)})
     # THE RECORD COMMIT IS TIMED HERE, as the commit verb's own runs added up
@@ -14790,7 +15112,8 @@ def close_task(ctx, phase, task, intent_basis=None):
     # decision the re-filing below asks (a resume has the writer answer again,
     # over code the human never saw), nor a commit a stop cut short is ever
     # carried by a reason given for another.
-    refused = refused_commit(ctx, task)
+    held = _fr.start_mark(plan_task(ctx, task), COMMIT_REFUSAL)
+    own, refused = refused_commit(ctx, task)
     if refused is not None:
         return refused
     order = _fr.mark_order(plan_task(ctx, task), (COMMIT_REFUSAL, COMMIT_OVERRIDE))
@@ -14800,15 +15123,11 @@ def close_task(ctx, phase, task, intent_basis=None):
         stop = note_mark(ctx, task, COMMIT_OVERRIDE, False)
         if stop is not None:
             return stop
-    # A claim the drive's own act moved off the commit's tree is filed again
-    # before the commit is asked, so the commit never refuses it on a digest
-    # nothing but the writer's answer could change.
-    refused = refile_moved_claim(ctx, task)
-    if refused is not None:
-        return refused
     began, ctx[COMMIT_MS] = _utc_stamp(), []
     landed = _fr.start_mark(plan_task(ctx, task), COMMIT_LANDED)
-    if landed:
+    if own:
+        sha, stop = own, None
+    elif landed:
         # A rerun answered over a refusal whose run committed closes on that
         # commit: the verb, asked again, would find nothing to commit.
         stop = note_mark(ctx, task, COMMIT_LANDED, False)
@@ -14835,8 +15154,15 @@ def close_task(ctx, phase, task, intent_basis=None):
     closing, sha = _close_plan("commit", {"sha": sha,
                                           "own": lambda: own_commit(ctx, task)})
     if closing == "no-change":
-        return decision(ctx, "no-change", task, "")
-    extra = ["--commit", sha, "--from-return"]
+        return decision(ctx, "no-change", task,
+                        "the commit step named no commit, and this attempt "
+                        "landed none of the task's work")
+    # AN OVERRIDE ANSWERS THE CLOSE TOO. `done --commit` asks the verdict
+    # binding again and refuses a verdict that does not hold without its own
+    # `--override-verdict`, so the reason the human gave for this ask goes to
+    # the close as well - else an override answered over a refused close, or
+    # over a commit that then landed, would meet the same refusal there.
+    extra = ["--commit", sha, "--from-return"] + override_args(override)
     if intent_basis is None:
         stop = close_carrying(ctx, task, extra)
     else:
@@ -14844,6 +15170,8 @@ def close_task(ctx, phase, task, intent_basis=None):
             ctx, task, extra + ["--intent", "not-asked"],
             lambda argv: _verb_with_text(ctx, "audit-task.py", argv,
                                          "--intent-basis", intent_basis))
+    if stop is not None and own and verdict_close_refused(stop):
+        return refusal_restored(ctx, task, held, own, stop)
     if stop is not None:
         return stop
     ctx["did"].append("%s %s at %s" % (CLOSED, task["id"], sha[:7]))
@@ -14862,16 +15190,48 @@ def close_task(ctx, phase, task, intent_basis=None):
         # answer no send-back covered (`unsent`) is asked the same way: the
         # close stands and nothing after it reads the review again, so
         # without the note the items would be asked of nobody.
+        granted = diverges_grant(ctx, closed, items, reviewer)
+        if granted is not None:
+            ctx["did"].append(granted)
+            return None
         if note_mark(ctx, closed, REVIEW_ASKED) is not None:
             # The close above already stands, and `next` does not come back to
             # a closed task: the refusal's own "next asks again" would be
             # false here, so the stop says what is owed and to whom.
-            return _stopped(ctx, "%s closed, but the note that asks the "
+            return _stopped(ctx, "terminal", "%s closed, but the note that asks the "
                             "reviewer's %s was refused, and no next call asks "
                             "them again - the answer must be given by hand, "
                             "at sign-off" % (task["id"], items))
         return decision(ctx, "review-answer", closed, items)
     return None
+
+
+# The words `audit-task.py done` opens its refusal with when the task's newest
+# gate verdict does not hold for the close and no `--override-verdict` came
+# with it: the one close refusal an `override` answer lifts.
+VERDICT_CLOSE_REFUSED = "cannot close over its newest gate verdict"
+
+
+def verdict_close_refused(stop):
+    """Whether `stop`, from `close_carrying`, relays the verdict check of
+    `done` refusing the close. Every other stop - an index lock, a missing
+    return, another check - is not one the commit refusal's answers settle."""
+    return VERDICT_CLOSE_REFUSED in str(stop[1])
+
+
+def refusal_restored(ctx, task, held, sha, stop):
+    """The commit-refused decision again, over the refusal `held` recorded,
+    when the close on `sha` - the commit that landed over it - was refused at
+    its verdict check (`stop`, `verdict_close_refused`): `done --commit` asks the verdict binding the commit did, so a
+    commit made by hand around a refused verdict is refused there too, and
+    the task is never closed past the refusal. The refusal is recorded again
+    for the start, or the stop that record names."""
+    ctx["did"].append("%s: closing on %s was refused: %s" % (
+        task["id"], sha[:12], first_sentence(str(stop[1]))))
+    record = note_mark(ctx, task, COMMIT_REFUSAL, held)
+    if record is not None:
+        return record
+    return refusal_question(ctx, task, held)
 
 
 # The close that found a reviewer answer only a human settles: the fact the
@@ -14892,7 +15252,67 @@ def review_answer_owed(ctx, task):
     items = "" if problem else review_items(reviewer)
     if not items:
         return None
+    granted = diverges_grant(ctx, task, items, reviewer)
+    if granted is not None:
+        stop = note_mark(ctx, task, REVIEW_ASKED, False)
+        if stop is not None:
+            return stop
+        ctx["did"].append(granted)
+        return None
     return decision(ctx, "review-answer", task, items)
+
+
+DIVERGES_ONLY = "intent diverges"
+
+
+def diverges_grant(ctx, task, items, reviewer):
+    """The did-line for a review-answer stop the owner's standing
+    review-diverges grant answers `continue`, once its journal row is written
+    and the answer is held for sign-off as a typed `continue` is; None asks the
+    stop as before. Only a stop whose one item is the intent answer
+    `diverges` is answered: a `cannot-tell` or a red-first `not-proved` still
+    asks. The grant is read over this tree's journal and the main worktree's
+    (`_config.standing_approval_across`); an unread journal, an unwritten use
+    row, or a grant not armed is None. The reviewer's findings are not closed
+    here: they stay open for sign-off triage, which gives a med or high one a
+    fix task."""
+    if items != DIVERGES_ONLY:
+        return None
+    try:
+        cfg_mod = _loader.load_hooks_config(modname="audit__config")
+        grant = cfg_mod.standing_approval_across(ctx["project"], grant="diverges")
+    except Exception as exc:                                   # noqa: BLE001
+        ctx["did"].append("standing diverges grant not read for %s (%s: %s)"
+                          % (task["id"], type(exc).__name__, exc))
+        return None
+    if grant.get("unread"):
+        ctx["did"].append("standing diverges grant not read for %s: %s"
+                          % (task["id"], "; ".join(grant["unread"])))
+        return None
+    if not grant.get("armed"):
+        return None
+    findings = [f for f in (reviewer or {}).get("findings") or []
+                if isinstance(f, dict)]
+    phase_id = str(task["id"]).split(".")[0]
+    entry = cfg_mod.diverges_use_entry(task["id"], phase_id, len(findings), grant)
+    entry["target"] = _output.posix_rel(ctx["manifest"], ctx["project"])
+    written, why = _journal_io.append_from_cli_why(ctx["project"], entry)
+    if not written:
+        ctx["did"].append("standing diverges grant not used for %s: its journal "
+                          "row was not written (%s)" % (task["id"], why))
+        return None
+    reason = "standing grant %s armed %s: %s" % (grant["row"], grant["since"],
+                                                 grant.get("words") or "")
+    hold_signoff(ctx, "the continue answer", continued=list(
+        signoff_held(ctx).get("continued") or []) + ["%s %s: %s" % (
+            task["id"], DIVERGES_ONLY, reason)])
+    carried = ", ".join("%s %s" % (f.get("id") or "?", f.get("severity") or "?")
+                        for f in findings) or "none"
+    return ("review-answer %s answered continue under the standing diverges "
+            "grant row %s (armed %s in %s, \"%s\"); findings carried open to "
+            "sign-off triage: %s" % (task["id"], grant["row"], grant["since"],
+                                     grant.get("tree"), grant.get("words") or "",
+                                     carried))
 
 
 def review_answers_owed(ctx, phase):
@@ -14948,7 +15368,7 @@ def advance(ctx, manifest, phase, task, tree=None):
         return settled
     executor, problem = filed(ctx, task, "executor")
     if problem:
-        return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
+        return _stopped(ctx, "environment", problem)
     if executor is not None:
         queue_agent_stage(ctx, task, "executor")
     turn, _none = _advance_plan("writer", _writer_facts(
@@ -14988,7 +15408,7 @@ def advance(ctx, manifest, phase, task, tree=None):
             return stop
         executor, problem = filed(ctx, task, "executor")
         if problem:
-            return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
+            return _stopped(ctx, "environment", problem)
         turn, _none = _advance_plan("writer", _writer_facts(
             ctx, task, executor, False, lambda: refile_owed(ctx, task)))
     if turn == "redispatch-stale":
@@ -15010,7 +15430,7 @@ def advance(ctx, manifest, phase, task, tree=None):
         return dispatch(ctx, phase, task, "executor", tree)
     key, problem = review_key(ctx, phase, task)
     if problem:
-        return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
+        return _stopped(ctx, "environment", problem)
     # ONE PLACE, FIRST: every verdict the start stored over a writer round the
     # task no longer holds is spent before any step reads one.
     fresh = spend_older_round(ctx, task)
@@ -15023,7 +15443,7 @@ def advance(ctx, manifest, phase, task, tree=None):
     # aside); `asked` is whether the shard holds any for the start.
     reviewer, problem = filed(ctx, task, "reviewer")
     if problem:
-        return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], problem)
+        return _stopped(ctx, "environment", problem)
     asked = reviewer is not None or _fr.reviewer_record(fresh) is not None
     # Before the gate mark is read: a gate recorded under the old scope does
     # not make the new one decided, and the close refuses a changed list
@@ -15112,15 +15532,19 @@ def advance(ctx, manifest, phase, task, tree=None):
     if turn == "decision":
         return review_high_decision(ctx, task, reviewer, holding)
     # `standing` writes the journal row of the approval's use, so it is read
-    # only when no answer was given in advance.
+    # only when no answer was given in advance. The risk point is before
+    # integration, so a wave member's work is read in its own tree.
     turn, said = _advance_plan("risk", {
         "risk": task.get("risk"),
         "confirmed": lambda: task_mark(ctx, task, CONFIRMED),
+        "declared": lambda: declared_reading(ctx, task, tree),
         "inAdvance": lambda: task["id"] in confirmed_in_advance(ctx, phase["id"]),
         "standing": lambda: standing_use(ctx, phase, task, tree)})
     if turn == "decision":
         return decision(ctx, "high-risk", task, "")
-    if turn != "skip":
+    if turn == "skip-empty":
+        ctx["did"].append(risk_skip_line(task, said))
+    elif turn != "skip":
         stop = note_mark(ctx, task, CONFIRMED)
         if stop is not None:
             return stop
@@ -15130,6 +15554,14 @@ def advance(ctx, manifest, phase, task, tree=None):
         said = integrate_member(ctx, phase, task)
         if said is not None:
             return said
+    # Right after the integration, against the head it merged on, or - for a
+    # widen or a repoint, and an integration that re-gated - once the run that
+    # graded the moved tree and the task's review and confirmations are behind
+    # it: the claim the drive moved is filed again here, never by the commit,
+    # and a claim that cannot be is a decision the commit is never asked over.
+    said = rebind_moved_step(ctx, task)
+    if said is not None:
+        return said
     _turn, basis = _advance_plan("close", {
         "key": key, "reviewed": reviewer is not None,
         "isFix": lambda: _fr.is_fix_task(task, phase),
@@ -15542,7 +15974,7 @@ def phase_setup_stop(ctx):
         made = {}
     made = made if isinstance(made, dict) else {}
     if code == SETUP_FAILED:
-        return _stopped(ctx, "the phase checkout's setup did not complete, so "
+        return _stopped(ctx, "environment", "the phase checkout's setup did not complete, so "
                         "no gate ran there - could not run, not red, and nothing "
                         "is charged to the task or the base; the next run sets "
                         "it up again: %s" % (_clip(made.get("error") or "", 200),))
@@ -16144,7 +16576,7 @@ def handout_refusal(ctx, task, argv):
     reason = said[-1] if said else "no reason given"
     if reason.startswith("[run-test-gate] "):
         reason = reason[len("[run-test-gate] "):]
-    return _stopped(ctx, "the gate line of %s is not handed out: "
+    return _stopped(ctx, "outside-edit", "the gate line of %s is not handed out: "
                          "run-test-gate.py refuses it - %s"
                     % (task["id"], _clip(reason, 600)))
 
@@ -16244,7 +16676,7 @@ def background_gate(ctx, phase, task, tree):
                 ctx, phase, task, tree, launched.get("argv"),
                 cancelled=cancelled, replaced=replaced)), None
     if why is not None:
-        return _stopped(ctx, why), None
+        return _stopped(ctx, "environment", why), None
     if found is None:
         # The wait prints the handed-out line again: a line the runner now
         # refuses - the tree it names moved, its integration was reopened -
@@ -16333,15 +16765,23 @@ def standing_use(ctx, phase, task, tree=None):
     as they stand before the commit, and the arming row it used; a digest
     that cannot be taken is the same refusal, said on the did-line.
 
-    The reading of the trail is the hooks' own (`_config.standing_approval`),
-    the module whose prompt hook writes the arming rows."""
+    The reading of the trail is the hooks' own, the module whose prompt hook
+    writes the arming rows, over the journals of this tree and the main
+    worktree (`_config.standing_approval_across`): the owner arms it in the
+    session's tree, which is one of those two or is not read. The use row is written
+    here, in the tree whose commit it lets through, naming the tree that holds
+    the arming row; a tree whose journal could not be read is said on the
+    did-line and the decision is asked."""
     try:
-        rows = _journal_io.read_all(ctx["project"])
         cfg_mod = _loader.load_hooks_config(modname="audit__config")
-        approval = cfg_mod.standing_approval(rows)
+        approval = cfg_mod.standing_approval_across(ctx["project"])
     except Exception as exc:                                   # noqa: BLE001
         ctx["did"].append("standing approval not read for %s (%s: %s)"
                           % (task["id"], type(exc).__name__, exc))
+        return None
+    if approval.get("unread"):
+        ctx["did"].append("standing approval not read for %s: %s"
+                          % (task["id"], "; ".join(approval["unread"])))
         return None
     if not approval["armed"]:
         return None
@@ -16364,8 +16804,8 @@ def standing_use(ctx, phase, task, tree=None):
         ctx["did"].append("standing approval not used for %s: its journal row "
                           "was not written (%s)" % (task["id"], why))
         return None
-    return ("high-risk %s commits under the standing approval armed %s"
-            % (task["id"], approval["since"]))
+    return ("high-risk %s commits under the standing approval armed %s in %s"
+            % (task["id"], approval["since"], approval.get("tree")))
 
 
 # --- waves: ready disjoint tasks, each in a tree of its own ---------------------
@@ -16532,7 +16972,7 @@ def add_tree(ctx, task):
         made = {}
     path = made.get("path") if isinstance(made, dict) else None
     if code == SETUP_FAILED and path:
-        return None, _stopped(ctx, "the tree of %s is made, and its setup did "
+        return None, _stopped(ctx, "environment", "the tree of %s is made, and its setup did "
                               "not complete - could not run, not red, and no "
                               "attempt is spent; the next run sets it up again: "
                               "%s" % (task["id"], _clip(made.get("error") or "", 200)))
@@ -16654,7 +17094,7 @@ def commit_member_records(ctx, task):
     code, out, why = carry_git(ctx["gitRoot"], [
         "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"])
     if code != 0:
-        return _stopped(ctx, paths_last(
+        return _stopped(ctx, "environment", paths_last(
             "what the phase checkout holds uncommitted could not be read, so the "
             "tree of %s is not cut" % (task["id"],),
             [("why", why or "git status exited %d" % (code,)),
@@ -16674,7 +17114,7 @@ def commit_member_records(ctx, task):
                  for p in entry.get("paths") or [])
     work = [p for p in dirty if p not in pending and p not in placed]
     if work:
-        return _stopped(ctx, paths_last(
+        return _stopped(ctx, "outside-edit", paths_last(
             "the phase checkout holds changes that are not the plan's record, so "
             "the tree of %s is not cut: its plan would be committed beside work "
             "nobody declared. Commit or remove them, then run again"
@@ -16753,7 +17193,7 @@ def unsettled_stop(ctx, task, tree):
     left = _worktrees.tree_unsettled(tree)
     if left["unsettled"] is False:
         return None
-    return _stopped(ctx, unsettled_said(ctx, task["id"], tree, left))
+    return _stopped(ctx, "owed-decision", unsettled_said(ctx, task["id"], tree, left))
 
 
 def advance_member(ctx, task, tree):
@@ -16792,6 +17232,10 @@ def advance_member(ctx, task, tree):
         return None
     records = member_records(ctx)
 
+    # Deliberately not `_verdict_binding.code_moved`: a record here is one of
+    # the member tree's own records (`member_records`), which the refresh
+    # below carries into the tree, not the recorder's paths that identity
+    # leaves out - a recorder path outside the member's records is a move.
     def is_record(rel):
         return _invariants.is_record_path(rel, records)
     # A head that moved by record alone - the drive's record commit before a
@@ -16808,7 +17252,7 @@ def advance_member(ctx, task, tree):
     # refused by the move already, and is `tree-not-moved` below.
     left = _worktrees.tree_unsettled(tree)
     if said["kept"] or left["unsettled"] is True:
-        return _stopped(ctx, unsettled_said(ctx, task["id"], tree, left,
+        return _stopped(ctx, "environment", unsettled_said(ctx, task["id"], tree, left,
                                             said["error"]))
     if not (said["advanced"] or said["already"]):
         refusal = said["refusal"] or {}
@@ -17316,6 +17760,9 @@ def integrate_member(ctx, phase, task):
         stop = note_mark(ctx, task, INTEGRATED, held)
         if stop is not None:
             return stop
+        stop = owe_rebind(ctx, task)
+        if stop is not None:
+            return stop
         wave_row(ctx, TASK_INTEGRATED, "%s: %d path(s) integrated%s" % (
             task["id"], len(answer.get("paths") or []),
             "; overlaps %s" % (", ".join(answer.get("overlapWith") or []),)
@@ -17664,19 +18111,19 @@ def keep_old_tree(ctx, task_id):
     still names is handed out again."""
     tree = member_tree(ctx, task_id)
     if not tree or not os.path.isdir(tree):
-        return None, _stopped(ctx, paths_last(
+        return None, _stopped(ctx, "answer-outcome", paths_last(
             "the tree of %s is not where it is recorded, so there is none to keep; "
             "nothing was recut" % (task_id,),
             [("recorded at", shown_tree(tree) or "no path recorded")]))
     held = _worktrees.read_provenance(tree, expect_task=str(task_id))
     if held.get("ours") is not True:
-        return None, _stopped(ctx, paths_last(
+        return None, _stopped(ctx, "answer-outcome", paths_last(
             "the tree of %s could not be kept; nothing was recut" % (task_id,),
             [("why", held.get("basis") or "its marker could not be read"),
              ("tree", shown_tree(tree))]))
     counts, why = _aside_counts(ctx, task_id)
     if counts is None:
-        return None, _stopped(ctx, paths_last(
+        return None, _stopped(ctx, "answer-outcome", paths_last(
             "the tree of %s could not be kept, since no key could be chosen that "
             "no kept tree's marker carries; nothing was recut" % (task_id,),
             [("why", why), ("tree", shown_tree(tree))]))
@@ -17695,7 +18142,7 @@ def keep_old_tree(ctx, task_id):
         # Nothing was moved, so nothing is owed: the note is taken back, and
         # one that cannot be is said beside the refusal.
         unnoted = note_mark(ctx, {"id": task_id}, REBIND_OWED, False)
-        return None, _stopped(ctx, paths_last(
+        return None, _stopped(ctx, "answer-outcome", paths_last(
             "the tree of %s could not be kept: its marker could not name %r; the "
             "tree and its marker are as they were, and nothing was recut"
             % (task_id, key), [("why", why), ("tree", shown_tree(tree))] + (
@@ -17919,29 +18366,15 @@ def recut_wrong(ctx, tree, task_id, records, work, moved):
 # "filed" while the work is gone. The filing therefore leaves the work in a ref
 # of the repository (objects are shared with the trees) and pushes it to the
 # remote, and the next tree cut for a member whose return is filed starts from it.
-CARRY_NS = "refs/audit/carry/"
-CARRY_REMOTE = "origin"
 CARRY_IDENT = {"GIT_AUTHOR_NAME": "audit-carry", "GIT_COMMITTER_NAME": "audit-carry",
                "GIT_AUTHOR_EMAIL": "audit-carry@localhost",
                "GIT_COMMITTER_EMAIL": "audit-carry@localhost"}
 
 
-def carry_ref(task_id):
-    """The ref holding a task's carried work."""
-    safe = re.sub(r"[^A-Za-z0-9._-]", "-", str(task_id)).strip(".-") or "task"
-    return CARRY_NS + safe
-
-
-def carry_git(where, argv, env=None, stdin=None):
-    """`(code, stdout_bytes, stderr_text)` of one git call in `where`; code 127
-    and the exception's name when git could not be started."""
-    try:
-        done = subprocess.run(["git", "-C", where] + list(argv), input=stdin,
-                              env=env, capture_output=True, timeout=120)
-    except (OSError, subprocess.SubprocessError) as exc:
-        return 127, b"", exc.__class__.__name__
-    return done.returncode, done.stdout, _clip(
-        done.stderr.decode("utf-8", "replace").strip(), 120)
+carry_ref = _carry.carry_ref
+# The drive's one git runner. Every carry function below hands it to `_carry`
+# by name at call time, so a case that replaces it here reaches those calls too.
+carry_git = _carry.carry_git
 
 
 def _own_index_env():
@@ -18288,27 +18721,6 @@ def _nested_repositories(tree):
     return sorted(found), ""
 
 
-def carry_pushes(ctx):
-    """Whether the project asked for carries to travel: `ci.pushCarry` is true.
-    A value the config rules refuse reads as no, not as yes - the unreadable
-    setting is said by `carry_work`, and the validator and the doctor name it."""
-    push, _problem = _config_rules.carry_push_setting(ctx["config"])
-    return push is True
-
-
-def carry_remote(ctx):
-    """The remote the carry travels by, or None when the carry travels by none:
-    the project did not set `ci.pushCarry`, or the repository has no `origin`.
-    Every contact with the remote - the push, the fetch that finds a carry made
-    elsewhere, the delete that takes one down - asks here, so the opt-in is read
-    in one place and a default drive starts no git call that names a remote."""
-    if not carry_pushes(ctx):
-        return None
-    code, out, _err = carry_git(ctx["gitRoot"], ["remote"])
-    names = out.decode("utf-8", "replace").split() if code == 0 else []
-    return CARRY_REMOTE if CARRY_REMOTE in names else None
-
-
 def carry_work(ctx, task, tree, records):
     """Leave a filed member's work in `refs/audit/carry/<id>` and push it. What
     could not be done is said on the did-line, never raised and never silent:
@@ -18319,49 +18731,38 @@ def carry_work(ctx, task, tree, records):
     if sha is None:
         ctx["did"].append("work of %s not carried: %s" % (task["id"], why))
         return
-    ref = carry_ref(task["id"])
-    code, _out, err = carry_git(ctx["gitRoot"], ["update-ref", ref, sha])
-    if code != 0:
+    ref, err = _carry.move_carry(ctx["gitRoot"], task["id"], sha, git=carry_git)
+    if ref is None:
         ctx["did"].append("work of %s not carried: update-ref %s" % (task["id"], err))
         return
     if why:
         ctx["did"].append("work of %s carried without what is not its own: %s"
                           % (task["id"], why))
-    if not carry_pushes(ctx):
-        _push, problem = _config_rules.carry_push_setting(ctx["config"])
+    state, detail = _carry.push_carry(ctx["gitRoot"], ctx["config"], task["id"],
+                                      git=carry_git)
+    if state == _carry.NOT_ASKED:
         ctx["did"].append("work of %s carried in %s, local only: %s, so it does "
                           "not travel to another machine" % (
-                              task["id"], ref, _clip(problem, 100) if problem else
+                              task["id"], ref, _clip(detail, 100) if detail else
                               "nothing is pushed unless ci.pushCarry is true"))
         return
-    remote = carry_remote(ctx)
-    if remote is None:
+    if state == _carry.NO_REMOTE:
         ctx["did"].append("work of %s carried in %s, local only: the repository "
                           "has no %s, so it does not travel to another machine"
-                          % (task["id"], ref, CARRY_REMOTE))
+                          % (task["id"], ref, _carry.CARRY_REMOTE))
         return
-    code, _out, err = carry_git(ctx["gitRoot"], ["push", "-q", remote,
-                                                 "+%s:%s" % (ref, ref)])
     ctx["did"].append("work of %s carried in %s%s" % (
-        task["id"], ref, (" and pushed to %s" % (remote,)) if code == 0 else
-        ", local only: the push to %s failed (%s)" % (remote, err)))
+        task["id"], ref, (" and pushed to %s" % (_carry.CARRY_REMOTE,))
+        if state == _carry.PUSHED else
+        ", local only: the push to %s failed (%s)" % (_carry.CARRY_REMOTE, detail)))
 
 
 def carried_commit(ctx, task_id):
     """The commit `refs/audit/carry/<id>` names here, fetched from the remote
     when this repository does not hold it; None when neither has it."""
-    ref = carry_ref(task_id)
-    for fetch in (False, True):
-        if fetch:
-            remote = carry_remote(ctx)
-            if remote is None or carry_git(ctx["gitRoot"], [
-                    "fetch", "-q", remote, "+%s:%s" % (ref, ref)])[0] != 0:
-                return None
-        code, out, _err = carry_git(ctx["gitRoot"], [
-            "rev-parse", "--verify", "--quiet", ref + "^{commit}"])
-        if code == 0 and out.strip():
-            return out.decode("utf-8").strip()
-    return None
+    sha, _why = _carry.read_carry(ctx["gitRoot"], ctx["config"], task_id,
+                                  git=carry_git)
+    return sha
 
 
 def tree_lost(ctx, task):
@@ -18409,7 +18810,8 @@ def restore_carry(ctx, task, tree):
         return
     sha = carried_commit(ctx, task["id"])
     if sha is None:
-        where = ("here or on %s" % (CARRY_REMOTE,) if carry_pushes(ctx) else
+        where = ("here or on %s" % (_carry.CARRY_REMOTE,)
+                 if _carry.carry_pushes(ctx["config"]) else
                  "here (carries are pushed only under ci.pushCarry, so one "
                  "filed on another machine did not travel)")
         ctx["did"].append("%s is filed and its tree is new, and no %s exists %s: "
@@ -18433,16 +18835,11 @@ def restore_carry(ctx, task, tree):
 def drop_carry(ctx, task_id):
     """Take a closed task's carry down, here and on the remote. Nothing is run
     for a task that left none."""
-    ref = carry_ref(task_id)
-    if carry_git(ctx["gitRoot"], ["rev-parse", "--verify", "--quiet", ref])[0] != 0:
-        return
-    carry_git(ctx["gitRoot"], ["update-ref", "-d", ref])
-    remote = carry_remote(ctx)
-    if remote is not None:
-        code, _out, err = carry_git(ctx["gitRoot"], ["push", "-q", remote, ":" + ref])
-        if code != 0:
-            ctx["did"].append("carry of %s dropped here, not on %s (%s)" % (
-                task_id, remote, err))
+    state, err = _carry.drop_carry(ctx["gitRoot"], ctx["config"], task_id,
+                                   git=carry_git)
+    if state == _carry.DROPPED_HERE_ONLY:
+        ctx["did"].append("carry of %s dropped here, not on %s (%s)" % (
+            task_id, _carry.CARRY_REMOTE, err))
 
 
 def redo_patch(ctx, task_id):
@@ -18536,7 +18933,7 @@ def redo_left(ctx, task_id, tree):
                                                  shlex.quote(kept))
 
     def stop(named, where):
-        return _stopped(ctx, paths_last(named, where + [
+        return _stopped(ctx, "relayed", paths_last(named, where + [
             ("patch", kept), ("take it away", take)]))
     if not tree:
         return stop("%s: git apply --3way finishes from it in the phase tree - "
@@ -18595,7 +18992,7 @@ REDO_PIN_NS = "refs/audit/redo/"
 def redo_pin(task_id):
     """The ref holding a redo's work commit until the redo has held, so the
     objects its kept patch names outlive any gc in between."""
-    return REDO_PIN_NS + carry_ref(task_id)[len(CARRY_NS):]
+    return REDO_PIN_NS + carry_ref(task_id)[len(_carry.CARRY_NS):]
 
 
 def recut_standing(ctx, task, tree):
@@ -18750,35 +19147,35 @@ def recut_tree(ctx, task):
         return redo_left(ctx, task["id"], tree)
     base, why = recut_standing(ctx, task, tree)
     if base is None:
-        return _stopped(ctx, paths_last(
+        return _stopped(ctx, "answer-outcome", paths_last(
             "redo refused for %s: nothing was recut and no attempt is spent - "
             "block, and a human settles it" % (task["id"],), [("why", why)]))
     records = member_records(ctx)
     work, why = tree_work(tree, records, task["id"])
     if work is None:
-        return _stopped(ctx, paths_last(
+        return _stopped(ctx, "answer-outcome", paths_last(
             "the work in the tree of %s could not be read, so nothing was recut "
             "and no attempt is spent" % (task["id"],), [("why", why)]))
     if work["base"] != base:
-        return _stopped(ctx, "redo refused: the work of %s was read over %s, not "
+        return _stopped(ctx, "answer-outcome", "redo refused: the work of %s was read over %s, not "
                         "its recorded base %s; nothing was recut, and its tree "
                         "and %s are as they were" % (
                             task["id"], work["base"][:12], base[:12], ref))
     untold, why = tree_undescribed(tree, records, work, strict=False)
     if untold is None:
-        return _stopped(ctx, paths_last(
+        return _stopped(ctx, "answer-outcome", paths_last(
             "whether the work of %s describes its tree whole could not be read, "
             "so nothing was recut and no attempt is spent" % (task["id"],),
             [("why", why)]))
     if untold:
-        return _stopped(ctx, "redo refused: the tree of %s holds what a recut "
+        return _stopped(ctx, "answer-outcome", "redo refused: the tree of %s holds what a recut "
                         "cannot carry - %s; "
                         "nothing was recut, and its tree and %s are as they "
                         "were - settle it in the tree and answer again, or "
                         "block" % (task["id"], _clip("; ".join(untold), 400), ref))
     head = git_head(ctx)
     if not head:
-        return _stopped(ctx, paths_last(
+        return _stopped(ctx, "answer-outcome", paths_last(
             "git named no HEAD to recut the tree of %s at; nothing was recut"
             % (task["id"],), [("checkout", ctx["gitRoot"])]))
     moved = []
@@ -18786,11 +19183,11 @@ def recut_tree(ctx, task):
     if carry:
         lost, newer, why = carry_beside_work(ctx, task["id"], records, work, carry)
         if lost is None:
-            return _stopped(ctx, paths_last(
+            return _stopped(ctx, "answer-outcome", paths_last(
                 "the work of %s could not be compared with %s; nothing was recut"
                 % (task["id"], ref), [("why", why)]))
         if lost:
-            return _stopped(ctx, "redo refused: %s holds %s as the work of %s and "
+            return _stopped(ctx, "answer-outcome", "redo refused: %s holds %s as the work of %s and "
                             "its tree no longer does, so a recut from the tree "
                             "would drop it; nothing was recut, and its tree and "
                             "%s are as they were"
@@ -18802,24 +19199,24 @@ def recut_tree(ctx, task):
     if work["patch"]:
         conflicts, why = recut_conflicts(ctx, work["patch"], head)
         if conflicts is None:
-            return _stopped(ctx, paths_last(
+            return _stopped(ctx, "answer-outcome", paths_last(
                 "whether the work of %s applies at the phase head %s could not be "
                 "checked; nothing was recut, and its tree and %s are as they were"
                 % (task["id"], head[:12], ref), [("why", why)]))
         if conflicts:
-            return _stopped(ctx, "redo refused: the work of %s conflicts at the "
+            return _stopped(ctx, "answer-outcome", "redo refused: the work of %s conflicts at the "
                             "phase head %s in %s; nothing was recut, and its tree, "
                             "its work and %s are as they were - block, or settle "
                             "the conflict in the tree and answer again"
                             % (task["id"], head[:12], ", ".join(conflicts), ref))
         moved, why = _changed_between(ctx["gitRoot"], work["base"], head)
         if moved is None:
-            return _stopped(ctx, paths_last(
+            return _stopped(ctx, "answer-outcome", paths_last(
                 "what the phase moved since the base of %s could not be read; "
                 "nothing was recut" % (task["id"],), [("why", why)]))
         why = keep_redo_work(ctx, task["id"], work, kept)
         if why:
-            return _stopped(ctx, paths_last(
+            return _stopped(ctx, "answer-outcome", paths_last(
                 "the work of %s could not be saved before its old tree was kept; "
                 "nothing was recut, and its tree and %s are as they were"
                 % (task["id"], ref), [("why", why)]))
@@ -18845,7 +19242,7 @@ def recut_tree(ctx, task):
     past, at = "once its old tree was kept", [("old tree", old["path"])]
 
     def after_kept(why, placed=()):
-        return _stopped(ctx, keeping(past, [("why", _clip(why, 300))]
+        return _stopped(ctx, "answer-outcome", keeping(past, [("why", _clip(why, 300))]
                                      + list(placed) + at))
     new, stop = add_tree(ctx, task)
     if stop is not None:
@@ -18863,12 +19260,12 @@ def recut_tree(ctx, task):
                                   told + [("undo", undone)])
             why = drop_redo_work(task["id"], kept, ctx["gitRoot"])
             if why:
-                return _stopped(ctx, paths_last(
+                return _stopped(ctx, "outside-edit", paths_last(
                     "redo refused: %s; the recut tree is taken down and its old "
                     "tree is the task's again, and what the redo kept could not "
-                    "be taken away; remove it by hand, then next" % (said,),
+                    "be taken away; remove it yourself, then next" % (said,),
                     told + [("not taken away", why)]))
-            return _stopped(ctx, paths_last(
+            return _stopped(ctx, "answer-outcome", paths_last(
                 "redo refused: %s; the recut tree is taken down, nothing was "
                 "recut, and its tree, its work and %s are as they were - block, "
                 "or have the setup leave the files the work changes as it "
@@ -18887,10 +19284,10 @@ def recut_tree(ctx, task):
     if work["patch"]:
         why = drop_redo_work(task["id"], kept, ctx["gitRoot"])
         if why:
-            return _stopped(ctx, paths_last(
+            return _stopped(ctx, "outside-edit", paths_last(
                 "the tree of %s is recut at %s and holds its work, its old tree "
                 "is kept, and what the redo kept could not be taken away; remove "
-                "it by hand, then next" % (task["id"], head[:12]),
+                "it yourself, then next" % (task["id"], head[:12]),
                 [("not taken away", why), ("old tree", old["path"])]))
     removed, why = remove_task_tree(ctx, old["path"], old["key"], records,
                                     carried=work["commit"])
@@ -18900,8 +19297,11 @@ def recut_tree(ctx, task):
     return rebind_owed(ctx, task, new, RECUT_ACT)
 
 
-# A redo whose recut has begun owes the re-binding of the writer's record: noted
-# on the start with the head it recuts at, and noted spent (false) once made.
+# An act of the drive's that moves the bytes a writer's claim was filed over owes
+# the claim's re-binding, noted on the start (`REBIND_OWED`) and noted spent
+# (false) once made. A redo's recut notes the head it recuts at, a string; a
+# widen, a repoint or an integration notes `{"act": <words>}`, the words
+# `claim_moved_by` names it by (`owe_rebind`).
 REBIND_OWED = "rebindOwed"
 # The act a re-binding names: the recut that merged the work itself, and the
 # redo that stopped part way, its kept work applied - or taken away - by hand.
@@ -18910,51 +19310,123 @@ RECUT_ACT = ("redo: the member's tree recut at the phase head with its work "
 HAND_ACT = ("redo stopped part way: the member's tree recut at the phase head, "
             "and the patch holding its work taken away by hand - applied there, "
             "or not, as the gate and the reviewer read the tree")
+# What `rebind_claim` answers for a re-binding whose facts do not hold yet: it
+# stays owed, and the next step asks again.
+NOT_YET = object()
 
 
-def rebind_owed(ctx, task, tree, act):
-    """None, or the stop: the re-binding a recut owes `task` (`REBIND_OWED`),
-    made once its work stands in `tree` - at the end of the recut, or at the
-    first step that finds the patch a stopped redo kept taken away - and then
-    no longer owed. A task owing none is left as it is."""
-    head = task_mark(ctx, task, REBIND_OWED)
-    if not isinstance(head, str):
+def owe_rebind(ctx, task):
+    """None, or the stop: `REBIND_OWED` noted on `task`'s start with the act
+    words `claim_moved_by` reads off the plan now, when the drive's act moved
+    the declared scope the writer's claim was filed over or carried the
+    member's tree into the phase tree. A task with no claim record, or whose
+    scope no act of the drive's moved, owes nothing."""
+    fresh, why = current_task(ctx, task)
+    if why:
+        return _stopped(ctx, "environment", paths_last(
+            "the writer's claim of %s could not be read, so what an act of the "
+            "drive's owes it was not noted" % (task["id"],), [("why", why)]))
+    record = _fr.writer_record(fresh)
+    if record is None:
         return None
-    stop = rebind_claim(ctx, task, tree, head, act)
-    if stop is not None:
-        return stop
+    act, _added, _integrated = claim_moved_by(ctx, fresh, record)
+    if act is None or isinstance(task_mark(ctx, task, REBIND_OWED), str):
+        # A recut's re-binding is owed already, over the tree as it stands
+        # once it is made, so a later act's is made with it.
+        return None
+    return note_mark(ctx, task, REBIND_OWED, {"act": act})
+
+
+def rebind_owed(ctx, task, tree, act, before_close=False):
+    """None, or the stop: the re-binding owed `task` (`REBIND_OWED`), made at
+    the first step whose facts hold and then no longer owed. A recut's is made
+    once its work stands in `tree` - at the end of the recut, or at the first
+    step that finds the patch a stopped redo kept taken away. A drive act's (a
+    widen, a repoint, an integration) is made over the tree the commit stands
+    on once the run that graded it is behind it (`rebind_claim`), and stays
+    owed until then.
+
+    A REVIEWER HANDED OUT FOR THE ROUND THE CLAIM HOLDS WAITS: a re-binding is
+    a new round, and a hand-out of an older round is no reviewer of the new one
+    (`reviewer_out`), so one still out would be dispatched again. That holds
+    every step but the one `before_close`, where the close is asked whatever
+    the reviewer's session is doing.
+
+    A MEMBER NOT INTEGRATED YET WAITS: its bytes are in its own tree, and what
+    the phase tree holds is no basis for its claim."""
+    owed = task_mark(ctx, task, REBIND_OWED)
+    moved = isinstance(owed, dict)
+    if moved:
+        if tree and not isinstance(task_mark(ctx, task, INTEGRATED), dict):
+            return None
+        if not before_close and reviewer_out(ctx, task):
+            return None
+        act, head, tree = owed.get("act"), git_head(ctx), None
+        outcome = rebind_claim(ctx, task, tree, head, act, moved=True)
+    elif isinstance(owed, str):
+        head = owed
+        outcome = rebind_claim(ctx, task, tree, head, act)
+    else:
+        return None
+    if outcome is NOT_YET:
+        return None
+    if outcome is not None:
+        return outcome
+    if not moved:
+        stop = relock_moved_proof(ctx, task, tree, head, act)
+        if stop is not None:
+            return stop
     return note_mark(ctx, task, REBIND_OWED, False)
 
 
-def rebind_claim(ctx, task, tree, head, act):
-    """None, or the stop: after a recut - the drive's own act, merging the
-    member's work three-way at the phase head - the writer's record for the
-    current start is filed again over the recut tree, so the record is bound to
-    the bytes the re-gate grades rather than refused by the commit as claims
-    about bytes that no longer exist.
+def rebind_claim(ctx, task, tree, head, act, moved=False):
+    """None, `NOT_YET` or the stop: after an act of the drive's moved the bytes
+    a writer's claim was filed over - a recut merging the member's work
+    three-way at the phase head, a widen, a repoint, an integration - the
+    record for the current start is filed again over the tree as it stands, so
+    the record is bound to the bytes the re-gate grades rather than refused by
+    the commit as claims about bytes that no longer exist.
 
     THE DRIVE MOVED THESE BYTES, NOT THE WRITER, and the return says so in
     `_fr.REBOUND_FIELD`: the act, the head, and the digest the writer's own filing
     named. Nothing else of the writer's return is touched - its claims are its
     own words about its change, and the gate and the reviewer still grade the
-    merged tree. A record whose digest already holds over the recut tree is left
-    as it is; a task holding no record for its start has nothing to re-bind."""
+    merged tree. A record whose digest already holds over the tree is left as
+    it is; a task holding no record for its start has nothing to re-bind.
+
+    A `moved` ONE (`act` is its words) is read over the phase tree and holds
+    its facts first (`moved_facts`): `NOT_YET` until the task's newest run
+    graded the digest the files give now, and the decision
+    `claim-unbound-writer` or `claim-unbound` when the writer's own bytes moved
+    too. The re-filing is a new round through the filing verb, filed over that
+    run, and a `TASK_CLAIM_REFILED` journal row says it."""
     fresh, why = current_task(ctx, task)
     if why:
-        return _stopped(ctx, paths_last(
-            "the tree of %s is recut, and its writer's claim record could not be "
-            "read to re-bind it to the recut tree" % (task["id"],), [("why", why)]))
+        return _stopped(ctx, "environment", paths_last(
+            "the tree of %s is moved, and its writer's claim record could not be "
+            "read to re-bind it" % (task["id"],), [("why", why)]))
     record = _fr.writer_record(fresh)
     if record is None:
         return None
     digest, basis = claim_digest(ctx, fresh, tree)
     if digest is not None and digest == record.get("scopeDigest"):
         return None
+    reason = ("the drive moved these bytes, not the writer; the claims are the "
+              "writer's about its change, and the gate grades the merged tree")
     body = dict(record.get("return") or {})
-    body[_fr.REBOUND_FIELD] = {
-        "act": act, "head": head, "from": record.get("scopeDigest"), "round": record.get("round"),
-        "why": "the drive moved these bytes, not the writer; the claims are the "
-               "writer's about its change, and the gate grades the merged tree"}
+    rebound = {"act": act, "head": head, "from": record.get("scopeDigest"),
+               "round": record.get("round"), "why": reason}
+    if moved:
+        newest, outcome = moved_facts(ctx, fresh, record, act, digest)
+        if newest is None:
+            return outcome
+        reason = ("the drive moved the declared-work digest, not the writer: "
+                  "the files the claim was filed over still hash to its digest "
+                  "in the tree the writer wrote")
+        rebound.update(by="drive-phase.py", at=_utc_stamp(), why=reason)
+        # Filed over the newest run, which graded these very bytes.
+        body[_fr.FILED_OVER_FIELD] = newest
+    body[_fr.REBOUND_FIELD] = rebound
     body[_fr.TREE_DIGEST_FIELD] = digest
     body[_fr.TREE_SCOPE_FIELD] = [str(f) for f in fresh.get("files") or []]
     out, stop = _verb_or_stop(ctx, "audit-task.py", [
@@ -18962,11 +19434,72 @@ def rebind_claim(ctx, task, tree, head, act):
         "--project-dir", ctx["project"]], stdin=json.dumps(body, indent=2) + "\n")
     if stop is not None:
         return stop
+    if moved:
+        wave_row(ctx, TASK_CLAIM_REFILED, "%s writer's claim re-filed by the "
+                 "drive over the tree its commit stands on (%s)" % (
+                     task["id"], act), {
+                         "taskId": task["id"], "phaseId": ctx["phase"],
+                         "field": _fr.WRITER_CLAIM_FIELD,
+                         "from": record.get("scopeDigest"), "to": digest,
+                         "mode": act_modes(act), "reason": reason,
+                         "basis": "round %s of start %s, re-filed by %s at %s"
+                         % (record.get("round"), record.get("start"),
+                            rebound["by"], rebound["at"])})
+        ctx["did"].append("%s writer's claim re-filed by the drive over the "
+                          "tree its commit stands on (%s) as the task's %s"
+                          % (task["id"], act_modes(act), recorded_round(out)))
+        return None
     ctx["did"].append("%s writer's claim re-bound to the recut tree by the drive "
                       "(%s) as the task's "
                       "%s%s" % (task["id"], act.split(":", 1)[0], recorded_round(out),
                                 "" if digest is not None else
                                 " - with no declared-work digest (%s)" % (basis,)))
+    return None
+
+
+# The writer state's key for the record of a red-proof lock the drive moved:
+# the act, the head it stood at, and the digest the lock held before it.
+LOCK_REBOUND_FIELD = "lockRebound"
+
+
+def relock_moved_proof(ctx, task, tree, head, act):
+    """None, or the decision: after an act of the drive's that moved `task`'s
+    tree, the red proof's lock moved forward over the bytes the act left there.
+
+    A LOCKED TEST FILE THE ACT CHANGED IS PROVED AGAIN, not trusted: the helper
+    runs over the derived test command in `tree`, one job as the proof beside
+    the gate runs, and only a red replaces the lock, with `LOCK_REBOUND_FIELD`
+    beside it naming the act, the head and the digest it held. A re-proof that
+    is not red is `red_refused` naming the act, and the lock stays as it was.
+    A lock no act moved is left alone, so `tests-moved` still answers a test
+    file changed by anything other than the drive's own act."""
+    held = writer_state(ctx, task)
+    lock = held.get("lock")
+    if not isinstance(lock, dict):
+        return None
+    moved = changed_tests(lock, locked_paths_now(ctx, lock, tree))
+    if not moved:
+        return None
+    manifest, phase = load_phase(ctx)
+    block, payload, why = writer_prove(ctx, manifest, phase, task, tree,
+                                       capped=True)
+    digest = (block or {}).get("testDigest")
+    if why is None and (block or {}).get("status") != "proved":
+        why = "the re-proof gave %s" % ((block or {}).get("status") or "no status",)
+    elif why is None and not isinstance(digest, dict):
+        why = "the re-proof named no test digest"
+    if why is not None:
+        return red_refused(ctx, task, "a locked test file moved by the drive's "
+                           "act (%s: %s) did not prove red again: %s" % (
+                               act.split(":", 1)[0], ", ".join(moved), why))
+    held = writer_state(ctx, task)
+    held["lock"] = dict(digest, at=block.get("at"))
+    held[LOCK_REBOUND_FIELD] = {"act": act, "head": head, "from": lock,
+                                "moved": moved, "at": _utc_stamp()}
+    keep_writer(ctx, task, "writer", held)
+    ctx["did"].append("%s red proof re-proved and re-locked after the drive's "
+                      "act (%s): %s" % (task["id"], act.split(":", 1)[0],
+                                        ", ".join(moved)))
     return None
 
 
@@ -18979,7 +19512,7 @@ def rebind_claim(ctx, task, tree, head, act):
 # the declared-work digest of the tree the commit stands on off the record's,
 # and the commit then refused the record on every ask: rerun asked the same
 # question of the same record. So before the commit is asked, the drive files
-# the record again over the tree as it stands (`refile_moved_claim`) - when the
+# the record again over the tree as it stands (`rebind_owed`, at the first step whose facts hold) - when the
 # files the record was taken over still hash to its digest in the tree the
 # writer wrote, which is what keeps the claims the writer's, and, for an
 # integrated member, when the phase tree holds at those files exactly what the
@@ -19264,34 +19797,64 @@ def integration_explains(ctx, task, own, scope):
     return True, ""
 
 
-def refile_moved_claim(ctx, task):
-    """None, or the decision or stop: the writer's claim record for `task`'s
-    current start filed again over the tree the commit stands on, when an act of
-    the drive's (`claim_moved_by`) moved that tree's declared-work digest off
-    the record's after the record was filed.
+def relock_integrated(ctx, task):
+    """None, or the decision of `relock_moved_proof` for a task whose tree an
+    integration carried into the phase tree this start (`claim_moved_by`'s
+    act), asked over the phase tree the commit stands on."""
+    fresh, why = current_task(ctx, task)
+    record = _fr.writer_record(fresh) if why is None else None
+    if record is None:
+        return None
+    act, _added, integrated = claim_moved_by(ctx, fresh, record)
+    if not integrated or act is None:
+        return None
+    return relock_moved_proof(ctx, task, None, git_head(ctx), act)
+
+
+def rebind_moved_step(ctx, task):
+    """None, or the decision or stop of the re-binding an act of the drive's
+    owes (`rebind_owed`). A decision there hands the task to a writer's new
+    answer, so an override answered for an earlier refused commit is spent
+    with it: the commit a later close asks is over code the human who
+    answered never saw."""
+    asked = relock_integrated(ctx, task)
+    if asked is None:
+        asked = rebind_owed(ctx, task, None, HAND_ACT, before_close=True)
+    if asked is None:
+        return None
+    if _fr.start_mark(plan_task(ctx, task), COMMIT_OVERRIDE):
+        stop = note_mark(ctx, task, COMMIT_OVERRIDE, False)
+        if stop is not None:
+            return stop
+    return asked
+
+
+def moved_facts(ctx, fresh, record, act, now):
+    """`(run id, None)` when `record` may be filed again over the tree whose
+    declared-work digest is `now`, else `(None, outcome)` - the `rebind_claim`
+    outcome: None for a claim left to the commit's own question, `NOT_YET`, or
+    the decision.
 
     ONLY OVER A TREE THE GATE GRADED: the task's newest run must record the
-    digest the declared files give now. A tree that moved since the gate ran is
-    the commit's verdict to refuse first - re-filing the claim over bytes no
-    gate measured would bind it to nothing - so it is left to that refusal.
+    digest the declared files give now (`NOT_YET` otherwise). A tree that moved
+    since the gate ran is the commit's verdict to refuse first - re-filing the
+    claim over bytes no gate measured would bind it to nothing.
 
-    LEFT AS IT IS, besides: a plan that cannot be read, no record, or one
-    naming no digest; a digest that holds, or that cannot be taken now (the
-    commit says so in its own words); and no act of the drive's - a scope that
-    dropped one of the record's files other than by a repoint onto its move
-    target (`claim_moved_by`), or bytes that moved under an unchanged scope of
-    a task never integrated, are the commit's own question.
+    LEFT TO THE COMMIT, besides: a record naming no digest; a digest that
+    cannot be taken now; no act of the drive's - a scope that dropped one of the
+    record's files other than by a repoint onto its move target
+    (`claim_moved_by`), or bytes that moved under an unchanged scope of a task
+    never integrated; and an integration the phase tree does not hold as the
+    integration wrote it.
 
-    FILED AGAIN - from the same session return, nothing of it rewritten but the
-    drive's `_fr.REBOUND_FIELD` block naming the act, who made it, when and why
-    - only when the record's own files hash to its digest in the tree the
-    writer wrote: the member's own tree for a task integrated this start, else
-    the project, the tree a task with none of its own was written in. The
-    re-filing is a new round through the filing verb, filed over the run that
-    graded the tree, and a `TASK_CLAIM_REFILED` journal row says it. Otherwise
-    the writer's own bytes moved too, or the member's tree no longer stands to
+    ONLY WHEN THE RECORD'S OWN FILES HASH TO ITS DIGEST in the tree the writer
+    wrote: the member's own tree for a task integrated this start, else the
+    project, the tree a task with none of its own was written in. Otherwise the
+    writer's own bytes moved too, or the member's tree no longer stands to
     tell, and the decision is `claim-unbound-writer` while a resume round is
-    left; with none left, None, and the commit's refusal is the answer.
+    left; with none left, or no session recorded, it is `claim-unbound`, whose
+    `retry` starts the task afresh - only a writer's new answer binds a claim,
+    so the commit is never asked over this record.
 
     AN INTEGRATED MEMBER'S PHASE TREE ANSWERS TOO: the member's own tree
     holding the claimed bytes says nothing of the phase tree the commit stands
@@ -19303,27 +19866,20 @@ def refile_moved_claim(ctx, task):
     a file that cannot be read that exactly, or a sibling's integration still
     uncommitted at a claimed file, leaves the record as it is, the did-line
     says why, and the commit's refusal is the answer. Only an explicit True
-    re-files: a check that cannot read is no explanation. Files a widen added beyond the
-    record's own are not asked of either tree: the claim was never about them,
-    and the gate run that graded the tree is what binds them."""
-    fresh, why = current_task(ctx, task)
-    if why:
-        return None
-    record = _fr.writer_record(fresh)
-    held = (record or {}).get("scopeDigest")
-    if not held:
-        return None
-    now, _basis = claim_digest(ctx, fresh)
-    if now is None or now == held:
-        return None
+    re-files: a check that cannot read is no explanation. Files a widen added
+    beyond the record's own are not asked of either tree: the claim was never
+    about them, and the gate run that graded the tree is what binds them."""
+    held = record.get("scopeDigest")
+    if not held or now is None:
+        return None, None
     newest = newest_run_id(fresh)
     _row, measured, _why = held_and_measured(ctx, newest) if newest \
         else (None, None, None)
     if ((measured or {}).get("testedState") or {}).get("scopeDigest") != now:
-        return None
-    act, _added, integrated = claim_moved_by(ctx, fresh, record)
-    if act is None:
-        return None
+        return None, NOT_YET
+    seen, _added, integrated = claim_moved_by(ctx, fresh, record)
+    if seen is None:
+        return None, None
     scope = record.get("scope")
     own = member_tree(ctx, fresh["id"]) if integrated else None
     readable = isinstance(scope, list) and (own or not integrated)
@@ -19339,8 +19895,11 @@ def refile_moved_claim(ctx, task):
                  else "the member's tree no longer stands to read them in")
         session = recorded_session(fresh)
         if not session or writer_state(ctx, fresh)["resumes"] >= MAX_RESUME_ROUNDS:
-            return None
-        return decision(ctx, "claim-unbound-writer", task, _clip(
+            return None, decision(ctx, "claim-unbound", fresh, _clip(
+                "%s; %s; %s" % (act, found, "no resume round left"
+                                if session else "no writer session recorded"),
+                160))
+        return None, decision(ctx, "claim-unbound-writer", fresh, _clip(
             "%s; %s" % (act, found), 160), extra={
                 "session": session, "prompt": CLAIM_UNBOUND_HEAD,
                 "failing": [act, found, "Check your work in the tree as it "
@@ -19350,37 +19909,9 @@ def refile_moved_claim(ctx, task):
         explained, why = integration_explains(ctx, fresh, own, scope)
         if explained is not True:
             ctx["did"].append("%s writer's claim not re-filed: %s; the "
-                              "commit's own check answers it" % (task["id"], why))
-            return None
-    reason = ("the drive moved the declared-work digest, not the writer: the "
-              "files the claim was filed over still hash to its digest in the "
-              "tree the writer wrote")
-    at = _utc_stamp()
-    body = dict(record.get("return") or {})
-    body[_fr.REBOUND_FIELD] = {
-        "act": act, "by": "drive-phase.py", "at": at, "head": git_head(ctx),
-        "from": held, "round": record.get("round"), "why": reason}
-    body[_fr.TREE_DIGEST_FIELD] = now
-    body[_fr.TREE_SCOPE_FIELD] = [str(f) for f in fresh.get("files") or []]
-    # Filed over the newest run, which graded these very bytes.
-    body[_fr.FILED_OVER_FIELD] = newest
-    out, stop = _verb_or_stop(ctx, "audit-task.py", [
-        "file-return", task["id"], "--role", "executor", ctx["manifest"],
-        "--project-dir", ctx["project"]], stdin=json.dumps(body, indent=2) + "\n")
-    if stop is not None:
-        return stop
-    wave_row(ctx, TASK_CLAIM_REFILED, "%s writer's claim re-filed by the drive "
-             "over the tree its commit stands on (%s)" % (task["id"], act), {
-                 "taskId": task["id"], "phaseId": ctx["phase"],
-                 "field": _fr.WRITER_CLAIM_FIELD, "from": held, "to": now,
-                 "mode": act_modes(act), "reason": reason,
-                 "basis": "round %s of start %s, re-filed by %s at %s"
-                 % (record.get("round"), record.get("start"),
-                    body[_fr.REBOUND_FIELD]["by"], at)})
-    ctx["did"].append("%s writer's claim re-filed by the drive over the tree its "
-                      "commit stands on (%s) as the task's %s"
-                      % (task["id"], act_modes(act), recorded_round(out)))
-    return None
+                              "commit's own check answers it" % (fresh["id"], why))
+            return None, None
+    return newest, None
 
 
 def recut_said(task_id, at, work, moved, carry, old="", kept_why="", new=""):
@@ -19410,7 +19941,7 @@ def open_wave(ctx, picked, width, basis):
     """Record a wave of `picked` at the phase HEAD, and its `wave.start` row."""
     base = git_head(ctx)
     if not base:
-        return _stopped(ctx, paths_last("git named no HEAD, so a wave has no "
+        return _stopped(ctx, "environment", paths_last("git named no HEAD, so a wave has no "
                                         "commit to cut its trees from",
                                         [("checkout", ctx["gitRoot"])]))
     opened = drive_held(ctx).get(WAVES_FIELD)
@@ -19652,7 +20183,7 @@ def kept_tree_stop(ctx, task):
         unmarked = unmarked_tree(ctx, task)
         if unmarked is None:
             return None
-        return _stopped(ctx, paths_last(
+        return _stopped(ctx, "outside-edit", paths_last(
             "%s: the kept tree holding the task's work from an earlier wave "
             "carries no marker naming the task, so a wave would cut a fresh "
             "tree beside it rather than adopt it, and the serial step would run "
@@ -19661,7 +20192,7 @@ def kept_tree_stop(ctx, task):
             % (task["id"],),
             [("%s's tree" % (task["id"],), "%s (%s)" % (
                 shown_tree(unmarked[0]), unmarked[1]))]))
-    return _stopped(ctx, paths_last(
+    return _stopped(ctx, "outside-edit", paths_last(
         "%s has a kept tree holding its work from an earlier wave, and this "
         "step would run it in the phase tree instead - dispatched, gated and "
         "closed without that work. Drive the phase (next %s) at "
@@ -19842,7 +20373,8 @@ def fix_refusal(pending, fixes):
     but the verb refuses it a second task: it is said to name one, and to be
     dispositioned at sign-off, never to be "not open" when it is."""
     found = list(pending.get("findings") or []) + list(pending.get("handed") or [])
-    named = dict((f.get("id"), f.get("fixTask")) for f in found if not fix_takes(f))
+    named = dict((f.get("id"), f.get("heldBy") or f.get("fixTask"))
+                 for f in found if not fix_takes(f) or f.get("heldBy"))
     open_ids = [f.get("id") for f in pending.get("findings") or [] if fix_takes(f)]
     taken = [f for f in fixes if f in named]
     unknown = [f for f in fixes if f not in open_ids and f not in named]
@@ -19958,6 +20490,20 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
     if pending["decision"] == DEFERRED_INCONCLUSIVE:
         return deferred_inconclusive_answer(ctx, manifest, phase, answer,
                                             reason)
+    if pending["decision"] == "commit-refused" and answer in ("resume", "reindex"):
+        return commit_refusal_repair(ctx, task, pending, answer, reason)
+    if pending["decision"] == "commit-refused" and answer == "rerun" \
+            and not pending.get("landed") \
+            and _decide.commit_refusal_route(pending) == "changed":
+        now = rerun_inputs_digest(ctx, task)
+        if now is not None and now == pending.get("inputs"):
+            return _stopped(ctx, "answer-outcome", "%s: rerun asks the commit over "
+                            "the same inputs it was refused over - the index's "
+                            "staged list and the declared files' status are "
+                            "unchanged since the refusal of kind %r. Change "
+                            "what its words name in the index or the declared "
+                            "files first, or answer block" % (
+                                task["id"], pending.get("refusalKind")))
     if pending["decision"] == "commit-refused" and answer in ("rerun", "override"):
         # The commit is asked again, by the close the step reaches next: with
         # the human's reason as the verb's `--override-verdict` for an
@@ -20277,7 +20823,7 @@ def finish(ctx, why):
     try:
         spend_drive_record(ctx)
     except ValueError as exc:
-        return _stopped(ctx, "the drive's record of the phase could not be spent "
+        return _stopped(ctx, "environment", "the drive's record of the phase could not be spent "
                         "(%s), so the lock is kept" % (exc,))
     stop = release_lock(ctx)
     if stop is not None:
@@ -20433,7 +20979,7 @@ def dispatch_phase_review(ctx, phase):
     reviewer Agent otherwise."""
     session, problem = writer_setting(ctx["config"])
     if problem or not session:
-        return _stopped(ctx, problem or NO_SESSION_STOP % (phase["id"],))
+        return _stopped(ctx, "outside-edit", problem or NO_SESSION_STOP % (phase["id"],))
     out, stop = _verb_or_stop(ctx, "audit-lookup.py", [
         ctx["manifest"], "brief", phase["id"], "--role", "phase",
         "--project", ctx["project"]])
@@ -20526,7 +21072,7 @@ def phase_review_session_dispatch(ctx, phase, head, session, parts,
         # Every problem the setting reports opens with the key it is about, so
         # the remedy names that key and no other.
         named = re.match(r"executor\.\w+", problem)
-        return _stopped(ctx, "the phase reviewer session for %s cannot be "
+        return _stopped(ctx, "outside-edit", "the phase reviewer session for %s cannot be "
                         "dispatched: the writer setting no longer reads "
                         "(%s); set %s again" % (
                             phase["id"], problem,
@@ -20534,7 +21080,7 @@ def phase_review_session_dispatch(ctx, phase, head, session, parts,
                                 WRITER_BUDGET_KEY,)))
     setting, problem = reviewer_session_setting(phase, session)
     if problem:
-        return _stopped(ctx, problem)
+        return _stopped(ctx, "outside-edit", problem)
     said = []
     for part in parts:
         node, key, held = phase_review_held(ctx, phase, head, part)
@@ -20693,7 +21239,7 @@ def phase_review_session_step(ctx, manifest, phase, head):
         if kind == "no-result":
             return None, None
         if kind == "uncountable":
-            return None, _stopped(ctx, "%s's phase reviewer session %s left a "
+            return None, _stopped(ctx, "owed-decision", "%s's phase reviewer session %s left a "
                                   "stream the drive cannot count tool calls in "
                                   "(%s), so whether it opened a file is not "
                                   "known and nothing was filed" % (
@@ -20708,7 +21254,7 @@ def phase_review_session_step(ctx, manifest, phase, head):
                 "nothing was filed" % (named, what["session"][:8]))
             if again is not None:
                 return None, again
-            return None, _stopped(ctx, "%s's phase reviewer sessions %s opened "
+            return None, _stopped(ctx, "owed-decision", "%s's phase reviewer sessions %s opened "
                                   "no file, so no review is on record "
                                   "(cannot-tell) and there is no third "
                                   "dispatch; read the phase's diff and file the "
@@ -20865,19 +21411,19 @@ def take_slice(ctx, phase, args, body):
     spec = _SLICE_SPEC.match(args.slice or "")
     head = whole_head(ctx, args.head)
     if not spec or not head:
-        return None, _stopped(ctx, "`--slice` is `<n>/<total>` and goes with the "
+        return None, _stopped(ctx, "verb-refusal", "`--slice` is `<n>/<total>` and goes with the "
                               "`--head` the slice's brief prints. Nothing filed.")
     number, total = int(spec.group(1)), int(spec.group(2))
     record, why = slices_record(ctx, phase["id"], head)
     if record is None:
-        return None, _stopped(ctx, "%s. Nothing filed." % (why,))
+        return None, _stopped(ctx, "verb-refusal", "%s. Nothing filed." % (why,))
     if total != len(record) or not 1 <= number <= total:
-        return None, _stopped(ctx, "slice %s names no slice of the %d that brief "
+        return None, _stopped(ctx, "verb-refusal", "slice %s names no slice of the %d that brief "
                               "was written as. Nothing filed." % (args.slice, len(record)))
     mine = record[number - 1]
     held = slice_return_paths(ctx, phase["id"], head, number)
     if os.path.exists(held):
-        return None, _stopped(ctx, "slice %d/%d of the review at head %s is "
+        return None, _stopped(ctx, "verb-refusal", "slice %d/%d of the review at head %s is "
                               "already filed and stays as filed. Nothing filed."
                               % (number, total, head[:12]))
     given, bad = (_fr.parse_shown(args.shown) if args.shown is not None
@@ -20895,7 +21441,7 @@ def take_slice(ctx, phase, args, body):
                                 ", ".join(mine.get("owed") or []) or "no task"))
     problems += submitted_shape("reviewer", body, [], root=ctx["project"])
     if problems:
-        return None, _stopped(ctx, "the slice return does not file. Nothing "
+        return None, _stopped(ctx, "verb-refusal", "the slice return does not file. Nothing "
                               "filed:\n%s" % ("\n".join("  " + p for p in problems)))
     write_json_atomic(held, body)
     ctx["did"].append("slice %d/%d of the phase review held" % (number, total))
@@ -20975,27 +21521,19 @@ def open_findings(phase):
 TRIAGE_FINDING_KEYS = ("id", "severity", "file", "issue", "fixTask")
 
 
-def live_fix_task(phase, finding):
-    """The task the finding's `fixTask` names while it is still to run -
-    pending or in progress - else None. A fix task that never landed (closed
-    --no-change, cancelled) leaves the finding open for a disposition; a live
-    one is the finding's answer, still being carried out."""
-    tid = finding.get("fixTask")
-    if not tid:
-        return None
-    return next((t for t in _tasks(phase) if t.get("id") == tid
-                 and t.get("status") in ("pending", "in_progress")), None)
-
-
 def triage_findings(phase):
     """`(offered, handed)` - the open findings the triage offers a word on,
-    and those already handed to a live fix task, which it offers neither `fix`
-    nor a sign-off disposition: their answer is the task, and the drive runs
-    it before the triage comes back."""
+    and those a live task holds (`_phases.live_holder`: a pending or running
+    fix task, or the task a re-open handed it back to), which it offers neither
+    `fix` nor a sign-off disposition: their answer is the task, and the drive
+    runs it before the triage comes back."""
     offered, handed = [], []
     for finding in open_findings(phase):
         entry = dict((k, finding.get(k)) for k in TRIAGE_FINDING_KEYS)
-        (handed if live_fix_task(phase, finding) else offered).append(entry)
+        holder = _phases.live_holder(phase, finding)
+        if holder is not None and holder.get("id") != finding.get("fixTask"):
+            entry["heldBy"] = holder.get("id")
+        (handed if holder is not None else offered).append(entry)
     return offered, handed
 
 
@@ -21081,7 +21619,8 @@ def finding_lines(found, pending, offer=True):
             TRIAGE_LINE_BYTES - len(options)) + options)
     for f in pending.get("handed") or []:
         lines.append(_clip("  %s %s - handed to %s, which runs before sign-off"
-                           % (f.get("id"), f.get("severity"), f.get("fixTask")),
+                           % (f.get("id"), f.get("severity"),
+                              f.get("heldBy") or f.get("fixTask")),
                            TRIAGE_LINE_BYTES))
     for f in pending.get("carried") or []:
         lines.append(_clip("  %s - carried to %s, recorded so at sign-off"
@@ -21234,7 +21773,7 @@ def triage(ctx, manifest, phase):
     if not head:
         due, problem = review_due(ctx, manifest, phase)
         if problem:
-            return _stopped(ctx, problem)
+            return _stopped(ctx, "environment", problem)
         head = filed_at_head(ctx, phase) if due else None
         if due and not head:
             head = phase_review_resumed(ctx, phase)
@@ -21245,7 +21784,7 @@ def triage(ctx, manifest, phase):
         review, problem = _fr.phase_return_at(ctx["evidence"], phase, head,
                                               journal_rows(ctx))
         if problem:
-            return _stopped(ctx, problem)
+            return _stopped(ctx, "environment", problem)
         if review is None:
             took, said = phase_review_session_step(ctx, manifest, phase,
                                                    head)
@@ -21256,7 +21795,7 @@ def triage(ctx, manifest, phase):
                 review, problem = _fr.phase_return_at(
                     ctx["evidence"], phase, head, journal_rows(ctx))
                 if problem:
-                    return _stopped(ctx, problem)
+                    return _stopped(ctx, "environment", problem)
         if review is None:
             return decision(ctx, "no-phase-review-return", None, head[:12])
         found = review.get("findings") or []
@@ -21272,7 +21811,7 @@ def triage(ctx, manifest, phase):
             manifest, phase = load_phase(ctx)
         owed, problem = owed_tasks(ctx, phase)
         if problem:
-            return _stopped(ctx, problem)
+            return _stopped(ctx, "environment", problem)
         if owed:
             ctx["did"].append("phase review again: %s owed" % (", ".join(owed[:3]),))
             return dispatch_phase_review(ctx, phase)
@@ -21321,7 +21860,7 @@ def triage(ctx, manifest, phase):
         "rounds": lambda: review_rounds(ctx, phase),
         "still": still, "after": after, "answers": answers, "said": said})
     if tail == "stop":
-        return _stopped(ctx, told)
+        return _stopped(ctx, "environment", told)
     if tail == "round-cap":
         # THE LOOP STOPS HERE, ONCE: another round is wanted and the cap is
         # spent, so the human is asked whether it is worth one - with what is
@@ -21516,19 +22055,21 @@ def task_commits(phase, carried):
 
 
 def reopen_record(ctx, phase):
-    """`(carried, handed, None)` off the journal's `task.reopen` rows for the
-    phase - `carried` `{sha: task id}`, the commit each re-open cleared, and
+    """`(carried, handed, rounds, None)` off the journal's `task.reopen` rows for
+    the phase - `carried` `{sha: task id}`, the commit each re-open cleared,
     `handed` `{finding id: [task id, ...]}`, one entry per hand-back the drive
-    made, read off the reason it writes - or `(None, None, why)` when the
-    journal cannot be read. The journal, because the commit a task carried
-    is then nowhere else."""
+    made, read off the reason it writes, and `rounds` `{finding id: {round
+    identity, ...}}`, one identity per validation pass that handed the finding
+    back, however many tasks it was handed to - or `(None, None, None, why)`
+    when the journal cannot be read. A reason naming no pass is a round of its
+    own. The journal, because the commit a task carried is then nowhere else."""
     try:
         rows = _journal_io.read_all(ctx["project"])
     except Exception as exc:                                   # noqa: BLE001
-        return None, None, "the journal could not be read (%s)" % (exc,)
+        return None, None, None, "the journal could not be read (%s)" % (exc,)
     ids = set(t.get("id") for t in _tasks(phase))
-    carried, handed = {}, {}
-    for row in rows:
+    carried, handed, rounds = {}, {}, {}
+    for number, row in enumerate(rows):
         details = row.get("details") if isinstance(row.get("details"), dict) else {}
         tid = details.get("taskId")
         if row.get("action") != TASK_REOPEN or tid not in ids:
@@ -21537,9 +22078,11 @@ def reopen_record(ctx, phase):
                        if isinstance(c, dict) and c.get("field") == "commit"
                        and c.get("from"))
         mine = _REOPEN_IDS.match(str(details.get("reason") or ""))
+        identity = (mine.group(2) if mine else None) or "row %d" % (number,)
         for fid in (mine.group(1).split(",") if mine else []):
             handed.setdefault(fid, []).append(tid)
-    return carried, handed, None
+            rounds.setdefault(fid, set()).add(identity)
+    return carried, handed, rounds, None
 
 
 def _overlap(first, last, ranges):
@@ -21601,13 +22144,21 @@ def finding_note(phase, handed, finding, verdict, head):
     return None
 
 
+def review_finding(phase, fid):
+    """The finding `fid` of `phase`'s review, or {} when it holds none."""
+    return dict((f.get("id"), f) for f in (phase.get("review") or {}).get(
+        "findings") or [] if isinstance(f, dict)).get(fid) or {}
+
+
 def fixed_by(phase, handed, fid):
-    """The task a withdrawn finding was fixed by: the last task it was handed
-    back to, once that task is done again at a commit of its own - the pass
-    then re-read the fix and found the defect gone. None otherwise, and the
-    withdrawal is a note."""
+    """The task a withdrawn finding was fixed by: the task holding it
+    (`heldBy`), or - for a finding with no `heldBy` - the last task the
+    journal shows it handed back to, once that task is done again at a commit
+    of its own - the pass then re-read the fix and found the defect gone. None
+    otherwise, and the withdrawal is a note."""
     tasks = dict((t["id"], t) for t in _tasks(phase))
-    tid = (handed.get(fid) or [None])[-1]
+    tid = review_finding(phase, fid).get("heldBy") \
+        or (handed.get(fid) or [None])[-1]
     task = tasks.get(tid) or {}
     return tid if task.get("status") == "done" and task.get("commit") else None
 
@@ -21630,7 +22181,7 @@ def sort_findings(ctx, phase, head, record):
     cache, verdicts = {}, held_verdicts(ctx, phase, head)
     for finding in open_findings(phase):
         fid = finding["id"]
-        if live_fix_task(phase, finding):
+        if _phases.live_holder(phase, finding):
             continue
         verdict = verdicts.get(fid)
         note = finding_note(phase, handed, finding, verdict, head)
@@ -21659,12 +22210,12 @@ def noted_now(ctx, phase, head, reviewed):
     writer, problem = writer_setting(ctx.get("config"))
     if problem or not writer or not reviewed or not head:
         return {}
-    _carried, handed, why = reopen_record(ctx, phase)
+    _carried, handed, _rounds, why = reopen_record(ctx, phase)
     if why is not None:
         return {}
     verdicts = held_verdicts(ctx, phase, head)
     return dict((f["id"], note) for f in open_findings(phase)
-                if not live_fix_task(phase, f)
+                if not _phases.live_holder(phase, f)
                 for note in [finding_note(phase, handed, f, verdicts.get(f["id"]),
                                           head)] if note is not None)
 
@@ -21850,7 +22401,7 @@ def collective_return_unread(ctx, node, key, held, run, text, reason, named,
     blocked = (signoff_held(ctx).get(RETURNS_BLOCKED_FIELD) or {}).get(
         run["session"])
     if blocked:
-        return _stopped(ctx, "%s %s left a return the drive cannot read (%s), "
+        return _stopped(ctx, "owed-decision", "%s %s left a return the drive cannot read (%s), "
                         "and a human blocked the phase on it: %s. Read its "
                         "stream %s and file the return by hand" % (
                             named, run["session"], reason, blocked,
@@ -21902,7 +22453,7 @@ def phase_return_unread_answer(ctx, phase, pending, answer, reason):
         hold_signoff(ctx, "the block answer", **{RETURNS_BLOCKED_FIELD: held})
         ctx["did"].append("%s blocked on the unreadable return of session %s"
                           % (phase["id"], session))
-        return _stopped(ctx, "%s is blocked on session %s's unreadable return: "
+        return _stopped(ctx, "owed-decision", "%s is blocked on session %s's unreadable return: "
                         "%s. Read its stream and file the return by hand"
                         % (phase["id"], session, _clip(reason.strip(), 200)))
     head, part = pending.get("head"), pending.get("part")
@@ -21937,7 +22488,7 @@ def validation_dispatch(ctx, phase, head, candidates):
     setting, problem = (reviewer_session_setting(phase, session) if session
                         else (None, problem))
     if problem:
-        return _stopped(ctx, problem)
+        return _stopped(ctx, "outside-edit", problem)
     node = validation_node(phase, head)
     ids = [f["id"] for f in candidates]
     seq = writer_state(ctx, node, VALIDATE_KEY)["seq"]
@@ -22004,11 +22555,11 @@ def validation_step(ctx, phase, head, candidates):
             ctx, what["record"]), what.get("argv") or [], "wait-validation",
             what.get("at"))
     if kind == "no-result":
-        return None, _stopped(ctx, "the validation session for %s produced no "
+        return None, _stopped(ctx, "owed-decision", "the validation session for %s produced no "
                               "result (%s), so no finding was validated" % (
                                   finding_list(ids), _clip(what["line"], 160)))
     if kind == "uncountable":
-        return None, _stopped(ctx, "validation session %s left a stream the drive "
+        return None, _stopped(ctx, "owed-decision", "validation session %s left a stream the drive "
                               "cannot count tool calls in (%s), so whether it "
                               "re-read the cited code is not known"
                               % (what[0]["session"], what[1]))
@@ -22020,7 +22571,7 @@ def validation_step(ctx, phase, head, candidates):
             warn(ctx, "validation session %s opened no file" % (
                 what["session"][:8],))
             return None, validation_dispatch(ctx, phase, head, candidates)
-        return None, _stopped(ctx, "validation sessions for %s opened no file, so "
+        return None, _stopped(ctx, "owed-decision", "validation sessions for %s opened no file, so "
                               "none of them re-read the cited code and no finding "
                               "was validated; there is no third dispatch" % (
                                   finding_list(ids),))
@@ -22035,7 +22586,7 @@ def validation_step(ctx, phase, head, candidates):
         phase, held.get("asked") or [], ids))
     got, problems = read_verdicts(answer, ids, unread_why)
     if problems:
-        return None, _stopped(ctx, "validation session %s validated nothing: %s"
+        return None, _stopped(ctx, "owed-decision", "validation session %s validated nothing: %s"
                               % (run["session"], "; ".join(problems)))
     reads = set().union(*[stream_reads(stream, ctx["project"])
                           for stream in whole_session_streams(held, run)])
@@ -22044,7 +22595,7 @@ def validation_step(ctx, phase, head, candidates):
         # A demotion stands on the code the pass read: one that read none of a
         # finding's cited files re-read nothing of it, and its verdict is not
         # taken - never a note, never held: the drive stops for a human.
-        return None, _stopped(ctx, "validation session %s withdrew or set aside "
+        return None, _stopped(ctx, "owed-decision", "validation session %s withdrew or set aside "
                               "%s without reading a file it cites (it read: %s), "
                               "so that verdict is not taken and nothing was "
                               "validated; a human settles it" % (
@@ -22095,46 +22646,137 @@ def fix_stream(ctx, task, fix):
     return session_stream(ctx, dict(task, startedAt=fix.get("startedAt")), entry)
 
 
+def spent_hand_backs(phase, carried):
+    """`{(task id, finding id)}` - each finding a task's last hand-back was
+    for, where that hand-back is one the journal shows taken (its re-open
+    cleared the commit it names, `carried` off `reopen_record`) and the task
+    closed again at no commit of its own. Read per finding: a task spent on
+    one finding can still take another."""
+    out = set()
+    for task in _tasks(phase):
+        held = review_fix(task)
+        if (held is None or task.get("status") != "done"
+                or task.get("commit") not in (None, held.get("from"))
+                or carried.get(str(held.get("from"))) != task["id"]):
+            continue
+        out.update((task["id"], fid) for fid in held.get("findings") or [])
+    return out
+
+
+def finding_holder(finding, owners, spent, declared):
+    """The one task that takes a confirmed `finding` back, or None when every
+    owner is spent. `owners` is `finding_owners`' order (most cited lines,
+    then id); an owner whose last hand-back of this finding closed at no
+    commit of its own (`(task id, finding id)` in `spent`) is dropped, and of
+    the rest the first whose declared entries (`declared`, `{task id:
+    [entry]}`, an absent task declaring nothing) cover every path the finding
+    cites (`_task_outputs.covers`) is preferred over the first."""
+    live = [tid for tid in owners if (tid, finding["id"]) not in spent]
+    paths = cited_paths(finding.get("file"))
+    covering = [tid for tid in live if all(
+        any(_task_outputs.covers(d, p) for d in declared.get(tid) or [])
+        for p in paths)]
+    return (covering or live or [None])[0]
+
+
+def owner_declared(ctx, tids):
+    """`({task id: [entry]}, None)` - what each of `tids` declares, both
+    halves, spelled from the checkout's top (`_config.declared_git_rels`) -
+    or `(None, why)` when the plan or git could not say."""
+    try:
+        manifest = _mio.load_manifest(ctx["manifest"])
+        hc = _loader.load_hooks_config(modname="audit__config")
+        top = hc.checkout_top(ctx["gitRoot"]) or ctx["gitRoot"]
+        return dict((tid, hc.declared_git_rels(manifest, ctx["project"], top,
+                                               also=[tid], only=tid))
+                    for tid in tids), None
+    except Exception as exc:                                   # noqa: BLE001
+        return None, "the declared files of %s could not be read (%s)" % (
+            ", ".join(tids), exc)
+
+
+def holder_of(ctx, finding, owners, spent):
+    """`(holder, None)` under `finding_holder`, or `(None, why)` when the
+    declared files could not be read. They are read only where they choose:
+    while more than one owner is not spent."""
+    live = [tid for tid in owners if (tid, finding["id"]) not in spent]
+    declared, why = owner_declared(ctx, live) if len(live) > 1 else ({}, None)
+    if declared is None:
+        return None, why
+    return finding_holder(finding, owners, spent, declared), None
+
+
+def held_here(ctx, phase, task, fid):
+    """`(True, None)` when `task` (an id) is the holder of finding `fid` under
+    `finding_holder`, `(False, None)` when another task or none is, or
+    `(None, why)` when the journal, the plan or git could not say. A
+    hand-back mark that names a finding several tasks hold is read through
+    the same rule, so only the holder's dispatch carries it. A finding whose
+    `heldBy` names a task is held by that task, which the re-open wrote."""
+    finding = review_finding(phase, fid) or None
+    if finding is None:
+        return None, "the phase review holds no finding %s" % (fid,)
+    if finding.get("heldBy"):
+        return finding.get("heldBy") == task, None
+    carried, _handed, _rounds, why = reopen_record(ctx, phase)
+    if why is not None:
+        return None, why
+    owners, why = finding_owners(ctx, task_commits(phase, carried), finding)
+    if owners is None:
+        return None, why
+    holder, why = holder_of(ctx, finding, owners,
+                            spent_hand_backs(phase, carried))
+    return (None, why) if why is not None else (holder == task, None)
+
+
 def hand_back(ctx, phase, head, blocking):
-    """Each confirmed finding back to every task whose own diff holds its
-    cited lines (`blocking` is `[(finding, owners)]`): the task re-opened, so
-    the drive starts it and its writer takes the findings, noted on the start
-    the re-open closes (`REVIEW_FIX`): its findings, the commit it carried and
-    its last writer session, read before the re-open. The re-open row the verb
-    journals is what makes the note a hand-back (`reopen_record`,
+    """Each confirmed finding back to the one task that holds it
+    (`finding_holder` over `blocking`'s `[(finding, owners)]`): the task
+    re-opened, so the drive starts it and its writer takes the findings,
+    noted on the start the re-open closes (`REVIEW_FIX`): its findings, the
+    commit it carried and its last writer session, read before the re-open.
+    The re-open passes the findings as `--hands`, so the verb writes the
+    holder on each finding (`heldBy`) in its own write, and a finding another
+    live task holds is the verb's refusal, relayed as the stop.
+    The other owners are neither noted nor re-opened. The re-open row the
+    verb journals is what makes the note a hand-back (`reopen_record`,
     `standing_review_fix`), so a re-open the verb refused leaves a note no
-    step carries. No fix task is added. None, or the stop."""
-    by_task = {}
+    step carries. No fix task is added. None, or the stop - the stop for a
+    finding whose every owner is spent coming before any re-open."""
+    carried, _handed, _rounds, why = reopen_record(ctx, phase)
+    if why is not None:
+        return _stopped(ctx, "environment", "%s, so which task was handed a "
+                        "finding back before is not known" % (why,))
+    spent = spent_hand_backs(phase, carried)
+    by_task, unheld = {}, []
     for finding, owners in blocking:
-        for tid in owners:
-            by_task.setdefault(tid, []).append(finding["id"])
+        holder, why = holder_of(ctx, finding, owners, spent)
+        if why is not None:
+            return _stopped(ctx, "environment", "%s, so which task holds %s is "
+                            "not known" % (why, finding["id"]))
+        if holder is None:
+            unheld.append((finding["id"], owners))
+        else:
+            by_task.setdefault(holder, []).append(finding["id"])
+    if unheld:
+        # Every owner's last hand-back of it closed at no commit of its own:
+        # re-opening one again would run the same writer over the same
+        # findings without end.
+        return _stopped(ctx, "owed-decision", "every task holding the lines of "
+                        "%s was re-opened for it and closed again at no new "
+                        "commit, so it is still open and none is re-opened "
+                        "again; fix it by hand or settle it at sign-off" % (
+                            "; ".join("%s (%s)" % (fid, ", ".join(owners))
+                                      for fid, owners in unheld),))
     tasks = dict((t["id"], t) for t in _tasks(phase))
     for tid in sorted(by_task, key=_id_key):
         task = tasks.get(tid) or {}
         if task.get("status") != "done":
-            return _stopped(ctx, "the confirmed finding(s) %s cite lines %s's diff "
+            return _stopped(ctx, "owed-decision", "the confirmed finding(s) %s cite lines %s's diff "
                             "holds, and %s is %s, so there is no closed task to "
                             "re-open for its writer" % (
                                 finding_list(by_task[tid]), tid, tid,
                                 task.get("status")))
-        held = review_fix(task)
-        carried, _handed, why = reopen_record(ctx, phase)
-        if why is not None:
-            return _stopped(ctx, "%s, so whether %s was handed back before is "
-                            "not known" % (why, tid))
-        # A hand-back the journal shows taken - its re-open cleared the
-        # commit it names (`reopen_record`) - whose task closed again at no
-        # commit of its own.
-        if held is not None and task.get("commit") in (None, held.get("from")) \
-                and carried.get(str(held.get("from"))) == tid:
-            # Its last hand-back closed at no commit of its own: re-opening it
-            # again would run the same writer over the same findings without end.
-            return _stopped(ctx, "%s was re-opened for %s and closed again at no "
-                            "new commit, so the finding(s) %s are still open and "
-                            "%s is not re-opened again; fix them by hand or settle "
-                            "each at sign-off" % (
-                                tid, finding_list(held.get("findings") or []),
-                                finding_list(by_task[tid]), tid))
         session = last_writer_session(ctx, task) or {}
         # Noted before the re-open, on the start it closes: a hand-back the
         # verb then refuses is not one the journal shows (`standing_review_fix`).
@@ -22144,7 +22786,8 @@ def hand_back(ctx, phase, head, blocking):
         if stop is not None:
             return stop
         _out, stop = _verb_with_text(
-            ctx, "audit-task.py", _task_args(ctx, "reopen", tid), "--reason",
+            ctx, "audit-task.py", _task_args(ctx, "reopen", tid, "--hands",
+                                              ",".join(by_task[tid])), "--reason",
             REOPEN_REASON % (finding_list(by_task[tid]), head[:12]))
         if stop is not None:
             return stop
@@ -22345,7 +22988,7 @@ def findings_dispatch(ctx, task, writer, brief, lines, head, last, tree=None,
         with open(brief, "r", encoding="utf-8") as fh:
             text = fh.read()
     except OSError as exc:
-        return _stopped(ctx, paths_last("the writer brief could not be read",
+        return _stopped(ctx, "environment", paths_last("the writer brief could not be read",
                                         [("why", exc), ("brief", brief)]))
     os.makedirs(os.path.dirname(prompt), exist_ok=True)
     with open(prompt, "w", encoding="utf-8", newline="\n") as fh:
@@ -22397,7 +23040,7 @@ def sendback_dispatch(ctx, phase, task, reviewer, owed, tree=None):
     findings, intent = owed
     writer, problem = task_writer(ctx, task)
     if problem or not writer:
-        return _stopped(ctx, problem or NO_SESSION_STOP % (task["id"],))
+        return _stopped(ctx, "outside-edit", problem or NO_SESSION_STOP % (task["id"],))
     stop = unsettled_stop(ctx, task, tree)
     if stop is not None:
         return stop
@@ -22498,7 +23141,7 @@ def review_high_fix(ctx, phase, task):
     the stop."""
     reviewer, problem = filed(ctx, task, "reviewer")
     if problem or reviewer is None:
-        return _stopped(ctx, "%s's review-high was answered fix, and no filed "
+        return _stopped(ctx, "environment", "%s's review-high was answered fix, and no filed "
                         "review of it could be read (%s); nothing was filed"
                         % (task["id"], problem or "none is filed"))
     holding = review_holding(ctx, task, reviewer)
@@ -22519,7 +23162,7 @@ def review_high_fix(ctx, phase, task):
             wanted.remove(key)
             ids.append(found["id"])
     if not ids:
-        return _stopped(ctx, "%s's review-high was answered fix, and the phase "
+        return _stopped(ctx, "owed-decision", "%s's review-high was answered fix, and the phase "
                         "review holds none of its findings open with no fix "
                         "task, so no fix task was added" % (task["id"],))
     stop = add_fix_tasks(ctx, fresh, ids)
@@ -22544,7 +23187,7 @@ def blocked_tree_stop(ctx, starting):
         return None
     paths, why = _scoped_commit.status_paths(ctx["gitRoot"])
     if paths is None:
-        return _stopped(ctx, "%s was not started: %s is blocked, and git would "
+        return _stopped(ctx, "environment", "%s was not started: %s is blocked, and git would "
                         "not say whether its declared files hold uncommitted "
                         "work (%s)" % (starting["id"], blocked[0]["id"], why))
     hc = _loader.load_hooks_config(modname="audit__config")
@@ -22560,7 +23203,7 @@ def blocked_tree_stop(ctx, starting):
         mine = aside_plan_paths(ctx, [p for p in paths if any(
             _task_outputs.covers(d, p) for d in declared)])
         if mine:
-            return _stopped(ctx, "%s was not started: blocked %s holds the tree "
+            return _stopped(ctx, "owed-decision", "%s was not started: blocked %s holds the tree "
                             "with uncommitted changes in files it declares (%s). "
                             "Revert them, or carry them (save a patch, then "
                             "/audit:task cancel %s), or unblock %s; next starts "
@@ -22629,7 +23272,7 @@ def cap_stop(ctx, phase, blocking, rounds, cap):
         refused = note_task(ctx, tasks[tid], text)
         if refused is not None:
             warn(ctx, "%s not noted: %s" % (tid, refused))
-    return _stopped(ctx, "review.maxRounds is %d and %d review round(s) are spent, "
+    return _stopped(ctx, "owed-decision", "review.maxRounds is %d and %d review round(s) are spent, "
                     "so no writer takes these confirmed finding(s) and the phase is "
                     "not signed off: %s. Raise review.maxRounds for another round, "
                     "or settle each at sign-off with audit-task.py signoff "
@@ -22647,18 +23290,20 @@ def review_findings_step(ctx, phase, review):
     None when the triage goes on as before: no writer session, no review
     filed, or nothing confirmed left open.
 
-    A ROUND, for one finding, is a filed phase review or a hand-back of it,
-    whichever count is higher, so the cap holds under every `review.perTask`:
-    a key that files no second review still spends a round on each re-open."""
+    A ROUND, for one finding, is a filed phase review or a hand-back round of
+    it, whichever count is higher, so the cap holds under every
+    `review.perTask`: a key that files no second review still spends a round on
+    each pass that hands it back. A pass handing it to two tasks is one round
+    (`reopen_record`'s `rounds`), not two."""
     writer, problem = writer_setting(ctx["config"])
     if problem or not writer or review is None:
         return None
     head = git_head(ctx)
     if not head:
-        return _stopped(ctx, "git named no HEAD, so no finding can be judged at it")
-    carried, handed, why = reopen_record(ctx, phase)
+        return _stopped(ctx, "environment", "git named no HEAD, so no finding can be judged at it")
+    carried, handed, rounds, why = reopen_record(ctx, phase)
     if why is not None:
-        return _stopped(ctx, "%s, so the commits a re-opened task carried and the "
+        return _stopped(ctx, "environment", "%s, so the commits a re-opened task carried and the "
                         "findings handed back are not known" % (why,))
     record = (task_commits(phase, carried), handed)
     found, why = sort_findings(ctx, phase, head, record)
@@ -22668,13 +23313,13 @@ def review_findings_step(ctx, phase, review):
             return said
         found, why = sort_findings(ctx, phase, head, record)
     if why is not None:
-        return _stopped(ctx, "git could not read a task's own diff for a confirmed "
+        return _stopped(ctx, "environment", "git could not read a task's own diff for a confirmed "
                         "finding, so whose lines it cites is not known: %s" % (why,))
     stop = resolve_fixed(ctx, found["fixed"])
     if stop is not None:
         return stop
     if found["unowned"]:
-        return _stopped(ctx, "the validation pass confirmed %s as blocking, and no "
+        return _stopped(ctx, "owed-decision", "the validation pass confirmed %s as blocking, and no "
                         "task's own diff holds a line it cites (or it cites none in "
                         "a form the drive reads), so no writer can take it: a human "
                         "decides - add a task that fixes it, or settle it at "
@@ -22688,11 +23333,11 @@ def review_findings_step(ctx, phase, review):
         return None
     filed_rounds, cap, problem = review_rounds(ctx, phase)
     if problem:
-        return _stopped(ctx, problem)
-    rounds = max([filed_rounds] + [1 + len(handed.get(f["id"]) or [])
-                                   for f, _owners in blocking])
-    if rounds >= cap:
-        return cap_stop(ctx, phase, blocking, rounds, cap)
+        return _stopped(ctx, "environment", problem)
+    spent = max([filed_rounds] + [1 + len(rounds.get(f["id"]) or ())
+                                  for f, _owners in blocking])
+    if spent >= cap:
+        return cap_stop(ctx, phase, blocking, spent, cap)
     stop = hand_back(ctx, phase, head, blocking)
     return HANDED_BACK if stop is None else stop
 
@@ -22802,7 +23447,7 @@ def chosen_phase_gate(ctx, phase, head, named=()):
                 ctx, phase, head, launched.get("argv"),
                 cancelled=cancelled, replaced=replaced)), None
     if why is not None:
-        return _stopped(ctx, why), None
+        return _stopped(ctx, "environment", why), None
     if found is None:
         return gate_wait_said(ctx, phase["id"], launched.get("at"),
                               launched.get("argv") or [],
@@ -22839,7 +23484,7 @@ def red_gate_stop(ctx, phase, out, err):
                  "%s --files <files>%s, then next %s" % (
                      phase["id"], " --failing-from %s" % (run_id.group(1),)
                      if run_id else "", ctx["phase"]))
-    return E_STOPPED, "\n".join(lines)
+    return _stop_text(ctx, "owed-decision", "\n".join(lines))
 
 
 # --- sign-off's lint probe --------------------------------------------------------
@@ -23022,7 +23667,7 @@ def lint_probe(ctx, phase, head):
     moved = (None if before is None or after is None
              else status_moved(before, after))
     if why is not None:
-        return _stopped(ctx, "the lint probe (meta.buildCommands.%s) %s, so the "
+        return _stopped(ctx, "owed-decision", "the lint probe (meta.buildCommands.%s) %s, so the "
                         "sign-off verb did not run%s; fix the command or what it "
                         "waits on, then next %s" % (
                             LINT_PROBE_KEY, why,
@@ -23030,11 +23675,11 @@ def lint_probe(ctx, phase, head):
                             % (_clip(", ".join(moved), 200),) if moved else "",
                             ctx["phase"]))
     if moved is None:
-        return _stopped(ctx, "git could not read the checkout's status around "
+        return _stopped(ctx, "environment", "git could not read the checkout's status around "
                         "the lint probe, so whether it restored the tree is "
                         "unknown and the sign-off verb did not run")
     if moved:
-        return _stopped(ctx, "the checkout changed while the lint probe ran (%s) "
+        return _stopped(ctx, "outside-edit", "the checkout changed while the lint probe ran (%s) "
                         "- a mutation it did not restore, or another session's "
                         "edit; the sign-off verb did not run. Put back only what "
                         "the probe left, then next %s"
@@ -23042,7 +23687,7 @@ def lint_probe(ctx, phase, head):
     if code == 1:
         rows = [ln.strip() for ln in text.splitlines()
                 if ln.strip().startswith(LINT_PROBE_NOT_PROVEN)]
-        return _stopped(ctx, "the lint probe found a guarded lint the phase "
+        return _stopped(ctx, "owed-decision", "the lint probe found a guarded lint the phase "
                         "changed that is not proven, so the sign-off verb did "
                         "not run:\n%s\n  fix it in a new task: audit-task.py add "
                         "\"<the fix>\" --phase %s --files <files>, then next %s"
@@ -23051,7 +23696,7 @@ def lint_probe(ctx, phase, head):
                            % (LINT_PROBE_NOT_PROVEN,),
                            phase["id"], ctx["phase"]))
     if code != 0:
-        return _stopped(ctx, "the lint probe (meta.buildCommands.%s) refused "
+        return _stopped(ctx, "owed-decision", "the lint probe (meta.buildCommands.%s) refused "
                         "(exit %d): %s" % (LINT_PROBE_KEY, code,
                                            _clip(_probe_summary(text), 200)))
     word = _LINT_PROBE_NONE if _LINT_PROBE_NONE in text else "green"
@@ -23442,7 +24087,7 @@ def apply_phase_answer(ctx, manifest, phase, pending, answer, reason,
         # The question stays open: the next `next` asks it again, and nothing
         # signs the phase off until a human answers booted.
         park(ctx, pending)
-        return _stopped(ctx, "the runtime boot was not confirmed (%s), so the "
+        return _stopped(ctx, "answer-outcome", "the runtime boot was not confirmed (%s), so the "
                         "phase is not signed off; answer booted once a human "
                         "has booted it, or decline with what failed"
                         % (_clip(reason, 120),))
@@ -23492,7 +24137,7 @@ def decline_answer(ctx, phase, name, reason):
     ctx["did"].append("%s declined" % (name,))
     if any(t.get("status") not in _mio.TERMINAL for t in _tasks(phase)):
         return None
-    return _stopped(ctx, "the human declined %s; their words are kept for the "
+    return _stopped(ctx, "answer-outcome", "the human declined %s; their words are kept for the "
                     "summary. %s" % (name, DECLINE_REMEDY % (phase["id"],
                                                              phase["id"])))
 
@@ -23659,14 +24304,14 @@ def drive_task(ctx):
             return _as_result(review_answer_owed(ctx, task)
                               or finish_task(ctx, task))
         if arm == "stop-unknown":
-            return _stopped(ctx, "%s has status %r, which the plan's vocabulary "
+            return _stopped(ctx, "outside-edit", "%s has status %r, which the plan's vocabulary "
                                  "does not hold, so the drive will not start it"
                             % (ctx["only"], task.get("status")))
         if arm == "stop-blocked":
             ctx["stop"] = "stop-blocked"
-            return E_STOPPED, "\n".join(blocked_stop(
+            return _stop_text(ctx, "owed-decision", "\n".join(blocked_stop(
                 "stop-blocked", [task], phase=ctx["phase"], task=task["id"],
-                why=_clip(str(task.get("blockedReason") or "no reason recorded"), 120)))
+                why=_clip(str(task.get("blockedReason") or "no reason recorded"), 120))))
         if arm == "start":
             stop = scope_gap(ctx, task) or start_task(ctx, task)
             if stop is not None:
@@ -23675,9 +24320,9 @@ def drive_task(ctx):
         said = advance(ctx, manifest, phase, task)
         if said is not None:
             return _as_result(said)
-    return E_STOPPED, ("%s %s: stopped - the drive of %s made no progress; run "
+    return _stopped(ctx, "defect", ("the drive of %s made no progress; run "
                        "with --verbose to see each verb's answer"
-                       % (PREFIX, ctx["phase"], ctx["only"]))
+                       % (ctx["only"],)))
 
 
 def drive(ctx, answer=None, reason=None, fixes=()):
@@ -23694,11 +24339,17 @@ def drive(ctx, answer=None, reason=None, fixes=()):
     if stop is not None:
         return stop
     try:
+        asked = phase_tree_question(ctx, answer, reason)
+        if asked is not None:
+            refused = release_lock(ctx) if lock_held(ctx) else None
+            return asked if refused is None else refused
+        if ctx.pop(PHASE_TREE_MET, None):
+            answer, reason = None, None
         sweep_base_trees(ctx)
         code, said = drive_locked(ctx, answer, reason, fixes)
         settle_redo_pins(ctx)
     except ValueError as exc:
-        code, said = E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], exc)
+        code, said = _stopped(ctx, "defect", exc)
     except BaseException:
         # Not a stop this driver knows: give the lock back, then let it surface.
         if lock_held(ctx):
@@ -23713,6 +24364,115 @@ def drive(ctx, answer=None, reason=None, fixes=()):
     if refused is not None:
         return code, "%s\n%s" % (said, refused[1])
     return code, said
+
+
+# --- the checkout a phase is driven from -------------------------------------------
+# A drive writes the plan, its state and its trees from the checkout it runs in,
+# so it asks `_branch.phase_entry` - the question `audit-task start` asks before
+# it records a branch - before its first write. A checkout that does not hold the
+# phase's branch while another worktree does, or one where a phase of waves or
+# rooted task trees would be cut in place, is the `phase-tree` decision; while
+# it is asked nothing is written, so no answer is recorded and none is carried:
+# the decision is computed again on the next `next` and its answer met there.
+PHASE_TREE = "phase-tree"
+PHASE_TREE_MET = "phaseTreeMet"
+PHASE_TREE_CHAIN = ("chain: run `next %(phase)s` from %(tree)s, the checkout "
+                    "holding %(branch)s")
+
+
+def phase_tree_ask(ctx, manifest, phase):
+    """`(options, why, tree, entry)` when the drive may not walk from this
+    checkout, else None. A phase already finished is not asked: its landing is
+    read from the parent on purpose (`landing_open_why`)."""
+    if phase.get("status") not in ("pending", "in_progress"):
+        return None
+    entry = _branch.phase_entry(ctx["gitRoot"], manifest.get("meta") or {}, phase)
+    state = entry.get("state")
+    if state == "refused":
+        branch = phase.get("branch") or _branch.phase_answer(
+            manifest.get("meta") or {}, phase,
+            _worktrees.git_user_name(ctx["gitRoot"]))["branch"]
+        listed = _worktrees.list_worktrees(ctx["gitRoot"]).get("trees") or []
+        held = _worktrees.holder_of(listed, branch)["tree"] or {}
+        if not held.get("path"):
+            return None
+        return (("go-there", "block"), "phase %s runs on %s, which the worktree "
+                "%s holds; this checkout is not it, and nothing is written here"
+                % (ctx["phase"], branch, held["path"]), held["path"],
+                dict(entry, branch=branch))
+    if state != "cut":
+        return None
+    width = wave_width(ctx["config"])[0] or 1
+    rooted = _worktrees.configured_tree_path(ctx["gitRoot"], ctx["config"],
+                                             ctx["phase"]) is not None
+    if width <= 1 and not rooted:
+        return None
+    return (("make-tree", "here"), "phase %s has no branch yet, and %s would be "
+            "cut from %s in this checkout while %s; nothing is written here"
+            % (ctx["phase"], entry["branch"], entry["parent"],
+               "executor.waveWidth is %d" % (width,) if width > 1
+               else "executor.worktreeRoot roots its task trees elsewhere"),
+            None, entry)
+
+
+def phase_tree_question(ctx, answer, reason):
+    """`(code, said)` of the `phase-tree` decision or of the answer given to
+    it, or None when the drive walks from here - `here` noting under
+    `PHASE_TREE_MET` that the answer was taken. Writes nothing but the tree
+    `make-tree` asks `manage-worktrees.py add` for."""
+    manifest, phase = load_phase(ctx)
+    asked = phase_tree_ask(ctx, manifest, phase)
+    if asked is None:
+        return None
+    options, why, tree, entry = asked
+    _every, needs = DECISIONS[PHASE_TREE]
+    needs = tuple(n for n in needs if n in options)
+    if answer == "here" and "here" in options:
+        ctx[PHASE_TREE_MET] = True
+        ctx["did"].append("phase-tree answered here: %s is cut in this checkout"
+                          % (entry["branch"],))
+        return None
+    if answer == "block" and "block" in options:
+        if not (reason or "").strip():
+            return E_USAGE, "%s %s: --answer block needs --reason" % (
+                PREFIX, ctx["phase"])
+        return _stopped(ctx, "terminal", "blocked on the human's reason (%s): %s"
+                        % (reason.strip(), why))
+    chain = {"phase": ctx["phase"], "tree": tree, "branch": entry.get("branch")}
+    if answer == "make-tree" and "make-tree" in options:
+        _out, stop = _verb_or_stop(ctx, "manage-worktrees.py", [
+            "add", ctx["manifest"], ctx["phase"], "--project", ctx["project"]])
+        if stop is not None:
+            return stop
+        listed = _worktrees.list_worktrees(ctx["gitRoot"]).get("trees") or []
+        made = _worktrees.holder_of(listed, entry["branch"])["tree"] or {}
+        if not made.get("path"):
+            return _stopped(ctx, "environment", "manage-worktrees.py add answered, "
+                            "and git lists no worktree holding %s"
+                            % (entry["branch"],))
+        chain["tree"] = made["path"]
+        return E_OK, instruction("done", [
+            "phase-tree answered make-tree: %s holds %s" % (made["path"],
+                                                           entry["branch"]),
+            PHASE_TREE_CHAIN % chain], signal_of(
+                "done-chain-next", ctx["phase"], "the phase tree %s was made"
+                % (made["path"],), "cd %s && next %s" % (made["path"],
+                                                        drive_target(ctx))))
+    if answer == "go-there" and "go-there" in options:
+        return E_OK, instruction("done", [PHASE_TREE_CHAIN % chain], signal_of(
+            "done-chain-next", ctx["phase"], why,
+            "cd %s && next %s" % (tree, drive_target(ctx))))
+    lines = step_text("decide-%s" % (PHASE_TREE,), phase=ctx["phase"], why=why)
+    if tree:
+        lines.append(PHASE_TREE_CHAIN % chain)
+    if answer is not None:
+        lines.append("--answer %s is not an answer to this decision" % (answer,))
+    lines.append(ANSWER_LINE % {
+        "phase": ctx["phase"], "options": "|".join(options),
+        "reason": (" (%s needs --reason)" % ("/".join(needs),)) if needs else ""})
+    return E_OK, instruction("decide", lines, signal_of(
+        "decide-%s" % (PHASE_TREE,), ctx["phase"], "%s: %s" % (PHASE_TREE, why),
+        answer_command(ctx, options, needs)))
 
 
 def lock_to_give_back(code, ctx):
@@ -23855,7 +24615,7 @@ def drive_phase(ctx, phase):
     then sign-off once every one is terminal."""
     width, basis, problem = wave_width(ctx["config"])
     if problem:
-        return _stopped(ctx, problem)
+        return _stopped(ctx, "outside-edit", problem)
     if width > 1 and not drive_wave(phase):
         width, basis = hooks_width(ctx, width, basis)
     for _ in range(4 * len(_tasks(phase)) + 4):
@@ -23902,9 +24662,9 @@ def drive_phase(ctx, phase):
         said = advance(ctx, manifest, phase, task)
         if said is not None:
             return _as_result(said)
-    return E_STOPPED, ("%s %s: stopped - the drive made no progress over every "
+    return _stopped(ctx, "defect", ("the drive made no progress over every "
                        "step the plan allows; run with --verbose to see each "
-                       "verb's answer" % (PREFIX, ctx["phase"]))
+                       "verb's answer"))
 
 
 # --- the suites a task gate deferred, run before the next task starts --------
@@ -23963,6 +24723,10 @@ TOGETHER_RED = ("red only in the run of all the suites together (exit %d), "
 # (`deferred_together_killed`): such a run says nothing about the code, so the
 # first is run again, and the second asks instead of looping.
 DEFERRED_INCONCLUSIVE = "deferred-inconclusive"
+# The mark on each suite charged with a run red together, green alone, whose
+# output named none of the run's suites: the fold keeps them under this key on
+# the red record and `deferred_findings` files them as one finding.
+TOGETHER_KEY = "together"
 DEFERRED_INCONCLUSIVE_BOUND = 2
 # The line a sweep prints when it waits on the machine's shared slots
 # (`tools/sweep-selftests.py`); the last one is kept as the kill's context.
@@ -24252,6 +25016,9 @@ def fold_deferred(ctx, manifest, phase, launch, result):
     red = {"head": launch.get("head"), "records": launch.get("records") or {},
            "failing": failing, "tails": tails, "failed": failed,
            "cases": cases,
+           TOGETHER_KEY: sorted(s for s in failing
+                                if isinstance(ran.get(s), dict)
+                                and ran[s].get(TOGETHER_KEY)),
            "at": _utc_stamp(),
            "held": sorted(s for s in owners if s != DEFERRED_WIDEN_OWNER)}
     red["introducers"] = deferred_introducers(ctx, phase, red)
@@ -24745,8 +25512,12 @@ def deferred_findings(red, merged=True, wide=True):
     head = str(red.get("head") or "?")[:7]
     intro = red.get("introducers") or {}
     uncovered, folded = widening_cover(red) if merged else (None, {})
-    found = []
-    for suite, tids in sorted((red.get("failing") or {}).items()):
+    failing = red.get("failing") or {}
+    together = [s for s in red.get(TOGETHER_KEY) or [] if s in failing]
+    found = [together_finding(red, together, head)] if together else []
+    for suite, tids in sorted(failing.items()):
+        if suite in together:
+            continue
         if suite == DEFERRED_WIDEN_OWNER and uncovered == []:
             continue
         tids = list(dict.fromkeys(list(tids) + folded.get(suite, [])))
@@ -24782,6 +25553,27 @@ def deferred_findings(red, merged=True, wide=True):
                       + reported_clause(suite, red),
                       "resolution": resolution})
     return found
+
+
+def together_finding(red, together, head):
+    """The one finding of a run red together and green alone whose output
+    named none of its suites: its file every suite of the run
+    (`finding_suites`), its words the deferring tasks and what the run
+    reported."""
+    failing = red.get("failing") or {}
+    tids = list(dict.fromkeys(t for s in together for t in failing[s]))
+    names = list(dict.fromkeys(n for s in together
+                               for n in finding_suites(s, red)))
+    return {"severity": "high", "file": ", ".join(names),
+            "issue": "the run of the deferred suites %s together is red at "
+                     "%s while each is green alone, and its output names no "
+                     "failing suite; the task gate of %s deferred them to the "
+                     "phase gate, so the task closed green without running "
+                     "them%s" % (", ".join(together), head, ", ".join(tids),
+                                 reported_clause(together[0], red)),
+            "resolution": "make the run of %s together pass at the phase "
+                          "head; the cause is in what %s changed"
+                          % (", ".join(together), ", ".join(tids))}
 
 
 def text_clause(text):
@@ -24912,7 +25704,7 @@ def fix_refused_filing(ctx, phase):
     red record, and a fix task added over them. None, or the stop."""
     red = deferred_held(ctx).get("red")
     if not isinstance(red, dict):
-        return _stopped(ctx, "deferred-red was answered fix, and the phase "
+        return _stopped(ctx, "owed-decision", "deferred-red was answered fix, and the phase "
                         "holds no red record to file the finding from")
     found = suite_only_findings(red)
     if not findings_held(load_phase(ctx)[1], found):
@@ -24948,7 +25740,7 @@ def deferred_red_answer(ctx, manifest, phase, pending, answer, reason):
                    if (ctx.get("carryTo") or "").strip() else
                    "--answer queued needs --to <task id>")
         if refused is not None:
-            return _stopped(ctx, "deferred-red was answered queued, and %s"
+            return _stopped(ctx, "answer-outcome", "deferred-red was answered queued, and %s"
                             % (refused,))
         target = ctx["carryTo"].strip()
 
@@ -24965,10 +25757,10 @@ def deferred_red_answer(ctx, manifest, phase, pending, answer, reason):
         return fix_refused_filing(ctx, phase)
     if answer == "fix":
         open_ids = set(f["id"] for f in open_findings(phase)
-                       if live_fix_task(phase, f) is None)
+                       if _phases.live_holder(phase, f) is None)
         ids = [i for i in pending.get("findings") or [] if i in open_ids]
         if not ids:
-            return _stopped(ctx, "deferred-red was answered fix, and the phase "
+            return _stopped(ctx, "owed-decision", "deferred-red was answered fix, and the phase "
                             "review holds none of its findings (%s) open with "
                             "no fix task, so no fix task was added"
                             % (finding_list(pending.get("findings") or []),))
@@ -25091,8 +25883,12 @@ def deferred_run(ctx):
     record (`result`) for the next `next` to fold. All of them
     at once first; red, each again alone, so a failure is charged to the
     suite that failed rather than to every suite of the run - unless none is
-    red alone, when the run's own exit is charged to every suite, since a
-    failure that appears only in company is not green - or, when that run was
+    red alone, when the run's own exit is charged to the suites its whole
+    output names as failed (`tail_failed_suites`), the rest staying green,
+    since a failure that appears only in company is not green; an output
+    naming none of the run's suites charges every suite marked
+    `TOGETHER_KEY`, and the fold files ONE finding for the run, so a red run
+    files at most a finding per named suite, or one - or, when that run was
     killed rather than failed (`deferred_together_killed`), the result is
     `inconclusive` and charges no suite (`fold_inconclusive`).
 
@@ -25109,7 +25905,7 @@ def deferred_run(ctx):
     manifest, phase = load_phase(ctx)
     launch = deferred_held(ctx).get("launch")
     if not isinstance(launch, dict) or not launch.get("owners"):
-        return _stopped(ctx, "no deferred-suite run is launched on the phase; "
+        return _stopped(ctx, "verb-refusal", "no deferred-suite run is launched on the phase; "
                         "next launches one when it is owed")
     suites = sorted(launch["owners"])
 
@@ -25151,7 +25947,10 @@ def deferred_run(ctx):
             # The run of all of them was red and no suite is red alone: a
             # failure that needs the company (or a flake) is still a failure,
             # and an all-zero `ran` would fold as green and drop it. The
-            # combined exit is charged to every suite, with the reason first.
+            # combined exit is charged, with the reason first, to the suites
+            # the output names as failed; when it names none, to every suite
+            # marked `TOGETHER_KEY`, which `deferred_findings` files as one
+            # finding for the run.
             # `text[-0:]` is the whole text, so the room is sliced from an
             # explicit start and a reason that fills the budget keeps alone.
             why = TOGETHER_RED % (code,)
@@ -25159,9 +25958,12 @@ def deferred_run(ctx):
             kept = text[len(text) - room:] if room > 0 else ""
             failed = tail_failed_suites(text)
             cases = output_failed_cases(text)
-            ran = dict((s, {"code": code, "tail": why + kept,
-                            "failed": list(failed), "cases": list(cases)})
-                       for s in suites)
+            named = [s for s in suites if s in failed]
+            for s in named or suites:
+                ran[s] = {"code": code, "tail": why + kept,
+                          "failed": list(failed), "cases": list(cases)}
+                if not named:
+                    ran[s][TOGETHER_KEY] = True
     result = {"launch": launch.get("token"), "head": git_head(ctx),
               "suites": ran}
     if inconclusive is not None:
@@ -25174,12 +25976,15 @@ def deferred_run(ctx):
     record_phase_stage(ctx, "deferred", launch.get("at"), launch.get("head"),
                        "drive.deferredRun.launch.at -> the result's write")
     if inconclusive is not None:
-        return E_STOPPED, "%s %s: deferred suite(s) inconclusive: %s" % (
-            PREFIX, ctx["phase"], inconclusive_words(inconclusive))
+        return _stop_text(ctx, "verb-refusal", "%s %s: deferred suite(s) inconclusive: %s" % (
+            PREFIX, ctx["phase"], inconclusive_words(inconclusive)))
     red = sorted(s for s in ran if ran[s].get("code") != 0)
-    return (E_STOPPED if red else E_OK), "%s %s: deferred suite(s) %s" % (
+    said = "%s %s: deferred suite(s) %s" % (
         PREFIX, ctx["phase"], ("red: " + ", ".join(red)) if red
         else "green: " + ", ".join(suites))
+    if red:
+        return _stop_text(ctx, "verb-refusal", said)
+    return E_OK, said
 
 
 def _as_result(said):
@@ -25231,9 +26036,25 @@ def relayed_beside(ctx, stop, named, where):
     return code, lead + paths_last(named, list(where) + [("verb said", said)])
 
 
-def _stopped(ctx, why):
+def _stop_text(ctx, kind, text):
+    """`(E_STOPPED, text)` with the stop's kind on `ctx["stopKind"]`, for a
+    stop whose words are already whole. A kind outside `_decide.STOP_KINDS`
+    raises ValueError, so no stop reaches `--signal` without one."""
+    if kind not in _decide.STOP_KINDS:
+        raise ValueError("stop kind %r is not one of %s" % (
+            kind, ", ".join(_decide.STOP_KINDS)))
+    ctx["stopKind"] = kind
+    return E_STOPPED, text
+
+
+def _stopped(ctx, kind, why):
+    """The drive's `stopped - <why>` stop, of `kind` (`_decide.STOP_KINDS`).
+    Whether the condition persists to the next `next` is judged here, at the
+    raise site, and reviewed there."""
+    code, text = _stop_text(
+        ctx, kind, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], why))
     ctx["stop"] = "stopped"
-    return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], why)
+    return code, text
 
 
 def submit_target(manifest, target):
@@ -25464,7 +26285,7 @@ def red_run(ctx, task, argv):
     kind, code, text = why
     if kind == "refused":
         return None, None, relay_refusal(ctx, "stamp-verification.py", code, text)
-    return None, None, _stopped(ctx, "the red-first helper gave no block (exit "
+    return None, None, _stopped(ctx, "verb-refusal", "the red-first helper gave no block (exit "
                                 "%d): %s Nothing filed." % (code, text))
 
 
@@ -25515,11 +26336,11 @@ def take_stamp(ctx, task, tree=None):
     line = taken.get("line") if isinstance(taken, dict) else None
     head = ((taken.get("stamp") or {}) if isinstance(taken, dict) else {}).get("head")
     if code != 0 or not isinstance(line, str) or not line.startswith(STAMP_TOKEN):
-        return None, _stopped(ctx, "the stamp is missing - `stamp-verification.py "
+        return None, _stopped(ctx, "verb-refusal", "the stamp is missing - `stamp-verification.py "
                               "take` exited %d with no %s line: %s Nothing filed."
                               % (code, STAMP_TOKEN, _excerpt.reason_of(err, out)))
     if not head:
-        return None, _stopped(ctx, paths_last(
+        return None, _stopped(ctx, "verb-refusal", paths_last(
             "the stamp is missing - git named no HEAD, so the stamp binds the "
             "claims to no tree. Nothing filed.",
             [("tree", tree or ctx["gitRoot"])]))
@@ -25539,19 +26360,19 @@ def submit_tree(ctx, phase, task):
     try:
         tree = member_tree(ctx, task["id"])
     except ValueError as exc:
-        return None, _stopped(ctx, "%s. Nothing filed." % (exc,))
+        return None, _stopped(ctx, "verb-refusal", "%s. Nothing filed." % (exc,))
     if tree:
         return tree, None
     if task["id"] in (drive_wave(phase).get("held") or []):
         keys = [key for key, _path in asides_of(ctx, task["id"])]
         if keys:
-            return None, _stopped(ctx, (
+            return None, _stopped(ctx, "verb-refusal", (
                 "the wave holds a tree for %s, and git lists none whose marker "
                 "names it: its marker now names %s, the key a redo keeps an old "
                 "tree under, so the redo stopped part way. next %s cuts the "
                 "task's tree again beside it; file there. Nothing filed."
                 % (task["id"], ", ".join(keys), ctx["phase"])))
-        return None, _stopped(ctx, "the wave holds a tree for %s, and git lists "
+        return None, _stopped(ctx, "verb-refusal", "the wave holds a tree for %s, and git lists "
                               "none whose marker names it: it is gone. Nothing "
                               "filed." % (task["id"],))
     return None, None
@@ -25685,22 +26506,22 @@ def submit(ctx, manifest, args, cmd, text):
     try:
         body = json.loads(text)
     except ValueError as exc:
-        return _stopped(ctx, "the return on stdin does not parse as JSON (%s). "
+        return _stopped(ctx, "verb-refusal", "the return on stdin does not parse as JSON (%s). "
                         "Nothing filed." % (exc,))
     machine = machine_path_refusal(ctx["project"], body)
     if machine:
-        return _stopped(ctx, "the %s return for %s: %s" % (
+        return _stopped(ctx, "verb-refusal", "the %s return for %s: %s" % (
             args.role, args.id, machine))
     if task is None and args.role == "reviewer":
         # Asked of each slice's return as well as a whole one: every slice's
         # brief carries the same review-skill section.
         skipped = skipped_review_skill(manifest, phase, body)
         if skipped:
-            return _stopped(ctx, skipped)
+            return _stopped(ctx, "verb-refusal", skipped)
     owed = task is not None and _fr.owes_red_first(task)
     executor = task is not None and args.role == "executor"
     if executor and owed and not cmd:
-        return _stopped(ctx, "%s is a tdd task, so its red-first block is the "
+        return _stopped(ctx, "verb-refusal", "%s is a tdd task, so its red-first block is the "
                         "helper's: name the test command after `--`. Nothing "
                         "filed." % (task["id"],))
     # A tdd task that owes nothing (`expectRedFirst` false) and is given no
@@ -25718,7 +26539,7 @@ def submit(ctx, manifest, args, cmd, text):
                                 root=None if executor else reviewed_root(ctx, task))
                if task is not None else [])
     if problems:
-        return _stopped(ctx, "the %s return for %s does not have the shape its "
+        return _stopped(ctx, "verb-refusal", "the %s return for %s does not have the shape its "
                         "role declares. Nothing filed:\n%s" % (
                             args.role, args.id,
                             "\n".join("  " + p for p in problems)))
@@ -25737,7 +26558,7 @@ def submit(ctx, manifest, args, cmd, text):
             return stop
         strays, basis, why = submit_strays(ctx, manifest, phase, task, tree)
         if strays and not tree:
-            return _stopped(ctx, strays_refusal(task, strays, basis))
+            return _stopped(ctx, "verb-refusal", strays_refusal(task, strays, basis))
         if strays:
             # A member's paths are settled by name before its review
             # (`stray_step`), from the list filed here, so the filing goes on
@@ -25806,7 +26627,7 @@ def submit(ctx, manifest, args, cmd, text):
         text = json.dumps(body, indent=2) + "\n"
     head = args.head
     if args.slice is not None and (task is not None or args.role != "reviewer"):
-        return _stopped(ctx, "`--slice` files one slice of a phase review: give a "
+        return _stopped(ctx, "verb-refusal", "`--slice` files one slice of a phase review: give a "
                         "phase id and `--role reviewer`. Nothing filed.")
     if args.slice is not None:
         whole, stop = take_slice(ctx, phase, args, body)
@@ -26279,6 +27100,10 @@ def signal(ctx, code, said):
             "warnings": list(ctx.get("warnings") or []),
             "explain": "\n".join([full] + ["prompt: %s" % (p,) for p in prompts]
                                  + notes + ["run: %s" % (r,) for r in runs])}
+    if fields is None and code == E_STOPPED and ctx.get("stopKind"):
+        # Every step a stop made carries the kind its maker declared, the
+        # named stops (`stop-lock`, `stop-index-lock`, `stop-blocked`) too.
+        said["stopKind"] = ctx["stopKind"]
     halts = list((fields or {}).get("halts") or [])
     if halts:
         said["halts"] = halts
@@ -26554,7 +27379,7 @@ def one_next(ctx, answer=None, reason=None, fixes=()):
     try:
         return drive(ctx, answer=answer, reason=reason, fixes=fixes)
     except ValueError as exc:
-        return E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], exc)
+        return _stopped(ctx, "defect", exc)
 
 
 def auto_next(args):
@@ -27156,8 +27981,7 @@ def restore_tree(ctx, task_id):
         code, text = E_USAGE, "%s %s: nothing restored - %s" % (
             PREFIX, ctx["phase"], said["error"])
     else:
-        code, text = E_STOPPED, "%s %s: stopped - %s" % (
-            PREFIX, ctx["phase"], said["error"])
+        code, text = _stopped(ctx, "verb-refusal", said["error"])
     if refused is not None:
         text = "%s\n%s" % (text, refused[1])
     return code, text
@@ -27193,7 +28017,7 @@ def run_base_run(args, out):
     try:
         code, text = base_run(ctx, args.id)
     except ValueError as exc:
-        code, text = E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], exc)
+        code, text = _stopped(ctx, "defect", exc)
     out(text)
     return code
 
@@ -27214,7 +28038,7 @@ def run_deferred_run(args, out):
     try:
         code, text = deferred_run(ctx)
     except ValueError as exc:
-        code, text = E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], exc)
+        code, text = _stopped(ctx, "defect", exc)
     out(text)
     return code
 
@@ -27235,7 +28059,7 @@ def run_review_beside(args, out):
     try:
         code, text = review_beside(ctx, args.id, args.launch)
     except ValueError as exc:
-        code, text = E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], exc)
+        code, text = _stopped(ctx, "defect", exc)
     out(text)
     return code
 
@@ -27257,7 +28081,7 @@ def run_prove_beside(args, out, verb=PROOF_VERB, run=None):
     try:
         code, text = run(ctx, args.id, args.launch)
     except ValueError as exc:
-        code, text = E_STOPPED, "%s %s: stopped - %s" % (PREFIX, ctx["phase"], exc)
+        code, text = _stopped(ctx, "defect", exc)
     out(text)
     return code
 

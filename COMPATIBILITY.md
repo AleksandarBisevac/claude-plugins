@@ -301,6 +301,15 @@ current. Neither is legacy, and a mutating command does not nudge you off either
   precedence, or ceasing to read a verdict as sign-off, is a major. What is not promised is the
   wording surfaces use for the state in between ("sign-off due"), under the standing exclusion
   for a command's wording below.
+- **A cancelled task keeps its `bugId`, and the bug it was for reads `triaged`.** The reciprocity
+  rule between a task's `bugId` and a bug's `taskId` no longer applies to a task whose status is
+  `cancelled`: such a task may name a bug that names another task, so a plan valid before stays
+  valid and only more is accepted. A bug stored as `in_progress` whose `taskId` names a cancelled
+  task DERIVES `triaged`, and `audit-task.py settle` stores it under the index lock; a reader
+  never rewrites the stored value, a stored `open` or `triaged` is unchanged, and a person's
+  `wontfix`/`not_a_bug` and a done fix task (`fixed`) read exactly as before. `/audit:task
+  cancel` and `amend` leave the cancelled task's `bugId` in place. Reversing that, so that a
+  cancelled link is held reciprocal again, is a major.
 - **`meta.phaseGate` and `meta.gateBudgetMs` are under the same promise, and absence keeps
   meaning today's behaviour byte-for-byte.** With no `meta.phaseGate` at all, a new phase's
   default gate is every `meta.buildCommands` key, in `buildCommands` order — exactly what
@@ -1302,6 +1311,36 @@ promise, as *Not promised* below says.
 - **History you rewrite yourself.** A squash, a rebase, a reset or a deleted unmerged branch
   made by hand, or a merge resolved by keeping one side of a journal file, can drop a
   committed row, and this promise does not reach it.
+
+## 5. The refusal kind in a commit answer
+
+`commit-task-work.py --json` answers every outcome as one object, for a task commit and
+for `--state` alike. A refusal names what it was over in `refusalKind`, so a caller that
+chooses a repair reads the kind and not the sentence. The kinds are the keys of
+`REFUSAL_KINDS` in `plugins/audit/scripts/governance/_scoped_commit.py`; print them with
+`python3 -c "import sys;sys.path.insert(0,'plugins/audit/scripts/governance');import _scoped_commit as S;print(sorted(S.REFUSAL_KINDS))"`.
+
+### Promised
+
+- **`refusalKind` is present beside a non-empty `refused`, and only then.** An answer
+  that committed, or declined because there was nothing to commit, carries no
+  `refusalKind`. A commit that was made and then refused (HEAD moved underneath it) is
+  a refusal and carries `committed-refused`.
+- **A kind name that is published keeps its meaning.** A later release in the same major
+  line may add a kind and never renames or repurposes one, so a reader that switches on
+  the kinds it knows keeps working.
+- **`closeEvidence` accompanies `close-evidence`** and lists which evidence is missing,
+  from `records-only` (the declared files carry no change) and `tests-add-missing` (a
+  `tests.add` file is not on disk); both are listed when both hold, in that order.
+
+### Not promised
+
+- **The wording of `refused`.** It is for a person; a reader that must act on a refusal
+  reads `refusalKind`.
+- **A default for a kind this release does not know.** A reader needs its own arm for
+  one, because adding a kind is free.
+- **Which kind answers when two refusals apply.** The checks run in an order this does
+  not promise; the answer names the first one reached.
 
 ## How the promise is checked
 

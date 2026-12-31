@@ -18061,6 +18061,10 @@ def _amend_cases(check):
               and lby[succ_id].get("bugId") == "BUG-1")
         check("am12 the bug's taskId names the successor: %r"
               % (lbug.get("taskId"),), lbug.get("taskId") == succ_id)
+        check("am12b the cancelled predecessor keeps its bugId as history: %r"
+              % (lby.get("P1.1", {}).get("bugId"),),
+              lby.get("P1.1", {}).get("bugId") == "BUG-1"
+              and lby.get("P1.1", {}).get("status") == "cancelled")
         check("am13 the finding's fixTask names the successor, which keeps "
               "fixes: %r" % ((lfind.get("P1-R1"), lby.get(succ_id, {})
                               .get("fixes")),),
@@ -18254,14 +18258,18 @@ def _no_change_moved_cases(check):
         check("ncm1 a commit since the task's start touching its file refuses "
               "`--no-change`, naming the file, and writes nothing: %r"
               % ((code, text[:200]),),
-              code == M.E_USAGE and "src/a.ts" in text and read(mpath) == before)
+              code == M.E_USAGE and "src/a.ts changed in commit" in text
+              and "its declared files did change" in text
+              and read(mpath) == before)
         proj, mpath = project("dirty")
         write(proj, "src/a.ts", "uncommitted\n")
         before = read(mpath)
         code, text = close(proj)
         check("ncm2 an uncommitted change to the task's file refuses it too, "
               "writing nothing: %r" % ((code, text[:200]),),
-              code == M.E_USAGE and "src/a.ts" in text and read(mpath) == before)
+              code == M.E_USAGE and "src/a.ts has an uncommitted change" in text
+              and read(mpath) == before)
+        _no_change_ignored_cases(check, project, git, write, close, read)
         proj, mpath = project("unmoved")
         write(proj, "src/b.ts", "another task's\n")
         git(proj, "commit", "-q", "-am", "other", date="2026-02-01T00:00:00Z")
@@ -18274,6 +18282,33 @@ def _no_change_moved_cases(check):
         _no_change_layout_cases(check, project, git, write, close, read)
     finally:
         _harness.remove_tree(root)
+
+
+def _no_change_ignored_cases(check, project, git, write, close, read):
+    """A declared file git ignores is invisible to `git status`, so nothing
+    git says shows it unchanged: the close refuses as cannot-tell. An ignored
+    file the task does not declare refuses nothing."""
+    def untrack(name, ignored):
+        proj, mpath = project(name)
+        git(proj, "rm", "-q", "--cached", ignored)
+        write(proj, ".gitignore", ignored + "\n")
+        git(proj, "add", ".gitignore")
+        git(proj, "commit", "-q", "-m", "ignore", date="2025-07-01T00:00:00Z")
+        return proj, mpath
+
+    proj, mpath = untrack("ignored", "src/a.ts")
+    before = read(mpath)
+    code, text = close(proj)
+    check("ncm-ig1 a task whose only declared file git ignores is refused "
+          "`--no-change` as cannot-tell, naming the file, writing nothing: %r"
+          % ((code, text[:400]),),
+          code == M.E_USAGE and "cannot be told" in text
+          and "src/a.ts is ignored by git" in text and read(mpath) == before)
+    proj, mpath = untrack("ignored-other", "src/b.ts")
+    code, text = close(proj)
+    check("ncm-ig2 ALLOW: an ignored file the task does not declare refuses "
+          "nothing - the close goes through: %r" % ((code, text[:200]),),
+          code == 0)
 
 
 def _leftover_cases(check):
@@ -23270,6 +23305,45 @@ def _crossfile_cases(check):
               and len(rows(proj, "task.add")) == 1
               and M._validator().validate(plan(mpath))[0] == [])
 
+        # ---- cancel gives the bug back; a new fix task can be linked -------------
+        fx = base_manifest()
+        fx["bugs"] = [a_bug("BUG-1")]
+        proj, mpath = mk("xf-cancel", fx, sharded=True)
+        code, txt = run(["add", "Fix BUG-1", "--phase", "P2", "--bug", "BUG-1",
+                         "--files", "src/x.ts", "--project-dir", proj,
+                         "--tests-mode", "gate-only"])
+        first = "P2.4"
+        code_c, txt_c = run(["cancel", first, "--reason", "wrong approach",
+                             "--project-dir", proj])
+        after_cancel = bug_of(mpath, "BUG-1")
+        code2, txt2 = run(["add", "Fix BUG-1 properly", "--phase", "P2", "--bug",
+                           "BUG-1", "--files", "src/x.ts", "--project-dir", proj,
+                           "--tests-mode", "gate-only"])
+        relinked = bug_of(mpath, "BUG-1")
+        check("xf4c RED-FIRST: after `cancel` of the task materialized from a "
+              "bug, the cancel says the bug is free, writes nothing on the bug, "
+              "and `add --bug` exits 0 - the bug's taskId names the new task "
+              "and the cancelled one keeps its bugId: %r"
+              % ((code_c, code2, relinked, txt2[-300:]),),
+              code == 0 and code_c == 0
+              and "bug free for a new fix task" in txt_c
+              and "BUG-1" in txt_c.split("bug free for a new fix task")[1]
+              and after_cancel.get("taskId") == first
+              and after_cancel.get("status") == "in_progress"
+              and code2 == 0 and relinked.get("taskId") == "P2.5"
+              and (task_in(mpath, first) or {}).get("bugId") == "BUG-1"
+              and (task_in(mpath, first) or {}).get("status") == "cancelled"
+              and (task_in(mpath, "P2.5") or {}).get("bugId") == "BUG-1"
+              and M._validator().validate(plan(mpath))[0] == [])
+        # QUIET TWIN: cancelling a task that fixes no bug names no bug.
+        proj, mpath = mk("xf-cancel-plain", base_manifest(), sharded=True)
+        code_q, txt_q = run(["cancel", "P2.3", "--reason", "dropped",
+                             "--project-dir", proj])
+        check("xf4d QUIET TWIN: cancelling a task that fixes no bug says nothing "
+              "about a bug being free: %r" % ((code_q, txt_q[-200:]),),
+              code_q == 0 and "free for a new fix task" not in txt_q
+              and "bug free" not in txt_q)
+
         # ---- the three writes are under the index lock ---------------------------
         if not shutil.which("git"):
             print("SKIP xf5 (git not installed)")
@@ -24223,7 +24297,7 @@ _GX_TWICE = "python3 backend/tests/test_x.py backend/tests/test_x.py"
 _GX_PLAN = "docs/audit/audit-plan.json"
 
 
-NESTED_MOVES_CLAUSE = ("nested project - _no_change_moves and _held_dirt still "
+NESTED_MOVES_CLAUSE = ("nested project - declared_change and _held_dirt still "
                        "find a declared file's change through plan_to_git")
 
 
@@ -24255,7 +24329,8 @@ def _nested_no_change_cases(check):
     task = {"id": "P1.1", "files": ["src/a.py"], "status": "in_progress",
             "attempts": 1}
     phase = {"id": "P1", "tasks": [task]}
-    moved, notes = M._no_change_moves(proj, root, phase, task, start_head=start)
+    moved, notes = M._no_change_refusal_basis(proj, root, None, phase, task,
+                                              start)
     check("nn1 %s (a commit since the start touching the declared file is "
           "found: %r)" % (NESTED_MOVES_CLAUSE, (moved, notes)),
           notes == [] and len(moved) == 1 and work in moved[0]
@@ -24265,7 +24340,8 @@ def _nested_no_change_cases(check):
     other = {"id": "P1.2", "files": ["src/a.py"], "status": "blocked",
              "attempts": 1}
     plan = {"phases": [{"id": "P1", "tasks": [task, other]}]}
-    moved2, _n2 = M._no_change_moves(proj, root, phase, task, start_head=start)
+    moved2, _n2 = M._no_change_refusal_basis(proj, root, None, phase, task,
+                                             start)
     held = M._held_dirt(proj, root, plan, task)
     check("nn2 %s (an uncommitted change to the declared file is found, and "
           "another attempted task declaring it holds it: %r)"
@@ -29025,6 +29101,149 @@ def _tool_note_origin_cases(check):
                                     "'reason': 'r'}\n") == [])
 
 
+def _held_by_cases(check):
+    """`reopen --hands` writes the hand-back's holder on the finding as
+    `heldBy`; `add --fixes` refuses a finding a live holder holds, `cancel`
+    releases it, a landing records no fix on it, and a finding naming a
+    `fixTask` closed --no-change stays refused with the fix-task words."""
+    root = _harness.fixture_root("audit-task-hb-")
+
+    def tk(tid, status, **over):
+        task = {"id": tid, "title": tid, "status": status,
+                "description": "do " + tid, "files": ["src/%s.ts" % (tid,)],
+                "tests": {"mode": "gate-only", "add": [],
+                          "expectRedFirst": False, "gate": ["test"]},
+                "attempts": 1, "maxAttempts": 3,
+                "startedAt": "2026-01-01T00:00:00Z"}
+        if status == "done":
+            task.update({"completedAt": "2026-01-02T00:00:00Z",
+                         "commit": over.pop("commit", "a" * 40),
+                         "outcome": {"technical": "t", "descriptive": "d"}})
+        task.update(over)
+        return task
+
+    def finding(fid, **over):
+        entry = {"id": fid, "severity": "med", "file": "src/%s.ts" % (fid,),
+                 "issue": "i", "resolution": "r"}
+        entry.update(over)
+        return entry
+
+    proj = os.path.join(root, "held")
+    os.makedirs(os.path.join(proj, ".claude"))
+    _panel_write._atomic_write_json(
+        os.path.join(proj, ".claude", "audit.config.json"),
+        {"manifestPath": "docs/audit/audit-plan.json"})
+    mpath = os.path.join(proj, "docs", "audit", "audit-plan.json")
+    os.makedirs(os.path.dirname(mpath))
+    tasks = [tk("P1.1", "done"), tk("P1.2", "done", commit=None)]
+    _panel_write._atomic_write_json(mpath, {
+        "meta": {"version": 2, "buildCommands": {"test": "true"}},
+        "phases": [{"id": "P1", "title": "P1", "status": "in_progress",
+                    "testGate": ["test"], "tasks": tasks,
+                    "review": {"status": "pending", "findings": [
+                        finding("P1-R1"), finding("P1-R2", fixTask="P1.2")]}}],
+        "fileIndex": dict((t["files"][0], [t["id"]]) for t in tasks),
+        "bugs": []})
+
+    def verb(*argv):
+        lines = []
+        code = M.main(list(argv) + ["--project-dir", proj], out=lines.append)
+        return code, "\n".join(str(x) for x in lines)
+
+    def findings():
+        return dict((f.get("id"), f) for f in
+                    (_mio.load_manifest(mpath)["phases"][0]["review"]
+                     .get("findings") or []))
+
+    def rows(action):
+        return [r for r in _journal_io.read_all(proj) if r.get("action") == action]
+
+    r_code, r_txt = verb("reopen", "P1.1", "--reason", "handed back",
+                         "--hands", "P1-R1")
+    reopen_changes = [c for r in rows("task.reopen")
+                      for c in ((r.get("details") or r).get("changes") or [])]
+    check("hb1 `reopen --hands` writes heldBy on the finding and journals it in "
+          "the row's changes: %r" % ((r_code, findings().get("P1-R1"),
+                                      reopen_changes, r_txt[-300:]),),
+          r_code == 0 and findings()["P1-R1"].get("heldBy") == "P1.1"
+          and "fixTask" not in findings()["P1-R1"]
+          and [c.get("field") for c in reopen_changes].count("heldBy") == 1)
+    before = _mio.read_json(mpath)
+    a_code, a_txt = verb("add", "fix it again", "--phase", "P1",
+                         "--files", "src/f.ts", "--fixes", "P1-R1")
+    check("hb2 RED-FIRST: `add --fixes` of a finding a re-opened task holds is "
+          "refused naming the holder, nothing written: %r" % ((a_code, a_txt[-300:]),),
+          a_code != 0 and "P1-R1 is handed back to P1.1" in a_txt
+          and _mio.read_json(mpath) == before)
+    n_code, n_txt = verb("add", "fix the closed one", "--phase", "P1",
+                         "--files", "src/f.ts", "--fixes", "P1-R2")
+    check("hb3 TWIN: a finding whose fixTask closed --no-change is still refused "
+          "with the fix-task words, nothing written: %r" % ((n_code, n_txt[-300:]),),
+          n_code != 0 and "P1-R2 already names P1.2 as its fix task" in n_txt
+          and "handed back" not in n_txt and _mio.read_json(mpath) == before)
+    phase = json.loads(json.dumps(_mio.load_manifest(mpath)["phases"][0]))
+    landed = M.record_fix_on_findings(phase, "P1.1", "b" * 40)
+    held = [f for f in phase["review"]["findings"] if f.get("id") == "P1-R1"][0]
+    check("hb4 ALLOW TWIN: landing the holder records no fix on a finding it "
+          "only holds by heldBy: %r" % ((landed, held),),
+          landed == [] and "commit" not in held and held.get("status") is None
+          and held.get("heldBy") == "P1.1")
+    c_code, c_txt = verb("cancel", "P1.1", "--reason", "not doing it")
+    cancel_changes = [c for r in rows("task.cancel")
+                      for c in ((r.get("details") or r).get("changes") or [])]
+    check("hb5 cancelling the holder takes heldBy off the finding and the cancel "
+          "row's changes name it: %r" % ((c_code, findings().get("P1-R1"),
+                                          cancel_changes, c_txt[-300:]),),
+          c_code == 0 and "heldBy" not in findings()["P1-R1"]
+          and [(c.get("id"), c.get("field")) for c in cancel_changes]
+          .count(("P1-R1", "heldBy")) == 1)
+    f_code, f_txt = verb("add", "fix it now", "--phase", "P1",
+                         "--files", "src/f.ts", "--fixes", "P1-R1")
+    check("hb6 TWIN: a released holder holds nothing - `add --fixes` is "
+          "accepted: %r" % ((f_code, findings().get("P1-R1"), f_txt[-300:]),),
+          f_code == 0 and findings()["P1-R1"].get("fixTask") not in (None, "P1.1"))
+
+
+def _standing_stub_cases(check):
+    """(sas) A stub of the hooks config that answers `standing_use_entry` also
+    answers the reader `standing_use` asks first, `standing_approval_across`:
+    a stub with only the single-tree reader is read as a missing attribute."""
+    import ast
+
+    def stubs_without_reader(source):
+        """The line of each call naming `standing_use_entry` as a keyword but
+        not `standing_approval_across`."""
+        out = []
+        for node in ast.walk(ast.parse(source)):
+            if not isinstance(node, ast.Call):
+                continue
+            names = {k.arg for k in node.keywords}
+            if "standing_use_entry" in names \
+                    and "standing_approval_across" not in names:
+                out.append(node.lineno)
+        return sorted(out)
+
+    old = ("stub(standing_approval=lambda rows: {}, "
+           "standing_use_entry=lambda *a: {})")
+    new = ("stub(standing_approval_across=lambda project, config=None: {}, "
+           "standing_use_entry=lambda *a: {})")
+    check("sas1 a stub offering only the single-tree reader is found: %r"
+          % (stubs_without_reader(old),), stubs_without_reader(old) == [1])
+    check("sas2 TWIN: a stub offering the cross-tree reader is not: %r"
+          % (stubs_without_reader(new),), stubs_without_reader(new) == [])
+
+    left = []
+    for name in sorted(os.listdir(_output.TESTS_DIR)):
+        if not (name.startswith("test_") and name.endswith(".py")):
+            continue
+        with open(os.path.join(_output.TESTS_DIR, name), encoding="utf-8") as fh:
+            source = fh.read()
+        if "standing_use_entry" in source:
+            left.extend("%s:%d" % (name, n) for n in stubs_without_reader(source))
+    check("sas3 every stub in tests/ that answers `standing_use_entry` also "
+          "answers `standing_approval_across`: %r" % (left,), left == [])
+
+
 STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("at2-block", "_reshape_cases"),
           ("at3-block", "_flag_cases"), ("at4-block", "_start_cases"),
           ("smv-block", "_start_moved_cases"),
@@ -29039,6 +29258,7 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("lo-block", "_leftover_cases"),
           ("io-block", "_index_only_cases"),
           ("fd-block", "_finding_disposition_cases"),
+          ("hb-block", "_held_by_cases"),
           ("bf-block", "_bug_fix_discipline_cases"),
           ("is-block", "_inline_suite_mode_cases"),
           ("srf-block", "_sole_file_red_first_cases"),
@@ -29081,7 +29301,8 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("rrs-block", "_red_run_surface_cases"),
           ("fh-block", "_files_half_row_cases"),
           ("ttb-block", "_task_tree_write_cases"),
-          ("tno-block", "_tool_note_origin_cases"))
+          ("tno-block", "_tool_note_origin_cases"),
+          ("sas-block", "_standing_stub_cases"))
 
 
 if __name__ == "__main__":

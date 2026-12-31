@@ -1774,6 +1774,10 @@ AUDITED_EXEMPTIONS = {
     # a listing call, and a row with a blank reason; whether a reason is true it does
     # not judge.
     "GIT_PATH_BASE_EXEMPT": ("live", "git_path_base_violations"),
+    # `unquoted_git_listing_violations()` reports a row whose function builds no
+    # listing without `-z` any more, and a blank reason; the sentence itself is
+    # not compared against anything.
+    "GIT_LISTING_EXEMPT": ("live", "unquoted_git_listing_violations"),
     # ...and the two whose instrument is a CASE rather than a function. This tree's
     # suites lint other files' source, so an auditor living in one is not a lesser
     # auditor - `r2` is the strongest row in this table, refusing a NEW debt and a
@@ -1849,6 +1853,9 @@ NOT_AN_EXEMPTION = {
     "FINDINGS": "what each release-publication finding means, printed with it",
     "REFUSALS": "what each question a release check could not put means, printed "
                 "with it so a refusal cannot read as a clean run",
+    "STOP_KINDS": "the closed vocabulary a drive stop declares its kind from, "
+                  "each kind with its definition - every row narrows what a "
+                  "stop may be, and none excuses a stop from a rule",
     "WITHHELD_WHY": "refusal wording, and the opposite of an exemption: each row is "
                     "the clause printed to say why an answer of a refused commit "
                     "is withheld - a row adds a refusal rather than excusing a "

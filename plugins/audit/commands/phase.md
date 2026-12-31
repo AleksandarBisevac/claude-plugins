@@ -21,16 +21,17 @@ phase id to run. A phase id spelling a verb: ask (AskUserQuestion) which.
    `not started yet`, not a refusal: print the plan, stop.
 1. `--confirm-high-risk "<your words>"`: run `S/governance/record-risk-confirmation.py"
    <manifest> <phaseId> --confirm-high-risk "<your words>"` first; print the ids it covers
-   verbatim in your reply - a task off it asks unless the owner typed `#approve-high-risk`
-   (`#revoke-high-risk` disarms). **The operator's words go in VERBATIM**.
+   verbatim - a task off it asks unless the owner typed `#approve-high-risk` in any tree of this
+   repository (`#revoke-high-risk` disarms all; an unreadable journal leaves it disarmed).
+   **The operator's words go in VERBATIM**.
 2. Run `S/governance/drive-phase.py" next <phaseId> --signal` and do what it says until
-   `done` (a hook may start it): `audit <phase> <verb> <subject> ... | <basis> | next: <command>`, whole at
-   `next <phaseId> --explain <subject>`; over a wave, `--explain <member id>` prints only that
-   member's lines. `--explain` only reads.
+   `done` (a hook may start it): `audit <phase> <verb> <subject> ... | <basis> | next: <command>`,
+   whole at `next <phaseId> --explain <subject>`; over a wave, `--explain <member id>` prints only
+   that member's lines.
 3. `dispatch` → `run:` line under `--explain`: background Bash, whichever session it names
-   (a writer's, a reviewer's, the phase reviewer's). The session is its own
-   process under its own --budget-usd, set by executor.writerBudgetUsd; it is not drawn from this
-   session's budget, so launch the run: line as printed. `judge`,
+   (writer, reviewer, phase reviewer). The session is its own process under its own --budget-usd,
+   set by executor.writerBudgetUsd; it is not drawn from this session's budget, so launch the
+   run: line as printed. `judge`,
    `wait` → do `next:`; `ask` → the human first (AskUserQuestion); `review` → read it whole,
    answer; `stop` → relay it whole.
 4. `done` → report what landed and where. **Phase sign-off** (orchestrator) is the drive's last

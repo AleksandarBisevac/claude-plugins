@@ -158,7 +158,7 @@ def _cases(check):
 
     said = []
     M.render(M.answer(["a record went missing"], refused="the index holds work",
-                      foreign=["src/a.py"]), "[a-verb]", out=said.append)
+                      foreign=["src/a.py"], kind="foreign-staged"), "[a-verb]", out=said.append)
     check("sc9 a refusal prints the degraded lines, the verb's own name and every "
           "path it refused over - and stops there rather than falling through to "
           "the committed branch, which would print a SHA for a commit nobody "
@@ -220,6 +220,7 @@ def _cases(check):
     _row_cases(check, tmp)
     _staging_cases(check, tmp, outside)
     _close_evidence_cases(check, tmp)
+    _declared_answer_cases(check, tmp)
     _header_fit_cases(check, tmp)
     _commit_argv_scan_cases(check)
     _earlier_attempt_cases(check, tmp)
@@ -1451,6 +1452,137 @@ def _earlier_attempt_cases(check, tmp):
           foreign == ([], ""))
     _attempt_span_caller_cases(check, repo, start, work, stray)
     _declared_work_cases(check, tmp)
+    _declared_change_cases(check, tmp)
+    _span_twin_cases(check, tmp)
+
+
+def _dc(repo, task, start, others=(), records=()):
+    """`declared_change` over `repo` for `task` beside `others`, or "missing"."""
+    reader = getattr(M, "declared_change", None)
+    if reader is None:
+        return {"state": "missing"}
+    phase = {"id": "P1", "tasks": [task] + list(others)}
+    return reader(repo, repo, {"phases": [phase]}, phase, task,
+                  start_head=start, records=records)
+
+
+def _declared_change_cases(check, tmp):
+    """Each declared-work shape gets its own state from the one reading."""
+    repo = _repo(tmp, "dchange")
+    _write(os.path.join(repo, "keep", "b.txt"), "b\n")
+    _write(os.path.join(repo, "keep", "c.txt"), "c\n")
+    _write(os.path.join(repo, ".gitignore"), "gen.out\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "more")
+    last = _git(repo, "rev-parse", "HEAD").strip()
+    start = last
+    owner = {"id": "P0.1", "commit": last, "files": ["keep/b.txt"]}
+
+    def task(*files):
+        return {"id": "P1.1", "attempts": 1, "files": list(files)}
+
+    got = _dc(repo, task("keep/b.txt"), start, [owner])
+    check("sc-dc1 an untouched declared file is `unchanged`, `before` naming the "
+          "last commit touching it at the start head and the task recording it: "
+          "%r" % (got,),
+          got["state"] == "unchanged" and got.get("before") == {
+              "keep/b.txt": {"commit": last, "taskId": "P0.1", "absent": False}})
+    os.remove(os.path.join(repo, "keep", "b.txt"))
+    got = _dc(repo, task("keep/b.txt"), start)
+    check("sc-dc2 an uncommitted deletion of a declared file is `changed`, the "
+          "path in `uncommitted`: %r" % (got,),
+          got["state"] == "changed" and got["uncommitted"] == ["keep/b.txt"]
+          and got["before"] is None)
+    _git(repo, "commit", "-q", "-am", "delete b")
+    deleted = _git(repo, "rev-parse", "HEAD").strip()
+    got = _dc(repo, task("keep/b.txt"), start)
+    check("sc-dc3 a deletion committed in the span is `changed`, the commit in "
+          "`committed`: %r" % (got,),
+          got["state"] == "changed"
+          and got["committed"] == [("keep/b.txt", deleted)])
+    _git(repo, "mv", "keep/c.txt", "keep/d.txt")
+    _git(repo, "commit", "-q", "-m", "rename c")
+    renamed = _git(repo, "rev-parse", "HEAD").strip()
+    old, new = (_dc(repo, task("keep/c.txt"), deleted),
+                _dc(repo, task("keep/d.txt"), deleted))
+    check("sc-dc4 a committed rename is `changed` whether the old or the new "
+          "name is declared: old %r new %r" % (old, new),
+          old["state"] == "changed" and new["state"] == "changed"
+          and old["committed"] == [("keep/c.txt", renamed)]
+          and new["committed"] == [("keep/d.txt", renamed)])
+    got = _dc(repo, task("keep/never.txt"), renamed)
+    check("sc-dc5 a declared path absent at the start head and now is "
+          "`unchanged`, `before` saying it was absent: %r" % (got,),
+          got["state"] == "unchanged" and got["before"] == {
+              "keep/never.txt": {"commit": None, "taskId": None,
+                                 "absent": True}})
+    _write(os.path.join(repo, "keep", "a.txt"), "theirs\n")
+    _git(repo, "commit", "-q", "-am", "another task's work")
+    theirs = _git(repo, "rev-parse", "HEAD").strip()
+    lander = {"id": "P1.2", "commit": theirs, "files": ["keep/a.txt"]}
+    got = _dc(repo, task("keep/a.txt"), renamed, [lander])
+    alone = _dc(repo, task("keep/a.txt"), renamed)
+    check("sc-dc6 a span commit another task of the plan records is "
+          "`unchanged` with `landedByOthers` naming that task - and, its twin, "
+          "the same commit nobody records is this task's `changed`: %r / %r"
+          % (got, alone),
+          got["state"] == "unchanged"
+          and got["landedByOthers"] == [("keep/a.txt", theirs, "P1.2")]
+          and got["committed"] == []
+          and alone["state"] == "changed" and alone["landedByOthers"] == [])
+    _write(os.path.join(repo, "gen.out"), "generated\n")
+    got = _dc(repo, task("gen.out"), theirs)
+    absent_ignored = _dc(repo, task("gen.missing"), theirs)
+    check("sc-dc7 a declared file git ignores, with nothing else moved, is "
+          "`cannot-tell` naming it - never `unchanged`; a declared path that is "
+          "not on disk is not called ignored: %r / %r" % (got, absent_ignored),
+          got["state"] == "cannot-tell" and got["ignored"] == ["gen.out"]
+          and "gen.out" in got["why"] and got["before"] is None
+          and absent_ignored["state"] == "unchanged"
+          and absent_ignored["ignored"] == [])
+    got = _dc(repo, task("docs/audit/phases/P1.json"), theirs,
+              records=["docs/audit"])
+    none = _dc(repo, task(), theirs)
+    check("sc-dc8 a task declaring only records, or nothing, is "
+          "`no-declared-work` - never an empty `unchanged`: %r / %r"
+          % (got, none),
+          got["state"] == "no-declared-work" and none["state"]
+          == "no-declared-work" and got["why"] and got["before"] is None)
+    tree = _git(repo, "rev-parse", "HEAD^{tree}").strip()
+    stray = _git(repo, "commit-tree", tree, "-p", start, "-m",
+                 "left behind").strip()
+    got = _dc(repo, task("keep/a.txt"), stray, [lander])
+    check("sc-dc9 a start head off HEAD's history is `cannot-tell` naming it, "
+          "even where the span from an ancestor head reads unchanged: %r"
+          % (got,),
+          got["state"] == "cannot-tell" and stray[:12] in got["why"]
+          and got["before"] is None)
+
+
+def _span_twin_cases(check, tmp):
+    """`attempt_span` keeps its answer while `span_reading` beside it also
+    returns the commits it leaves out as another task's."""
+    repo = _repo(tmp, "spantwin")
+    start = _git(repo, "rev-parse", "HEAD").strip()
+    _write(os.path.join(repo, "keep", "a.txt"), "one\n")
+    _git(repo, "commit", "-q", "-am", "mine")
+    mine = _git(repo, "rev-parse", "HEAD").strip()
+    _write(os.path.join(repo, "keep", "a.txt"), "two\n")
+    _git(repo, "commit", "-q", "-am", "theirs")
+    theirs = _git(repo, "rev-parse", "HEAD").strip()
+    task = {"id": "P1.1", "attempts": 1, "files": ["keep/a.txt"]}
+    other = {"id": "P1.2", "commit": theirs}
+    plan = {"phases": [{"id": "P1", "tasks": [task, other]}]}
+    span = M.attempt_span(repo, repo, plan, task, ["keep/a.txt"], start)
+    full = _span(getattr(M, "span_reading", None), repo, repo, plan, task,
+                 ["keep/a.txt"], start)
+    check("sc-st1 `attempt_span` answers its callers exactly the first two "
+          "halves of the reading that also names the excluded commits: %r / %r"
+          % (span, full),
+          span == ([("keep/a.txt", mine)], "")
+          and full == ([("keep/a.txt", mine)], "",
+                       [("keep/a.txt", theirs, "P1.2")])
+          and repr(span) == repr(full[:2]))
 
 
 def _declared_work_cases(check, tmp):
@@ -1476,6 +1608,7 @@ def _declared_work_cases(check, tmp):
                                    (CTW, "declared_names"),
                                    (AT, "_declared_work"),
                                    (M, "earlier_attempt_commits"),
+                                   (CTW, "earlier_attempt"),
                                    (AT, "_attempt_commits_read"),
                                    (AT, "_attempt_commits"))
             if hasattr(mod, name)]
@@ -1487,9 +1620,9 @@ def _declared_work_cases(check, tmp):
 def _attempt_span_caller_cases(check, repo, start, work, stray):
     """Every caller reading the span over one start head off HEAD's history.
 
-    The commit's (`commit-task-work.earlier_attempt`), the `done --commit`
-    close's (`audit-task._close_evidence_refusal`) and the `done --no-change`
-    close's (`audit-task._no_change_moves`): each must answer cannot-tell -
+    The task commit's and the `done --no-change` close's (both
+    `declared_change`) and the `done --commit` close's
+    (`audit-task._close_evidence_refusal`): each must answer cannot-tell -
     never an empty span - and carry the reason naming the start head, since
     each reads the one span."""
     _write(os.path.join(repo, "other.txt"), "no declared file\n")
@@ -1500,8 +1633,6 @@ def _attempt_span_caller_cases(check, repo, start, work, stray):
             "status": "in_progress"}
     phase = {"id": "P1", "tasks": [task]}
     plan = {"phases": [phase]}
-    rows = [{"action": "task.start",
-             "details": {"taskId": "P1.1", "attempt": 1, "commit": stray}}]
     mpath = os.path.join(repo, "docs", "audit", "audit-plan.json")
 
     def close(head):
@@ -1510,11 +1641,9 @@ def _attempt_span_caller_cases(check, repo, start, work, stray):
             attempt={"phase": phase, "plan": plan, "startHead": head,
                      "records": []})
 
-    earlier = getattr(CTW, "earlier_attempt", None)
-    committed = _span(earlier, plan, task, repo, repo, rows, ["keep/a.txt"])
     closed, closed_honest = close(stray), close(start)
-    moved, notes = AT._no_change_moves(repo, repo, phase, task, plan=plan,
-                                       start_head=stray)
+    reading = M.declared_change(repo, repo, plan, phase, task, start_head=stray)
+    committed = (reading["state"], reading["why"])
     # Each caller is asked for the CANNOT-TELL answer, not an empty one: the
     # commit caller hands back None (its caller refuses on it), the done
     # --commit close refuses naming the start head, and the no-change reader
@@ -1525,22 +1654,91 @@ def _attempt_span_caller_cases(check, repo, start, work, stray):
           "reader claim no commit and say why, for both the commit and the done "
           "--commit callers (and the no-change close beside them), as "
           "cannot-tell naming the start head: commit %r, done --commit %r, "
-          "no-change %r %r" % (committed, closed[:300], moved, notes),
-          committed[0] is None and "not an ancestor" in str(committed[1])
-          and stray[:12] in str(committed[1])
+          "no-change %r" % (committed, closed[:300], reading),
+          committed[0] == "cannot-tell" and "not an ancestor" in committed[1]
+          and stray[:12] in committed[1]
           and "not an ancestor" in closed and stray[:12] in closed
-          and moved is None
-          and any("not an ancestor" in n and stray[:12] in n for n in notes))
+          and reading["state"] == "cannot-tell"
+          and "not an ancestor" in reading["why"] and stray[:12] in reading["why"])
     # SECOND-DIRECTION CASE, for a reader made to refuse every start head: an
     # ancestor start head whose span holds the work still closes, and still
     # hands the commit caller that work's commit.
-    honest = _span(earlier, plan, task, repo, repo,
-                   [dict(rows[0], details=dict(rows[0]["details"],
-                                               commit=start))], ["keep/a.txt"])
+    honest_reading = M.declared_change(repo, repo, plan, phase, task,
+                                       start_head=start)
+    honest = (honest_reading["state"], honest_reading["committed"])
     check("sc-as2 ALLOW: the same callers over an ancestor start head claim the "
           "work's commit and refuse nothing: commit %r, done --commit %r"
           % (honest, closed_honest[:300]),
-          honest == ([work], "") and closed_honest == "")
+          honest == ("changed", [("keep/a.txt", work)])
+          and closed_honest == "")
+
+
+# --- the reading an answer carries ---------------------------------------------
+def _declared_answer_cases(check, tmp):
+    """`answer`'s optional `declared`, and the refusal's remedy order that
+    reads the same reading."""
+    plain = {"committed": False, "commit": None, "staged": [],
+             "skipped": ["s"], "refused": "", "foreign": [],
+             "journalled": False, "quiet": "q", "nonce": "", "carried": False,
+             "withdrawn": None}
+    bare = M.answer(["s"], quiet="q")
+    reading = {"state": "unchanged", "uncommitted": [], "committed": [],
+               "landedByOthers": [("src/a.py", "c" * 40, "P1.2")],
+               "ignored": [], "why": "",
+               "before": {"src/a.py": {"commit": "b" * 40, "taskId": None,
+                                       "absent": False},
+                          "src/new.py": {"commit": None, "taskId": None,
+                                         "absent": True}},
+               "notes": []}
+    field = M.declared_field(reading)
+    carrying = M.answer(["s"], quiet="q", declared=field)
+    check("sc-da1 an answer given no `declared` is today's shape, key for key "
+          "and value for value - the do-nothing answers decided before the "
+          "reading keep it: %r" % (bare,),
+          bare == plain and "declared" not in bare)
+    # The other direction: given one, the field is present and nothing else
+    # moved.
+    check("sc-da2 an answer given `declared` carries it, as the reading's state "
+          "and lists as JSON lists, and every other key as before: %r"
+          % (carrying,),
+          carrying == dict(plain, declared=field)
+          and field["state"] == "unchanged"
+          and field["landedByOthers"] == [["src/a.py", "c" * 40, "P1.2"]]
+          and "before" not in field and "notes" not in field
+          and json.loads(json.dumps(carrying)) == carrying)
+
+    project = os.path.join(tmp, "da-project")
+    os.makedirs(project, exist_ok=True)
+    task = {"id": "P1.1", "files": ["src/a.py"], "tests": {"add": []}}
+    filed = {"redFirst": {"status": "could-not-prove", "basis": "b"},
+             "outcome": {"descriptive": "d"}}
+
+    def refusal(read):
+        return M.close_evidence_refusal(task, project, filed, False,
+                                        declared=["src/a.py"],
+                                        any_red_first=True, reading=read)
+    named = refusal(reading)
+    order = [named.find(word) for word in
+             ("done P1.1 --no-change", "/audit:task start", "/audit:task cancel")]
+    check("sc-da3 an `unchanged` reading puts the no-change close FIRST, with "
+          "each path's basis - the commit it is unchanged since, the path "
+          "absent at the start, the commit another task landed: %r"
+          % (named[-500:],),
+          0 <= order[0] < order[1] < order[2]
+          and "src/a.py is unchanged since %s" % ("b" * 12) in named
+          and "src/new.py was absent at the start and still is" in named
+          and "src/a.py was already landed by P1.2 in %s" % ("c" * 12) in named)
+    # SECOND DIRECTION, for a no-change close put first whatever the reading
+    # says: without a reading, or over one that cannot tell, the sentence keeps
+    # its old order (restart first) and names no basis.
+    blind = refusal(None)
+    unsure = refusal(dict(reading, state="cannot-tell", before=None,
+                          landedByOthers=[]))
+    check("sc-da4 ALLOW: with no reading, or a `cannot-tell` one, the refusal "
+          "keeps restart ahead of the no-change close and names no basis: %r"
+          % ((blind[-300:], unsure[-300:]),),
+          all(0 <= text.find("/audit:task start") < text.find("--no-change")
+              and "unchanged since" not in text for text in (blind, unsure)))
 
 
 # --- what a close stands on ----------------------------------------------------
@@ -1698,7 +1896,7 @@ def _row_cases(check, tmp):
           not done["committed"] and done["refused"]
           and M.INDEX_RESTORED in done["refused"]
           and withdrawn == [seen[-1]] and done["withdrawn"] is True
-          and not done["carried"]
+          and not done["carried"] and done["refusedKind"] == "hook"
           and _git(repo, "rev-parse", "HEAD").strip() == head
           and _git(repo, "ls-files", "-s") == found)
 
@@ -1713,6 +1911,7 @@ def _row_cases(check, tmp):
           "%r / %r" % (done, withdrawn),
           not done["committed"] and "Nothing was staged" in done["refused"]
           and withdrawn == [(seen[-1], "a required row could not be written")]
+          and done["refusedKind"] == "journal-row"
           and _git(repo, "ls-files", "-s") == found)
 
     # A HOOK THAT OPENS WITH A PROGRESS PREAMBLE and names the failing check last,
@@ -1826,6 +2025,92 @@ def _staging_cases(check, tmp, outside):
           found_status.startswith("1 .A ")
           and _git(repo, "status", "--porcelain=v2", "--",
                    "keep/ita.txt") == found_status)
+    _refusal_kind_cases(check, tmp)
+    _non_ascii_name_cases(check, tmp)
+
+
+def _non_ascii_name_cases(check, tmp):
+    """A declared path git would quote in line output is committed under its
+    own name, and an undeclared one is reported foreign under its own name."""
+    rels = ["caf\u00e9.py", "locales/\u00fcber.json"]
+
+    def declared(name):
+        repo = _repo(tmp, name)
+        for rel in rels:
+            _write(os.path.join(repo, *rel.split("/")), "x\n")
+        return repo, M.classify(repo, [(rel, True) for rel in rels])
+
+    repo, kinds = declared("na-declared")
+    done = M.stage_and_commit(repo, rels, kinds, ["x"], lambda f: "foreign")
+    shown = _git(repo, "-c", "core.quotepath=off", "show", "--name-only",
+                 "--format=", "HEAD").split()
+    check("na1 a task declaring caf\u00e9.py and locales/\u00fcber.json commits "
+          "both - nothing reads as foreign under a quoted name: %r %r"
+          % (done, shown),
+          done["committed"] and done["foreign"] == []
+          and sorted(done["staged"]) == sorted(rels)
+          and sorted(shown) == sorted(rels))
+
+    repo, kinds = declared("na-foreign")
+    _write(os.path.join(repo, "na\u00efve.py"), "y\n")
+    _git(repo, "add", "--", "na\u00efve.py")
+    done = M.stage_and_commit(repo, rels, kinds, ["x"], lambda f: "foreign")
+    check("na2 ...and an undeclared na\u00efve.py staged beside them is "
+          "refused as foreign under its real name: %r" % (done,),
+          not done["committed"] and done["foreign"] == ["na\u00efve.py"])
+
+
+def _refusal_kind_cases(check, tmp):
+    """`stage_and_commit` names what refused: a hook by git's own exit status
+    with a hook installed, any other failed commit apart from it, a staging
+    git would not do apart again."""
+    def edited(name):
+        repo = _repo(tmp, name)
+        _write(os.path.join(repo, "keep", "a.txt"), "edited\n")
+        return repo, M.classify(repo, [("keep/a.txt", True)])
+
+    def failing_signing(repo):
+        _git(repo, "config", "commit.gpgsign", "true")
+        _git(repo, "config", "gpg.program", os.path.join(tmp, "no-such-gpg"))
+
+    repo, kinds = edited("rk-plain")
+    failing_signing(repo)
+    done = M.stage_and_commit(repo, ["keep/a.txt"], kinds, ["x"],
+                              lambda f: "foreign")
+    check("sc31 a commit git refuses with NO hook installed is `git-refused`: "
+          "%r" % (done,),
+          not done["committed"] and done["refusedKind"] == "git-refused")
+
+    # THE TWIN: the same failure with a passing hook installed exits 128, not
+    # the 1 a refusing hook exits with, so an installed hook alone does not
+    # make it a hook's refusal.
+    repo, kinds = edited("rk-hooked")
+    failing_signing(repo)
+    hooks = os.path.join(repo, ".git", "hooks")
+    _write(os.path.join(hooks, "pre-commit"), "#!/bin/sh\nexit 0\n")
+    os.chmod(os.path.join(hooks, "pre-commit"), 0o755)
+    done = M.stage_and_commit(repo, ["keep/a.txt"], kinds, ["x"],
+                              lambda f: "foreign")
+    check("sc32 ...and with a hook that PASSES installed it is still "
+          "`git-refused`, never `hook`: %r" % (done,),
+          not done["committed"] and done["refusedKind"] == "git-refused")
+
+    repo, kinds = edited("rk-stage")
+    real = M.stage
+    M.stage = lambda git_root, paths, kinds: "boom"
+    try:
+        done = M.stage_and_commit(repo, ["keep/a.txt"], kinds, ["x"],
+                                  lambda f: "foreign")
+    finally:
+        M.stage = real
+    check("sc33 a staging git refuses is `stage`: %r" % (done,),
+          not done["committed"] and done["refusedKind"] == "stage")
+
+    repo, kinds = edited("rk-ok")
+    done = M.stage_and_commit(repo, ["keep/a.txt"], kinds, ["x"],
+                              lambda f: "foreign")
+    check("sc34 THE TWIN: a commit that lands has an empty refusedKind: %r"
+          % (done,), done["committed"] and done["refusedKind"] == "")
     _review2_cases(check, tmp)
 
 
@@ -1860,7 +2145,7 @@ def _review2_cases(check, tmp):
     # A path somebody else staged in the meantime, which nothing allows.
     _write(os.path.join(repo, "keep", "b.txt"), "sibling\n")
     _git(repo, "add", "--", "keep/b.txt")
-    sha, why = M.commit_from_index(repo, ["f.cfg"], ["drop f.cfg"], head)
+    sha, why, _kind = M.commit_from_index(repo, ["f.cfg"], ["drop f.cfg"], head)
     shown = _git(repo, "show", "--name-status", "--pretty=format:",
                  "HEAD").split("\n")
     check("sc21 a commit made from the index for a kept deletion carries EXACTLY "
@@ -1873,11 +2158,12 @@ def _review2_cases(check, tmp):
     # hold, so a commit built on the stale HEAD would undo it.
     _git(repo, "commit", "-q", "-m", "sibling", "--", "keep/b.txt")
     moved = _git(repo, "rev-parse", "HEAD").strip()
-    sha2, why2 = M.commit_from_index(repo, ["f.cfg"], ["again"], head)
+    sha2, why2, _kind2 = M.commit_from_index(repo, ["f.cfg"], ["again"], head)
     check("sc22 ...and it refuses BEFORE committing when HEAD is no longer the "
           "HEAD it read - a commit built from the stale tree would undo the "
           "commits that moved it: %r" % (why2,),
           sha2 == "" and "before the commit" in why2
+          and _kind2 == "head-moved"
           and _git(repo, "rev-parse", "HEAD").strip() == moved)
 
     # A COMMIT LANDING BETWEEN THE CHECK AND THE COMMIT. Simulated at the one
@@ -1901,14 +2187,14 @@ def _review2_cases(check, tmp):
         return real_run(git_root, args, *rest, **kwargs)
     M.run_git_group = _racing
     try:
-        sha, why = M.commit_from_index(repo, ["f.cfg"], ["drop f.cfg"], head)
+        sha, why, _kind = M.commit_from_index(repo, ["f.cfg"], ["drop f.cfg"], head)
     finally:
         M.run_git_group = real_run
     check("sc24 a commit made on a HEAD that moved after the check is REPORTED - "
           "its SHA, the HEAD it landed on and the HEAD read before staging all "
           "named - and nothing is reset: %r" % (why,),
           sha and why and sibling.get("sha") in why and head in why
-          and sha in why
+          and sha in why and _kind == "committed-refused"
           and _git(repo, "rev-parse", "HEAD").strip() == sha)
 
     # A SHA-256 REPOSITORY.

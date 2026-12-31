@@ -289,7 +289,7 @@ def has_receipt(got, task):
 
 
 def check_completions(rep, project, cfg, manifest, manifest_rel, git_root,
-                      deep=False):
+                      deep=False, journal=None):
     """Completion records against the manifest (workstream B). Read-only.
 
     The receipts are `receipts()`': the hook's `task.complete` rows and the
@@ -299,7 +299,10 @@ def check_completions(rep, project, cfg, manifest, manifest_rel, git_root,
     same class. Everything the check cannot know is a WARNING at most, and the
     era is decided by the WATERMARK rule with no config knob: the first
     receipt's ts. Zero receipts means an older plugin wrote this history, and
-    that is a single ok line, not a nag."""
+    that is a single ok line, not a nag.
+
+    `journal` is the doctor's shared reader of this tree's journal
+    (`_doctor_trail.own_journal`); None reads it here, through `cfg`."""
     if not manifest:
         return
     # The trail check runs FIRST and unconditionally, because it does not depend
@@ -312,7 +315,7 @@ def check_completions(rep, project, cfg, manifest, manifest_rel, git_root,
     _check_commit_trail(rep, manifest, git_root)
     try:
         jr = _journal_io  # imported, not loaded (KNOWN_LAYER_DEBT)
-        rows = jr.read_all(project)
+        rows = journal()[0] if journal is not None else jr.read_all(project, cfg)
     except Exception as exc:
         rep.warn("completions", "could not check: %s" % exc)
         return

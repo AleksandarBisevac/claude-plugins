@@ -28,6 +28,7 @@ Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 import ast
 import hashlib
 import importlib.util
+import inspect
 import io
 import json
 import ntpath
@@ -503,7 +504,8 @@ def _nested_drive_cases(check):
     task = {"id": "P1.1", "files": ["src/mine.py"]}
     entries = []
     fake_cfg = _Stub(
-        standing_approval=lambda rows: {"armed": True, "since": "then"},
+        standing_approval_across=lambda project, config=None: {
+            "armed": True, "since": "then", "tree": project},
         standing_use_entry=lambda tid, pid, digest, approval: {"digest": digest})
     DP._journal_io = _Stub(
         read_all=lambda project: [],
@@ -521,6 +523,23 @@ def _nested_drive_cases(check):
           "path is a file that is not there: got=%r want=%r top=%r did=%r"
           % (got, want, wrong, ctx["did"]),
           got is not None and got == want and want != wrong)
+
+    real_cfg = _loader.load_hooks_config(modname="audit__config")
+    shapes = (("standing_approval_across", (root,), {}),
+              ("standing_approval_across", (root, {}), {}),
+              ("standing_use_entry", ("P1.1", "P1", "d", {}), {}))
+    unbound = []
+    for name, args, kwargs in shapes:
+        fn = getattr(real_cfg, name, None)
+        try:
+            inspect.signature(fn).bind(*args, **kwargs)
+        except (TypeError, ValueError):
+            unbound.append(name)
+    check("sv34b the stub sv34 hands the drive is called the way the hooks' "
+          "own _config takes it - both functions exist there and bind the "
+          "drive's call shapes, so a stub cannot keep passing over a reader "
+          "that was renamed: unbound=%r" % (unbound,),
+          not unbound)
 
 
 def _plan_repo(prefix):
@@ -4591,6 +4610,25 @@ def _leftover_cases(check):
           "prefix, is not reported - only the immediate holder is read, never "
           "any ancestor segment: %r" % (found,),
           deep_path not in found)
+
+    win_holder = "C:/Users/runner/%sabc" % (M.THROWAWAY_PREFIX,)
+    win_listing = ("worktree C:/Users/runner/repo\nHEAD %s\nbranch refs/heads/main\n\n"
+                   "worktree %s/tree\nHEAD %s\ndetached\n" % ("a" * 40, win_holder, "b" * 40))
+
+    def win_fake(where, args, timeout=120, strip=True):
+        return 0, win_listing
+    M._git = win_fake
+    real_path = os.path
+    os.path = ntpath
+    try:
+        win_found = [e["path"] for e in M.leftover_throwaways("C:\\Users\\runner\\repo")]
+    finally:
+        os.path = real_path
+        M._git = real_git
+    check("sr299 a throwaway git listed with forward slashes is found where "
+          "os.path is ntpath, and is named by the backslashed path: %r"
+          % (win_found,),
+          win_found == ["C:\\Users\\runner\\%sabc\\tree" % (M.THROWAWAY_PREFIX,)])
 
 
 def _killed_release_cases(check):

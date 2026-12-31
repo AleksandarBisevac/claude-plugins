@@ -147,11 +147,19 @@ Run only when **all** tasks in the phase are `done`. All review/test work runs o
    (`drive-phase.py`'s `review_findings_step`): a finding is a note only when it is low or a
    validation session withdrew it or confirmed it as a kind that does not block; every other
    finding goes to that session, and only one it confirms as a correctness or requirement
-   finding blocks. That one re-opens each task whose own diff holds a cited line, for its own
+   finding blocks. That one re-opens one task, its holder: of the tasks whose own diff holds a
+   cited line, the one with the most cited lines whose declared files cover every cited path,
+   else the one with the most, skipping any whose last hand-back of the finding closed at no
+   commit of its own. The re-open passes the finding as `--hands`, so the verb writes the holder
+   on the finding as `heldBy` in the same write, and refuses it - stopping the drive - when
+   another live task already holds the finding. While the holder is pending or in progress the
+   triage offers that finding no word and the validation pass skips it (`live_holder`), and once
+   the holder is done at a commit of its own a withdrawal names it as the fix. The other owners
+   are not re-opened. The holder takes it in its own
    writer session - resumed while its stream was last written under `CACHE_LIFE_SECONDS` ago,
    else fresh - and is fixed only once the session re-reads it and withdraws it; no fix task
-   is added. One no task's diff holds, or one still open at `review.maxRounds`, stops the
-   drive for a human. Sign-off records each note `--accept-open` with the note as its reason.
+   is added. One no task's diff holds, one whose every owner is spent, or one still open at
+   `review.maxRounds`, stops the drive for a human. Sign-off records each note `--accept-open` with the note as its reason.
    What follows is the hand-run shape of the same step: the plan it leaves behind.
 
    **Nothing refuses a hand edit of the shard** — the validator's shape warning is the only

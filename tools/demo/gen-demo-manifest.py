@@ -956,6 +956,10 @@ SCHEMA_EXEMPTIONS = {
     "finding.carriedTo":
         "names the bug or task a carried finding moved to; the demo plan carries "
         "none, and no surface renders where a finding was carried yet.",
+    "finding.heldBy":
+        "names the task a re-open handed an open finding back to; the demo plan's "
+        "findings are all resolved, so none is open to hand back, and no surface "
+        "renders the holder yet.",
     # `phase.testEvidence`, `task.testEvidence` and the three fields of the block
     # were all exempt here, on one reason: nothing wrote a run, so a hand-stamped
     # pointer would have named an id that resolved to nothing. Each row named its

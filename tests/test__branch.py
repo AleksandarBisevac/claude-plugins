@@ -284,10 +284,58 @@ def _branch_of_cases(check):
           [p.get("id") for p, _m in pairs] == ["P5", "P6"])
 
 
+def _phase_entry_cases(check):
+    """`phase_entry` keeps the four answers a task start reads: on its
+    recorded branch, adopting the composed name, cutting from the parent,
+    and refusing a checkout on neither - each from one repository whose HEAD
+    is moved between asks."""
+    import os
+    root = os.path.realpath(_harness.fixture_root("branch-entry-"))
+    try:
+        _harness.git(root, "init", "-q")
+        with open(os.path.join(root, "a.txt"), "w") as fh:
+            fh.write("a\n")
+        _harness.git(root, "add", "a.txt")
+        _harness.git(root, "-c", "user.name=t", "-c", "user.email=t@t",
+                     "commit", "-qm", "base")
+        meta = {"developmentBranch": "main", "branchPrefix": "audit"}
+        phase = {"id": "P1", "title": "one"}
+        cut = M.phase_entry(root, meta, phase)
+        name = cut.get("branch")
+        check("pe1 on the parent with no branch recorded the answer is cut, "
+              "from the parent, at HEAD: %r" % (cut,),
+              cut.get("state") == "cut" and cut.get("parent") == "main"
+              and len(cut.get("baseRef") or "") == 40 and cut["refusal"] is None)
+        _harness.git(root, "switch", "-q", "-c", name)
+        adopt = M.phase_entry(root, meta, phase)
+        check("pe2 standing on the composed name is adopt, its fork point the "
+              "parent's commit: %r" % (adopt,),
+              adopt.get("state") == "adopt" and adopt.get("baseRef") == cut["baseRef"])
+        on = M.phase_entry(root, meta, dict(phase, branch=name))
+        check("pe3 standing on the recorded branch is on-branch: %r" % (on,),
+              on.get("state") == "on-branch" and on.get("branch") == name)
+        _harness.git(root, "switch", "-q", "main")
+        refused = M.phase_entry(root, meta, dict(phase, branch=name))
+        check("pe4 a recorded branch HEAD is not on is refused, naming both: %r"
+              % (refused,),
+              refused.get("state") == "refused"
+              and refused["refusal"].count(name) == 2
+              and "HEAD here is main" in refused["refusal"])
+        _harness.git(root, "switch", "-q", "-c", "elsewhere")
+        stray = M.phase_entry(root, meta, phase)
+        check("pe5 a branch that is neither the parent nor the composed name is "
+              "refused: %r"
+              % (stray,),
+              stray.get("state") == "refused" and "forks from main" in stray["refusal"])
+    finally:
+        _harness.remove_tree(root)
+
+
 def _selftest():
     def body(check):
         _cases(check)
         _branch_of_cases(check)
+        _phase_entry_cases(check)
     return _harness.run(body)
 
 

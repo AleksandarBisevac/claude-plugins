@@ -1589,22 +1589,59 @@ def tree_for(data, target=None, cfg=None, project=None, cache=None):
 TASK_MARKER_FILE = "audit-worktree.json"
 
 
+def _path_within(path, root):
+    """Whether the real path `path` is `root` or lies under it."""
+    return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
+
+
 def _admin_of_tree(tree):
-    """The admin directory of a LINKED worktree, or "" for a main checkout.
-    One stat for the ordinary tree (`.git` is a directory), and one small read
-    for a linked one - no process is started."""
+    """The admin directory of a LINKED worktree, "" for a main checkout, or None
+    when `tree` is a linked worktree whose admin directory git does not name.
+
+    One stat for the ordinary tree (`.git` is a directory). For a linked one the
+    tree's own `.git` file is not read: the tree's writer can rewrite it. git
+    names the common directory, and the admin directory is the
+    `worktrees/<name>` entry there whose `gitdir` record names this tree.
+    git's answer is asked inside the tree, so a common directory found inside
+    the tree itself - a repository its writer planted there - is never taken
+    for the tree's admin directory: the answer is None, which `task_binding`
+    refuses."""
     dotgit = os.path.join(str(tree), ".git")
-    if not os.path.isfile(dotgit):
+    if os.path.isdir(dotgit):
         return ""
+    if not os.path.lexists(dotgit):
+        return ""
+    import subprocess
     try:
-        with open(dotgit, "r", encoding="utf-8") as fh:
-            head = fh.readline().strip()
-    except (OSError, ValueError):
-        return ""
-    if not head.startswith("gitdir:"):
-        return ""
-    admin = head[len("gitdir:"):].strip()
-    return admin if os.path.isabs(admin) else os.path.join(str(tree), admin)
+        done = subprocess.run(["git", "-C", str(tree), "rev-parse",
+                               "--git-common-dir"],
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    common = done.stdout.strip() if done.returncode == 0 else ""
+    if not common:
+        return None
+    if not os.path.isabs(common):
+        common = os.path.join(str(tree), common)
+    here = os.path.realpath(str(tree))
+    if _path_within(os.path.realpath(common), here):
+        return None
+    listed = os.path.join(common, "worktrees")
+    try:
+        names = sorted(os.listdir(listed))
+    except OSError:
+        return None
+    for name in names:
+        try:
+            with open(os.path.join(listed, name, "gitdir"), "r",
+                      encoding="utf-8") as fh:
+                recorded = fh.readline().strip()
+        except (OSError, ValueError):
+            continue
+        if recorded and os.path.realpath(os.path.dirname(recorded)) == here:
+            return os.path.join(listed, name)
+    return None
 
 
 def _same_tree(a, b):
@@ -1644,6 +1681,10 @@ def task_binding(tree, manifest_rel):
     The task's status is read from the phase tree the marker records, never from
     this worktree's shard: that copy is where the task is still pending."""
     admin = _admin_of_tree(tree)
+    if admin is None:
+        return {"bound": True, "error": (
+            "%s is a linked worktree whose admin directory git does not name, "
+            "so whether it is a task tree cannot be read" % (tree,))}
     if not admin:
         return {"bound": False}
     rec, why = _task_marker_at(admin)
@@ -4986,6 +5027,23 @@ STANDING_VIA = "owner-prompt"
 STANDING_USE_REASON = "standing approval %s armed %s"
 STANDING_REF_CHARS = 12
 PROMPT_EVENT = "UserPromptSubmit"
+# The standing review-diverges grant: the same record and reader, its own
+# keywords and actions. While armed, the drive answers a review-answer stop
+# whose only item is the reviewer's `diverges` with `continue` itself, the
+# grant's words as the reason, and writes a DIVERGES_USED row naming the task.
+DIVERGES_ARM_KEYWORD = "#approve-diverges"
+DIVERGES_REVOKE_KEYWORD = "#revoke-diverges"
+DIVERGES_ARMED = "review.diverges.armed"
+DIVERGES_REVOKED = "review.diverges.revoked"
+DIVERGES_USED = "review.diverges.used"
+# grant -> (arm keyword, revoke keyword, armed action, revoked action,
+# used action, the name a summary gives it).
+STANDING_GRANTS = {
+    "high-risk": (STANDING_ARM_KEYWORD, STANDING_REVOKE_KEYWORD, STANDING_ARMED,
+                  STANDING_REVOKED, STANDING_USED, "standing high-risk approval"),
+    "diverges": (DIVERGES_ARM_KEYWORD, DIVERGES_REVOKE_KEYWORD, DIVERGES_ARMED,
+                 DIVERGES_REVOKED, DIVERGES_USED, "standing review-diverges grant"),
+}
 
 
 def owner_prompt(data, env=None):
@@ -5014,21 +5072,22 @@ def keyword_typed(prompt, keyword):
                           + r"(?=\s|$|[.,!?;:])", prompt or ""))
 
 
-def standing_prompt_act(data):
-    """"revoke", "arm" or None for one hook payload. A prompt carrying both
-    keywords revokes: the safe reading of an owner who typed the word that
-    stops it."""
+def standing_prompt_act(data, grant="high-risk"):
+    """"revoke", "arm" or None for one hook payload and one of STANDING_GRANTS.
+    A prompt carrying both keywords revokes: the safe reading of an owner who
+    typed the word that stops it."""
+    arm, revoke = STANDING_GRANTS[grant][:2]
     prompt = owner_prompt(data)
     if not prompt:
         return None
-    if keyword_typed(prompt, STANDING_REVOKE_KEYWORD):
+    if keyword_typed(prompt, revoke):
         return "revoke"
-    if keyword_typed(prompt, STANDING_ARM_KEYWORD):
+    if keyword_typed(prompt, arm):
         return "arm"
     return None
 
 
-def standing_entry(act, words, session_id, agent):
+def standing_entry(act, words, session_id, agent, grant="high-risk"):
     """The journal entry for an arming or a revoking prompt: the owner's words
     in `details.reason` as typed (the journal bounds a value and marks the
     cut), STANDING_VIA as the writer, and `kind: "owner"` - the one actor
@@ -5036,21 +5095,70 @@ def standing_entry(act, words, session_id, agent):
     session's environment, so `_journal_io.actor_kind` would say `session`.
     The words came from the typed prompt, which is what `owner` asserts."""
     armed = act == "arm"
-    return {"action": STANDING_ARMED if armed else STANDING_REVOKED,
-            "summary": ("standing high-risk approval %s by the owner's prompt"
-                        % ("armed" if armed else "revoked",)),
+    _arm, _revoke, armed_action, revoked_action, _used, name = STANDING_GRANTS[grant]
+    return {"action": armed_action if armed else revoked_action,
+            "summary": ("%s %s by the owner's prompt"
+                        % (name, "armed" if armed else "revoked")),
             "details": {"reason": words,
                         "basis": "the prompt of a %s payload" % (PROMPT_EVENT,)},
             "actor": {"sessionId": session_id or None, "via": STANDING_VIA,
                       "kind": "owner", "agent": agent}}
 
 
+# How far ahead of this clock a standing row's own `ts` may sit before it is
+# read as stamped in the future, and ignored: the row's writer chose the stamp.
+STANDING_SKEW_SECONDS = 300
+
+
 def _owner_written(row):
+    """Whether `row` carries the actor the prompt hook writes: kind `owner` and
+    via STANDING_VIA. `audit-journal.py append` refuses that via, so the
+    sanctioned CLI cannot produce one; a raw file write by the same user can,
+    and SECURITY.md states that boundary."""
     actor = row.get("actor") if isinstance(row.get("actor"), dict) else {}
-    return actor.get("via") == STANDING_VIA
+    return actor.get("via") == STANDING_VIA and actor.get("kind") == "owner"
 
 
-def standing_approval(rows):
+def _stamped_ahead(moment, now):
+    """Whether the epoch `moment` (`_journal_io.row_moment`) is later than
+    `now` plus STANDING_SKEW_SECONDS. A row naming no moment is not ahead."""
+    return moment is not None and moment > now + STANDING_SKEW_SECONDS
+
+
+def _first_seen_bounds(rows, standing, journal):
+    """`(bounds, later)` for each row of `standing`, keyed by id(row): the
+    earliest moment stamped on any row chained after it in its own file (`prev`
+    names the row before), or infinity when none follows, and the ids of those
+    rows.
+
+    A row chained after another was written once that one existed, so its stamp
+    bounds when the earlier row was first seen. An arming stamped later than
+    that bound was ahead of the clock when it was written, whatever the clock
+    says now."""
+    after = {}
+    for r in rows:
+        prev = r.get("prev")
+        if prev:
+            after.setdefault((r.get("_file"), prev), []).append(r)
+    out, later = {}, {}
+    for r in standing:
+        bound, walk, visited = float("inf"), [r], set()
+        while walk:
+            cur = walk.pop()
+            for nxt in after.get((cur.get("_file"), cur.get("hash")), ()):
+                if id(nxt) in visited:
+                    continue
+                visited.add(id(nxt))
+                m = journal.row_moment(nxt)
+                if m is not None and m < bound:
+                    bound = m
+                walk.append(nxt)
+        out[id(r)] = bound
+        later[id(r)] = visited
+    return out, later
+
+
+def standing_approval(rows, grant="high-risk", now=None, sightings=None):
     """What the trail says about the standing approval, over rows in
     `_journal_io.read_all`'s order: `{"armed", "since", "row", "words", "uses",
     "revokedAt"}`.
@@ -5063,7 +5171,23 @@ def standing_approval(rows):
     arming row's hash prefix, the name a use row cites, and `uses` counts the
     use rows citing THIS arming - a use under an earlier arming went through a
     different approval. A revocation leaves `revokedAt` set until the next
-    arming. Raises RuntimeError when the journal reader cannot be loaded:
+    arming. `tree` is the arming row's `_tree` tag, which only
+    `standing_approval_across` sets. `grant` names the STANDING_GRANTS entry
+    read; a `diverges` use row cites the arming row the same way.
+
+    A row the reading refuses is not read, and `future` names it by hash
+    prefix: a revoking row stamped later than `now` (default: this clock) plus
+    STANDING_SKEW_SECONDS, and an arming row whose `ts` names no moment, sits
+    ahead of `now`, or sits more than STANDING_SKEW_SECONDS past a row chained
+    after it in its own file (`_first_seen_bounds`) - that arming was ahead of
+    the clock when first seen, so it stays refused once its stamp has passed.
+    `sightings` maps a row's hash to the moment a reader first saw it
+    (`standing_sightings`); an arming stamped later than its first sighting is
+    refused the same way, for good, and one stamped before it reads at its
+    stamp. None reads no sightings. A revoking row then beats every arming row whose moment is not later than
+    its own, in any file, except an arming chained after it in its own file:
+    that writer wrote the arming second. Raises RuntimeError when the journal
+    reader cannot be loaded:
     "not armed" is a claim that case does not support."""
     journal = journal_lib()
     if journal is None:
@@ -5072,27 +5196,448 @@ def standing_approval(rows):
     rows = [r for r in (rows or []) if isinstance(r, dict)]
     position = dict((id(r), i) for i, r in enumerate(rows))
 
+    _arm, _revoke, armed_action, revoked_action, used_action, _name = (
+        STANDING_GRANTS[grant])
+
+    clock = time.time() if now is None else now
+    standing = [r for r in rows if _owner_written(r)
+                and r.get("action") in (armed_action, revoked_action)]
+    moment = dict((id(r), journal.row_moment(r)) for r in standing)
+    seen, chained_after = _first_seen_bounds(rows, standing, journal)
+
+    def refused(r):
+        if r.get("action") != armed_action:
+            return _stamped_ahead(moment[id(r)], clock)
+        first = (sightings or {}).get(str(r.get("hash") or ""))
+        return (moment[id(r)] is None or moment[id(r)] > clock
+                or (first is not None and moment[id(r)] > first)
+                or _stamped_ahead(moment[id(r)], seen[id(r)]))
+    future = sorted(str(r.get("hash") or "")[:STANDING_REF_CHARS]
+                    for r in standing if refused(r))
+    standing = [r for r in standing if not refused(r)]
+    readable = set(id(r) for r in standing)
+
     def words_of(row):
-        if _owner_written(row) and row.get("action") in (STANDING_ARMED,
-                                                         STANDING_REVOKED):
+        if id(row) in readable:
             return [("standing", position[id(row)])]
         return []
     last = sorted(journal.last_words(rows, words_of).get("standing", ()))
     said = [rows[i] for i in last]
-    revoked = [r for r in said if r.get("action") == STANDING_REVOKED]
+    revoked = [r for r in said if r.get("action") == revoked_action]
     current = None if revoked or not said else said[-1]
+    armed_at = moment[id(current)] if current is not None else None
+    if armed_at is not None:
+        beaten = [r for r in standing if r.get("action") == revoked_action
+                  and r is not current
+                  and id(current) not in chained_after[id(r)]
+                  and moment[id(r)] is not None and moment[id(r)] >= armed_at]
+        if beaten:
+            revoked, current = beaten, None
     revoked_at = revoked[-1].get("ts") if revoked else None
     if current is None:
         return {"armed": False, "since": None, "row": None, "words": None,
-                "uses": 0, "revokedAt": revoked_at}
+                "uses": 0, "revokedAt": revoked_at, "tree": None,
+                "future": future}
     ref = str(current.get("hash") or "")[:STANDING_REF_CHARS]
     since = current.get("ts")
     head = STANDING_USE_REASON % (ref, since)
-    uses = [r for r in rows if r.get("action") == STANDING_USED
+    uses = [r for r in rows if r.get("action") == used_action
             and str((r.get("details") or {}).get("reason") or "") == head]
     return {"armed": bool(ref), "since": since, "row": ref,
             "words": (current.get("details") or {}).get("reason"),
-            "uses": len(uses), "revokedAt": None}
+            "uses": len(uses), "revokedAt": None, "tree": current.get("_tree"),
+            "future": future}
+
+
+def _inside_a_repository(path):
+    """True when `path` or a directory above it holds a `.git` entry."""
+    at = os.path.abspath(path)
+    while True:
+        if os.path.lexists(os.path.join(at, ".git")):
+            return True
+        up = os.path.dirname(at)
+        if up == at:
+            return False
+        at = up
+
+
+def _native_worktree_path(path):
+    """git's spelling of a worktree path, made this platform's own only when it
+    names a drive: git prints `C:/x/y` on Windows, which `os.path.normpath`
+    turns into `C:\\x\\y`, while a drive-less path (`/repo`) is not a native
+    Windows path and `normpath` would rewrite it to `\\repo`."""
+    return os.path.normpath(path) if os.path.splitdrive(path)[0] else path
+
+
+def worktree_entries(text, sep="\0"):
+    """The non-bare records of `git worktree list --porcelain` output `text`,
+    each a dict of git's keys to their values. `sep` is the line separator: NUL
+    for the `-z` form, a newline for the plain form older gits print. The
+    `worktree` value is git's spelling, run through os.path.normpath only when
+    it names a drive, so a Windows path compares equal to one built natively
+    and any other path is exactly what git printed."""
+    entries, entry = [], {}
+    for line in text.split(sep) + [""]:
+        if not line:
+            if entry.get("worktree") and "bare" not in entry:
+                entries.append(entry)
+            entry = {}
+            continue
+        key, _sep, value = line.partition(" ")
+        entry[key] = _native_worktree_path(value) if key == "worktree" else value
+    return entries
+
+
+def _head_label(common_or_tree, head_file):
+    """The branch the HEAD file `head_file` names, or `common_or_tree`'s
+    directory name when it names none (detached, unreadable)."""
+    try:
+        with open(head_file, "r", encoding="utf-8") as fh:
+            head = fh.readline().strip()
+    except (OSError, ValueError):
+        head = ""
+    prefix = "ref: refs/heads/"
+    if head.startswith(prefix) and head[len(prefix):]:
+        return head[len(prefix):]
+    return os.path.basename(os.path.normpath(common_or_tree))
+
+
+def standing_trees(project):
+    """`(trees, why)`: the two places a standing reading reads, as
+    `[(path, label)]` - the reading process's own tree first, then the main
+    worktree, each path the place the project stands in that tree; `why` None,
+    or git's reason when the places could not be named.
+
+    Both are named without asking any tree but the reader's own: one
+    `git rev-parse --show-toplevel --git-common-dir --git-dir` run in `project`
+    gives this tree's top, the common directory and this tree's own git
+    directory, and the main worktree is the common directory's parent. No
+    other worktree is listed, read or judged - a linked tree's markers, its
+    `.git` file and git's answers asked inside it are all state its writer can
+    forge. The main worktree is left out when the common directory is not
+    named `.git` (a bare repository or a separate git directory, with no main
+    working tree) or is this tree's own. `label` is a tree's branch, read from
+    the HEAD file in its git directory, or its directory's name when it is on
+    none - never an absolute path, which a committed row would carry off the
+    machine. A `project` in no repository at all is its own only tree."""
+    trees, why, _missing = _standing_places(project)
+    return trees, why
+
+
+def standing_home(project):
+    """`(path, why)`: the one place the prompt hook writes a standing grant row
+    (arming and revocation alike), or `(None, reason)` when it has none.
+
+    Every standing reading reads the main worktree (`standing_trees`), so a row
+    written there is read by a drive in any checkout and by the main
+    checkout's own reading; a row written in a linked tree is read in that tree
+    alone. The main worktree is named the way the reading names it - the
+    parent of the common directory `project`'s own git names. A `project` in
+    no repository is its own only tree and the row goes there; a repository
+    with no main working tree (a bare common directory or a separate git
+    directory) has no place every reader reads, so the reason is returned."""
+    trees, why, missing = _standing_places(project)
+    if why:
+        return None, why
+    if len(trees) > 1:
+        return trees[-1][0], None
+    if missing:
+        return None, missing
+    return trees[0][0], None
+
+
+def _standing_places(project):
+    """`standing_trees`' answer plus the reason the main worktree was left out
+    because the repository has none (None when it was named, is this tree, or
+    there is no repository)."""
+    import subprocess
+    here = os.path.abspath(project)
+    try:
+        done = subprocess.run(["git", "-C", here, "rev-parse", "--show-toplevel",
+                               "--git-common-dir", "--git-dir"],
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=10)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return [], "git could not be run: %s" % (exc,), None
+    lines = done.stdout.splitlines() if done.returncode == 0 else []
+    if len(lines) != 3:
+        if not _inside_a_repository(here):
+            return [(here, os.path.basename(here))], None, None
+        return [], ("git rev-parse refused: %s"
+                    % ((done.stderr or "").strip() or "no reason given")), None
+    top, common, gitdir = [os.path.normpath(os.path.join(here, x.strip()))
+                           for x in lines]
+    trees = [(here, _head_label(top, os.path.join(gitdir, "HEAD")))]
+    main = os.path.dirname(common)
+    if os.path.basename(common) != ".git":
+        return trees, None, ("the repository's common git directory is not "
+                             "named .git, so it has no main worktree")
+    if _same_tree(main, top):
+        return trees, None, None
+    rel = os.path.relpath(os.path.realpath(here), os.path.realpath(top))
+    path = main if rel == os.curdir else _native_worktree_path(
+        os.path.join(main, rel))
+    return (trees + [(path, _head_label(main, os.path.join(common, "HEAD")))],
+            None, None)
+
+
+def _standing_actions():
+    """Every action name a standing grant's rows carry: armed, revoked and used,
+    for each grant of STANDING_GRANTS."""
+    return sorted(set(action for grant in STANDING_GRANTS.values()
+                      for action in grant[2:5]))
+
+
+def _may_hold_standing_rows(text, actions):
+    """Whether the journal file `text` can hold a row a standing reading uses:
+    one naming a standing action, or any text spelling a character as an
+    escape, which a name could be written through."""
+    return "\\u" in text or any(action in text for action in actions)
+
+
+def _standing_rows_of_tree(journal, path, config, actions, parsed):
+    """`(rows, problems)`: the rows of `path`'s journal a standing reading can
+    use, in `read_all_reporting`'s order, and one sentence for each file that
+    could not be read or directory that could not be listed.
+
+    A file naming none of `actions` holds no arming, revoking or use row, and
+    the rows chained after a standing row sit in that row's own file, so it is
+    read as text and not parsed. `parsed` is the set of `(name, text)` pairs
+    already parsed for an earlier tree, which this call adds to: a file
+    byte-identical to one of them yields rows the pool already holds, and the
+    trees of one repository mostly carry the same committed files."""
+    def wants(name, text):
+        if (name, text) in parsed or not _may_hold_standing_rows(text, actions):
+            return False
+        parsed.add((name, text))
+        return True
+    return journal.read_all_reporting(path, config, wants=wants)
+
+
+def read_tree_journals(project, config=None, own=None):
+    """`{"rows", "trees", "unread"}`: the journals of the two trees a standing
+    reading reads (`standing_trees`) pooled,
+    the labels of the trees read, and the reasons any tree's journal could not
+    be read. One reading serves every grant, so a caller asking after several
+    passes it to each `standing_approval_across`.
+
+    `own` is `(rows, problems)` as `_journal_io.read_all_reporting(project,
+    config)` returned them, for a caller that has read this tree's journal
+    already: the tree standing at `project` is then not read again. Every other
+    tree is read for the files that can hold a standing row only
+    (`_standing_rows_of_tree`). Each row of a pooled tree carries `_file`
+    prefixed by that tree's position and `_tree` naming it, and one row
+    appearing in several trees - a committed journal file every branch carries
+    - is kept once, by hash.
+    Raises RuntimeError when the journal reader cannot be loaded."""
+    journal = journal_lib()
+    if journal is None:
+        raise RuntimeError("the journal reader (_journal_io.py) could not be "
+                           "loaded, so the order of the trail cannot be read")
+    if config is None:
+        config = load(project)
+    trees, why = standing_trees(project)
+    unread = [why] if why else []
+    actions = _standing_actions()
+    mine = os.path.realpath(project)
+    pooled, seen, parsed = [], set(), set()
+    for index, (path, label) in enumerate(trees):
+        try:
+            if own is not None and os.path.realpath(path) == mine:
+                rows, problems = own
+            else:
+                rows, problems = _standing_rows_of_tree(journal, path, config,
+                                                        actions, parsed)
+        except Exception as exc:                               # noqa: BLE001
+            rows, problems = [], ["%s: %s" % (type(exc).__name__, exc)]
+        unread.extend("the journal of tree %s: %s" % (label, p) for p in problems)
+        for row in rows:
+            ref = row.get("hash")
+            if ref and ref in seen:
+                continue
+            if ref:
+                seen.add(ref)
+            row = dict(row)
+            row["_file"] = "%d:%s" % (index, row.get("_file") or "")
+            row["_tree"] = label
+            pooled.append(row)
+    return {"rows": pooled, "trees": [label for _path, label in trees],
+            "unread": unread}
+
+
+# The reading tree's record of when it first saw each owner-written arming
+# row, under its own state directory: `{"rows": {row hash: epoch}}`.
+STANDING_SIGHTINGS_FILE = "standing-first-seen.json"
+# The file a writer of that record holds an exclusive lock on, beside it.
+STANDING_SIGHTINGS_LOCK = "standing-first-seen.json.lock"
+# How long a writer waits for that lock before reading the record as unwritable.
+SIGHTINGS_LOCK_WAIT = 5.0
+
+
+def _read_sightings(path):
+    """`(record, problem)` for the first-seen record at `path`: an absent file
+    is an empty record, and an unreadable or misshapen one is `(None, why)`,
+    since a lost sighting would let a row stamped ahead read as seen late."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except FileNotFoundError:
+        return {}, None
+    except (OSError, ValueError) as exc:
+        return None, "%s: %s" % (type(exc).__name__, exc)
+    rows = data.get("rows") if isinstance(data, dict) else None
+    if not isinstance(rows, dict) or not all(
+            isinstance(v, (int, float)) and not isinstance(v, bool)
+            for v in rows.values()):
+        return None, 'it holds no {"rows": {hash: epoch}} object'
+    return dict((str(k), float(v)) for k, v in rows.items()), None
+
+
+def standing_sightings(project, config, rows, now, write=True):
+    """`(record, problem)`: the first-seen moment of every owner-written arming
+    row of `rows`, keyed by its hash, as the record in `project`'s own state
+    directory holds it, with each hash it lacked entered at `now` and written
+    back. `problem` names why the record could not be read or written, and
+    `record` is then None: the caller reads not armed.
+
+    `write=False` reads the record and writes nothing: a hash it lacks is left
+    out, which `standing_approval` reads as a row first seen at the reading
+    clock, the moment a writing reading would have entered.
+
+    The record only ever gains a hash or keeps the earlier of two moments, and
+    the re-read and the write happen under one lock, so a reader racing another
+    loses no sighting."""
+    state_dir = os.path.join(str(project), str((config or {}).get("stateDir")
+                                               or DEFAULTS["stateDir"]))
+    path = os.path.join(state_dir, STANDING_SIGHTINGS_FILE)
+    record, problem = _read_sightings(path)
+    if problem is not None:
+        return None, "the first-seen record %s could not be read: %s" % (
+            path, problem)
+    arming = set(entry[2] for entry in STANDING_GRANTS.values())
+    new = sorted(set(str(r.get("hash")) for r in rows
+                     if isinstance(r, dict) and r.get("hash")
+                     and _owner_written(r) and r.get("action") in arming)
+                 - set(record))
+    if not new or not write:
+        return record, None
+    try:
+        return _add_sightings(
+            path, os.path.join(state_dir, STANDING_SIGHTINGS_LOCK), record,
+            new, now), None
+    except (OSError, ValueError) as exc:
+        return None, "the first-seen record %s could not be written: %s" % (
+            path, exc)
+
+
+def _try_lock(fd):
+    """True when this process now holds the exclusive lock on `fd`, False when
+    another holds it. `flock` where the platform has it, else `msvcrt`'s byte
+    lock; both are released by the kernel when the holder dies."""
+    try:
+        import fcntl
+    except ImportError:
+        import msvcrt
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            return True
+        except OSError:
+            return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+def _lock_sightings(lock):
+    """The open descriptor holding the exclusive lock on the file `lock`, taken
+    within `SIGHTINGS_LOCK_WAIT` seconds. Raises OSError when it cannot be
+    opened or is still held at the deadline."""
+    os.makedirs(os.path.dirname(lock) or ".", exist_ok=True)
+    fd = os.open(lock, os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0),
+                 0o600)
+    deadline = time.monotonic() + SIGHTINGS_LOCK_WAIT
+    try:
+        while not _try_lock(fd):
+            if time.monotonic() >= deadline:
+                raise OSError("the lock %s is held by another reader" % lock)
+            time.sleep(0.01)
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def _add_sightings(path, lock, record, new, now):
+    """The record at `path` re-read, merged with `record` and with each hash of
+    `new` entered at `now`, every hash keeping its earliest moment, and written
+    back, the re-read and the write under one exclusive lock on the file `lock`
+    so a concurrent writer's sighting is in the re-read or is written after
+    this one. Raises OSError when the lock, the re-read or the write fails."""
+    fd = _lock_sightings(lock)
+    try:
+        fresh, problem = _read_sightings(path)
+        if problem is not None:
+            raise OSError(problem)
+        merged = dict(record)
+        for ref, moment in fresh.items():
+            merged[ref] = min(moment, merged.get(ref, moment))
+        for ref in new:
+            merged[ref] = min(now, merged.get(ref, now))
+        atomic_write_text(path, json.dumps({"rows": merged}, indent=1,
+                                           sort_keys=True) + "\n")
+        return merged
+    finally:
+        os.close(fd)
+
+
+def standing_approval_across(project, config=None, grant="high-risk",
+                             reading=None, now=None, record=True):
+    """`standing_approval`'s reading over the journals of the reading
+    process's own tree and the main worktree (`standing_trees`), with `tree`
+    naming the tree that holds the live arming row and `unread` the reasons
+    either journal, or this tree's first-seen record, could not be read.
+
+    The approval is the owner's answer for the repository, while each tree
+    keeps its own journal: the hook writes every arming and revoking row in
+    the main worktree (`standing_home`), which every reading reads, while a
+    row that stands in a linked tree is seen by that tree's readings alone.
+    The rows are pooled (`read_tree_journals`) and read by `standing_approval`, whose
+    `journal.last_words` ordering rule holds across trees as within one: each
+    tree is a writer of its own. A tree whose journal cannot be read, or trees
+    that cannot be listed, read as NOT armed: a revocation could be in the
+    journal nobody read, and not armed is the reading that asks. `config`
+    places the journal in every tree - its paths are relative to the project,
+    so they name the same place in each checkout; None loads `project`'s own
+    config, so no tree is read under a config that tree holds. `reading` is a
+    `read_tree_journals` answer already taken, which this call then reads
+    instead of the trees.
+
+    Each arming row is read at no later than the moment this tree first saw
+    it (`standing_sightings`), so a row stamped ahead of the clock does not
+    arm once the clock passes its stamp; a record that cannot be read or
+    written is named in `unread` and reads as NOT armed. `record=False` is the
+    reading for a caller that must write nothing: it reads the record without
+    adding the rows it has not seen, and gives the verdict a recording reading
+    at the same `now` would give. `now` is the reading clock (default: this
+    clock). Raises RuntimeError as `standing_approval`
+    does."""
+    if config is None:
+        config = load(project)
+    if reading is None:
+        reading = read_tree_journals(project, config)
+    clock = time.time() if now is None else now
+    sightings, problem = standing_sightings(project, config, reading["rows"],
+                                            clock, write=record)
+    state = standing_approval(reading["rows"], grant, now=clock,
+                              sightings=sightings or {})
+    state["trees"] = list(reading["trees"])
+    state["unread"] = list(reading["unread"]) + ([problem] if problem else [])
+    if state["unread"]:
+        state.update({"armed": False, "since": None, "row": None,
+                      "words": None, "tree": None})
+    return state
 
 
 # --- the owner's typed answer to a drive stop ----------------------------------
@@ -5233,12 +5778,32 @@ def owner_prompt_row(rows, phase_id, stop, word):
 
 def standing_use_entry(task_id, phase_id, digest, approval):
     """The journal entry one commit under the standing approval writes: the
-    task, its scope digest, and the arming row it used."""
+    task, its scope digest, the arming row it used, and in `basis` the tree
+    whose journal holds that row (`standing_approval_across`)."""
     return {"action": STANDING_USED,
             "summary": ("%s: high-risk commit under the standing approval armed %s"
                         % (task_id, approval.get("since"))),
             "details": {"taskId": str(task_id), "phaseId": str(phase_id),
-                        "basis": "scope digest %s" % (digest,),
+                        "basis": ("scope digest %s; the arming row is in the "
+                                  "journal of tree %s" % (digest, approval.get("tree"))),
+                        "reason": STANDING_USE_REASON % (approval.get("row"),
+                                                         approval.get("since"))},
+            "actor": {"sessionId": os.environ.get("CLAUDE_CODE_SESSION_ID"),
+                      "via": "cli"}}
+
+
+def diverges_use_entry(task_id, phase_id, findings, approval):
+    """The journal entry one review-diverges stop answered under the standing
+    grant writes: the task, how many reviewer findings stay open for sign-off
+    triage, and the arming row it cited, in the form `standing_approval`
+    counts."""
+    return {"action": DIVERGES_USED,
+            "summary": ("%s: review diverges answered continue under the standing "
+                        "grant armed %s" % (task_id, approval.get("since"))),
+            "details": {"taskId": str(task_id), "phaseId": str(phase_id),
+                        "basis": ("%d finding(s) stay open for sign-off triage; the "
+                                  "arming row is in the journal of tree %s"
+                                  % (findings, approval.get("tree"))),
                         "reason": STANDING_USE_REASON % (approval.get("row"),
                                                          approval.get("since"))},
             "actor": {"sessionId": os.environ.get("CLAUDE_CODE_SESSION_ID"),

@@ -10,6 +10,8 @@ Bugs live in the manifest's top-level `bugs[]`, OUTSIDE phases — a reported bu
 yet a plan. `fix` materializes a bug into a **tdd task** (red-first repro test) — or a **regression task** when every file the bug names is a test file — that
 `/audit:run` executes; the orchestrator flips the bug to `fixed` when that task commits.
 Bug lifecycle: `open → triaged → in_progress (materialized) → fixed | wontfix | not_a_bug`.
+Cancelling the fix task gives the bug back: a stored `in_progress` bug whose task is `cancelled` reads
+`triaged` (the cancelled task keeps its `bugId` as history), and `add --bug` can link a new fix task.
 
 **Three words close a bug and they are three different answers.** `fixed` says the
 behaviour changed; `wontfix` says the report is real and the fix will not be made;

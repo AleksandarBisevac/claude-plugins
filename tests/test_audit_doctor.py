@@ -1772,6 +1772,54 @@ def _standing_cases(check):
           and "2 commit(s)" in detail and len(wired) == 1)
 
 
+def _interrupted_cases(check):
+    """A run stopped by a signal names the signal and the last check that had
+    finished, and a run no check has finished says so."""
+    import signal
+    rep = M.Report()
+    before = M.interrupted_words(rep, signal.SIGTERM)
+    rep.ok("config", "read")
+    rep.warn("journal", "late")
+    after = M.interrupted_words(rep, signal.SIGTERM)
+    check("it1 the sentence names the signal and the last finished check: %r"
+          % (after,), "SIGTERM" in after and "'journal'" in after
+          and "no verdict" in after)
+    check("it2 THE TWIN: before any check finished it says so and names none: %r"
+          % (before,), "before any check finished" in before
+          and "'" not in before)
+    check("it3 a number that names no signal is still said: %r"
+          % (M.interrupted_words(rep, 4242),), "signal 4242" in
+          M.interrupted_words(rep, 4242))
+
+
+def _verify_step_words_cases(check):
+    """`tools/verify.sh` says in words how a step died: the exit status of a
+    child killed by a signal names the signal, and an interrupted run names the
+    step it was in. The two functions are cut out of the script and run."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "tools", "verify.sh"), "r", encoding="utf-8") as fh:
+        lines = fh.read().split("\n")
+    wanted, kept = ("exit_words() {", "interrupted() {"), []
+    for start in (i for i, l in enumerate(lines) if l in wanted):
+        end = lines.index("}", start)
+        kept.extend(lines[start:end + 1])
+    prog = "\n".join(kept) + (
+        "\nexit_words 137; echo; exit_words 1; echo; exit_words 143; echo\n"
+        "CURRENT_STEP='doctor: this repo'; (interrupted TERM 143); echo rc=$?\n")
+    done = subprocess.run(["sh", "-c", prog], capture_output=True, text=True,
+                          timeout=30)
+    out = done.stdout.split("\n")
+    check("vs1 a status above 128 names the signal and, for 137, the usual "
+          "killer; an ordinary status stays a bare number: %r" % (out,),
+          out[0].startswith("exit 137 - killed by signal 9")
+          and "out-of-memory" in out[0] and out[1] == "exit 1"
+          and "signal 15" in out[2])
+    check("vs2 an interrupted run names the step it was in, the signal and the "
+          "status: %r" % (out[3:],),
+          "doctor: this repo: interrupted by SIGTERM (exit 143)" in out[3]
+          and "rc=143" in out)
+
+
 def _standing_in_writer_session_cases(check):
     """The standing-approval cases hold when the suite itself runs inside a
     writer session, and the hook still refuses to arm from one."""
@@ -1807,6 +1855,8 @@ def _standing_in_writer_session_cases(check):
 def _all_cases(check):
     _cases(check)
     _standing_cases(check)
+    _interrupted_cases(check)
+    _verify_step_words_cases(check)
     _standing_in_writer_session_cases(check)
 
 

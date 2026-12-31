@@ -43,6 +43,7 @@ FAILED` already, so the tally reads exactly as it did.
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
 
+import datetime
 import json
 import os
 import re
@@ -4907,8 +4908,23 @@ def _standing_rows(root, rows):
 
 
 def _standing_row(action, ts, digest, reason=""):
-    return {"ts": ts, "action": action, "hash": digest,
-            "actor": {"via": "owner-prompt"}, "details": {"reason": reason}}
+    """The row the prompt hook journals for an arming or revoking prompt - the
+    entry `_config.standing_entry` builds, which is what the reading honours -
+    carrying the stamp and hash the journal would have added."""
+    hooks = _loader.load_hooks_config(modname="audit__config")
+    acts = {hooks.STANDING_ARMED: "arm", hooks.STANDING_REVOKED: "revoke"}
+    words = reason or (hooks.STANDING_ARM_KEYWORD if acts[action] == "arm"
+                       else hooks.STANDING_REVOKE_KEYWORD)
+    return dict(hooks.standing_entry(acts[action], words, None, None),
+                ts=ts, hash=digest)
+
+
+def _standing_stamp(days_ago):
+    """A journal `ts` that many whole days before this clock: a fixed date
+    reads as stamped ahead of the clock on a machine whose clock is earlier."""
+    moment = (datetime.datetime.now(datetime.timezone.utc)
+              - datetime.timedelta(days=days_ago))
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _standing_approval_cases(check):
@@ -4924,10 +4940,10 @@ def _standing_approval_cases(check):
     check("sa1 never armed: no journal at all prints nothing about it, text "
           "or --json", "STANDING APPROVAL" not in none_text
           and "standingApproval" not in none_json)
-    arm_ts = "2026-10-01T08:00:00Z"
+    arm_ts = _standing_stamp(3)
     digest = "abcdef0123456789abcdef"
     ref = digest[:12]
-    use = {"ts": "2026-10-02T08:00:00Z", "action": "risk.standing.used",
+    use = {"ts": _standing_stamp(2), "action": "risk.standing.used",
            "hash": "u1", "details": {"reason": "standing approval %s armed %s"
                                      % (ref, arm_ts)}}
     _standing_rows(root, [_standing_row("risk.standing.armed", arm_ts, digest),
@@ -4935,15 +4951,17 @@ def _standing_approval_cases(check):
                           dict(use, hash="u3", details={"reason": "other"})])
     text = _cli([mpath], root)[1]
     blob = json.loads(_cli([mpath, "--json"], root)[1]).get("standingApproval")
-    check("sa2 armed: text names it, the time it was armed and the two "
-          "commits that used it (a third use row cites another arming): %r"
-          % (text[-200:],),
-          "STANDING APPROVAL  armed since %s; 2 commit(s) used it" % arm_ts
-          in text and text.count("STANDING APPROVAL") == 1)
+    tree = (blob or {}).get("tree")
+    check("sa2 armed: text names it, the time it was armed, the tree whose "
+          "journal holds it and the two commits that used it (a third use row "
+          "cites another arming): %r" % (text[-200:],),
+          bool(tree) and "STANDING APPROVAL  armed since %s in the journal of "
+          "tree %s; 2 commit(s) used it" % (arm_ts, tree) in text
+          and text.count("STANDING APPROVAL") == 1)
     check("sa3 armed: --json carries armed, since and uses: %r" % (blob,),
           isinstance(blob, dict) and blob.get("armed") is True
           and blob.get("since") == arm_ts and blob.get("uses") == 2)
-    rev_ts = "2026-10-03T08:00:00Z"
+    rev_ts = _standing_stamp(1)
     _standing_rows(root, [_standing_row("risk.standing.armed", arm_ts, digest),
                           _standing_row("risk.standing.revoked", rev_ts, "r1")])
     rtext = _cli([mpath], root)[1]
@@ -4956,6 +4974,14 @@ def _standing_approval_cases(check):
           isinstance(rblob, dict) and rblob.get("armed") is False
           and rblob.get("revokedAt") == rev_ts)
 
+    forged = _standing_row("risk.standing.armed", arm_ts, digest)
+    forged["actor"] = {"via": forged["actor"]["via"]}
+    _standing_rows(root, [forged])
+    ftext = _cli([mpath], root)[1]
+    check("sa5b THE TWIN: an arming row whose actor is not kind owner is not "
+          "read, so status prints no approval: %r" % (ftext[-200:],),
+          "armed since" not in ftext)
+
     # The facts are the reader's answer, not a second parse: a reader returning
     # values no journal could produce changes what status returns.
     class _Rows(object):
@@ -4967,19 +4993,184 @@ def _standing_approval_cases(check):
         journal_lib = staticmethod(lambda: _Rows)
 
         @staticmethod
-        def standing_approval(rows):
+        def standing_approval_across(project, config=None, record=True):
             return {"armed": True, "since": "SENTINEL-SINCE", "row": "x",
-                    "words": None, "uses": 77, "revokedAt": None}
+                    "words": None, "uses": 77, "revokedAt": None,
+                    "tree": "SENTINEL-TREE", "unread": []}
     real = M._loader.load_hooks_config
     M._loader.load_hooks_config = lambda modname=None: _Stub
     try:
         got = M.standing_approval_block(mpath, root)
     finally:
         M._loader.load_hooks_config = real
-    check("sa6 the block is _config.standing_approval's answer (a stub reader "
-          "with since/uses no journal holds comes through unchanged): %r"
-          % (got,), got.get("since") == "SENTINEL-SINCE" and got.get("uses") == 77)
+    check("sa6 the block is _config.standing_approval_across's answer (a stub "
+          "reader with since/uses/tree no journal holds comes through "
+          "unchanged): %r" % (got,),
+          got.get("since") == "SENTINEL-SINCE" and got.get("uses") == 77
+          and got.get("tree") == "SENTINEL-TREE")
+
+    # A hooks module without the cross-tree reader (the name the drive calls)
+    # is an unreadable approval, not an unarmed one; with the reader present
+    # the same call returns its answer, handed the project and its config.
+    calls = []
+
+    class _Renamed(object):
+        @staticmethod
+        def standing_approval(rows):
+            return {"armed": False}
+
+    class _Present(object):
+        @staticmethod
+        def standing_approval_across(project, config=None, record=True):
+            calls.append((project, config, record))
+            return {"armed": True, "since": "S", "uses": 0, "revokedAt": None,
+                    "tree": "T", "unread": []}
+    answers = {}
+    for label, stub in (("renamed", _Renamed), ("present", _Present)):
+        M._loader.load_hooks_config = lambda modname=None, _s=stub: _s
+        try:
+            answers[label] = M.standing_approval_block(mpath, root)
+        finally:
+            M._loader.load_hooks_config = real
+    check("sa9 a hooks module with no standing_approval_across reads as an "
+          "error naming the missing reader, never as {} (not armed): %r"
+          % (answers["renamed"],),
+          "no standing-approval reader" in answers["renamed"].get("error", ""))
+    check("sa9b THE TWIN: with the reader present the block is its answer, no "
+          "error, and it was called with the project and its config: %r %r"
+          % (answers["present"], calls),
+          answers["present"].get("armed") is True
+          and "error" not in answers["present"]
+          and len(calls) == 1 and calls[0][0] == root
+          and isinstance(calls[0][1], dict))
+    check("sa9c status reads the standing grant asking that no first sighting "
+          "be recorded, as it writes nothing: %r" % (calls,),
+          [c[2] for c in calls] == [False])
     _harness.remove_tree(root)
+    _standing_sibling_tree_cases(check)
+    _standing_run_form_cases(check)
+
+
+def _standing_run_form_cases(check):
+    """The `/audit:phase` run form states where the standing approval reaches
+    and what disarms it, and stays within the context ceiling the step driver
+    holds it to - a sentence added there is paid on every request of the main
+    loop."""
+    tool = os.path.join(_output.REPO_ROOT, "tools", "measure-context.py")
+    phase_md = os.path.join(_output.PLUGIN_ROOT, "commands", "phase.md")
+
+    def gate(tree):
+        got = subprocess.run(
+            [sys.executable, tool, "--gate", "--tree", tree],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            universal_newlines=True, encoding="utf-8")
+        return got.returncode, [ln for ln in got.stdout.splitlines()
+                                if ln.startswith("BREACH")], got.stdout
+
+    with open(phase_md, encoding="utf-8") as fh:
+        text = " ".join(fh.read().split())
+    check("sr1 the run form says the approval holds in any tree of the "
+          "repository, that revoking disarms every tree, and that an "
+          "unreadable journal leaves it disarmed",
+          "`#approve-high-risk` in any tree of this repository" in text
+          and "`#revoke-high-risk` disarms all" in text
+          and "an unreadable journal leaves it disarmed" in text)
+    shipped = gate(_output.PLUGIN_ROOT)
+    scratch = _harness.fixture_root("audit-status-sr-")
+    try:
+        for part in ("commands", "agents", "reference"):
+            shutil.copytree(os.path.join(_output.PLUGIN_ROOT, part),
+                            os.path.join(scratch, part))
+        with open(os.path.join(scratch, "commands", "phase.md"), "a",
+                  encoding="utf-8") as fh:
+            fh.write("R" * 200)
+        padded = gate(scratch)
+    finally:
+        _harness.remove_tree(scratch)
+    check("sr2 the shipped run form is within its ceiling with no BREACH "
+          "line, and the gate over a copy whose phase.md is padded names the "
+          "run form: %r" % ((shipped[:2], padded[0], padded[1]),),
+          shipped[:2] == (0, []) and padded[0] == 1
+          and any("/audit:phase run form" in ln for ln in padded[1]))
+    # The gate printing no BREACH is also what a gate that never measured the
+    # run form prints, so the row itself is read: bytes at or under its ceiling.
+    row = re.search(r"/audit:phase run form, before sign-off\s+(\d+) / (\d+)",
+                    shipped[2])
+    check("sr3 the shipped gate prints the run form's own row, and its bytes "
+          "are at or under its ceiling: %r" % (row and row.groups(),),
+          row is not None and 0 < int(row.group(1)) <= int(row.group(2)))
+    # A change to a measured file is gated by the related listing, so the
+    # listing has to name the gate that holds that file's ceiling.
+    affected = os.path.join(_output.REPO_ROOT, "tools", "affected.py")
+
+    def related(rel):
+        got = subprocess.run(
+            [sys.executable, affected, "--list-related", rel],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            universal_newlines=True, encoding="utf-8")
+        return got.returncode, got.stdout.split()
+
+    measured = [related("plugins/audit/commands/phase.md"),
+                related("plugins/audit/agents/audit-reviewer.md")]
+    unmeasured = related("plugins/audit/README.md")
+    check("sr4 the related listing of a command or agent file names "
+          "tools/measure-context.py, which holds its ceiling: %r"
+          % (measured,),
+          all(code == 0 and "tools/measure-context.py" in names
+              for code, names in measured))
+    check("sr4b THE TWIN: the plugin README is not measured, so its listing "
+          "does not name tools/measure-context.py: %r" % (unmeasured,),
+          unmeasured[0] == 0 and "tools/measure-context.py" not in unmeasured[1])
+
+
+def _standing_sibling_tree_cases(check):
+    """Status run in one working tree shows an approval armed in a sibling
+    tree's journal, naming that tree - the reading the drive in that tree acts
+    on - and a sibling tree whose journal cannot be listed is `unknown`."""
+    tmp = _harness.fixture_root("audit-status-sa-tree-")
+    ident = ("git", "-c", "user.name=t", "-c", "user.email=t@example.invalid")
+    try:
+        tree_a = os.path.join(tmp, "tree-a")
+        tree_b = os.path.join(tmp, "tree-b")
+        os.makedirs(tree_a)
+        _harness.git(tree_a, "init", "-q", "-b", "arm-side", prefix=ident)
+        with open(os.path.join(tree_a, "audit-plan.json"), "w",
+                  encoding="utf-8") as fh:
+            json.dump(_fixture(), fh)
+        _harness.git(tree_a, "add", "audit-plan.json", prefix=ident)
+        _harness.git(tree_a, "commit", "-q", "-m", "plan", prefix=ident)
+        _harness.git(tree_a, "worktree", "add", "-q", "-b", "drive-side", tree_b,
+                     prefix=ident)
+        mpath_b = os.path.join(tree_b, "audit-plan.json")
+        before = _cli([mpath_b], tree_b)[1]
+        arm_ts = _standing_stamp(3)
+        _standing_rows(tree_a, [_standing_row("risk.standing.armed", arm_ts,
+                                              "abcdef0123456789abcdef")])
+        text = _cli([mpath_b], tree_b)[1]
+        blob = json.loads(_cli([mpath_b, "--json"], tree_b)[1]).get(
+            "standingApproval")
+        check("sa7 armed in tree A's journal only, status run in tree B prints "
+              "it armed and names tree A's branch as the tree holding it: %r"
+              % ((text[-240:], blob),),
+              "STANDING APPROVAL  armed since %s in the journal of tree "
+              "arm-side; 0 commit(s) used it" % (arm_ts,) in text
+              and isinstance(blob, dict) and blob.get("tree") == "arm-side")
+        check("sa7b THE TWIN: before the arming row exists, status in tree B "
+              "prints nothing about a standing approval: %r" % (before[-200:],),
+              "STANDING APPROVAL" not in before)
+        jdir = os.path.join(tree_a, "journal")
+        os.chmod(jdir, 0)
+        try:
+            unread = _cli([mpath_b], tree_b)[1]
+        finally:
+            os.chmod(jdir, 0o755)
+        check("sa8 a sibling tree whose journal cannot be listed makes status "
+              "say unknown, naming that tree, never armed: %r" % (unread[-240:],),
+              os.name != "posix" or (
+                  "STANDING APPROVAL  unknown - the journal of tree arm-side"
+                  in unread and "armed since" not in unread))
+    finally:
+        _harness.remove_tree(tmp)
 
 
 def _timing_render_plan(timed=True, agent_only=False, open_task=False):

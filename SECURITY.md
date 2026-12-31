@@ -188,7 +188,7 @@ commit and the command above does not.
 | `guard-bash-writes` | PostToolUse Bash + edits | silent | no-op | 10 s, lets the call through |
 | `remind-tdd` | PostToolUse edits | silent | no-op | 10 s, lets the call through |
 | `journal-writes` | PreToolUse edits **+ Bash**, PostToolUse edits + Bash — with `journal.enabled` true, the full row with its field diff and a pre-image per writer and target; unset (the default), a light `manifest.edit` / `config.edit` row for an edit tool's write — actor and `stateHash`, no field diff, no pre-image of the plan — plus `bash.unsandboxed`; false, nothing | silent | no-op | 10 s, lets the call through |
-| `detect-plan-skip` | UserPromptSubmit | silent | no-op | 10 s, lets the call through |
+| `detect-plan-skip` | UserPromptSubmit — journals the standing high-risk approval (`#approve-high-risk` / `#revoke-high-risk`) and the standing review-diverges grant (`#approve-diverges` / `#revoke-diverges`) off the owner's typed prompt only; a row that is not written arms nothing, and a journal the drive cannot read reads as not armed, so the stop asks | silent | no-op | 10 s, lets the call through |
 | `drive-without-model` | UserPromptSubmit | silent | no-op | 86400 s, lets the call through |
 | `meter-usage` | Stop / SubagentStop / SessionEnd / SessionStart — SessionEnd records the session's end; SessionStart removes ended sessions' state and, while calls are not recorded, every pre-image but the live session's and a running session's config slot | silent | no-op | 10 s, lets the call through |
 
@@ -1151,10 +1151,72 @@ point:
   prompt. The `drive.answer` row cites the owner row in its own `parent`, or
   carries `parent: null` and a `basis` saying no owner prompt named the word, so
   the answer came from the session. What this does not hold: the row is
-  forgeable the way the standing-approval rows are — a same-user process can
-  append one through the journal's own command line — a word typed for another
+  forgeable the way the standing-approval rows are — `audit-journal.py append`
+  refuses its `owner-prompt` via, but a same-user process can still write its
+  bytes into a journal file directly — a word typed for another
   reason (`carry` in a sentence) is recorded as named, and a stop whose
   `drive.stop` row was never appended cannot be cited at all.
+- **A standing grant is the owner's typed prompt, journaled.** `#approve-high-risk` lets a
+  high-risk commit through unasked and `#approve-diverges` answers a task review whose only
+  open item is the intent answer `diverges` with `continue`, the grant's words as the reason;
+  `#revoke-high-risk` / `#revoke-diverges` disarm each. Both are read by
+  `_config.standing_approval_across`, and the reading has a boundary:
+  - **Which journals.** Exactly two: the reading process's own tree's, and the main
+    worktree's, whose path is the parent of the common directory
+    `git rev-parse --git-common-dir` answers in the reader's own project. No other worktree is
+    listed, read or judged, because every way of telling a writer-free linked tree from a
+    writer's — a marker, its `.git` file, git asked inside it — is state that tree's writer can
+    forge. Both are read under the reading tree's config, never the config a tree holds. A
+    task tree's admin directory is likewise the `worktrees/<name>` entry under the common
+    directory git names, never the one the tree's `.git` file points at, and a common directory
+    found inside the tree itself names none, so `task_binding` refuses rather than reading the
+    tree unbound. **Where the prompt hook writes.** Every arming and every revocation, of
+    both grants, goes into the main worktree's journal, whichever checkout the owner's session
+    is in: the main worktree is named the same way (`_config.standing_home`), and the journal
+    is placed by the main worktree's own config. Since every reading reads that journal, a
+    revocation typed in one phase checkout stops a drive in another and the main checkout's
+    reading alike. When the main worktree cannot be named — a repository whose common
+    directory is not `.git` — or its journal cannot be written, the hook writes nothing and
+    says the grant was NOT armed or NOT revoked, and why. The residual: a same-user process
+    writing raw bytes into the main worktree's or the drive's own tree's journal is not
+    stopped here; the writer-session sandbox is what closes that.
+  - **Which rows.** Only rows whose actor is kind `owner` and via `owner-prompt`. Every
+    `audit-journal.py` verb that writes a row it did not compose refuses one carrying that via
+    or an arm/revoke action, through one predicate that compares the spelling with spaces and
+    case folded: `append` of its arguments, and `merge` of any row a side carries that the
+    target does not already hold — a row both sides carry included, since both are the
+    caller's. The prompt hook writes them through the journal library directly.
+  - **Which order.** An arming is not read when its `ts` names no moment, when it is stamped
+    past the reading clock, or when it is stamped more than `_config.STANDING_SKEW_SECONDS`
+    past a row chained after it in its own file — it was ahead of the clock when first seen,
+    so it stays refused once its stamp has passed. An arming's moment is never later than the
+    first time the reading tree saw it: that tree's untracked `.claude/state` keeps each arming
+    row's first sighting (`_config.STANDING_SIGHTINGS_FILE`), a row first seen while stamped
+    ahead stays refused for good, and a record that cannot be read or written reads as not
+    armed, with the reason. A revocation stamped more than that past
+    the clock is not read either; the reading names every refused row under `future`. A
+    revocation beats every arming whose moment is not later than its own, in whichever tree
+    either sits, except an arming chained after it in its own file.
+
+  A diverges answered this way writes a `review.diverges.used` row naming the task and the
+  arming row, and closes none of the review's findings: they stay open for sign-off triage,
+  where a med or high one gets a fix task. What this does not hold: the grants hold against
+  the `audit-journal.py` verbs, which refuse an owner-prompt row, and against a writer session
+  that carries the runner's writer-session marker, for which the prompt hook answers nothing.
+  They do not hold against the same user. Any same-user process — today including an
+  unsandboxed writer session — can run the shipped prompt hook itself with the writer-session
+  marker removed from its environment and a payload carrying `#approve-high-risk`, or call the
+  journal library the hook calls, and arm a grant stamped at the current time with one
+  command; every check under *Which order* passes, because the row is the hook's own. Such a
+  process can equally write the bytes of an arming row into a tree's journal file directly,
+  stamp included. This is the same residual as the raw write, and the same thing closes it:
+  the writer session's write boundary, which is tracked as its own work. The same process can edit or delete the first-seen record in a
+  tree's `.claude/state`: a deleted record reads as empty, so a row first seen after that gets
+  a later first sighting, and one stamped ahead can then read as seen after its stamp.
+  The hash chain proves a row was not edited after the next row was chained to it, and that the
+  committed file is the one verified; it does not prove which process wrote a row, so it cannot
+  tell such a row from the hook's own. `guard-edits.py` refuses an Edit-tool write into the
+  journal, and a committed row stays attributed in git.
 - **A row's free text is redacted; a caller's is refused before it is ever
   written.** Every writer that appends a row — the hooks, the panel, and the
   argument-taking scripts behind `commit-task-work` (both its commits),

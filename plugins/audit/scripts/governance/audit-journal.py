@@ -64,6 +64,7 @@ This module carries no `--selftest` of its own any more; its cases live in
 import argparse
 import json
 import os
+import re
 import sys
 import time
 
@@ -194,8 +195,82 @@ _git_anchor_finding = _journal_io._git_anchor_finding
 
 
 # --- commands -----------------------------------------------------------------
+def _owner_only_spelling(value):
+    """`value` as the owner-only check compares it: every space removed and the
+    case folded, so `" risk.standing.armed"` is `risk.standing.armed`."""
+    return re.sub(r"\s+", "", value if isinstance(value, str) else "").lower()
+
+
+def _owner_only_refusal(action, via):
+    """None when `append` may write a row with `action` and `via`, else why not.
+
+    The standing grants arm only on a row the prompt hook writes: via
+    `STANDING_VIA` and a STANDING_GRANTS armed or revoked action. Any session
+    can run this command, so it writes neither; the hook's own path does not
+    go through it. Every verb here that writes a row it did not compose asks
+    this one predicate - `append` of its arguments, `merge` of every row only
+    one side holds. Both names are compared through `_owner_only_spelling`, so
+    a padded or recased spelling is the name. The names are read off
+    `hooks/_config.py`, and when that cannot be loaded the row is refused
+    rather than judged blind."""
+    import _loader
+    try:
+        hooks = _loader.load_hooks_config()
+        grants = hooks.STANDING_GRANTS
+        owner_via = hooks.STANDING_VIA
+    except Exception as exc:                                   # noqa: BLE001
+        return ("hooks/_config.py could not be loaded to name the owner-only "
+                "rows (%s: %s)" % (type(exc).__name__, exc))
+    reserved = set()
+    for _arm, _revoke, armed, revoked, _used, _name in grants.values():
+        reserved.update((_owner_only_spelling(armed),
+                         _owner_only_spelling(revoked)))
+    if _owner_only_spelling(via) == _owner_only_spelling(owner_via):
+        return ("via %r is written only by the prompt hook, from the owner's "
+                "own prompt" % (owner_via,))
+    if _owner_only_spelling(action) in reserved:
+        return ("%r arms or revokes a standing grant, which only the prompt "
+                "hook writes, from the owner's own prompt" % (action,))
+    return None
+
+
+def _owner_only_merge_faults(base, text, ours, theirs):
+    """One refusal for each row a side of a merge carries that the target
+    `text` does not hold and `_owner_only_refusal` reserves to the prompt hook:
+    such a row was composed by whoever supplied the side, not by the hook. Only
+    the target counts as holding a row - both sides are supplied by the caller,
+    so a row carried on both is still a row nobody showed the hook wrote. A row
+    is compared whole, so a copy that differs in any field is a row of its own.
+    A row carried on both sides is refused once."""
+    def whole(rows):
+        return set(json.dumps(r, sort_keys=True) for r in rows
+                   if isinstance(r, dict))
+    held = whole(rows_from_text(text or "")[0])
+    out, refused = [], set()
+    for label, side in (("ours", ours), ("theirs", theirs)):
+        for row in side:
+            if not isinstance(row, dict):
+                continue
+            key = json.dumps(row, sort_keys=True)
+            if key in held or key in refused:
+                continue
+            actor = row.get("actor") if isinstance(row.get("actor"), dict) else {}
+            why = _owner_only_refusal(row.get("action"), actor.get("via"))
+            if why:
+                refused.add(key)
+                out.append("%s: the %s side carries row %s (%s), which the "
+                           "target does not hold, and %s"
+                           % (base, label, str(row.get("hash") or "")[:12],
+                              row.get("action"), why))
+    return out
+
+
 def cmd_append(args, out):
     project = os.path.abspath(args.project)
+    refusal = _owner_only_refusal(args.action, args.via)
+    if refusal:
+        out("[audit-journal] refused: %s -- nothing written" % (refusal,))
+        return 1
     config = load_config(project)
     if not enabled(config):
         out("[audit-journal] journal disabled (journal.enabled false) -- "
@@ -777,8 +852,10 @@ def cmd_merge(args, out):
 
         def grade(text, unreadable):
             found["text"] = text
-            return _target_faults(name, text, unreadable, merged, side_rows,
-                                  from_index)
+            return (_owner_only_merge_faults(name, text, sides[0][0],
+                                             sides[1][0])
+                    + _target_faults(name, text, unreadable, merged, side_rows,
+                                     from_index))
 
         try:
             outcome = write_merged(path, merged, grade, dry_run=args.dry_run)
