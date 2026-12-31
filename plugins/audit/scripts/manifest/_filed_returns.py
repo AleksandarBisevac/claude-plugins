@@ -433,14 +433,21 @@ def _clause_quoted(texts, note, span=CLAUSE_QUOTE_SPAN):
     `texts` verbatim (case, spacing and the `_QUOTE_FOLD` marks folded only, no
     stemming or synonym matching). Requiring the note to quote the task's own
     clause found a planted divergence on every model tried, where judging
-    `matches` against the executor's restatement alone found none. When no text
-    holds `span` words, a text is quoted only by containing it whole."""
+    `matches` against the executor's restatement alone found none. A text of
+    fewer than `span` words holds no run and quotes nothing here."""
     note_n = " ".join(_quote_words(note))
     runs = [w for w in (_quote_words(t) for t in texts) if w]
-    if any(len(w) >= span for w in runs):
-        return any(" ".join(w[i:i + span]) in note_n
-                   for w in runs for i in range(len(w) - span + 1))
-    return any(" ".join(w) in note_n for w in runs)
+    return any(" ".join(w[i:i + span]) in note_n
+               for w in runs for i in range(len(w) - span + 1))
+
+
+def _short_text_quoted(text, note, span=CLAUSE_QUOTE_SPAN):
+    """Whether `text`, of fewer than `span` words, is contained whole in `note`.
+    A description that short has no run to quote, so it is graded whole - and
+    only it: a one-word title is no evidence the note read the task."""
+    words = _quote_words(text)
+    return 0 < len(words) < span and \
+        " ".join(words) in " ".join(_quote_words(note))
 
 
 def unsupported_match_basis(description, note, also=()):
@@ -455,7 +462,8 @@ def unsupported_match_basis(description, note, also=()):
         return None
     if not isinstance(note, str) or not note.strip():
         return None
-    if _clause_quoted([description] + list(also), note):
+    if (_clause_quoted([description] + list(also), note)
+            or _short_text_quoted(description, note)):
         return None
     return ("quotes no clause of the task's own text - note: %r; "
             "description: %r. %s" % (note.strip(), description.strip(),

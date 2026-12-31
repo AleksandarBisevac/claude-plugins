@@ -2117,7 +2117,8 @@
       "P236.2",
       "P240.10",
       "P232.29-ehn",
-      "P232.30-ehn"
+      "P232.30-ehn",
+      "P232.31-ehn"
     ],
     "CONTRIBUTING.md": [
       "P2.2",
@@ -4429,7 +4430,8 @@
       "P239.3",
       "P232.28-ehn",
       "P232.29-ehn",
-      "P232.30-ehn"
+      "P232.30-ehn",
+      "P232.31-ehn"
     ],
     "plugins/audit/commands/usage.md": [
       "P26.2",
@@ -5633,7 +5635,8 @@
       "P236.8",
       "P239.3",
       "P232.29-ehn",
-      "P232.30-ehn"
+      "P232.30-ehn",
+      "P232.31-ehn"
     ],
     "plugins/audit/scripts/_deps.py": [
       "P15.1",
@@ -7173,7 +7176,8 @@
       "P231.131-t0r",
       "P231.132-t0r",
       "P237.14",
-      "P237.16"
+      "P237.16",
+      "P232.26-ehn"
     ],
     "plugins/audit/scripts/governance/verify-invariants.py": [
       "P55.4",
@@ -7252,7 +7256,8 @@
       "P232.21",
       "P232.24",
       "P232.29-ehn",
-      "P232.30-ehn"
+      "P232.30-ehn",
+      "P232.31-ehn"
     ],
     "plugins/audit/scripts/manifest/_commit_trail.py": [
       "P69.4-j6r",
@@ -7926,7 +7931,8 @@
       "P239.3",
       "P232.28-ehn",
       "P232.29-ehn",
-      "P232.30-ehn"
+      "P232.30-ehn",
+      "P232.31-ehn"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -8933,7 +8939,8 @@
       "P237.13",
       "P239.4",
       "P232.29-ehn",
-      "P232.30-ehn"
+      "P232.30-ehn",
+      "P232.31-ehn"
     ],
     "plugins/audit/scripts/status/audit-status.py": [
       "P3.2",
@@ -12065,7 +12072,10 @@
       "P232.23",
       "P232.24",
       "P232.29-ehn",
-      "P232.30-ehn"
+      "P232.30-ehn",
+      "P232.26-ehn",
+      "P232.28-ehn",
+      "P232.31-ehn"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -12223,7 +12233,10 @@
       "P232.23",
       "P232.25",
       "P232.29-ehn",
-      "P232.30-ehn"
+      "P232.30-ehn",
+      "P232.26-ehn",
+      "P232.27-ehn",
+      "P232.31-ehn"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -13995,7 +14008,10 @@
       "P232.19",
       "P232.20",
       "P232.23",
-      "P232.24"
+      "P232.24",
+      "P232.26-ehn",
+      "P232.30-ehn",
+      "P232.31-ehn"
     ],
     "docs/audit/phases/P85.json": [
       "P91.1"
@@ -15234,7 +15250,8 @@
       "P240.3",
       "P240.5",
       "P240.6",
-      "P240.7"
+      "P240.7",
+      "P232.26-ehn"
     ],
     "plugins/audit/tests/test_drive_phase.py": [
       "P118.5",
@@ -15457,7 +15474,8 @@
       "P238.3",
       "P232.27-ehn",
       "P232.29-ehn",
-      "P232.30-ehn"
+      "P232.30-ehn",
+      "P232.31-ehn"
     ],
     "plugins/audit/tests/test__filed_returns.py": [
       "P118.3",
@@ -15605,7 +15623,8 @@
       "P239.3",
       "P232.28-ehn",
       "P232.29-ehn",
-      "P232.30-ehn"
+      "P232.30-ehn",
+      "P232.31-ehn"
     ],
     "docs/research/pipeline-cost-results.md": [
       "P118.19-v7t",
@@ -16872,7 +16891,8 @@
       "P231.24-t0r",
       "P231.25-t0r",
       "P232.29-ehn",
-      "P232.30-ehn"
+      "P232.30-ehn",
+      "P232.31-ehn"
     ],
     "tests/test__claude_home.py": [
       "P131.1",
@@ -17057,7 +17077,8 @@
       "P232.21",
       "P232.24",
       "P232.29-ehn",
-      "P232.30-ehn"
+      "P232.30-ehn",
+      "P232.31-ehn"
     ],
     "tests/test__demo_cast.py": [
       "P131.1",
@@ -17641,7 +17662,8 @@
       "P238.3",
       "P232.27-ehn",
       "P232.29-ehn",
-      "P232.30-ehn"
+      "P232.30-ehn",
+      "P232.31-ehn"
     ],
     "tests/test__fmt.py": [
       "P131.1",
@@ -17890,7 +17912,8 @@
       "P232.3",
       "P232.21",
       "P232.29-ehn",
-      "P232.30-ehn"
+      "P232.30-ehn",
+      "P232.31-ehn"
     ],
     "tests/test__manifest_rules.py": [
       "P131.1",
@@ -17955,7 +17978,8 @@
       "P230.26-5a4",
       "P231.55-t0r",
       "P237.22-lrc",
-      "P232.29-ehn"
+      "P232.29-ehn",
+      "P232.31-ehn"
     ],
     "tests/test__panel_composition.py": [
       "P131.1",
@@ -18361,7 +18385,9 @@
       "P232.23",
       "P232.24",
       "P232.29-ehn",
-      "P232.30-ehn"
+      "P232.30-ehn",
+      "P232.28-ehn",
+      "P232.31-ehn"
     ],
     "tests/test__report_html.py": [
       "P131.1",
@@ -18458,7 +18484,8 @@
       "P231.66-t0r",
       "P231.117-t0r",
       "P237.14",
-      "P237.16"
+      "P237.16",
+      "P232.26-ehn"
     ],
     "tests/test__runner_output.py": [
       "P131.1",
@@ -18854,7 +18881,8 @@
       "P237.13",
       "P239.4",
       "P232.29-ehn",
-      "P232.30-ehn"
+      "P232.30-ehn",
+      "P232.31-ehn"
     ],
     "tests/test_audit_status.py": [
       "P131.1",
@@ -19099,7 +19127,8 @@
       "P239.3",
       "P232.28-ehn",
       "P232.29-ehn",
-      "P232.30-ehn"
+      "P232.30-ehn",
+      "P232.31-ehn"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",
@@ -19853,7 +19882,8 @@
       "P240.5",
       "P240.6",
       "P232.23",
-      "P232.30-ehn"
+      "P232.30-ehn",
+      "P232.31-ehn"
     ],
     "tests/test_explain_ado_drift.py": [
       "P131.1"
@@ -20523,7 +20553,8 @@
       "P231.132-t0r",
       "P231.150-t0r",
       "P237.14",
-      "P237.16"
+      "P237.16",
+      "P232.26-ehn"
     ],
     "tests/test_usage_ledger.py": [
       "P131.1",
@@ -23838,6 +23869,9 @@
     ],
     "changelog.d/P232.30-ehn.fixed.md": [
       "P232.30-ehn"
+    ],
+    "changelog.d/P232.31-ehn.fixed.md": [
+      "P232.31-ehn"
     ]
   },
   "bugs": [

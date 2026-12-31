@@ -18265,18 +18265,15 @@ def _amend_cases(check):
 
         # A files drop is refused while the predecessor's uncommitted work
         # changed the dropped path; a path the work never touched is taken.
-        import subprocess
         proj, mpath = project("drop", [tk(
             "P1.1", "blocked", 1, files=["src/a.ts", "src/b.ts"])])
-        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
-                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
         os.makedirs(os.path.join(proj, "src"))
         for name in ("a.ts", "b.ts"):
             with open(os.path.join(proj, "src", name), "w") as fh:
                 fh.write("x\n")
         for argv in (["init", "-q"], ["add", "src"], ["commit", "-qm", "base"]):
-            subprocess.run(["git", "-C", proj] + argv, env=env, check=True,
-                           stdout=subprocess.DEVNULL)
+            _harness.git(None, *argv, prefix=(
+                "git", "-C", proj, "-c", "user.name=t", "-c", "user.email=t@t"))
         with open(os.path.join(proj, "src", "a.ts"), "a") as fh:
             fh.write("work\n")
         before = open(mpath, "rb").read()

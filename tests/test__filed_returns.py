@@ -414,6 +414,30 @@ def _um_cases(check):
           and rule.count(".") == 1 and M.CLAUSE_QUOTE_SPAN == 4)
 
 
+    # A description shorter than the span holds no run to quote, so it is graded
+    # whole - also when a longer `tests.add` clause is among the task's texts.
+    short = {"id": "P1.1", "title": "task 1",
+             "description": "change src/f1.txt\n\nAcceptance:",
+             "tests": {"add": ["tests/test_f1.py: the f1 case"]}}
+
+    def _short_graded(note):
+        return M.return_problems("reviewer", {
+            "findings": [], "verdict": "clean",
+            "intent": {"answer": "matches", "note": note}}, short)
+
+    whole = _short_graded("as asked: change src/f1.txt\n\nAcceptance:")
+    partial = _short_graded("as asked: change src/f1.txt")
+    by_clause = _short_graded("covers the f1 case the clause names: "
+                              "tests/test_f1.py: the f1 case")
+    title_only = _short_graded("it does what task 1 says")
+    check("um7 a description of fewer words than the span, quoted whole, "
+          "is held with a longer clause beside it; its twin quoting only part of "
+          "it, and one quoting only the short title, are refused, and a clause "
+          "quote still holds: %r" % ((whole, partial, by_clause, title_only),),
+          whole == [] and by_clause == []
+          and len(partial) == 1 and len(title_only) == 1)
+
+
 def _held_cases(check):
     """The per-task review's key, read once per phase and kept by the task, and
     the one property a landing asks of the plan's record under `phase`."""

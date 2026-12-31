@@ -33,6 +33,7 @@ import sys
 import _harness                                    # sets sys.path for scripts/ + hooks/
 from _output import safe_stdio                     # noqa: E402
 import _branch as M                                # noqa: E402
+import _filed_returns as FR                        # noqa: E402
 
 PHASE = {"id": "P2", "title": "Chart export"}
 NEW = {"branch": {"template": "{type}/{initials}/{phase}-{slug}"},
@@ -331,9 +332,26 @@ def _phase_entry_cases(check):
         _harness.remove_tree(root)
 
 
+def _clause_quote_cases(check):
+    # A description of fewer words than the span is graded whole, also when a
+    # longer clause is among the task's texts; part of it is not enough.
+    task = {"title": "task 1", "description": "change src/f1.txt\n\nAcceptance:",
+            "tests": {"add": ["tests/test_f1.py: the f1 case"]}}
+    also = FR.task_quote_texts(task)
+    whole = FR.unsupported_match_basis(
+        task["description"], "as asked: change src/f1.txt\n\nAcceptance:", also)
+    partial = FR.unsupported_match_basis(
+        task["description"], "as asked: change src/f1.txt", also)
+    check("r3q a short description quoted whole is no unsupported `matches` "
+          "beside a four-word clause, and the twin quoting part of it is: %r"
+          % ((whole, partial),),
+          whole is None and partial is not None)
+
+
 def _selftest():
     def body(check):
         _cases(check)
+        _clause_quote_cases(check)
         _branch_of_cases(check)
         _phase_entry_cases(check)
     return _harness.run(body)
