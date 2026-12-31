@@ -536,7 +536,7 @@
         "autonomy": {
           "type": "boolean",
           "default": true,
-          "description": "Whether the step driver takes the default answer of a decision that needs no judgement itself and goes on, journaling the answer: a red gate's writer round under the cap, a base measured again, a tree behind the phase head recut, a widen for files that are tests, documents, lint tables, rendered artifacts or the task's own changelog fragment, a clean triage's sign-off. A review whose intent diverges, a gate red at its base, a red-first proof with no round left, an answer that would file several tasks and every other judgement are always asked. False prints every decision."
+          "description": "Whether the step driver takes the default answer of a decision that needs no judgement itself and goes on, journaling the answer: a red gate's writer round under the cap, a base measured again, a tree behind the phase head recut, a widen only for files on an allowlist no agent or guard reads (the task's own suite or a test it created, a docs/ document, the task's own changelog fragment) that no other task holds, the sign-off of a triage over a clean review. A review whose intent diverges, a gate red at its base, a red-first proof with no round left, an answer that would file several tasks and every other judgement are always asked. False prints every decision."
         },
         "sessionMcp": {
           "oneOf": [

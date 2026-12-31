@@ -2766,6 +2766,19 @@ def helper_red_first(executor):
     return red
 
 
+def named_for(suite, source):
+    """Whether `suite` is named for `source` - `test_x.py` or `x_test.py` for
+    `x.py`, a hyphen read as the underscore an importable name needs, and
+    `x.test.<ext>` or `x.spec.<ext>` for any `x.<ext>` (a ui part's suite). A
+    name alone: `audit-task.py` asks it only to choose AMONG the suites
+    already reached, `_autonomy` only of a path that is a test already."""
+    stem = source.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    base = suite.rsplit("/", 1)[-1]
+    importable = stem.replace("-", "_")
+    return (base in ("test_%s.py" % importable, "%s_test.py" % importable)
+            or base.startswith((stem + ".test.", stem + ".spec.")))
+
+
 def is_test_path(path):
     """Whether `path` (a `::case` suffix ignored) is a file named as a test,
     or a file inside a test directory. A bare test directory is not."""

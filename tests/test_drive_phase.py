@@ -6008,6 +6008,21 @@ def _restamp_note(mpath, task_id, note_text, note_at):
         json.dump(plan, fh, indent=2)
 
 
+# The autonomy cases' paths: a document on the widen allowlist, a reader that
+# is code (on no row), and a reader that is the task's own suite.
+_AD_DOC = "docs/guide.md"
+_AD_PINS = "tools/pins1.py"
+_AD_SUITE = "tests/test_f1.py"
+
+
+def _ad_ask(doc):
+    """A writer's last message asking for `doc`, as `_WSR_ASK` asks for the
+    top-level guide."""
+    return "I need %s.\n%s" % (doc, json.dumps({
+        "1": {"delivered": False, "reason": "the guide is outside my files"},
+        "scope": {"files": [doc], "reason": _WSR_REASON}}, sort_keys=True))
+
+
 def _autonomy_config(root, on=True, **over):
     """Commit `executor.autonomy` = `on` (and `over` beside it in the
     executor block, `review` keys under `review_`) into the fixture's config."""
@@ -6112,31 +6127,41 @@ def _autonomy_drive_cases(check):
     bindir = _writer_stub(stubs)
     log = os.path.join(stubs, "runs.jsonl")
     asked = {}
-    for on in (False, True):
-        root, mpath = _tdd_writer_repo("ad-ask-%s" % (on,), (_wf_gate(),))
+    for on, doc in ((False, _AD_DOC), (True, _AD_DOC), (True, _XS_ASIDE)):
+        root, mpath = _tdd_writer_repo("ad-ask-%s-%d" % (on, len(asked)),
+                                       (_wf_gate(),))
         _autonomy_config(root, on)
-        _xs_with_aside(root)
+        _write_lf(os.path.join(root, *doc.split("/")), _XS_HEAD)
+        _harness.git(root, "add", doc)
+        _harness.git(root, "commit", "-qm", "fixture: a document no task declares")
         _signal_next(M, root, mpath)
         code, line = _writer_round(M, root, mpath, bindir, log, "0.41",
                                    edit={_WF_SRC: "v = 2\n",
                                          _WF_TEST: _WF_NEW_TEST},
-                                   result=_WSR_ASK)
-        asked[on] = (code, line, (tasks_of(mpath).get("P1.1") or {}).get("files"))
-    check("ad7 a writer asking for a document: off, the scope-gap decision; "
-          "on, the drive declares the document and resumes the session that "
+                                   result=_ad_ask(doc))
+        asked[(on, doc)] = (code, line,
+                            (tasks_of(mpath).get("P1.1") or {}).get("files"))
+    check("ad7 a writer asking for a document under docs/: off, the scope-gap "
+          "decision; on, the drive declares it and resumes the session that "
           "asked: %r" % (asked,),
-          "scope-gap" in asked[False][1]
-          and "scope-gap" not in asked[True][1]
-          and _XS_ASIDE in (asked[True][2] or [])
-          and _XS_ASIDE not in (asked[False][2] or []))
+          "scope-gap" in asked[(False, _AD_DOC)][1]
+          and "scope-gap" not in asked[(True, _AD_DOC)][1]
+          and _AD_DOC in (asked[(True, _AD_DOC)][2] or [])
+          and _AD_DOC not in (asked[(False, _AD_DOC)][2] or []))
+    check("ad7b THE TWIN: a document at the top, on no allowlist row, is the "
+          "scope-gap decision with autonomy on, declared by nobody: %r"
+          % (asked[(True, _XS_ASIDE)],),
+          "scope-gap" in asked[(True, _XS_ASIDE)][1]
+          and _XS_ASIDE not in (asked[(True, _XS_ASIDE)][2] or []))
 
     started = {}
-    for on in (False, True):
-        root, mpath = _repo("ad-reader-%s" % (on,), task_ids=TASKS[:1])
+    for on, reader in ((False, _AD_PINS), (True, _AD_PINS), (True, _AD_SUITE)):
+        root, mpath = _repo("ad-reader-%s-%d" % (on, len(started)),
+                            task_ids=TASKS[:1])
         _write_lf(os.path.join(root, "src", "f1.txt"),
                   "the first answer stands here\n")
-        os.makedirs(os.path.join(root, "tools"))
-        _write_lf(os.path.join(root, "tools", "pins1.py"),
+        os.makedirs(os.path.join(root, os.path.dirname(reader)))
+        _write_lf(os.path.join(root, *reader.split("/")),
                   'ROWS = (\n    ("src/f1.txt",\n'
                   '     "the first answer stands here"),\n)\n')
         _harness.git(root, "add", "-A")
@@ -6144,17 +6169,26 @@ def _autonomy_drive_cases(check):
         _autonomy_config(root, on)
         run = drive(M, root, mpath, cap=1, answer=None)
         task = tasks_of(mpath).get("P1.1") or {}
-        started[on] = (run["prints"][-1][0], task.get("status"),
-                       task.get("files"),
-                       sorted(n.get("reader") for n in task.get("notes") or []
-                              if isinstance(n, dict) and n.get("reader")))
-    check("ad8 a start refused over a reader: off, the drive stops on the "
-          "verb's refusal; on, it declares the reader on that task alone, "
-          "recorded as a reader, and starts it: %r" % (started,),
-          started[False][0] != 0 and started[False][1] == "pending"
-          and started[True][0] == 0 and started[True][1] == "in_progress"
-          and "tools/pins1.py" in (started[True][2] or [])
-          and started[True][3] == ["tools/pins1.py"])
+        started[(on, reader)] = (
+            run["prints"][-1][0], task.get("status"), task.get("files"),
+            sorted(n.get("reader") for n in task.get("notes") or []
+                   if isinstance(n, dict) and n.get("reader")),
+            " ".join(t for _c, t in run["prints"]))
+    off, code_on, suite_on = (started[(False, _AD_PINS)],
+                              started[(True, _AD_PINS)],
+                              started[(True, _AD_SUITE)])
+    check("ad8 a start refused over a reader that is code: off and on alike "
+          "the drive stops on the verb's refusal and declares nothing, on "
+          "saying why it left the reader: %r" % ((off[:4], code_on),),
+          off[0] != 0 and off[1] == "pending"
+          and code_on[0] != 0 and code_on[1] == "pending"
+          and _AD_PINS not in (code_on[2] or []) and code_on[3] == []
+          and "readers left for a caller" in code_on[4])
+    check("ad8b THE TWIN: a reader that is the task's own suite is declared "
+          "by the drive on that task alone, recorded as a reader, and the "
+          "task started: %r" % (suite_on[:4],),
+          suite_on[0] == 0 and suite_on[1] == "in_progress"
+          and _AD_SUITE in (suite_on[2] or []) and suite_on[3] == [_AD_SUITE])
     envelope = {"ok": False, "exit": 2, "refused": "[audit-task] not ready",
                 "findings": ["a finding"]}
     check("ad9 any other start refusal under `--json` is relayed in its own "
@@ -6163,6 +6197,86 @@ def _autonomy_drive_cases(check):
           == "[audit-task] not ready\nFINDING: a finding"
           and M.refusal_words({"refused": "readers", "text": "t"}) == "t"
           and M.refusal_words(["not", "a", "dict"]) is None)
+    _autonomy_advance_cases(check, M)
+    _autonomy_owner_cases(check, M)
+
+
+def _autonomy_advance_cases(check, M):
+    """(ad10) A sign-off sent in advance is driven through the same loop as
+    any answer (`drive_answering`): a decision the drive answers itself on the
+    way (`AutoAnswered`) is applied there, never raised past the route. The
+    drive and the apply are stood in, so the case is the route alone."""
+    phase = {"id": PHASE, "tasks": [{"id": "P1.1", "status": "done"}]}
+    pending = {"decision": "tree-behind", "task": "P1.1", "start": 1,
+               "why": "behind"}
+    calls, applied = [], []
+
+    def driven(_ctx, _phase):
+        calls.append(len(calls))
+        if len(calls) == 1:
+            raise M.AutoAnswered(pending, "redo", "the drive's own answer")
+        return 0, "driven on"
+    saved = (M.load_phase, M.drive_phase, M.apply_answer)
+    escaped, result = None, None
+    try:
+        M.load_phase = lambda _ctx: ({"phases": [phase]}, phase)
+        M.drive_phase = driven
+        M.apply_answer = lambda *a: applied.append(a[3:5]) or None
+        try:
+            result = M.drive_locked({"phase": PHASE, "did": []}, "sign-off",
+                                    "in advance", ())
+        except BaseException as exc:                       # noqa: BLE001
+            escaped = type(exc).__name__
+    finally:
+        M.load_phase, M.drive_phase, M.apply_answer = saved
+    check("ad10 `--answer sign-off` in advance over a drive that answers a "
+          "decision itself: the answer is applied and the drive goes on, "
+          "nothing escapes the route: %r" % ((escaped, result, applied,
+                                              calls),),
+          escaped is None and result == (0, "driven on")
+          and applied == [(pending, "redo")] and calls == [0, 1])
+
+
+def _autonomy_owner_cases(check, M):
+    """(ad11, ad12) Who holds a path a widen would declare: a task in
+    progress, a wave member still pending, a task holding a tree - and which
+    paths the task created, read off its tree's HEAD."""
+    root, mpath = _repo("ad-owners")
+    ctx = _drive_ctx(root, mpath)
+    manifest = _mio.load_manifest(mpath)
+    saved = (M.marked_trees, M.held_wave)
+    try:
+        M.held_wave = lambda _ctx: {"tasks": ["P1.1", "P1.2"]}
+        M.marked_trees = lambda _ctx: {"P1.3": {"path": root, "base": "x"}}
+        held = M.widen_facts(ctx, manifest, "P1.1",
+                             ["src/f2.txt", "src/f3.txt", "docs/x.md"])["owned"]
+        M.held_wave = lambda _ctx: {}
+        M.marked_trees = lambda _ctx: {}
+        none = M.widen_facts(ctx, manifest, "P1.1",
+                             ["src/f2.txt", "src/f3.txt"])["owned"]
+
+        def unread(_ctx):
+            raise ValueError("git said no")
+        M.marked_trees = unread
+        blind = M.widen_facts(ctx, manifest, "P1.1", ["docs/x.md"])["owned"]
+    finally:
+        M.marked_trees, M.held_wave = saved
+    check("ad11 a pending wave member and a task holding a tree each hold "
+          "their declared files - neither runs - and the task's own wave "
+          "is not its owner: %r; THE TWIN, no wave and no tree: %r; trees "
+          "unlisted hold every path: %r" % (held, none, blind),
+          held == {"src/f2.txt": "P1.2", "src/f3.txt": "P1.3"} and none == {}
+          and list(blind) == ["docs/x.md"] and "git said no" in blind["docs/x.md"])
+    os.makedirs(os.path.join(root, "tests"))
+    _write_lf(os.path.join(root, "tests", "test_new.py"), "x = 1\n")
+    _write_lf(os.path.join(root, "tests", "test_old.py"), "x = 1\n")
+    _harness.git(root, "add", "tests/test_old.py")
+    _harness.git(root, "commit", "-qm", "fixture: a suite at HEAD")
+    made = M.created_paths(ctx, None, ["tests/test_new.py", "tests/test_old.py",
+                                       "tests/test_gone.py", "src/new.py"])
+    check("ad12 a test absent from HEAD and present on disk is one the task "
+          "created; one at HEAD, one on no disk and a non-test are not: %r"
+          % (made,), made == ["tests/test_new.py"])
 
 
 def _wave_admission_cases(check):
@@ -6220,6 +6334,7 @@ def _wave_admission_cases(check):
                        {"id": "P1.2", "status": "pending", "dependsOn": ["P1.1"]},
                        {"id": "P1.3", "status": "pending", "dependsOn": ["P0.9"]}]}
     chained = {"tasks": phase["tasks"][:2]}
+    _joiner_redo_case(check, M)
     check("wad4 a wave of one opens only when a task that is not ready yet "
           "depends on none of its members - it may join - and never for a "
           "chain, whose next task waits for the member anyway",
@@ -6394,6 +6509,8 @@ _WRW_GUARD = "plugins/audit/hooks/guard-secrets-read.py"
 _WRW_SUITE = "tests/test_guide.py"
 _WRW_CLAUDE = ".claude/hooks/guard-release.py"
 _WRW_MODULE = "plugins/audit/scripts/status/_reuse.py"
+# A suite named for the task's own `src/mine.py` that the task does not declare.
+_WRW_OWN_SUITE = "tests/mine_test.py"
 
 
 def _wrw_rows(*files):
@@ -6405,12 +6522,15 @@ def _wrw_rows(*files):
 
 
 def _wrw_round(M, prefix, bindir, log, files=(_XS_ASIDE,), earlier=False,
-               rows=_WRW_ROW):
+               rows=_WRW_ROW, autonomy=False):
     """`(root, mpath, code, line, briefs)`: `_wsr_first_round` asking for
     `files`, with `rows` listed under the reuse title of the writer brief
     the dispatch wrote for this start - or, `earlier`, of a brief keyed by an
-    earlier start, written after this one's so it is the newest file there."""
+    earlier start, written after this one's so it is the newest file there.
+    `autonomy` commits `executor.autonomy` on first."""
     root, mpath = _tdd_writer_repo(prefix, (_wf_gate(),))
+    if autonomy:
+        _autonomy_config(root, True)
     _xs_with_aside(root)
     _signal_next(M, root, mpath)
     briefs = sorted(glob.glob(os.path.join(root, ".claude", "state", "briefs",
@@ -6446,6 +6566,34 @@ def _wrw_round(M, prefix, bindir, log, files=(_XS_ASIDE,), earlier=False,
 def _wrw_answers(root):
     return [d for d in _event_rows(root, "drive.answer")
             if d.get("decision") == "scope-gap"]
+
+
+def _joiner_redo_case(check, M):
+    """(wad5) A redo of a member that joined late lets its kept tree go with
+    the commit it joined at moved to the head the recut stands on, so the
+    next tree is cut there and not at the head it was behind; a member that
+    opened the wave gains no entry."""
+    put = []
+    wave = {"id": "W1", "base": "a" * 40, "tasks": ["P1.1", "P1.2", "P1.3"],
+            "held": ["P1.2", "P1.3"], M.WAVE_BASES: {"P1.3": "b" * 40}}
+    saved = (M.held_wave, M.put_wave, M.git_head)
+    try:
+        M.held_wave = lambda _ctx: put[-1] if put else wave
+        M.put_wave = lambda _ctx, made, _what, opened=None: put.append(made)
+        M.git_head = lambda _ctx: "c" * 40
+        M.record_kept({}, "P1.3")
+        joiner = dict(put[-1])
+        M.record_kept({}, "P1.2")
+        opener = dict(put[-1])
+    finally:
+        M.held_wave, M.put_wave, M.git_head = saved
+    check("wad5 a late joiner's redo recuts at the head it is redone at - "
+          "`joined_at` reads it - and an opening member's leaves `bases` "
+          "without it: %r %r" % (joiner, opener),
+          M.joined_at(joiner, "P1.3") == "c" * 40
+          and joiner["held"] == ["P1.2"]
+          and opener[M.WAVE_BASES] == {"P1.3": "c" * 40}
+          and M.joined_at(opener, "P1.2") == "c" * 40)
 
 
 def _writer_reuse_widen_cases(check):
@@ -6523,11 +6671,13 @@ def _writer_reuse_widen_cases(check):
           and _XS_ASIDE not in (task.get("files") or []))
 
 
-def _wrw_parked(M, prefix, bindir, log, files):
+def _wrw_parked(M, prefix, bindir, log, files, autonomy=False, rows=None):
     """`(code, line, block, answers, declared)` of a round asking for `files`,
-    each listed as a reuse candidate by this start's writer brief."""
+    each listed as a reuse candidate by this start's writer brief - or
+    `rows` listed instead."""
     root, mpath, code, line, _b = _wrw_round(
-        M, prefix, bindir, log, files=files, rows=_wrw_rows(*files))
+        M, prefix, bindir, log, files=files, autonomy=autonomy,
+        rows=_wrw_rows(*files) if rows is None else rows)
     _c, block = _explain_of(M, root, mpath, "P1.1")
     task = tasks_of(mpath).get("P1.1") or {}
     # The question as one line: `--explain` wraps it at any space.
@@ -6588,6 +6738,22 @@ def _reuse_never_widened_cases(check, M, bindir, log):
           code == 0 and "scope-gap" in line and not answers
           and _WRW_MODULE not in declared and _WRW_GUARD not in declared
           and (M.REUSE_WIDEN_NEVER_SAID % (_WRW_GUARD,)) in block)
+
+    marked = _wrw_parked(M, "wrw-own-listed", bindir, log, (_WRW_OWN_SUITE,),
+                         autonomy=True)
+    plain = _wrw_parked(M, "wrw-own-plain", bindir, log, (_WRW_OWN_SUITE,),
+                        autonomy=True, rows=_WRW_ROW)
+    check("wrw10 executor.autonomy on, a request for the task's own suite "
+          "listed as a reuse candidate under tests/ stays the scope-gap "
+          "decision - the rule's mark is read, never overridden; THE TWIN, "
+          "the same suite not listed, is widened by the drive as the task's "
+          "own suite: %r" % (((marked[0], marked[1], marked[3], marked[4]),
+                              (plain[0], plain[1], plain[4])),),
+          marked[0] == 0 and "scope-gap" in marked[1]
+          and _WRW_OWN_SUITE not in marked[4]
+          and (M.REUSE_WIDEN_NEVER_SAID % (_WRW_OWN_SUITE,)) in marked[2]
+          and plain[0] == 0 and "scope-gap" not in plain[1]
+          and _WRW_OWN_SUITE in plain[4])
 
 
 def _writer_commit_cases(check, M, bindir, log):

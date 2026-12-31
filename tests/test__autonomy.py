@@ -96,41 +96,58 @@ def _verdict_cases(check):
           == 2)
 
 
+OWN = M.own_facts("P1.1", ["src/app.py", "plugins/x/run-gate.py"],
+                  ["tests/test_new_helper.py"])
+
+
 def _widen_cases(check):
-    for path, kind in (("tests/test_x.py", "test"),
+    for path, kind in (("tests/test_app.py", "own suite"),
+                       ("tests/test_run_gate.py", "own suite"),
+                       ("src/app.test.js", "own suite"),
+                       ("tests/test_new_helper.py", "created test"),
                        ("docs/guide.md", "document"),
-                       ("tools/lints/_deps.py", "lint table"),
-                       ("examples/acme/report.html", "rendered artifact"),
+                       ("docs/research/notes.md", "document"),
                        ("changelog.d/P1.1.added.md", "changelog fragment")):
-        check("aw1 %s is a %s the drive widens by: %r"
-              % (path, kind, M.widen_class(path, "P1.1")),
-              M.widen_class(path, "P1.1") == kind)
-    for path in ("src/app.py", ".claude/hooks/guard.py", "hooks/hooks.json",
+        check("aw1 %s is on the allowlist row %r: %r"
+              % (path, kind, M.widen_class(path, OWN)),
+              M.widen_class(path, OWN) == kind)
+    for path in ("tests/test_other.py", "tests/test__output_lints.py",
+                 "plugins/audit/reference/orchestrator.md",
+                 "plugins/audit/reference/execute-task.md",
+                 "plugins/audit/agents/executor.md", "docs/agents/brief.md",
+                 "tools/lints/_output_lints.py", "requirements.txt",
+                 "src/index.html", "examples/acme/report.html", "README.md",
+                 "GUIDE.md", "docs/demo.html", "docs/CLAUDE.md",
+                 "src/app.py", ".claude/hooks/guard.py", "hooks/hooks.json",
                  ".github/workflows/ci.yml", "CLAUDE.md", "SECURITY.md",
                  "plugins/audit/commands/run.md", "plugins/audit/skills/x/SKILL.md",
                  "changelog.d/P1.2.added.md", "changelog.d/P1.1.1.added.md",
                  "../outside/x.md", ""):
-        check("aw2 %r is never widened by the drive: %r"
-              % (path, M.widen_class(path, "P1.1")),
-              M.widen_class(path, "P1.1") is None)
+        check("aw2 %r is on no allowlist row, so a human widens by it: %r"
+              % (path, M.widen_class(path, OWN)),
+              M.widen_class(path, OWN) is None)
+    check("aw2b a test the task neither declares the source of nor created "
+          "is a human's: the suite of a module another task owns",
+          M.widen_class("tests/test_app.py", M.own_facts("P1.1")) is None)
+    facts = _facts(declared=OWN["files"], created=OWN["created"])
     asked = {"decision": "scope-gap", "task": "P1.1",
-             "request": {"files": ["tests/test_x.py", "docs/x.md"]}}
-    took = M.verdict(asked, _opts("scope-gap"), ON)
-    check("aw3 a writer's request of a test and a document is widened by the "
-          "drive, naming both classes: %r" % (took,),
+             "request": {"files": ["tests/test_app.py", "docs/x.md"]}}
+    took = M.verdict(asked, _opts("scope-gap"), facts)
+    check("aw3 a writer's request of its own suite and a document is widened "
+          "by the drive, naming both rows: %r" % (took,),
           took["default"] == "widen" and took["human"] is False
-          and "test" in took["reason"] and "document" in took["reason"])
-    mixed = dict(asked, request={"files": ["tests/test_x.py", "src/app.py"]})
-    held = M.verdict(mixed, _opts("scope-gap"), ON)
+          and "own suite" in took["reason"] and "document" in took["reason"])
+    mixed = dict(asked, request={"files": ["tests/test_app.py", "src/app2.py"]})
+    held = M.verdict(mixed, _opts("scope-gap"), facts)
     check("aw4 THE TWIN: one source file in the request names a human, and "
           "says which: %r" % (held,),
-          held["human"] is True and "src/app.py" in held["reason"])
+          held["human"] is True and "src/app2.py" in held["reason"])
     owned = M.verdict(asked, _opts("scope-gap"),
-                      _facts(owned={"docs/x.md": "P1.2"}))
-    check("aw5 a path another running task declares names a human: %r"
+                      dict(facts, owned={"docs/x.md": "P1.2"}))
+    check("aw5 a path another task holds names a human: %r"
           % (owned,), owned["human"] is True and "P1.2" in owned["reason"])
     runner = M.verdict({"decision": "scope-gap", "task": "P1.1"},
-                       _opts("scope-gap"), ON)
+                       _opts("scope-gap"), facts)
     check("aw6 a scope gap with no writer request - the runner's config - is "
           "a human's: %r" % (runner,), runner["human"] is True)
     undeclared = M.verdict({"decision": "undeclared-change", "task": "P1.1",
@@ -139,14 +156,30 @@ def _widen_cases(check):
     check("aw7 an undeclared change of the task's own fragment is widened: %r"
           % (undeclared,),
           undeclared["default"] == "widen" and undeclared["human"] is False)
+    marked = M.verdict(dict(asked, **{M.HUMAN_KEY: "a reuse candidate in "
+                                      "tests/, so a human decides"}),
+                       _opts("scope-gap"), facts)
+    check("aw8 a decision a caller marked for a human stays a human's, every "
+          "path on the allowlist or not, its reason the mark's: %r" % (marked,),
+          marked["human"] is True and "so a human decides" in marked["reason"]
+          and marked["default"] == "widen")
+    for decision in ("tree-behind", "gate-red-writer"):
+        said = M.verdict({"decision": decision, "task": "P1.1",
+                          M.HUMAN_KEY: "marked"}, _opts(decision), ON)
+        check("aw9 the mark is read on %s too, not on a widen alone: %r"
+              % (decision, said), said["human"] is True)
 
 
 def _triage_cases(check):
     opts = ("sign-off", "carry", "fix", "accept")
-    clean = M.verdict({"decision": "triage", "findings": []}, opts, ON)
-    check("at1 a triage with no finding open is signed off by the drive: %r"
-          % (clean,), clean["default"] == "sign-off" and clean["human"] is False)
-    lows = {"decision": "triage", "findings": [{"id": "1", "severity": "low"}]}
+    base = {"decision": "triage", "findings": [],
+            "reviewVerdict": M.CLEAN_VERDICT}
+    clean = M.verdict(base, opts, ON)
+    check("at1 a clean review with no finding open is signed off by the "
+          "drive: %r" % (clean,),
+          clean["default"] == "sign-off" and clean["human"] is False)
+    lows = {"decision": "triage", "findings": [{"id": "1", "severity": "low"}],
+            "reviewVerdict": "findings"}
     carried = M.verdict(lows, opts, _facts(carryTo="B-1"))
     check("at2 only lows, a carry target set: carried there: %r" % (carried,),
           carried["default"] == "carry" and carried["human"] is False
@@ -160,10 +193,33 @@ def _triage_cases(check):
         opts, _facts(carryTo="B-1"))
     check("at4 a finding above low names a human, a target set or not: %r"
           % (med,), med["human"] is True)
-    waiting = M.verdict({"decision": "triage", "findings": [],
-                         "answers": [{"task": "P1.1"}]}, opts, ON)
+    waiting = M.verdict(dict(base, answers=[{"task": "P1.1"}]), opts, ON)
     check("at5 a reviewer answer waiting names a human, nothing found or "
           "not: %r" % (waiting,), waiting["human"] is True)
+    due = M.verdict(dict(base, reviewVerdict=M.NOT_DUE), opts, ON)
+    check("at1b a phase the config owes no review, nothing open: signed off "
+          "by the drive - no verdict is passed over: %r" % (due,),
+          due["default"] == "sign-off" and due["human"] is False)
+    for verdict in ("findings", None):
+        said = M.verdict(dict(base, reviewVerdict=verdict), opts, ON)
+        check("at6 nothing offered but the review's verdict is %r: a human "
+              "signs off: %r" % (verdict, said),
+              said["human"] is True and said["default"] is None)
+    for key in ("noted", "left", "handed"):
+        said = M.verdict(dict(base, **{key: [{"id": "2"}]}), opts, ON)
+        check("at7 a clean verdict with a finding %s, out of the offered "
+              "list: a human signs off: %r" % (key, said), said["human"] is True)
+    after = dict(base, reviewVerdict="findings",
+                 carried=[{"id": "1", "to": "B-1", "severity": "low"}])
+    took = M.verdict(after, opts, ON)
+    above = M.verdict(dict(after, carried=[
+        {"id": "1", "to": "B-1", "severity": "low"},
+        {"id": "2", "to": "B-1", "severity": "high"}]), opts, ON)
+    check("at8 once the only findings are lows already carried the drive signs "
+          "off; THE TWIN, a carried high among them, names a human: %r %r"
+          % (took, above),
+          took["default"] == "sign-off" and took["human"] is False
+          and above["human"] is True)
 
 
 def _record_cases(check):

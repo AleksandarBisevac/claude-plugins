@@ -206,7 +206,7 @@ claude-plugins/                           # this repo (personal, public)
           _tree_stamp.py                  # which tree was this: HEAD + declared-work digest + dirty-path digest, and is it still that one
           _clause_coverage.py             # the ONE numbering of a task's clauses (tests.add entries, then the description's Acceptance items - or, with no Acceptance marker, the title and the description's imperative sentences, capped by DERIVED_CLAUSE_CAP - read parenthesised, line-numbered or as one prose item and said how) and whether a writer's last JSON object answers every one, citing a file the diff touches - a missing or unreadable object is a gap of every clause
           _step_clock.py                  # the drive's own steps inside a next call, timed in-process (integrate, claim, judge, explain, ciPoll, the rest as drive) and appended to the phase's step log once per call; read back at a close into the task's stages, with the time it sat queued behind a sibling or a wave barrier and each decision stop about it
-          _wave.py                        # which ready tasks may run together (declared files and outputs provably disjoint, less the files a task declared only as readers; an empty declaration runs alone) and what an overlap between two is - mergeable, or a lockfile that is not
+          _wave.py                        # which ready tasks may run together (declared files and outputs provably disjoint; an empty declaration runs alone) and what an overlap between two is - mergeable, or a lockfile that is not
           _autonomy.py                    # which decisions the drive answers itself under executor.autonomy, and each one's default: verdict(pending, options, facts) names the default, whether a human is needed and why; record() is the decision as data that --signal --json and --explain print - opens no file
           _verdict_binding.py             # the ONE rule for whether a recorded gate verdict binds the declared work now - a task commit's, a sign-off's, and whether `done` or close-phase may close over the newest verdict (one that no longer holds refuses)
           _trail_audit.py                 # whether the trail is complete, computed: every session, gate run, CI run, drive stop and answer, and writer's claim the plan holds, read against the journal for its row - gaps older than meta.trailSince returned apart, and a plan holding no event says it looked at nothing
@@ -8608,12 +8608,16 @@ person answers it and the default it is printed with, or none; `covered_gaps()` 
 `_decide.DECISIONS` in neither table, and its suite fails on one. `verdict(pending, options, facts)`
 answers `{"default", "human", "reason"}`, and a human is named whenever the default is not open
 now, the setting is off, the drive already answered the decision on this subject
-`AUTO_ANSWER_BOUND` times, or the decision would widen a path no class covers or another running
-task declares. **A widen is answered only for a path in a named class** (`widen_class`): a test, a
-document, a lint or exemption table, a rendered artifact, or the task's own changelog fragment -
-never a path under `.claude/`, `.github/`, `hooks/`, `commands/`, `agents/` or `skills/`, and
-never `CLAUDE.md`, `AGENTS.md` or `SECURITY.md`, which steer the agents themselves. A triage is
-signed off only with no finding open, and its lows carried only to the configured
+`AUTO_ANSWER_BOUND` times, a caller marked the decision for a human (`HUMAN_KEY`, read and never
+re-derived), or the decision would widen a path off the allowlist or one another task holds -
+running, picked into the wave, or holding a tree. **A widen is answered only for a path on a
+positive allowlist** (`widen_class`), a class no agent reads as instructions and no guard reads:
+the task's own suite or a test it created, a `.md` under `docs/`, or the task's own changelog
+fragment - and even there never a path under `.claude/`, `.github/`, `hooks/`, `commands/`,
+`agents/`, `skills/` or `reference/`, nor `CLAUDE.md`, `AGENTS.md` or `SECURITY.md`. The readers a
+start refusal owes are declared through the same allowlist and ownership. A triage is signed off
+only over a clean review with nothing open (or a phase the config owes no review), or once its only findings are carried lows, and its
+lows carried only to the configured
 `review.carryLowsTo`; a triage's fix is a human's. `record(...)` is the decision as
 data - kind, subject, options, the answers needing a reason, the default, whether a human is
 needed, the reason, the command that answers it - which `next --signal --json` prints and
