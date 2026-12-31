@@ -1519,9 +1519,9 @@
       "P231.1",
       "P231.13",
       "P231.21",
-      "P231.23-t0r",
       "P231.24-t0r",
-      "P231.25-t0r"
+      "P231.25-t0r",
+      "P231.23-t0r"
     ],
     ".claude/hooks/require-claim-block.py": [
       "P37.2",
@@ -11855,9 +11855,9 @@
       "P231.20",
       "P231.21",
       "P231.22",
-      "P231.23-t0r",
       "P231.24-t0r",
       "P231.25-t0r",
+      "P231.23-t0r",
       "P231.94-t0r",
       "P231.112-t0r",
       "P231.100-t0r",
@@ -22425,7 +22425,8 @@
       "P231.10"
     ],
     "tests/test__carry.py": [
-      "P231.10"
+      "P231.10",
+      "P233.2"
     ],
     "changelog.d/P231.11.added.md": [
       "P231.11"
@@ -22455,7 +22456,8 @@
       "P231.19"
     ],
     "tests/test__git_paths.py": [
-      "P231.19"
+      "P231.19",
+      "P234.18"
     ],
     "changelog.d/P231.20.fixed.md": [
       "P231.20"
@@ -22532,12 +22534,6 @@
     "changelog.d/P232.22.fixed.md": [
       "P232.22"
     ],
-    "plugins/audit/scripts/manifest/_finding_cites.py (new)": [
-      "P232.23"
-    ],
-    "tests/test__finding_cites.py (new)": [
-      "P232.23"
-    ],
     "changelog.d/P232.23.fixed.md": [
       "P232.23"
     ],
@@ -22552,15 +22548,6 @@
     ],
     "changelog.d/P233.1.fixed.md": [
       "P233.1"
-    ],
-    "plugins/audit/scripts/governance/_carry.py (new": [
-      "P233.2"
-    ],
-    "created by IR.3)": [
-      "P233.2"
-    ],
-    "tests/test__carry.py (new": [
-      "P233.2"
     ],
     "changelog.d/P233.2.fixed.md": [
       "P233.2"
@@ -22670,15 +22657,6 @@
     "changelog.d/P234.17.fixed.md": [
       "P234.17"
     ],
-    "tests/test__git_paths.py (new": [
-      "P234.18"
-    ],
-    "created by FT.1)": [
-      "P234.18"
-    ],
-    "plugins/audit/scripts/governance/_git_paths.py (new": [
-      "P234.18"
-    ],
     "changelog.d/P234.18.fixed.md": [
       "P234.18"
     ],
@@ -22696,12 +22674,6 @@
     ],
     "changelog.d/P235.3.security.md": [
       "P235.3"
-    ],
-    "plugins/audit/scripts/manifest/_auto_scope.py (new)": [
-      "P235.4"
-    ],
-    "tests/test__auto_scope.py (new)": [
-      "P235.4"
     ],
     "changelog.d/P235.4.added.md": [
       "P235.4"
@@ -22829,10 +22801,18 @@
       "P231.25-t0r"
     ],
     "plugins/audit/scripts/governance/_carry.py": [
-      "P231.10"
+      "P231.10",
+      "P233.2"
     ],
     "plugins/audit/scripts/governance/_git_paths.py": [
-      "P231.19"
+      "P231.19",
+      "P234.18"
+    ],
+    "plugins/audit/scripts/manifest/_finding_cites.py": [
+      "P232.23"
+    ],
+    "plugins/audit/scripts/manifest/_auto_scope.py": [
+      "P235.4"
     ],
     "changelog.d/P231.23-t0r.fixed.md": [
       "P231.23-t0r"

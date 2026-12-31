@@ -93,14 +93,12 @@
       "description": "WHAT IS WRONG (re-verified): drive-phase `step_member` (~18598-18601) calls `drop_carry` for ANY terminal member, cancelled included, deleting `refs/audit/carry/<id>` here and on the remote whether or not a successor exists; `restore_carry` (~17524) lays a carry only into a tree of a task whose return is filed for its current start, and keys it by that task's own id - so a successor `amend` made starts with an empty tree, its predecessor's finished work gone (the field carried it by hand on a scratch ref). PRIOR ART: abandoned work keeps its ref (Gerrit keeps an abandoned change's patch sets restorable; GitHub keeps refs/pull/N/head after a PR closes). FIX, through P231.10's module: (1) a member that is `done` drops its carry as today; one that is `cancelled` has it MOVED to `refs/audit/abandoned/<id>` (local; remote only under `ci.pushCarry`), with a did-line naming the ref - never deleted by the drive. (2) `amend` (audit-task.py `_locked_amend`) copies the predecessor's carry - live or abandoned - to the successor's carry ref after the plan write succeeds, and records `carry: {from: <ref>, commit: <sha>}` in the `task.amend` journal row's details (absent when there was none - said, not defaulted). (3) `restore_carry` also lays a carry into the fresh tree of a task whose `replaces` lineage passes commit-task-work `lineage_refusal` (cancelled predecessor, `supersededBy` naming this task, an attempt spent) and whose tree holds nothing yet, said on the did-line as 'restored from <predecessor>'s carry'. The commit then credits the predecessor's paths through the existing `predecessor_carries` trailer - read it, do not add a second attribution. (4) A successor whose amend DROPPED a path (P232.21) never has that path's hunk laid: P232.21 refuses the drop while the work changes it, so assert the invariant rather than filtering. DEPENDANTS you answer for: tests/test_drive_phase.py carry/retire cases (any that asserts the cancelled member's ref is gone inverts - name it), the wave reopen that finds carries for in-progress filed tasks (it must not mistake an abandoned ref for a live one), `retire_member`'s tree removal (unchanged: a kept tree is still kept), `/audit:doctor` (add a line counting abandoned carries with the command that drops one - `git update-ref -d` is the operator's, the plugin never deletes it), commands/task.md cancel/amend sections, COMPATIBILITY.md (a new ref namespace; the carry is no longer deleted on cancel). BASE: main after P228 has landed; the P230 phase is assumed landed where blockedBy names a P230 task. Phase, task, bug and finding ids in this brief are for you: do not write them into code, comments or docs - state the constraint. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`, and the transitional `owed-decision`, which only the frozen owed-site table admits), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P231.10 = The carry ref helpers move to one module the manifest verbs and the drive both import; P232.21 = amend corrects the mode, files, tests and gate of an attempted task into a successor that carries its declaration notes; P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
-        "plugins/audit/scripts/governance/_carry.py (new",
-        "created by IR.3)",
+        "plugins/audit/scripts/governance/_carry.py",
         "plugins/audit/scripts/manifest/audit-task.py",
         "plugins/audit/scripts/status/audit-doctor.py",
         "tests/test_drive_phase.py",
         "tests/test_audit_task.py",
-        "tests/test__carry.py (new",
-        "created by IR.3)",
+        "tests/test__carry.py",
         "plugins/audit/commands/task.md",
         "COMPATIBILITY.md",
         "changelog.d/P233.2.fixed.md"
@@ -115,7 +113,7 @@
         ],
         "expectRedFirst": true,
         "gate": [
-          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_task.py"
+          "python3 tools/sweep-selftests.py tests/test_drive_phase.py tests/test_audit_task.py tests/test__carry.py"
         ],
         "gateBasis": "tests.add"
       },
