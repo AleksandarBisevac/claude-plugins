@@ -436,7 +436,10 @@ THE WORKERS ARE ONE BUDGET OF SLOTS, here and in CI, and what it schedules is a 
 not a suite. A staged suite (its `__main__` is `_harness.staged_main`) has each block of
 its `STAGES` table run by the sweep as a job of its own on one slot, then one replay that
 prints the suite's whole run, so the sweep's workers and the suite's blocks never add up
-past the machine. The model - the order jobs are submitted in, the timeout a block is
+past the machine. Every case of a staged suite sits in a block: a full run fails, naming
+the function, a `check(...)` that no `STAGES` row reaches through the functions a block
+calls (`_harness.unplaced_cases`, over `_suite_command.stage_reach`), because a red-first
+proof runs only the blocks holding the cases it proves and cannot place that one. The model - the order jobs are submitted in, the timeout a block is
 given, and what happens to a suite whose table the sweep cannot read - is stated once, in
 the `blocks, not suites` comment above `work_items()` in `tools/sweep-selftests.py`. Each
 job's timeout is the floor (`--timeout`) or a multiple of its recorded slot-seconds,

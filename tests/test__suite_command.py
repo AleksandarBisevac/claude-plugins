@@ -1105,9 +1105,40 @@ def _helper_cut_cases(check):
           capped["narrowed"] is False and "options (--jobs, 1)" in capped["clause"])
 
 
+def _reach_cases(check):
+    """`stage_reach` and `unplaced_check_calls`: which blocks run each case of a
+    staged suite, read through the functions a block calls or hands on."""
+    text = ("STAGES = [('a-block', 'f'), ('b-block', 'g')]\n\n\n"
+            "def f(check):\n    check('a1 x', True)\n    shared(check)\n\n\n"
+            "def g(check, lone=None):\n    shared(check)\n    lone(check)\n"
+            "    stage(check, 'x', handed)\n    kept = [listed]\n\n\n"
+            "def shared(check):\n    check('s1 y', True)\n\n\n"
+            "def handed(check):\n    check('h1 z', True)\n\n\n"
+            "def lone(check):\n    check('l1 w', True)\n\n\n"
+            "def listed(check):\n    check('t1 v', True)\n")
+    rows = M.stage_rows(text)
+    reach = M.stage_reach(text, rows)
+    check("rc1 a helper two blocks call is held by both, in table order; one "
+          "handed to a call is reached; one a block binds as its own parameter, "
+          "or only lists, is not: %r" % (reach,),
+          reach.get("shared") == ["a-block", "b-block"]
+          and reach.get("handed") == ["b-block"]
+          and "lone" not in reach and "listed" not in reach)
+    unplaced = M.unplaced_check_calls(text, rows)
+    fixed = text.replace("    lone(check)\n",
+                         "    lone(check)\n    listed(check)\n").replace(
+        "def g(check, lone=None):", "def g(check):")
+    check("rc2 the cases no block reaches are exactly those two helpers', and "
+          "the twin - every helper called - has none: %r %r"
+          % (unplaced, M.unplaced_check_calls(fixed, rows)),
+          [fn for fn, _lit in unplaced] == ["listed", "lone"]
+          and M.unplaced_check_calls(fixed, rows) == [])
+
+
 def _cases(check):
     _cut_cases(check)
     _helper_cut_cases(check)
+    _reach_cases(check)
     _option_value_cases(check)
     _coverage_cases(check)
     _naming_cases(check)

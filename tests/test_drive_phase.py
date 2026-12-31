@@ -29686,7 +29686,7 @@ def _proof_beside_cut(check):
     process, so it is admitted, and the child hands the helper the sweep
     UNCAPPED, since `--jobs 1` would cost it the cut. The twins are shapes
     the helper runs whole, each kept ahead with the helper's reason: `rfa4t`
-    a new case in a function no STAGES row names; `rfa4n` a project nested
+    a new case in a function no STAGES row reaches; `rfa4n` a project nested
     under its checkout, whose helper keys carry the project's offset while
     the command names the suite project-relative; `rfa4d` a declared test
     DIRECTORY holding a suite with a new case and no STAGES table, which the
@@ -29775,8 +29775,8 @@ def _proof_beside_cut(check):
           and cut[0][3] == [sweep + [rel]] and cut[0][4] == []
           and cut[0][5] == [])
     for shape, label, words in (
-            ("twin", "rfa4t a new case in a function no STAGES row names",
-             "no STAGES row names"),
+            ("twin", "rfa4t a new case in a function no STAGES row reaches",
+             "no STAGES row reaches"),
             ("nested", "rfa4n a project nested under its checkout - the "
              "helper's keys carry the offset, the command does not",
              "is not one of the task's declared test files"),
@@ -41785,6 +41785,7 @@ STAGES = (("rwt-block", "_resource_wait_cases"),
           ("sv4r-block", "_rerun_along_cases"),
           ("zv-block", "_stored_red_reviewed_cases"),
           ("vc-block", "_verdict_current_cases"),
+          ("vcr-block", "_verdict_round_units"),
           ("ir-block", "_refusal_once_cases"),
           ("wg-block", "_wave_regate_cases"),
           ("psr-block", "_phase_setup_regate_cases"),

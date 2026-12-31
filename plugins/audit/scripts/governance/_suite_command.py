@@ -1333,11 +1333,12 @@ def sweep_suites(cmd):
 # run twice inside the host's Bash limit whatever the cost table says.
 # So when the command is one suite - a sweep naming it, or the suite run with
 # `--selftest` - and every new case of the task's test files sits in a
-# function a `STAGES` row names, the legs run `--stage` for those rows alone.
-# Read statically, never by running the suite: a case is a string literal that
-# is the first argument of a `check(...)` call, and it is new when its top-level
-# function holds more such calls in the working-tree copy than in HEAD's.
-# Anything this cannot place leaves the whole command to run, and says why.
+# function some `STAGES` row reaches (`stage_reach`), the legs run `--stage`
+# for those rows alone. Read statically, never by running the suite: a case is
+# a string literal that is the first argument of a `check(...)` call, and it is
+# new when its top-level function holds more such calls in the working-tree
+# copy than in HEAD's. Anything this cannot place leaves the whole command to
+# run, and says why.
 STAGES_NAME = "STAGES"
 CHECK_NAME = "check"
 BUILT_AT_RUN = "(a label built when the case runs)"
@@ -1365,6 +1366,84 @@ def stage_rows(text):
             rows.append((row.elts[0].value, row.elts[1].value))
         return rows or None
     return None
+
+
+def bound_locally(defn):
+    """Every name `defn` binds itself - its parameters, those of a function
+    nested in it, and every name it assigns - which shadows a top-level def
+    of the same name inside it."""
+    names = set()
+    for node in ast.walk(defn):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            spec = node.args
+            names.update(a.arg for a in spec.args + spec.kwonlyargs
+                         + getattr(spec, "posonlyargs", []))
+            names.update(a.arg for a in (spec.vararg, spec.kwarg) if a)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            names.add(node.id)
+    return names
+
+
+def handed_names(defn):
+    """The names `defn` calls, or hands to a call as an argument - the two
+    ways a case function reaches another. A name only read as data (put in a
+    list, compared) runs nothing."""
+    out = set()
+    for node in ast.walk(defn):
+        if not isinstance(node, ast.Call):
+            continue
+        out.update(n.id for n in [node.func] + node.args
+                   + [kw.value for kw in node.keywords]
+                   if isinstance(n, ast.Name))
+    return out
+
+
+def stage_reach(text, rows):
+    """`{function name: [label]}` - for each top-level function of the module
+    `text`, the labels of the `rows` (`stage_rows`) whose block runs it, in
+    table order: a row reaches its own function and every top-level function a
+    reached one calls or hands to a call (`handed_names`), unless the name is
+    one that function binds itself (`bound_locally`). A function no row
+    reaches is absent. None when `text` does not parse.
+
+    THE ONE READING OF "WHICH BLOCK HOLDS THIS CASE", shared by the cut a
+    red-first proof makes (`narrow_command`) and the full run's check that no
+    case sits outside every block (`_harness.unplaced_cases`), so a suite the
+    check passes is one the cut can always place. A case in a helper several
+    blocks call is held by each of them."""
+    tree = _parse(text)
+    if tree is None:
+        return None
+    defs = dict((node.name, node) for node in tree.body
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)))
+    reach = {}
+    for label, fn in rows or ():
+        seen, todo = set(), [fn]
+        while todo:
+            name = todo.pop()
+            if name in seen or name not in defs:
+                continue
+            seen.add(name)
+            todo.extend((handed_names(defs[name]) & set(defs))
+                        - bound_locally(defs[name]))
+        for name in seen:
+            held = reach.setdefault(name, [])
+            if label not in held:
+                held.append(label)
+    return reach
+
+
+def unplaced_check_calls(text, rows):
+    """`[(function or None, literal or None)]` - every `check(...)` call of the
+    module `text` that no row of `rows` reaches (`stage_reach`): one at module
+    level (function None) or in a top-level function no block runs. Sorted;
+    None when `text` does not parse."""
+    reach = stage_reach(text, rows)
+    calls = check_calls(text)
+    if reach is None or calls is None:
+        return None
+    return sorted((k for k in calls if k[0] is None or k[0] not in reach),
+                  key=lambda k: (k[0] or "", k[1] or ""))
 
 
 def _label_literal(node):
@@ -1467,17 +1546,18 @@ def _declared_clause(suites):
             % (", ".join(suites),))
 
 
-def _suite_blocks(suite, rows, cases):
-    """`(blocks, ids, None)` of one suite - the `STAGES` labels whose function
-    holds a case of `cases` (`[(function, literal)]`) in table order, and the
-    cases' ids - or `(None, None, why)` for a case no row names a function of."""
+def _suite_blocks(suite, rows, cases, reach):
+    """`(blocks, ids, None)` of one suite - the `STAGES` labels whose block
+    runs a case of `cases` (`[(function, literal)]`, `reach` the suite's
+    `stage_reach`) in table order, and the cases' ids - or `(None, None, why)`
+    for a case no row reaches."""
     labels, ids = set(), []
     for fn, literal in cases:
-        named = [label for label, row_fn in rows if row_fn == fn]
+        named = (reach or {}).get(fn) if fn is not None else None
         if not named:
             return None, None, (
-                "case %s sits in %s, which no STAGES row names, so it could not "
-                "be placed in one block (in %s)"
+                "case %s sits in %s, which no STAGES row reaches, so it could "
+                "not be placed in a block (in %s)"
                 % (_case_id(literal), fn or "the module's top level", suite))
         labels.update(named)
         ids.append(_case_id(literal))
@@ -1535,7 +1615,8 @@ def narrow_command(cmd, head_texts, wt_texts):
         if suite not in head_texts:
             return whole("%s is new at HEAD, so every case in it is the task's"
                          % (suite,))
-        blocks, ids, problem = _suite_blocks(suite, rows, added[suite])
+        blocks, ids, problem = _suite_blocks(suite, rows, added[suite],
+                                             stage_reach(wt_texts[suite], rows))
         if problem is not None:
             return whole(problem)
         argv = list(interp) + [suite, "--selftest"]

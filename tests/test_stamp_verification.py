@@ -7511,7 +7511,8 @@ def _narrow_cases(check):
           and run_d.get("argv") == direct + ["--stage", "bb"]
           and _tally_of((run_d.get("fix") or {}).get("outputTail")) == (2, 0))
 
-    # A case added in a helper two blocks call cannot be placed in one block.
+    # A case added in a helper two blocks call runs in each of them, so both
+    # blocks run and the third does not; a helper no block calls is the twin.
     shared = _head_blocks()
     shared[0] = ("aa", "_a_cases", [("a1", "mine.v >= 1")], ["_shared"])
     shared[1] = ("bb", "_b_cases", [("b1", "mine.v >= 1")], ["_shared"])
@@ -7521,15 +7522,27 @@ def _narrow_cases(check):
         head_test=_blocks_suite(shared, [("_shared", [])]))
     code_h, got_h = _red(root_h, man_h, direct)
     block_h = got_h.get("redFirst") or {}
-    check("nb6 a new case in a helper two blocks call runs the whole command, and "
-          "the basis says it could not be placed in one block: exit=%r argv=%r %r"
+    check("nb6 a new case in a helper two blocks call runs those two blocks and "
+          "not the third, and the basis names them: exit=%r argv=%r %r"
           % (code_h, (got_h.get("run") or {}).get("argv"),
              block_h.get("basis") or got_h.get("note")),
-          code_h == M.E_PROVED and (got_h.get("run") or {}).get("argv") == direct
-          and "ran the whole command: case h1 sits in _shared, which no STAGES row "
-              "names, so it could not be placed in one block"
-          in block_h.get("basis", "")
-          and "ran blocks" not in block_h.get("basis", ""))
+          code_h == M.E_PROVED and (got_h.get("run") or {}).get("argv")
+          == direct + ["--stage", "aa", "--stage", "bb"]
+          and "ran blocks aa, bb of tests/test_mine.py" in block_h.get("basis", "")
+          and "ran the whole command" not in block_h.get("basis", ""))
+    unreached = _head_blocks()
+    root_u, man_u = _red_repo(
+        "stamp-narrow-unreached-",
+        _blocks_suite(unreached, [("_shared", [("h1", "mine.v == 2")])]),
+        head_test=_blocks_suite(unreached, [("_shared", [])]))
+    code_u, got_u = _red(root_u, man_u, direct)
+    block_u = got_u.get("redFirst") or {}
+    check("nb6u THE TWIN: a new case in a helper no block calls runs the whole "
+          "command, no block named (the clause is `nm19`'s): exit=%r argv=%r %r"
+          % (code_u, (got_u.get("run") or {}).get("argv"),
+             block_u.get("basis") or got_u.get("note")),
+          (got_u.get("run") or {}).get("argv") == direct
+          and "ran blocks" not in json.dumps(got_u))
 
     # A block the task adds: HEAD has no such label, which is not red there.
     wt_d = _head_blocks() + [("dd", "_d_cases", [("d1", "mine.v == 2")], [])]
@@ -7604,10 +7617,8 @@ def _narrow_cases(check):
           and owes_f.get("redFiles") == {"tests/test_mine.py": 2,
                                          "tests/test_other.py": 2})
 
-    # One suite's new case in a helper no block names: the whole sweep runs.
+    # One suite's new case in a helper no block calls: the whole sweep runs.
     shared_h = _head_blocks()
-    shared_h[0] = ("aa", "_a_cases", [("a1", "mine.v >= 1")], ["_shared"])
-    shared_h[1] = ("bb", "_b_cases", [("b1", "mine.v >= 1")], ["_shared"])
     pairs_h = [("tests/test_mine.py", head, _blocks_suite(wt_b)),
                ("tests/test_other.py", _blocks_suite(shared_h, [("_shared", [])]),
                 _blocks_suite(shared_h, [("_shared", [("h1", "mine.v == 2")])]))]
@@ -7615,12 +7626,12 @@ def _narrow_cases(check):
     code_w, got_w = _red(root_w, man_w, both)
     block_w = got_w.get("redFirst") or {}
     check("nb12 two suites of which the second's new case sits in a helper no block "
-          "names run the whole sweep, and the basis names the second: exit=%r "
+          "calls run the whole sweep, and the basis names the second: exit=%r "
           "argv=%r %r" % (code_w, (got_w.get("run") or {}).get("argv"),
                           block_w.get("basis") or got_w.get("note")),
           code_w == M.E_PROVED and (got_w.get("run") or {}).get("argv") == both
           and "ran the whole command: case h1 sits in _shared, which no STAGES row "
-              "names, so it could not be placed in one block (in "
+              "reaches, so it could not be placed in a block (in "
               "tests/test_other.py)" in block_w.get("basis", "")
           and "ran blocks" not in block_w.get("basis", ""))
 
@@ -7686,18 +7697,30 @@ def _narrow_unit_cases(check):
           not got["narrowed"] and "not one of the task's declared test files"
           in got["clause"])
     shared_x = _head_blocks()
-    shared_x[0] = ("aa", "_a_cases", [("a1", "mine.v >= 1")], ["_shared"])
     got = M.narrow_command(
         direct, {"tests/a.py": head,
                  "tests/x.py": _blocks_suite(shared_x, [("_shared", [])])},
         {"tests/a.py": wt, "tests/x.py": _blocks_suite(
             shared_x, [("_shared", [("h1", "True")])])})
     check("nm19 a declared suite the command does not name whose new case sits "
-          "in a helper no block names runs the whole command, and the clause "
+          "in a helper no block calls runs the whole command, and the clause "
           "names that suite and the problem: %r" % (got,),
           not got["narrowed"] and got["cmd"] == direct
-          and "case h1 sits in _shared" in got["clause"]
+          and "case h1 sits in _shared, which no STAGES row reaches"
+          in got["clause"]
           and "(in tests/x.py)" in got["clause"])
+    reached_x = _head_blocks()
+    reached_x[0] = ("aa", "_a_cases", [("a1", "mine.v >= 1")], ["_shared"])
+    got = M.narrow_command(
+        direct, {"tests/a.py": head,
+                 "tests/x.py": _blocks_suite(reached_x, [("_shared", [])])},
+        {"tests/a.py": wt, "tests/x.py": _blocks_suite(
+            reached_x, [("_shared", [("h1", "True")])])})
+    check("nm19r THE TWIN: the same new case in a helper one block calls is "
+          "placed in that block, and the declared suite runs it alone: %r"
+          % (got,),
+          got["narrowed"] and [r["blocks"] for r in got["runs"]]
+          == [["cc"], ["aa"]] and "ran blocks aa of tests/x.py" in got["clause"])
     got = M.narrow_command(direct, {"tests/a.py": head}, {"tests/a.py": head})
     check("nm3 no new case runs the whole command and says none was read: %r" % (got,),
           not got["narrowed"] and "add no check(...) case" in got["clause"])
@@ -7756,13 +7779,11 @@ def _narrow_unit_cases(check):
           got["narrowed"] and M.suite_argvs(got["cmd"]) == [direct + ["--stage", "cc"]]
           and "not run, holding no new case: tests/b.py, tests/c.py" in got["clause"])
     shared = _head_blocks()
-    shared[0] = ("aa", "_a_cases", [("a1", "mine.v >= 1")], ["_shared"])
-    shared[1] = ("bb", "_b_cases", [("b1", "mine.v >= 1")], ["_shared"])
     got = M.narrow_command(
         sweep_ab, {"tests/a.py": head, "tests/b.py": _blocks_suite(shared, [("_shared", [])])},
         {"tests/a.py": wt, "tests/b.py": _blocks_suite(
             shared, [("_shared", [("h1", "True")])])})
-    check("nm12 a new case in a helper no block names, in the second of two "
+    check("nm12 a new case in a helper no block calls, in the second of two "
           "suites, runs the whole command and the basis names that suite: %r"
           % (got,),
           not got["narrowed"] and got["cmd"] == sweep_ab

@@ -1106,36 +1106,6 @@ def _label_arg(call):
     return next((kw.value for kw in call.keywords if kw.arg == "label"), None)
 
 
-def _bound_locally(defn):
-    """Every name `defn` binds itself - its parameters, those of a function
-    nested in it, and every name it assigns - which shadows a top-level def
-    of the same name inside it."""
-    names = set()
-    for node in ast.walk(defn):
-        if isinstance(node, (ast.FunctionDef, ast.Lambda)):
-            spec = node.args
-            names.update(a.arg for a in spec.args + spec.kwonlyargs
-                         + getattr(spec, "posonlyargs", []))
-            names.update(a.arg for a in (spec.vararg, spec.kwarg) if a)
-        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
-            names.add(node.id)
-    return names
-
-
-def _handed_names(defn):
-    """The names `defn` calls, or hands to a call as an argument - the two
-    ways a case function reaches another. A name only read as data (put in a
-    list, compared) runs nothing."""
-    out = set()
-    for node in ast.walk(defn):
-        if not isinstance(node, ast.Call):
-            continue
-        out.update(n.id for n in [node.func] + node.args
-                   + [kw.value for kw in node.keywords]
-                   if isinstance(n, ast.Name))
-    return out
-
-
 def block_written_ids(src, stages):
     """`{case id: {line: (top-level function, set of block labels)}}` - every
     `check()` call in `src` whose label spells its id in the source
@@ -1143,13 +1113,17 @@ def block_written_ids(src, stages):
     the top-level function holding that line and the labels of the `STAGES`
     rows that reach it: a row reaches its function and every top-level
     function a reached one calls or hands to a call, unless the name is one
-    that function binds itself (`_bound_locally`)."""
+    that function binds itself (`_suite_command.handed_names`,
+    `_suite_command.bound_locally`, the reading `_suite_command.stage_reach`
+    takes too)."""
+    import _suite_command
     tree = ast.parse(src)
     defs = dict((node.name, node) for node in tree.body
                 if isinstance(node, ast.FunctionDef))
 
     def named(name):
-        return (_handed_names(defs[name]) & set(defs)) - _bound_locally(defs[name])
+        return ((_suite_command.handed_names(defs[name]) & set(defs))
+                - _suite_command.bound_locally(defs[name]))
 
     def written(name):
         return [(node.lineno, _written_id(_label_arg(node)))
@@ -1213,11 +1187,38 @@ def cross_block_ids(src, stages):
     return faults
 
 
+def unplaced_cases(src, stages):
+    """Extra FAILING cases, one per top-level function of `src` holding a
+    `check(...)` call that no `STAGES` row reaches, and one for such calls at
+    module level; empty when every case sits in a block.
+
+    WHY A CASE OUTSIDE EVERY BLOCK IS A FAULT EVEN WHEN IT NEVER RUNS. A red-first
+    proof runs only the blocks holding the cases it proves
+    (`_suite_command.narrow_command`), placing each case by the same reading
+    (`_suite_command.stage_reach`); a case no block reaches cannot be placed,
+    so the proof runs the whole suite - in a suite this size, past its deadline.
+    And a function nothing reaches is cases a full run never runs while it
+    still reads green."""
+    import _suite_command
+    unplaced = _suite_command.unplaced_check_calls(src, stages)
+    if not unplaced:
+        return []
+    by_fn = {}
+    for fn, literal in unplaced:
+        by_fn.setdefault(fn, []).append(_suite_command._case_id(literal))
+    return [("CASES IN NO BLOCK - %s holds check(...) case(s) %s that no "
+             "`STAGES` row reaches, so no block runs them and a red-first proof "
+             "of one runs the whole suite; call it from a block, or give it a "
+             "row" % ("the module's top level" if fn is None else fn,
+                      ", ".join(sorted(set(ids)))), False, "")
+            for fn, ids in sorted(by_fn.items(), key=lambda kv: kv[0] or "")]
+
+
 def stage_faults(src, stages):
     """Extra FAILING cases for a `STAGES` table that does not run every block of
-    `src` exactly once, and for a case id two blocks write (`cross_block_ids`);
-    empty when neither - so a clean suite's case list is the one it had before
-    it was staged."""
+    `src` exactly once, for a case no block reaches (`unplaced_cases`), and for
+    a case id two blocks write (`cross_block_ids`); empty when none - so a
+    clean suite's case list is the one it had before it was staged."""
     got = stage_reach(src, stages)
     faults = []
     if got["orphans"]:
@@ -1228,7 +1229,7 @@ def stage_faults(src, stages):
         faults.append(("STAGED BLOCKS RUN TWICE - %r is both a `STAGES` row and "
                        "called by a block that is one" % (got["doubled"],),
                        False, ""))
-    return faults + cross_block_ids(src, stages)
+    return faults + unplaced_cases(src, stages) + cross_block_ids(src, stages)
 
 
 def collect_stages(stages, namespace, only, path):
@@ -2801,7 +2802,7 @@ def _stage_runner_cases(check):
                 "    check('k9 in another helper nothing calls', True)\n\n\n"
                 "def _handed(check):\n"
                 "    check('k10 handed to a call', True)\n")
-    more = stage_faults(more_src, (("a", "_a_cases"), ("b", "_b_cases")))
+    more = cross_block_ids(more_src, (("a", "_a_cases"), ("b", "_b_cases")))
     check("sr3d a written id is read through `.format` on a literal and through "
           "the `label=` keyword; two lines of one helper are one site, so an "
           "`if`/`else` both blocks reach is no duplicate; a name a block binds "
@@ -2812,6 +2813,18 @@ def _stage_runner_cases(check):
               "DUPLICATE CASE ID `k6` ACROSS BLOCKS",
               "DUPLICATE CASE ID `k7` ACROSS BLOCKS"]
           and all(ok is False for _lab, ok, _d in more))
+    unplaced = stage_faults(more_src, (("a", "_a_cases"), ("b", "_b_cases")))
+    placed = unplaced_cases(ids_src, (("a", "_a_cases"), ("b", "_b_cases")))
+    check("sr3e a function holding a case that no row reaches is one failing "
+          "case of the full run naming it - the helper a block only binds as "
+          "its own parameter and the one it only puts in a list - while the "
+          "helpers a block calls or hands to a call are placed, and a suite "
+          "whose every case is reached adds none: %r %r" % (unplaced, placed),
+          sorted(lab.split(" holds ")[0] for lab, _ok, _d in unplaced
+                 if lab.startswith("CASES IN NO BLOCK"))
+          == ["CASES IN NO BLOCK - _k9_helper", "CASES IN NO BLOCK - _unused"]
+          and all(ok is False for _lab, ok, _d in unplaced)
+          and placed == [])
 
     work = fixture_root("harness-staged-")
     good = os.path.join(work, "good_suite.py")
