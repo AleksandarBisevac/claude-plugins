@@ -356,11 +356,9 @@ names; `phase-<phaseId>` also works — **take the narrowest one that covers you
   `resume` on that phase. Two DIFFERENT phases take two different locks → they run in **parallel**
   (separate worktrees), each writing only its own shard. A run that must also allocate an id or
   touch the index takes the index lock too, briefly (nested), then releases it.
-- **`base-drive-<phaseId>`** — taken by `drive-phase.py` itself inside the phase lock, for one
-  drive process at a time. The phase lock is your session's lease, so a parallel `next` of your
-  own session (a loop, a prompt hook, `auto`) re-enters it; this claim is that process's alone,
-  so the second process waits, then stops naming the first's pid with nothing changed. Run
-  `next` again once the first has returned; never take this claim by hand.
+- **`base-drive-<phaseId>`** — `drive-phase.py`'s own claim, one drive process at a time, taken
+  inside the phase lock (which a second `next` of your session re-enters). The second process
+  waits, then stops naming the first's pid; rerun `next` after. Never take it by hand.
 
 **Exit codes are the protocol:**
 
@@ -368,7 +366,7 @@ names; `phase-<phaseId>` also works — **take the narrowest one that covers you
 |---|---|---|
 | **0** | acquired | proceed |
 | **5** | **already yours** | this run already holds it, so proceed — and **do not release it**: the claim belongs to the hold that took it, and releasing here drops the lock out from under the step still using it. A shell reads this as 0, because "you already have it" is not a failure to take it. |
-| **3** | held by a **live** run | It can be a **parallel call of your own session**: a claim a process takes for its own write is waited for by every other process, session or not. **STOP.** Print the script's output verbatim and end the command. Do not take it over. The script has already waited for it — a window sized for a lock taken for one structural write, while a phase lock is held for a whole run, so waiting longer buys the same refusal later. `--wait 0` reads the refusal at once. |
+| **3** | held by a **live** run | It can be a **parallel call of your own session**: a claim a process takes for its own write is waited for by every other process, session or not. **STOP.** Print the script's output verbatim and end the command. Do not take it over. The script has already waited for it, so waiting longer changes nothing. `--wait 0` reads the refusal at once. |
 | **4** | holder is **not alive** | Print the output, ask the human (AskUserQuestion) to confirm, then rerun with `--takeover`. |
 | **1** | not a git repo / cannot write | Stop and report. With no git repo there is no lock scheme at all, so there is nothing to fall back to and nothing to coordinate against: say so rather than writing as though a lock had been taken. |
 
@@ -379,9 +377,8 @@ or wait. (An abandoned lock does not deny: nobody is writing against you. You ar
 takeover is still the right move.)
 
 The script decides live-vs-abandoned by probing the holder's **pid on this host**, not by age.
-The old "older than 60 minutes is a crashed run" rule was wrong in both directions — it called a
-healthy 90-minute phase run crashed (and a phase run pauses on human confirmation more than once),
-and it made you wait fifty minutes on a run that died after ten. Age is still the fallback when
+A lock's age says nothing about whether its run is alive — a healthy phase run waits on
+human confirmation. Age is still the fallback when
 liveness is unknowable: no pid recorded, or a lock from another host. **Never second-guess an
 exit 3 by looking at `startedAt` yourself** — that is the rule the script exists to replace.
 
