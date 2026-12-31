@@ -48,11 +48,13 @@
         "severity": "high",
         "file": "tests/test_drive_phase.py, plugins/audit/scripts/manifest/audit-task.py, tests/test_audit_task.py, plugins/audit/commands/task.md, plugins/audit/reference/verbs-in-full.md, plugins/audit/schema/audit-plan.schema.json, COMPATIBILITY.md, tests/test__refs.py, tools/prove-gates.py, tests/test__manifest_phases.py, plugins/audit/scripts/manifest/_branch.py, tests/test__config_rules.py, plugins/audit/scripts/manifest/_filed_returns.py, plugins/audit/scripts/status/audit-lookup.py, tests/test__filed_returns.py, tests/test_audit_lookup.py, tools/sweep-selftests.py, tests/test__output.py, tests/test__branch.py",
         "issue": "tests/test_drive_phase.py is red at ef0909a; the task gate of P232.21, P232.25, P232.29-ehn deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test_drive_phase.py names a path at a line; the run reported failing tests/test_drive_phase.py, cases tests/test_drive_phase.py: FAIL the case P125-R156 asks for, locking the behaviour at HEA...; tests/test_drive_phase.py: FAIL ce2 a `tests.add` file absent at the close refuses it by ...; tests/test_drive_phase.py: FAIL ce3 ALLOW: a real change with its `tests.add` file presen...",
-        "resolution": "make tests/test_drive_phase.py pass at the phase head; the cause is in what P232.21, P232.25, P232.29-ehn changed",
-        "fixTask": "P232.31-ehn"
+        "resolution": "fixed in P232.31-ehn (95d9bcb7333f): make tests/test_drive_phase.py pass at the phase head; the cause is in what P232.21, P232.25, P232.29-ehn changed",
+        "fixTask": "P232.31-ehn",
+        "commit": "95d9bcb7333f",
+        "status": "fixed"
       }
     ],
-    "outcome": "[findings: 3 - 3 high, 0 med, 0 low; 1 with a recorded fix commit]"
+    "outcome": "[findings: 3 - 3 high, 0 med, 0 low; 2 with a recorded fix commit]"
   },
   "summary": null,
   "tasks": [
@@ -882,7 +884,7 @@
     {
       "id": "P232.3",
       "title": "One drive process per phase at a time: a second `next` of the same session waits, then stops naming the first",
-      "status": "pending",
+      "status": "in_progress",
       "description": "TODAY: drive-phase.py `drive` (~22728) takes the phase lock through `take_lock` (~19329) -> `audit-lock acquire`, a handed-off claim the lock library lets the same session re-enter (`_locks.held_by_us` ~868-874; audit-lock.py `shell_code` maps E_OURS to 0), so two `next` processes of one session (next + auto, a prompt hook, two loops) both run `drive_locked`. Proved in a scratch copy: two concurrent acquires of one session's phase lock both exit 0. The session-scoped phase lock is a LEASE and must stay so (the take-then-run-the-verbs flow; lk1/lk2). FIX: a mutex inside the lease - `drive_exclusive(ctx)`: an in-process `_locks.acquire` of a claim named for the phase's drive (e.g. `drive-<phase>`, a name the library accepts, outside the base- and launch- prefixes), NOT handed off, so its token is this process's and every other process of the session is serialised (the library's own rule for such claims), with `_locks.default_wait`; taken right after `take_lock` in `drive` and in the `restore` verb (~26059), released in a `finally` on every way out (a killed process leaves a claim whose pid is gone, which the library reclaims). Refused after the wait -> a stop whose words name the other process and say nothing was changed. Guard, so fail loud: a lock directory the library cannot write is a stop, never a pass; add the row to SECURITY.md's fail-mode table. DEPENDANTS you answer for: `lock_held`/`release_lock`/`lock_to_give_back` (unchanged - the mutex is not the phase lock); every verb the drive runs in a child process (they take `phase-<id>`, not the mutex name - confirm no child asks the mutex); `sweep_base_trees`, which runs under the lock; tools/gate-parity.py's SECURITY.md table check (the new row must match what it reads); reference/orchestrator.md's lock table (row for a live parallel call of your own session) and PLUGIN-BUILD-GUIDE.md's lock section; tests lk1/lk2 stay green (sequential re-entry). BASE: main after P228 has landed; the field-report and stale-fix tasks named in blockedBy land first, so re-read every line number at your base - they are numbers at the P228 head. Phase and task ids in this brief are for you: do not write them into code, comments, docs or the changelog fragment - state the constraint. No register ids anywhere. ALSO (added by review): drive subcommands that write drive state (`restore`, `deferred-run`, `base-run`, `review-beside`, `prove-beside`, and the `ci-wait` P233.11 adds) take `drive_exclusive` around their writes; a wait that polls holds nothing while it polls. Name which do in the docstring. STOP-KIND RULE (P231.1 is at your base): every `_stopped` call you add or change passes a kind from `_decide.STOP_KINDS` as its second argument (`environment`, `outside-edit`, `verb-refusal`, `answer-outcome`, `terminal`, `defect`, `relayed`, and the transitional `owed-decision`, which only the frozen owed-site table admits), and a stop that returns its text without `_stopped` goes through `_stop_text(ctx, kind, text)`; a stop whose condition would hold again on the next `next` is not a stop but a decision with an answer that changes an input to its condition. The stop-kind lint in tests/test_drive_phase.py refuses anything else. TASKS NAMED ABOVE (each id is a task of this plan - write no id into code, comments or docs): P233.11 = A CI run in flight is a wait the drive can poll, not a stop; P231.1 = Every drive stop declares its kind from one closed table, and a stop whose condition persists can only be added as a decision.\nWrite the changelog fragment changelog.d/<this task id>.fixed.md.",
       "files": [
         "plugins/audit/scripts/governance/drive-phase.py",
@@ -928,14 +930,14 @@
       "dependsOn": [
         "P230.14"
       ],
-      "attempts": 0,
+      "attempts": 1,
       "maxAttempts": 3,
       "commit": null,
       "outcome": {
         "technical": null,
         "descriptive": null
       },
-      "startedAt": null,
+      "startedAt": "2026-12-31T10:44:32Z",
       "completedAt": null,
       "verifiedBy": [],
       "notes": [
@@ -1057,7 +1059,18 @@
           "text": "declared to answer a reading: tools/measure-affected-miss.py reads tools/gate-parity.py - names its path and parses source in `_cases()`",
           "origin": "tool"
         }
-      ]
+      ],
+      "timing": {
+        "stages": [],
+        "firstStartedAt": "2026-12-31T10:44:32Z"
+      },
+      "reviewPerTask": "signals",
+      "startSnapshot": {
+        "attempt": 1,
+        "startedAt": "2026-12-31T10:44:32Z",
+        "dirtyPaths": 3,
+        "record": "7236eaaee917676201837e38f91a3f54"
+      }
     },
     {
       "id": "P232.4",
@@ -5398,7 +5411,7 @@
     {
       "id": "P232.31-ehn",
       "title": "fix P232-R3: tests/test_drive_phase.py is red at ef0909a; the task gate of P2...",
-      "status": "in_progress",
+      "status": "done",
       "description": "tests/test_drive_phase.py is red at ef0909a; the task gate of P232.21, P232.25, P232.29-ehn deferred it to the phase gate, so the task closed green without running it; the introducer could not be read: no failing line of tests/test_drive_phase.py names a path at a line; the run reported failing tests/test_drive_phase.py, cases tests/test_drive_phase.py: FAIL the case P125-R156 asks for, locking the behaviour at HEA...; tests/test_drive_phase.py: FAIL ce2 a `tests.add` file absent at the close refuses it by ...; tests/test_drive_phase.py: FAIL ce3 ALLOW: a real change with its `tests.add` file presen...\n\nAcceptance:\n(1) make tests/test_drive_phase.py pass at the phase head; the cause is in what P232.21, P232.25, P232.29-ehn changed",
       "files": [
         "tests/test_drive_phase.py",
@@ -5444,14 +5457,16 @@
       "dependsOn": [],
       "attempts": 1,
       "maxAttempts": 3,
-      "commit": null,
+      "commit": "95d9bcb7333f",
       "outcome": {
-        "technical": null,
-        "descriptive": null
+        "technical": "Filed by the drive at the writer's green gate: the diff touches changelog.d/P232.31-ehn.fixed.md, plugins/audit/scripts/manifest/_filed_returns.py, tests/test__branch.py, tests/test__filed_returns.py, tests/test_audit_task.py; red-first not-attempted. The session's last message is kept in writerClaim as the writer's claim, not a verdict: the recorded gate and the reviewer grade the work.",
+        "descriptive": "P232.31-ehn written by a headless writer session and filed by the drive"
       },
       "startedAt": "2026-12-31T09:59:39Z",
-      "completedAt": null,
-      "verifiedBy": [],
+      "completedAt": "2026-12-31T10:30:51Z",
+      "verifiedBy": [
+        "tests/test__branch.py: the case P232-R3 asks for, locking the behaviour at HEAD"
+      ],
       "notes": [
         {
           "at": "2026-12-31T09:56:10Z",
@@ -5674,17 +5689,17 @@
             "ms": 27639,
             "round": 1,
             "startedAt": "2026-12-31T10:29:42Z"
+          },
+          {
+            "basis": "commit-task-work.py's own 1 run(s), timed by the drive and added up, commit 95d9bcb7333f",
+            "kind": "commit",
+            "ms": 4572,
+            "startedAt": "2026-12-31T10:30:41Z"
           }
         ],
         "firstStartedAt": "2026-12-31T09:59:39Z"
       },
       "reviewPerTask": "signals",
-      "startSnapshot": {
-        "attempt": 1,
-        "startedAt": "2026-12-31T09:59:39Z",
-        "dirtyPaths": 3,
-        "record": "2cf291d64e169ac880cd621d0e3d14b8"
-      },
       "sessions": [
         {
           "role": "writer",
@@ -6159,13 +6174,25 @@
             "returnDigest": "sha256:f2738b9847b0c451e7f183f029064053c6528bb797dc2e9ddc7d31097878a79b"
           }
         }
+      },
+      "intentCheck": {
+        "answer": "matches",
+        "commit": "95d9bcb7333f",
+        "at": "2026-12-31T10:30:51Z",
+        "return": "P232.31-ehn `reviewerRecord` (start 2026-12-31T09:59:39Z)"
+      },
+      "redFirst": {
+        "at": "2026-12-31T10:19:47Z",
+        "basis": "tests.mode regression: only a tdd task owes a red-first proof",
+        "head": "ef0909a19375fea5bf9dd8f771614986c78281d8",
+        "status": "not-attempted"
       }
     }
   ],
   "request": "4.1 plan, quality-gates-internal plans/2026-12-17-4-1/PLAN.md - the mechanism audit of 2026-12-26, its wave9 studies integrated in wave9/INTEGRATION.md",
   "openChoices": [],
   "drive": {
-    "waves": 1,
+    "waves": 2,
     "stop": {
       "at": "2026-12-31T09:55:23Z",
       "decision": "deferred-red",
@@ -6183,207 +6210,23 @@
       "at": "2026-12-31T09:55:28Z"
     },
     "deferredRun": {
-      "red": {
-        "head": "ef0909a19375fea5bf9dd8f771614986c78281d8",
-        "records": {
-          "P232.21": "2026-12-31T08:09:29Z.f6ec47",
-          "P232.25": "2026-12-31T06:37:07Z.c7d9d3",
-          "P232.29-ehn": "2026-12-31T09:07:03Z.accb2c"
-        },
-        "failing": {
-          "tests/test_drive_phase.py": [
-            "P232.21",
-            "P232.25",
-            "P232.29-ehn"
-          ]
-        },
-        "tails": {
-          "tests/test_drive_phase.py": "d dispatches nothing: ((1, 'CI not dispatched: the preflight (audit-status.py --gate --ci-job --fail-on invalid,open-high-bugs) failed with exit 1:\\n[audit-status] GATE FAIL: open-high-bugs (BUG-9)\\nFix what the preflight names and run `next` again; the dispatch is not made while it fails.'), [], [['audit-plan.json', '--gate', '--ci-job', '--fail-on', 'invalid,open-high-bugs']])\nPASS cds6 a passing ci.preflight lets the dispatch go out: (None, ['bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'])\n\nSELFTEST FAILED: 2011/2014 cases passed\n\nFAIL  tests/test_drive_phase.py: exited 1\n0/1 files ok, 0 cases\n"
-        },
-        "failed": {
-          "tests/test_drive_phase.py": [
-            "tests/test_drive_phase.py"
-          ]
-        },
-        "cases": {
-          "tests/test_drive_phase.py": [
-            "tests/test_drive_phase.py: FAIL the case P125-R156 asks for, locking the behaviour at HEA...",
-            "tests/test_drive_phase.py: FAIL ce2 a `tests.add` file absent at the close refuses it by ...",
-            "tests/test_drive_phase.py: FAIL ce3 ALLOW: a real change with its `tests.add` file presen..."
-          ]
-        },
-        "together": [],
-        "at": "2026-12-31T09:55:16Z",
-        "held": [
-          ".claude/hooks/arm-release-bypass.py",
-          ".claude/hooks/guard-release.py",
-          "tests/_harness.py",
-          "tests/test__affected_tests.py",
-          "tests/test__areas.py",
-          "tests/test__claude_home.py",
-          "tests/test__clause_coverage.py",
-          "tests/test__config.py",
-          "tests/test__config_rules.py",
-          "tests/test__decide.py",
-          "tests/test__demo_cast.py",
-          "tests/test__deps.py",
-          "tests/test__doctor_completions.py",
-          "tests/test__doctor_hygiene.py",
-          "tests/test__doctor_policy.py",
-          "tests/test__doctor_report.py",
-          "tests/test__doctor_setup.py",
-          "tests/test__doctor_trail.py",
-          "tests/test__evidence_io.py",
-          "tests/test__evidence_view.py",
-          "tests/test__filed_returns.py",
-          "tests/test__gate_derive.py",
-          "tests/test__gate_feed.py",
-          "tests/test__held_reading.py",
-          "tests/test__help.py",
-          "tests/test__help_lints.py",
-          "tests/test__impact.py",
-          "tests/test__invariants.py",
-          "tests/test__journal_io.py",
-          "tests/test__live_copy.py",
-          "tests/test__loader.py",
-          "tests/test__locks.py",
-          "tests/test__manifest_ado.py",
-          "tests/test__manifest_crossrefs.py",
-          "tests/test__manifest_io.py",
-          "tests/test__manifest_merge.py",
-          "tests/test__manifest_phases.py",
-          "tests/test__manifest_rules.py",
-          "tests/test__manifest_typos.py",
-          "tests/test__manifest_vocab.py",
-          "tests/test__merge_bytes.py",
-          "tests/test__merge_install.py",
-          "tests/test__output.py",
-          "tests/test__output_lints.py",
-          "tests/test__panel_composition.py",
-          "tests/test__panel_page.py",
-          "tests/test__panel_paths.py",
-          "tests/test__panel_policy.py",
-          "tests/test__panel_runstate.py",
-          "tests/test__panel_settings.py",
-          "tests/test__panel_state.py",
-          "tests/test__panel_usage.py",
-          "tests/test__panel_viewer.py",
-          "tests/test__panel_write.py",
-          "tests/test__proc_group.py",
-          "tests/test__proposals.py",
-          "tests/test__refs.py",
-          "tests/test__report_html.py",
-          "tests/test__report_md.py",
-          "tests/test__report_page.py",
-          "tests/test__report_usage.py",
-          "tests/test__runner_collects.py",
-          "tests/test__scoped_commit.py",
-          "tests/test__status_facts.py",
-          "tests/test__suite_command.py",
-          "tests/test__task_outputs.py",
-          "tests/test__trail_audit.py",
-          "tests/test__usage_core.py",
-          "tests/test__usage_detail.py",
-          "tests/test__usage_load.py",
-          "tests/test__usage_markdown.py",
-          "tests/test__usage_overview.py",
-          "tests/test__usage_viz.py",
-          "tests/test__verdict_binding.py",
-          "tests/test__warning_groups.py",
-          "tests/test__worktrees.py",
-          "tests/test_audit_doctor.py",
-          "tests/test_audit_journal.py",
-          "tests/test_audit_lookup.py",
-          "tests/test_audit_status.py",
-          "tests/test_audit_task.py",
-          "tests/test_audit_usage.py",
-          "tests/test_bench_report.py",
-          "tests/test_build_shop.py",
-          "tests/test_close_phase.py",
-          "tests/test_commit_task_work.py",
-          "tests/test_derive_phase_gate.py",
-          "tests/test_detect_plan_skip.py",
-          "tests/test_drive_phase.py",
-          "tests/test_drive_without_model.py",
-          "tests/test_full_gate.py",
-          "tests/test_gen_demo_manifest.py",
-          "tests/test_gen_demo_usage.py",
-          "tests/test_guard_bash_writes.py",
-          "tests/test_integrate_task.py",
-          "tests/test_materialize_proposal.py",
-          "tests/test_merge_manifest.py",
-          "tests/test_migrate_json_encoding.py",
-          "tests/test_migrate_manifest.py",
-          "tests/test_panel_server.py",
-          "tests/test_plan_window.py",
-          "tests/test_propose_gates.py",
-          "tests/test_render_report.py",
-          "tests/test_repair_commits.py",
-          "tests/test_repair_tests_add.py",
-          "tests/test_require_plan.py",
-          "tests/test_resolve_ado_parent.py",
-          "tests/test_run_agent_session.py",
-          "tests/test_run_test_gate.py",
-          "tests/test_set_priority.py",
-          "tests/test_stamp_verification.py",
-          "tests/test_usage_ledger.py",
-          "tests/test_validate_config.py",
-          "tests/test_validate_manifest.py",
-          "tests/test_verify_invariants.py",
-          "tools/_suite.py",
-          "tools/affected.py",
-          "tools/capture-demo-gif.py",
-          "tools/check-committed-pii.py",
-          "tools/check-example-ledgers.py",
-          "tools/check-example-pins.py",
-          "tools/check-git-pipeline.py",
-          "tools/check-rendered-artifacts.py",
-          "tools/count-ui-pins.py",
-          "tools/gate-parity.py",
-          "tools/measure-affected-miss.py",
-          "tools/measure-context.py",
-          "tools/prove-gates.py",
-          "tools/reach-diff.py",
-          "tools/release.py",
-          "tools/stream-cost.py",
-          "tools/suite-reads.py",
-          "tools/sweep-selftests.py",
-          "tools/where.py"
-        ],
-        "introducers": {
-          "tests/test_drive_phase.py": {
-            "tasks": [],
-            "basis": {},
-            "named": [],
-            "files": [],
-            "why": "no failing line of tests/test_drive_phase.py names a path at a line",
-            "text": [],
-            "fallback": [
-              "plugins/audit/scripts/manifest/audit-task.py",
-              "tests/test_audit_task.py",
-              "plugins/audit/commands/task.md",
-              "plugins/audit/reference/verbs-in-full.md",
-              "plugins/audit/schema/audit-plan.schema.json",
-              "COMPATIBILITY.md",
-              "tests/test__refs.py",
-              "tools/prove-gates.py",
-              "tests/test__manifest_phases.py",
-              "plugins/audit/scripts/manifest/_branch.py",
-              "tests/test__config_rules.py",
-              "plugins/audit/scripts/manifest/_filed_returns.py",
-              "plugins/audit/scripts/status/audit-lookup.py",
-              "tests/test__filed_returns.py",
-              "tests/test_audit_lookup.py",
-              "tools/sweep-selftests.py",
-              "tests/test__output.py",
-              "tests/test__branch.py"
-            ]
-          }
-        },
-        "findings": [
-          "P232-R3"
-        ]
+      "checked": {
+        "P232.21": "2026-12-31T08:09:29Z.f6ec47",
+        "P232.25": "2026-12-31T06:37:07Z.c7d9d3",
+        "P232.29-ehn": "2026-12-31T09:07:03Z.accb2c",
+        "P232.31-ehn": "2026-12-31T10:28:50Z.715893"
       }
+    },
+    "wave": {
+      "id": "P232-w2",
+      "base": "95d9bcb7333f98fbf461ae1f88fe3620151a9d08",
+      "tasks": [
+        "P232.3",
+        "P232.27-ehn"
+      ],
+      "width": 5,
+      "widthBasis": "executor.waveWidth 5",
+      "held": []
     }
   },
   "reviewPerTask": "signals",
@@ -6465,6 +6308,14 @@
       "endedAt": "2026-12-31T09:55:32Z",
       "seconds": 6,
       "basis": "journal drive.stop ts -> drive.answer ts"
+    },
+    {
+      "kind": "deferred",
+      "startedAt": "2026-12-31T10:30:54Z",
+      "endedAt": "2026-12-31T10:43:57Z",
+      "seconds": 783,
+      "basis": "drive.deferredRun.launch.at -> the result's write",
+      "head": "95d9bcb7333f98fbf461ae1f88fe3620151a9d08"
     }
   ]
 }

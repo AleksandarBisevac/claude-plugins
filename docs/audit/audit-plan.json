@@ -12073,9 +12073,9 @@
       "P232.24",
       "P232.29-ehn",
       "P232.30-ehn",
+      "P232.31-ehn",
       "P232.26-ehn",
-      "P232.28-ehn",
-      "P232.31-ehn"
+      "P232.28-ehn"
     ],
     "tools/redfirst.sh": [
       "P55.13",
@@ -12234,9 +12234,9 @@
       "P232.25",
       "P232.29-ehn",
       "P232.30-ehn",
+      "P232.31-ehn",
       "P232.26-ehn",
-      "P232.27-ehn",
-      "P232.31-ehn"
+      "P232.27-ehn"
     ],
     "tools/ui-tests/evidence-badge.test.mjs": [
       "P32.7",
@@ -18386,8 +18386,8 @@
       "P232.24",
       "P232.29-ehn",
       "P232.30-ehn",
-      "P232.28-ehn",
-      "P232.31-ehn"
+      "P232.31-ehn",
+      "P232.28-ehn"
     ],
     "tests/test__report_html.py": [
       "P131.1",
