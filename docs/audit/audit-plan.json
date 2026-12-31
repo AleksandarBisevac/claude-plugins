@@ -4424,7 +4424,8 @@
       "P235.3",
       "P235.5",
       "P231.6",
-      "P239.3"
+      "P239.3",
+      "P232.28-ehn"
     ],
     "plugins/audit/commands/usage.md": [
       "P26.2",
@@ -7914,7 +7915,8 @@
       "P238.7",
       "P238.9",
       "P239.1",
-      "P239.3"
+      "P239.3",
+      "P232.28-ehn"
     ],
     "plugins/audit/scripts/manifest/merge-manifest.py": [
       "P60.2",
@@ -15582,7 +15584,8 @@
       "P238.7",
       "P237.2",
       "P237.21-lrc",
-      "P239.3"
+      "P239.3",
+      "P232.28-ehn"
     ],
     "docs/research/pipeline-cost-results.md": [
       "P118.19-v7t",
@@ -19060,7 +19063,8 @@
       "P238.9",
       "P237.3",
       "P239.1",
-      "P239.3"
+      "P239.3",
+      "P232.28-ehn"
     ],
     "tests/test_audit_usage.py": [
       "P131.1",

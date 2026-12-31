@@ -1748,8 +1748,10 @@ _OWED_CASE_WRITE_REMEDY = ("Pass --gate <a command that runs its case> (with "
 
 # What a STARTED task does about it: only the gate. `tests.mode` is what an
 # attempt was graded under, so `scope` refuses to move it once a task has
-# started (`_narrowings`), while `tests.gate` is `_FORWARD_ONLY`; a remedy naming
-# the mode would be a refusal's own directions into another refusal.
+# started (`_narrowings`), while `tests.gate` is `_FORWARD_ONLY`. The mode of a
+# started task is corrected by `amend --tests-mode` (with `--files` for a scope
+# that drops a path), which writes a successor rather than moving the mode in
+# place, so this remedy names only what `scope` itself takes.
 _OWED_CASE_STARTED_REMEDY = ("Pass --gate <a command that runs its case> (with "
                              "--replace when it leaves out an entry the gate "
                              "holds).")
@@ -2376,7 +2378,9 @@ def _rescope_refusal(tid, task, blockers):
             "`--gate` and `--gate-clear` are still taken too, whichever way they "
             "move, because a gate is what the NEXT run measures and no record "
             "was graded against it. For anything else, `amend %s` cancels the "
-            "task into a corrected successor and moves its dependants onto it."
+            "task into a corrected successor and moves its dependants onto it "
+            "- `amend --tests-mode` corrects the mode and `amend --files` a "
+            "scope that drops a path."
             % (head, "; ".join(blockers), tid))
 
 
@@ -5581,6 +5585,144 @@ def _amend_corrections(args):
     return _with_title(fields, args.rename)
 
 
+def _amend_scope_flags(args):
+    """The flags correcting the successor's `files` and `tests` this call
+    passed, in the usage block's order."""
+    return [flag for flag, given in (
+        ("--tests-mode", args.tests_mode is not None),
+        ("--tests-add", bool(args.tests_add)),
+        ("--files", args.files is not None),
+        ("--gate", bool(args.gate)),
+        ("--gate-clear", bool(args.gate_clear))) if given]
+
+
+def _amend_declaration(args, node, phase, assembled, project, mpath):
+    """`(fields, refusal)` - the `files` and `tests` the successor takes from
+    amend's scope flags, each asked the refusal `add` gives the same value on
+    a new task; `fields` holds only what moved.
+
+    `--files` takes `scope`'s three spellings (a list replaces, `+a` adds,
+    `-a` removes), and the paths `tests.add` names are unioned back in, as on
+    every writer of the field. `--gate` writes the whole list and, like
+    `scope`, refuses to lose a held entry unless `--replace` says so."""
+    refusal = _gate_contradiction(args)
+    if refusal:
+        return {}, refusal
+    if args.replace and not args.gate:
+        return {}, ("[audit-task] --replace qualifies --gate on amend: it says "
+                    "the held entries a --gate list leaves out are dropped on "
+                    "purpose, and this call passes no --gate. Nothing written.")
+    held_files = list(node.get("files") or [])
+    files = held_files
+    if args.files is not None:
+        how, paths, refusal = _files_delta(args.files)
+        refusal = refusal or _files_refusal(paths, project)
+        if refusal:
+            return {}, refusal
+        files = (_union_paths(held_files, paths) if how == "add"
+                 else [f for f in held_files if f not in paths]
+                 if how == "remove" else paths)
+    prior = node.get("tests") if isinstance(node.get("tests"), dict) else None
+    tests = dict(prior or {})
+    if args.tests_add:
+        tests["add"] = list(args.tests_add)
+    files = _union_paths(files, _tests_add_paths(tests.get("add"))[0])
+    records = _record_rels(assembled, phase, mpath, project)
+    hit = [f for f in files if f not in held_files
+           and _invariants.is_record_path(f, records)]
+    if hit:
+        return {}, ("[audit-task] --files may not take %s: %s a record - the "
+                    "manifest index, a phase's manifest file, the journal "
+                    "directory or the evidence directory - and not a task's "
+                    "own work. Nothing written."
+                    % (", ".join(repr(h) for h in hit),
+                       "it is" if len(hit) == 1 else "they are"))
+    if args.tests_mode is not None:
+        tests["mode"] = args.tests_mode
+    if args.tests_mode is not None or args.tests_add:
+        tests["expectRedFirst"] = _expects_red_first(
+            tests.get("mode"), tests.get("add"), bool(node.get("fixes")))
+    if args.gate_clear or args.gate:
+        held = _held_gate(node)
+        dropped = [g for g in held if g not in (args.gate or [])]
+        if args.gate and dropped and not args.replace:
+            return {}, ("[audit-task] --gate writes the successor's whole "
+                        "tests.gate, and this list leaves out %s that %s holds. "
+                        "Pass the same --gate list with --replace to drop it "
+                        "on purpose. Nothing written."
+                        % (json.dumps(dropped), node.get("id")))
+        refusal = (_gate_write_refusal(args.gate, assembled, project,
+                                       "tests.gate")
+                   or _gate_runs_refusal(args.gate, assembled, project,
+                                         "tests.gate"))
+        if refusal:
+            return {}, refusal
+        tests["gate"] = list(args.gate or [])
+        tests["gateBasis"] = "cleared" if args.gate_clear else "declared"
+    if tests and "mode" not in tests:
+        return {}, ("[audit-task] %s has no `tests` object, so --tests-add / "
+                    "--gate / --gate-clear cannot be applied on their own: "
+                    "pass --tests-mode tdd|regression|gate-only in the same "
+                    "call. Nothing written." % (node.get("id"),))
+    fields = {}
+    if files != held_files:
+        fields["files"] = files
+    if tests != (prior or {}):
+        fields["tests"] = tests
+    return fields, None
+
+
+def _declaration_rows(new_id, node, succ):
+    """One journal change per corrected `files`/`tests` field, with from/to."""
+    was = node.get("tests") if isinstance(node.get("tests"), dict) else {}
+    now = succ.get("tests") if isinstance(succ.get("tests"), dict) else {}
+    rows = [{"id": new_id, "field": "tests." + key, "from": was.get(key),
+             "to": now.get(key)}
+            for key in ("mode", "add", "gate") if was.get(key) != now.get(key)]
+    if list(node.get("files") or []) != list(succ.get("files") or []):
+        rows.append({"id": new_id, "field": "files",
+                     "from": node.get("files"), "to": succ.get("files")})
+    return rows
+
+
+def _dropped_work_refusal(project, git_root, node, dropped):
+    """The refusal for a `--files` that drops a path the task's own work
+    changed since its start, or None.
+
+    Asked BEFORE the start record is dropped, because that record is what
+    tells this attempt's change from one already in the tree when it began.
+    A task never started has no work to lose. When git cannot list the tree
+    the answer is unknown, and a drop is refused rather than taken blind."""
+    if not dropped or not node.get("startedAt"):
+        return None
+    lead = os.path.relpath(os.path.abspath(project), git_root)
+    to_git = dict((f, _vocab._strip_line_suffix(f) if lead == "."
+                   else os.path.normpath(os.path.join(
+                       lead, _vocab._strip_line_suffix(f))).replace(os.sep, "/"))
+                  for f in dropped)
+    dirty, why = _scoped_commit.status_paths(git_root)
+    if dirty is None:
+        return ("[audit-task] --files drops %s from %s, and git would not list "
+                "the tree to say whether its work changed %s (%s). Nothing "
+                "written." % (", ".join(dropped), node.get("id"),
+                              "it" if len(dropped) == 1 else "them", why))
+    marker, _why = _scoped_commit.start_snapshot(node)
+    held = [to_git[f] for f in dropped if to_git[f] in dirty]
+    during = set(_scoped_commit.attribute(
+        git_root, held, marker, node.get("startedAt"))["during"]) if held else ()
+    changed = [f for f in dropped if to_git[f] in during]
+    if not changed:
+        return None
+    return ("[audit-task] --files drops %s from %s, and %s uncommitted work "
+            "changed %s since it started - the successor would not declare work "
+            "the task holds. Keep %s declared, or revert that change first "
+            "(git checkout -- %s) and amend again. Nothing written."
+            % (", ".join(changed), node.get("id"), node.get("id"),
+               "it" if len(changed) == 1 else "them",
+               "it" if len(changed) == 1 else "them",
+               " ".join(to_git[f] for f in changed)))
+
+
 def _with_title(fields, rename):
     """`fields` plus the title `rename` asks for, when it asks for one.
 
@@ -5595,26 +5737,60 @@ def _with_title(fields, rename):
 NOTE_FROM_FIELD = "from"
 
 
-def _carried_operator_notes(task):
-    """The notes an operator wrote on `task`, as the successor holds them.
+# The dated notes that are part of a task's declaration rather than of its
+# runs: a reader a `files` entry answers, a reader waived, a file the task
+# deletes or renames. `start` reads each of them off the task it promotes.
+_DECLARATION_NOTE_KEYS = ("reader", "waives", "removes")
 
-    Each keeps its `at`, its text and its `origin`, and names the task it was
-    written on under `from` - the first one it was written on, when it was
-    already carried once. Only a note stamped `NOTE_ORIGIN_OPERATOR` is
-    carried: the drive's own notes are a record of runs the successor did not
-    have, and a note with no origin is of unknown authorship, which is never
-    taken for an operator's."""
+
+def _declaration_note_paths(note):
+    """The paths a declaration note records, `[]` for any other note."""
+    return [note[key] for key in _DECLARATION_NOTE_KEYS
+            if isinstance(note.get(key), str)]
+
+
+def _carried_notes(task, keep):
+    """The notes of `task` that `keep(note)` accepts, as a successor holds
+    them: each keeps its `at`, its text and its `origin`, and names the task it
+    was written on under `from` - the first one, when it was carried before."""
     notes = task.get("notes")
     return [dict(copy.deepcopy(note),
                  **{NOTE_FROM_FIELD: note.get(NOTE_FROM_FIELD) or task.get("id")})
             for note in (notes if isinstance(notes, list) else [])
-            if isinstance(note, dict)
-            and note.get(_fr.NOTE_ORIGIN_FIELD) == _fr.NOTE_ORIGIN_OPERATOR]
+            if isinstance(note, dict) and keep(note)]
+
+
+def _is_operator_note(note):
+    """Whether `note` is stamped `NOTE_ORIGIN_OPERATOR`. A note with no origin
+    is of unknown authorship, which is never taken for an operator's; the
+    drive's own notes are a record of runs a successor did not have."""
+    return note.get(_fr.NOTE_ORIGIN_FIELD) == _fr.NOTE_ORIGIN_OPERATOR
+
+
+def _keeps_declaration_note(dropped):
+    """`keep(note)` - whether a successor keeps a declaration note, given the
+    `dropped` paths its predecessor declared and it does not.
+
+    A note recording a dropped path answered a reading of a file the
+    successor no longer touches. A waiver's reader is usually declared by
+    neither, so it stays."""
+    def keep(note):
+        paths = set(_vocab._strip_line_suffix(p)
+                    for p in _declaration_note_paths(note))
+        return bool(paths) and not paths & dropped
+    return keep
 
 
 def _carry_operator_notes(succ, task):
-    """Give `succ` the operator's notes of `task`, when there are any."""
-    carried = _carried_operator_notes(task)
+    """Give `succ` the operator's notes of `task` and the declaration notes for
+    the paths `succ` still declares, in the order `task` holds them. An
+    operator's note recording a dropped path is left behind with the rest."""
+    declared = _keeps_declaration_note(
+        set(_vocab._strip_line_suffix(f) for f in task.get("files") or [])
+        - set(_vocab._strip_line_suffix(f) for f in succ.get("files") or []))
+    carried = _carried_notes(
+        task, lambda note: declared(note) if _declaration_note_paths(note)
+        else _is_operator_note(note))
     if carried:
         succ["notes"] = carried
 
@@ -5625,8 +5801,10 @@ def _successor_of(task, new_id, fields, reason, now):
     notes."""
     succ = dict((k, v) for k, v in copy.deepcopy(task).items()
                 if k not in _AMEND_RUN_KEYS)
-    _carry_operator_notes(succ, task)
     succ.update(copy.deepcopy(fields))
+    # After the corrections, so a note is kept against the files the successor
+    # ends with.
+    _carry_operator_notes(succ, task)
     succ.update({"id": new_id, "status": "pending", "attempts": 0,
                  "commit": None, "startedAt": None, "completedAt": None,
                  "outcome": {"technical": None, "descriptive": None},
@@ -5684,9 +5862,10 @@ def cmd_amend(args, out):
             "and a cancel records why")
         return E_USAGE
     fields = _amend_corrections(args)
-    if not fields:
+    if not fields and not _amend_scope_flags(args):
         out("[audit-task] amend needs at least one correction: --description, "
-            "--risk, --depends-on, --blocked-by or --rename -- with none, the "
+            "--risk, --depends-on, --blocked-by, --rename, --tests-mode, "
+            "--tests-add, --files, --gate or --gate-clear -- with none, the "
             "successor would be the same task under a new id")
         return E_USAGE
     return _under_lock(args, project, out,
@@ -5726,7 +5905,42 @@ def _locked_amend(args, project, config, mpath, tid, reason, fields, out):
     # The branch suffix, as `add` and `move` mint: an unsuffixed id minted on a
     # phase branch is one the development branch can mint too.
     new_id = _allocate_id(assembled, phase_id, _mint_suffix(mpath, assembled))
-    succ = _successor_of(node, new_id, fields, reason, now)
+    declared, refusal = _amend_declaration(args, node, phase, assembled,
+                                           project, mpath)
+    if refusal:
+        out(refusal)
+        return E_USAGE
+    git_root = os.path.abspath(os.path.join(project,
+                                            (config or {}).get("gitRoot") or "."))
+    refusal = _dropped_work_refusal(
+        project, git_root, node,
+        [f for f in node.get("files") or []
+         if f not in declared.get("files", node.get("files") or [])])
+    if refusal:
+        out(refusal)
+        return E_USAGE
+    succ = _successor_of(node, new_id, dict(fields, **declared), reason, now)
+    tests_written = bool(args.tests_mode is not None or args.tests_add
+                         or args.gate or args.gate_clear)
+    # The refusals `add` gives a new task with this `tests` block, asked of the
+    # successor because it is the task the next run grades.
+    refusal = ((_owed_case_gate_refusal(new_id, phase, succ,
+                                        _OWED_CASE_WRITE_REMEDY)
+                if tests_written else None)
+               or (_unnamed_case_refusal(new_id, succ, "given with --tests-mode",
+                                         project)
+                   if args.tests_mode is not None else None))
+    if refusal:
+        out(refusal)
+        return E_USAGE
+    succ_tests = succ.get("tests") if isinstance(succ.get("tests"), dict) else {}
+    sole_file_warning = (_sole_file_red_first_warning(
+        succ_tests.get("mode"), succ.get("files") or [],
+        _tests_add_paths(succ_tests.get("add"))[0],
+        [f for f in succ.get("files") or []
+         if not os.path.exists(os.path.join(project,
+                                            _vocab._strip_line_suffix(f)))])
+        if tests_written else None)
     spent = _cancel_task(node, "amended as %s: %s" % (new_id, reason), now)
     node["supersededBy"] = new_id
     tasks = phase.setdefault("tasks", [])
@@ -5778,19 +5992,21 @@ def _locked_amend(args, project, config, mpath, tid, reason, fields, out):
                  "to": "cancelled"}]
                + [{"id": new_id, "field": k, "from": node.get(k), "to": v}
                   for k, v in sorted(fields.items())]
+               + _declaration_rows(new_id, node, succ)
                + rewired + list(retargeted) + bug_moved)
     jres = _journal_row(project, config, mpath, "task.amend",
                         "%s amended as %s: %s" % (tid, new_id, reason),
                         {"taskId": tid, "phaseId": phase_id, "reason": reason,
                          "fromId": tid, "toId": new_id, "changes": changes})
-    git_root = os.path.abspath(os.path.join(project,
-                                            (config or {}).get("gitRoot") or "."))
     _drop_start_records(git_root, [spent])
     rewired_ids = [c["id"] for c in rewired]
+    corrected = sorted(set(fields) | set(
+        c["field"] for c in _declaration_rows(new_id, node, succ)))
     if args.as_json:
         result = {"ok": True, "id": tid, "successor": new_id,
                   "phase": phase_id, "reason": reason, "at": now,
-                  "corrected": sorted(fields), "rewired": rewired_ids,
+                  "corrected": corrected, "rewired": rewired_ids,
+                  "redFirstWarning": sole_file_warning,
                   "retargetedFindings": [c["id"] for c in retargeted],
                   "movedBug": [c["id"] for c in bug_moved
                                if c["field"] == "taskId"],
@@ -5803,7 +6019,12 @@ def _locked_amend(args, project, config, mpath, tid, reason, fields, out):
         return 0
     out("[audit-task] task %s cancelled and replaced by %s -- %s"
         % (tid, new_id, reason))
-    out("  corrected: %s" % ", ".join(sorted(fields)))
+    out("  corrected: %s" % ", ".join(corrected))
+    for row in _declaration_rows(new_id, node, succ):
+        out("  %s: %s -> %s" % (row["field"], json.dumps(row["from"]),
+                                json.dumps(row["to"])))
+    if sole_file_warning:
+        out("WARNING: " + sole_file_warning)
     if rewired_ids:
         out("  dependants now on %s: %s" % (new_id, ", ".join(rewired_ids)))
     for label, moved in (("findings", retargeted),
@@ -18694,7 +18915,8 @@ VERB_FLAGS = {
                   "blocked_by", "gate", "gate_clear", "park", "parent_branch"),
     "cancel": ("reason",),
     "amend": ("reason", "description", "risk", "depends_on",
-              "blocked_by", "rename"),
+              "blocked_by", "rename", "tests_mode", "tests_add", "files",
+              "gate", "replace", "gate_clear"),
     # `start` takes an id and writes the three fields `reference/orchestrator.md`
     # prescribes; its two flags are the exception to the readiness refusal, and
     # `cmd_start`'s door requires them together. `vf6` grades the row against

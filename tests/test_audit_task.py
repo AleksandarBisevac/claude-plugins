@@ -17902,6 +17902,10 @@ def _unblock_cases(check):
         _harness.remove_tree(root)
 
 
+# The words of the owed-case refusal `add` and `amend` share.
+_OWED_WORDS = "no case to prove it by"
+
+
 def _amend_cases(check):
     """`amend <id>`: a started task corrected in one verb - cancelled naming its
     successor, the successor naming what it replaces, every unfinished dependant
@@ -17928,7 +17932,10 @@ def _amend_cases(check):
             {"manifestPath": "docs/audit/audit-plan.json"})
         mpath = os.path.join(proj, "docs", "audit", "audit-plan.json")
         os.makedirs(os.path.dirname(mpath))
-        index = dict((t["files"][0], [t["id"]]) for t in tasks)
+        index = {}
+        for t in tasks:
+            for f in t["files"]:
+                index.setdefault(f, []).append(t["id"])
         _panel_write._atomic_write_json(mpath, {
             "meta": {"version": 2, "buildCommands": {"test": "true"}},
             "phases": [{"id": "P1", "title": "P1", "status": "in_progress",
@@ -18115,18 +18122,20 @@ def _amend_cases(check):
               and titled[0].get("from") == "old title"
               and titled[0].get("to") == "fix: the corrected title")
         held = succ.get("notes") or []
-        check("am18 the successor holds exactly the two operator notes, each "
+        check("am18 the successor holds exactly the two operator notes and the "
+              "waiver (a declaration note, carried whatever its origin), each "
               "with its at and text and the predecessor's id as `from`: %r"
               % (held,),
               [(n.get("at"), n.get("text"), n.get("from")) for n in held]
               == [(stamp % 1, "operator: use the retry path", "P1.1"),
+                  (stamp % 3, "no origin: waived the reader", "P1.1"),
                   (stamp % 4, "operator: second correction", "P1.1")]
-              and all(n.get("origin") == "operator" for n in held))
-        check("am19 QUIET TWIN: neither the drive's note nor the note with no "
-              "origin is on the successor, and the predecessor keeps all four: "
+              and [n.get("origin") for n in held]
+              == ["operator", None, "operator"])
+        check("am19 QUIET TWIN: the drive's note is not on the successor, and "
+              "the predecessor keeps all four: "
               "%r" % ([n.get("text") for n in held],),
-              not any("drive:" in (n.get("text") or "")
-                      or "no origin:" in (n.get("text") or "") for n in held)
+              not any("drive:" in (n.get("text") or "") for n in held)
               and len(by["P1.1"].get("notes") or []) == len(notes))
         again_code, _again = verb(proj, "amend", succ["id"], "--reason", "again",
                                   "--description", "second correction")
@@ -18138,7 +18147,7 @@ def _amend_cases(check):
                   second.get("notes") or []],),
               again_code == 0 and [n.get("from") for n in
                                    second.get("notes") or []]
-              == ["P1.1", "P1.1"])
+              == ["P1.1", "P1.1", "P1.1"])
         blank_code, blank_txt = verb(proj, "amend", "P1.2", "--reason", "x",
                                      "--rename", "   ")
         check("am21 amend --rename of only blanks is refused and writes no "
@@ -18184,8 +18193,109 @@ def _amend_cases(check):
                              "--tasks", "all", "--rename", "x")
         check("am25 scope --phase takes no --rename: %r" % (s_txt[-200:],),
               s_code != 0 and "--rename" in s_txt)
+
+        # --tests-mode on a started task: the mode `scope` refuses in place
+        # is corrected into a successor, and the row names the move.
+        proj, mpath = project("mode", [tk(
+            "P1.1", "blocked", 1, files=["src/P1.1.ts", "tests/am.test.ts"],
+            tests={"mode": "tdd", "add": ["tests/am.test.ts: rejects x"],
+                   "expectRedFirst": True, "gate": ["test"]})])
+        code, txt = verb(proj, "amend", "P1.1", "--tests-mode", "regression",
+                         "--reason", "r")
+        by = tasks(mpath)
+        new = by.get("P1.2") or {}
+        mode_rows = [c for row in amend_rows(proj)
+                     for c in row.get("details", {}).get("changes") or []
+                     if c.get("field") == "tests.mode"]
+        check("am26 amend --tests-mode regression writes a pending regression "
+              "successor with the lineage and a tests.mode tdd->regression "
+              "row: %r" % ((code, txt[-300:], mode_rows),),
+              code == 0 and new.get("status") == "pending"
+              and (new.get("tests") or {}).get("mode") == "regression"
+              and (new.get("replaces") or {}).get("id") == "P1.1"
+              and by["P1.1"].get("supersededBy") == "P1.2"
+              and mode_rows == [{"id": "P1.2", "field": "tests.mode",
+                                 "from": "tdd", "to": "regression"}])
+
+        # --tests-mode tdd with no case: the owed-case refusal `add` gives,
+        # and amend writes nothing; naming a case is the quiet twin.
+        proj, mpath = project("owed", [tk("P1.1", "blocked", 1)])
+        before = open(mpath, "rb").read()
+        o_code, o_txt = verb(proj, "amend", "P1.1", "--tests-mode", "tdd",
+                             "--reason", "r")
+        a_code, a_txt = verb(proj, "add", "a new tdd task", "--phase", "P1",
+                             "--files", "src/z.ts", "--tests-mode", "tdd",
+                             "--description", "d", "--model", "sonnet")
+        check("am27 amend --tests-mode tdd with no tests.add case is refused "
+              "by the owed-case refusal add gives, and writes no byte: %r"
+              % ((o_code, o_txt[-300:], a_txt[-300:]),),
+              o_code != 0 and a_code != 0
+              and _OWED_WORDS in o_txt and _OWED_WORDS in a_txt
+              and open(mpath, "rb").read() == before)
+        q_code, q_txt = verb(proj, "amend", "P1.1", "--tests-mode", "tdd",
+                             "--tests-add", "tests/am.test.ts: rejects x",
+                             "--reason", "r")
+        q_new = tasks(mpath).get("P1.2") or {}
+        check("am28 QUIET TWIN of am27: the same amend naming a case is taken "
+              "and the case file joins files: %r" % ((q_code, q_txt[-300:]),),
+              q_code == 0 and (q_new.get("tests") or {}).get("mode") == "tdd"
+              and "tests/am.test.ts" in (q_new.get("files") or []))
+
+        # Declaration notes travel with the paths the successor still declares.
+        stamp = "2026-01-02T00:00:00Z"
+        notes = [M._tool_note("answers src/keep.ts", stamp, reader="src/keep.ts"),
+                 M._tool_note("answers src/drop.ts", stamp, reader="src/drop.ts"),
+                 M._tool_note("cannot reach", stamp, waives="src/other.ts"),
+                 M._tool_note("deletes keep2", stamp, removes="src/keep2.ts",
+                              how="delete")]
+        proj, mpath = project("notes", [tk(
+            "P1.1", "pending", 0,
+            files=["src/keep.ts", "src/drop.ts", "src/keep2.ts"], notes=notes)])
+        n_code, n_txt = verb(proj, "amend", "P1.1", "--files=-src/drop.ts",
+                             "--reason", "r")
+        carried = (tasks(mpath).get("P1.2") or {}).get("notes") or []
+        keys = sorted((n.get("reader") or n.get("waives") or n.get("removes"),
+                       n.get("from")) for n in carried)
+        check("am29 the successor carries the reader, waiver and removal notes "
+              "for paths it still declares, each naming P1.1, and none for the "
+              "dropped path: %r" % ((n_code, n_txt[-300:], keys),),
+              n_code == 0 and keys == [("src/keep.ts", "P1.1"),
+                                       ("src/keep2.ts", "P1.1"),
+                                       ("src/other.ts", "P1.1")])
+
+        # A files drop is refused while the predecessor's uncommitted work
+        # changed the dropped path; a path the work never touched is taken.
+        import subprocess
+        proj, mpath = project("drop", [tk(
+            "P1.1", "blocked", 1, files=["src/a.ts", "src/b.ts"])])
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        os.makedirs(os.path.join(proj, "src"))
+        for name in ("a.ts", "b.ts"):
+            with open(os.path.join(proj, "src", name), "w") as fh:
+                fh.write("x\n")
+        for argv in (["init", "-q"], ["add", "src"], ["commit", "-qm", "base"]):
+            subprocess.run(["git", "-C", proj] + argv, env=env, check=True,
+                           stdout=subprocess.DEVNULL)
+        with open(os.path.join(proj, "src", "a.ts"), "a") as fh:
+            fh.write("work\n")
+        before = open(mpath, "rb").read()
+        d_code, d_txt = verb(proj, "amend", "P1.1", "--files", "src/b.ts",
+                             "--reason", "r")
+        check("am30 amend --files dropping src/a.ts, which the task's "
+              "uncommitted work changed, is refused naming it and writes no "
+              "byte: %r" % ((d_code, d_txt[-300:]),),
+              d_code != 0 and d_txt.count("src/a.ts") >= 1
+              and "--files drops src/a.ts" in d_txt
+              and open(mpath, "rb").read() == before)
+        t_code, t_txt = verb(proj, "amend", "P1.1", "--files", "src/a.ts",
+                             "--reason", "r")
+        check("am31 QUIET TWIN of am30: dropping src/b.ts, which the work "
+              "never touched, is taken: %r" % ((t_code, t_txt[-300:]),),
+              t_code == 0
+              and (tasks(mpath).get("P1.2") or {}).get("files") == ["src/a.ts"])
     finally:
-        shutil.rmtree(root, ignore_errors=True)
+        _harness.remove_tree(root)
 
 
 def _no_change_moved_cases(check):
