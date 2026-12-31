@@ -12041,6 +12041,54 @@ def _task_review_risk_cases(check):
           % ((run["steps"], said[-400:]),),
           "review.taskReviewRisk" in said
           and ("dispatch", "reviewer", TASKS[0]) not in run["steps"])
+    _task_review_risk_pinned(check, M, cfg)
+
+
+def _task_review_risk_pinned(check, M, cfg):
+    """`trr7`/`trr8`: `review.taskReviewRisk` is read as the phase recorded it
+    at its first start, as `review.perTask` is - a config rewritten to list
+    no risk, as a writer's shell could rewrite it, skips no review the phase
+    owes; THE TWIN: with nothing recorded the config's empty list is read,
+    no reviewer is dispatched, and the start records that empty list on the
+    phase and on each task as the value it is."""
+    got = {}
+    for name, recorded in (("trr-pinned", ["low", "med", "high"]),
+                           ("trr-unpinned", None)):
+        root, mpath = _repo(name, task_ids=TASKS[:2], per_task="always")
+        with open(os.path.join(root, ".claude", "audit.config.json"), "w",
+                  encoding="utf-8") as fh:
+            json.dump(dict(cfg, review=dict(cfg["review"], taskReviewRisk=[])),
+                      fh)
+
+        def pin(plan, recorded=recorded):
+            if recorded is not None:
+                plan["phases"][0]["reviewTaskRisk"] = list(recorded)
+        _commit_plan(root, mpath, pin, "a config listing no risk")
+        run = drive(M, root, mpath, phase_review=False)
+        tasks = tasks_of(mpath)
+        got[name] = (
+            [s[2] for s in run["steps"] if s[:2] == ("dispatch", "reviewer")],
+            [tasks.get(t, {}).get("reviewTaskRisk") for t in TASKS[:2]],
+            [tasks.get(t, {}).get("status") for t in TASKS[:2]],
+            _phase_field(mpath, "reviewTaskRisk"))
+    pinned, unpinned = got["trr-pinned"], got["trr-unpinned"]
+    check("trr7 a phase that recorded every risk at its first start still "
+          "dispatches each low-risk task's reviewer when the config is "
+          "rewritten to list none, and each task copies the phase's list at "
+          "its start: %r" % (pinned,),
+          pinned[0] == list(TASKS[:2])
+          and pinned[1] == [["low", "med", "high"]] * 2
+          and pinned[2] == ["done", "done"])
+    check("trr8 THE TWIN: with nothing recorded the config's empty list is "
+          "read - no reviewer - and the start records that empty list on the "
+          "phase and on each task: %r" % (unpinned,),
+          unpinned[0] == [] and unpinned[1] == [[], []]
+          and unpinned[2] == ["done", "done"] and unpinned[3] == [])
+
+
+def _phase_field(mpath, field):
+    """`field` of the fixture's one phase as the plan holds it, shards read."""
+    return _mio.load_manifest(mpath)["phases"][0].get(field)
 
 
 def _reviewer_held(mpath, task_id):
@@ -22024,16 +22072,86 @@ def _auto_said(M, step, subject="P1.1", runs=(), prompts=(), explain=None):
                         else "%s %s: the step's own text" % (step, subject))}
 
 
-def _auto_scripted(M, root, mpath, steps, args=()):
+def _auto_token_cases(check, M, root, mpath, marks, bound):
+    """`au5c`/`au5d`: a launch token is not progress. A dispatch relaunched
+    under a fresh token each time - a gate's `--launch` and its receipt path
+    named after the token, and a proof child's `--launch` beside it - with
+    nothing moved between is a repeat, and ends at the bound with the named
+    stop; THE TWIN: the same relaunches with HEAD moved before each step are
+    progress and reach done."""
+    def relaunches(n):
+        out = []
+        for _n in range(n):
+            tok = M.launch_token()
+            receipt = os.path.join(root, ".claude", "state", "receipts",
+                                   tok.replace(":", "_"))
+            out.append(_auto_said(M, "dispatch-gate", runs=[
+                _auto_command(marks, 0, "gate", M.LAUNCH_FLAG, tok,
+                              M.RECEIPT_FLAG, receipt),
+                _auto_command(marks, 0, M.PROOF_VERB, M.LAUNCH_FLAG, tok)]))
+        return out
+    if os.path.exists(marks):
+        os.remove(marks)
+    spun = _auto_scripted(M, root, mpath, relaunches(bound + 3)
+                          + [_auto_said(M, "done-task")])
+    check("au5c a dispatch relaunched under a fresh launch token each time, "
+          "nothing else moved, is a repeat: it ends with auto-no-progress at "
+          "the bound, its commands run no more times than the bound: %r"
+          % ((spun, len(_auto_marks(marks))),),
+          spun["code"] == AUTO_STOP and "auto-no-progress" in spun["out"]
+          and len(_auto_marks(marks)) == 2 * bound
+          and spun["nexts"] == bound + 1)
+    if os.path.exists(marks):
+        os.remove(marks)
+
+    def move_head(_n):
+        _harness.git(root, "commit", "-q", "--allow-empty", "-m", "moved")
+    moved = _auto_scripted(M, root, mpath, relaunches(bound + 2)
+                           + [_auto_said(M, "done-task")], between=move_head)
+    check("au5d THE TWIN: the same relaunches with HEAD moved before each step "
+          "are progress - they run past the bound and reach done: %r"
+          % ((moved, len(_auto_marks(marks))),),
+          moved["code"] == AUTO_DONE
+          and len(_auto_marks(marks)) == 2 * (bound + 2))
+    # A writer round or a review moves the mark as HEAD does: the key reads
+    # each task's newest writer and reviewer dispatch.
+    U, _why = _load("drive_phase_au5e")
+    seqs = {"writer": 1, U.REVIEWER_KEY: None}
+    U.writer_state = lambda ctx, task, key="writer": {"dispatches": [
+        {"seq": seqs[key]}] if seqs[key] is not None else []}
+    U.load_phase = lambda ctx: ({"phases": [{"id": PHASE, "tasks": [
+        {"id": "P1.1", "status": "in_progress"}]}]}, None)
+    U.git_head = lambda ctx: "abc1234"
+    U.start_key = lambda task: "S1"
+
+    def key_now():
+        tok = U.launch_token() + "0"
+        return U.auto_progress_key({}, _auto_said(U, "dispatch-proof", runs=[
+            _auto_command(marks, 0, U.PROOF_VERB, U.LAUNCH_FLAG, tok[:-1])]))
+    first, again = key_now(), key_now()
+    seqs["writer"] = 2
+    round_two = key_now()
+    seqs[U.REVIEWER_KEY] = 1
+    reviewed = key_now()
+    check("au5e the key of a relaunch under a new token at the same round is "
+          "the same; THE TWINS: a new writer round, and a reviewer dispatch, "
+          "each make it another: %r" % ((first[3], round_two[3], reviewed[3]),),
+          first == again and round_two != first and reviewed != round_two)
+
+
+def _auto_scripted(M, root, mpath, steps, args=(), between=None):
     """`auto` over `steps`, each handed in turn to the loop by a stand-in for
     `auto_next`, the last repeated past the end: `{"code", "out", "err",
     "nexts"}`. The stand-in keeps the step's text as `next --signal` does, so
     `--explain` answers from the same file; a loop that never ends raises
-    after a count no bound here reaches."""
+    after a count no bound here reaches. `between(n)`, when given, is called
+    before the stand-in hands out its `n`th step."""
     calls = []
     real = getattr(M, "auto_next", None)
 
     def scripted(args_seen):
+        if between is not None:
+            between(len(calls))
         ctx = M.context(args_seen)
         said = steps[min(len(calls), len(steps) - 1)]
         calls.append(said["step"])
@@ -22190,6 +22308,7 @@ def _auto_cases(check):
           "progress, not a repeat - it runs past the bound and reaches done: %r"
           % ((moved, len(_auto_marks(marks))),),
           moved["code"] == AUTO_DONE and len(_auto_marks(marks)) == len(rounds))
+    _auto_token_cases(check, M, root, mpath, marks, bound or 1)
 
     if os.path.exists(marks):
         os.remove(marks)
@@ -28035,6 +28154,211 @@ def _proof_alone_units(check):
     _proof_alone_folded_first(check)
     _proof_alone_set_aside(check)
     _proof_alone_kept(check)
+    _proof_alone_lost(check)
+    _proof_children_lost_marks(check)
+
+
+def _proof_alone_lost(check):
+    """`pba14`-`pba17`: a proof child that ended with no outcome is launched
+    again once, and the second lost in a row in one writer round at one HEAD
+    is the `proof-lost` ask instead of a third launch - asked again by every
+    later step, never launched past - whether the child died with no word or
+    marked itself lost on its way out (`ended_child`); THE TWINS: a loss at
+    another HEAD counts from one, and `rerun` drops the count and the next
+    step launches the proof."""
+    M, _why = _unit_driver("drive_phase_pba14")
+    task_u = _step_task(files=["src/mine.py", "tests/test_mine.py"], tests={
+        "mode": "tdd", "add": ["tests/test_mine.py: new1"], "gate": ["true"],
+        "expectRedFirst": True})
+    phase = _step_phase([task_u])
+    plan_u = _step_plan(phase)
+    M.writer_test_command = lambda manifest, phase_, task_, project=None: (
+        ["true"], None)
+    heads = {"now": "abc1234"}
+    M.tree_head = lambda ctx, tree=None: heads["now"]
+    M.tree_since_proof = lambda ctx, task_, tree=None: ([], [])
+    M.wave_row = lambda ctx, action, summary, details: None
+    M.run_verb, calls = _verb_rig()
+    kept = _memory_writer(M)
+    kept[("P1.1", "writer")] = {"dispatches": [{"seq": 1, "record": "r"}]}
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+
+    def step(ctx=None):
+        ctx = ctx or _step_ctx()
+        out = _caught(M.prove_and_hold, ctx, plan_u, phase, task_u, "r")
+        sig = (out.get("signal") or {}) if isinstance(out, dict) else {}
+        return ctx, out, sig.get("step")
+
+    def lose_dead():
+        _ctx, _out, launched = step()
+        mark = M.read_beside(_step_ctx(), task_u, M.ALONE_FIELD) or {}
+        M.keep_beside(_step_ctx(), task_u, dict(mark, started="t", pid=gone.pid),
+                      M.ALONE_FIELD)
+        return launched
+
+    def lose_raising():
+        _ctx, _out, launched = step()
+        mark = M.read_beside(_step_ctx(), task_u, M.ALONE_FIELD) or {}
+        real = M.proof_reading
+
+        def boom(*_a, **_k):
+            raise RuntimeError("the helper crashed")
+        M.proof_reading = boom
+        try:
+            raised = _caught(M.prove_alone, _step_ctx(), plan_u, phase, task_u,
+                             mark)
+        finally:
+            M.proof_reading = real
+        return launched, raised, M.read_beside(_step_ctx(), task_u,
+                                               M.ALONE_FIELD) or {}
+
+    del M.computed[:]
+    first = lose_dead()
+    launched, raised, left = lose_raising()
+    ctx_1, _o, again = step()
+    ctx_2, _o2, third = step()
+    asked = [d.get("decision") for d in M.computed]
+    check("pba14 two proof children lost in a row at one writer round and HEAD "
+          "- one dead with no word, one that raised and marked itself lost on "
+          "its way out - are each launched again once, and the step after the "
+          "second asks proof-lost instead of a third launch, every later step "
+          "asking it again: %r" % ((first, launched, raised, left.get("lost"),
+                                     again, third, asked, ctx_1.get("warnings")),),
+          first == launched == "dispatch-proof"
+          and raised[0] == "raised" and "the helper crashed" in raised[1]
+          and left.get("done") is True
+          and "RuntimeError: the helper crashed" in str(left.get("lost"))
+          and again == third == "decide-proof-lost"
+          and asked == ["proof-lost", "proof-lost"]
+          and any("2 lost in a row" in w for w in ctx_1.get("warnings") or []))
+    asked_why = str((M.computed[-1:] or [{}])[0].get("why"))
+    check("pba15 the proof-lost ask names the child's own word and the count, "
+          "and offers rerun and block: %r" % ((M.computed[-1:],
+                                                M.DECISIONS.get("proof-lost")),),
+          "raised RuntimeError: the helper crashed" in asked_why
+          and "2 lost in a row" in asked_why
+          and M.DECISIONS.get("proof-lost", ((),))[0] == ("rerun", "block")
+          and M.SIGNAL_VERBS.get("decide-proof-lost") == "ask")
+    # THE TWIN: a loss at another HEAD counts from one, so it is launched again.
+    held = M.writer_state(_step_ctx(), task_u)
+    held.pop(M.PROOF_LOST_FIELD, None)
+    held.pop(M.ALONE_FIELD, None)
+    kept[("P1.1", "writer")] = held
+    del M.computed[:]
+    lose_dead()
+    _c, _o, after_one = step()
+    lose_dead_mark = M.read_beside(_step_ctx(), task_u, M.ALONE_FIELD) or {}
+    M.keep_beside(_step_ctx(), task_u, dict(lose_dead_mark, started="t",
+                                            pid=gone.pid), M.ALONE_FIELD)
+    heads["now"] = "def5678"
+    _c, _o, moved = step()
+    check("pba16 THE TWIN: a loss at another HEAD than the one before counts "
+          "from one - the proof is launched again and nothing is asked: %r"
+          % ((after_one, moved, M.computed,
+              M.writer_state(_step_ctx(), task_u).get(M.PROOF_LOST_FIELD)),),
+          after_one == moved == "dispatch-proof" and not M.computed
+          and (M.writer_state(_step_ctx(), task_u).get(M.PROOF_LOST_FIELD)
+               or {}).get("count") == 1)
+    # THE TWIN: the count is carried onto a later round's hand-out with the
+    # rest of the kept state, and the round it names scopes it.
+    lose_dead()
+    del M.computed[:]
+    _c, _o, asked_old = step()
+    kept[("P1.1", "writer")] = dict(M.writer_state(_step_ctx(), task_u),
+                                    dispatches=[{"seq": 1, "record": "r"},
+                                                {"seq": 2, "record": "r2"}])
+    _c, _o, new_round = step()
+    check("pba16r THE TWIN: a round that reached the ask carries its count onto "
+          "the new round's hand-out, and it counts nothing there - the proof is "
+          "launched and nothing more is asked: %r"
+          % ((asked_old, new_round, M.computed),),
+          asked_old == "decide-proof-lost" and new_round == "dispatch-proof"
+          and [d.get("decision") for d in M.computed] == ["proof-lost"])
+    held = M.writer_state(_step_ctx(), task_u)
+    held.pop(M.ALONE_FIELD, None)
+    kept[("P1.1", "writer")] = dict(held, dispatches=[{"seq": 1, "record": "r"}])
+    # `rerun` drops the count: the step after it launches the proof.
+    del M.computed[:]
+    _c, _o, asked_now = step()
+    pending = dict(M.computed[-1]) if M.computed else {}
+    answered = _caught(M.apply_answer, _step_ctx(), plan_u, phase, pending,
+                       "rerun", "the box was rebooted", ())
+    _c, _o, relaunched = step()
+    check("pba17 THE TWIN: rerun to proof-lost drops the count and the lost "
+          "mark, and the next step launches the proof again: %r"
+          % ((asked_now, answered, relaunched,
+              M.writer_state(_step_ctx(), task_u).get(M.PROOF_LOST_FIELD)),),
+          asked_now == "decide-proof-lost" and answered is None
+          and relaunched == "dispatch-proof"
+          and M.writer_state(_step_ctx(), task_u).get(M.PROOF_LOST_FIELD) is None)
+
+
+def _proof_children_lost_marks(check):
+    """`pba18`-`pba19`: the children beside the gate leave the same terminal
+    mark when they raise. A proof child beside the gate that raised is read as
+    gone - the loss counted and the proof launched alone - never as a held
+    proof; a fix-leg child that raised is read as no answer, naming the
+    child's word, and is made in the step."""
+    M, _why = _unit_driver("drive_phase_pba18")
+    task_u = _step_task(files=["src/mine.py", "tests/test_mine.py"], tests={
+        "mode": "tdd", "add": ["tests/test_mine.py: new1"], "gate": ["true"],
+        "expectRedFirst": True})
+    phase = _step_phase([task_u])
+    plan_u = _step_plan(phase)
+    M.writer_test_command = lambda manifest, phase_, task_, project=None: (
+        ["true"], None)
+    M.tree_head = lambda ctx, tree=None: "abc1234"
+    M.tree_since_proof = lambda ctx, task_, tree=None: ([], [])
+    M.wave_row = lambda ctx, action, summary, details: None
+    M.run_verb, calls = _verb_rig()
+    M.load_phase = lambda ctx: (plan_u, phase)
+    M.spend_beside_gate = lambda ctx, task_: None
+    kept = _memory_writer(M)
+    kept[("P1.1", "writer")] = {"dispatches": [{"seq": 1, "record": "r"}]}
+
+    def boom(*_a, **_k):
+        raise RuntimeError("the sweep crashed")
+    real_outcome, real_prove = M.proof_outcome, M.writer_prove
+    M.proof_outcome = boom
+    M.writer_prove = boom
+    try:
+        M.keep_beside(_step_ctx(), task_u, {"launch": "B", "seq": 1,
+                                            "at": "t", "when": "r"})
+        beside = _caught(M.prove_beside, _step_ctx(), "P1.1", "B")
+        M.keep_beside(_step_ctx(), task_u, {"launch": "F", "at": "t"},
+                      M.FIX_BESIDE_FIELD)
+        fix = _caught(M.fix_leg_beside, _step_ctx(), "P1.1", "F")
+    finally:
+        M.proof_outcome, M.writer_prove = real_outcome, real_prove
+    bmark = M.read_beside(_step_ctx(), task_u) or {}
+    fmark = M.read_beside(_step_ctx(), task_u, M.FIX_BESIDE_FIELD) or {}
+    ctx = _step_ctx(auto=True)
+    M.beside_due = lambda *a, **k: None
+    stepped = _caught(M.proof_step, ctx, plan_u, phase, task_u, 1, "r")
+    ssig = (stepped.get("signal") or {}) if isinstance(stepped, dict) else {}
+    lost = M.writer_state(_step_ctx(), task_u).get(M.PROOF_LOST_FIELD) or {}
+    check("pba18 a proof child beside the gate that raised marks itself done "
+          "and lost, naming the exception, and is raised on; the step after it "
+          "counts the loss and launches the proof alone - never reads it as "
+          "held: %r" % ((beside, bmark.get("lost"), ssig.get("step"), lost),),
+          beside[0] == "raised" and bmark.get("done") is True
+          and "RuntimeError: the sweep crashed" in str(bmark.get("lost"))
+          and ssig.get("step") == "dispatch-proof" and lost.get("count") == 1
+          and "beside the gate" in str(lost.get("why"))
+          and (M.writer_state(_step_ctx(), task_u).get("proof") or {}
+               ).get("block") is None)
+    fctx = _step_ctx()
+    read = _caught(M.fix_made_beside, fctx, task_u)
+    check("pba19 a fix-leg child that raised marks itself done and lost, and "
+          "the step reads no answer from it - naming the child's word - and "
+          "makes the leg itself: %r" % ((fix, fmark.get("lost"), read,
+                                          fctx["did"]),),
+          fix[0] == "raised" and fmark.get("done") is True
+          and "RuntimeError: the sweep crashed" in str(fmark.get("lost"))
+          and read is None
+          and any("left no answer - its child" in d and "raised" in d
+                  for d in fctx["did"]))
 
 
 def _proof_alone_kept(check):

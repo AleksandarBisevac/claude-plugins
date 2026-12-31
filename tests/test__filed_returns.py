@@ -390,6 +390,19 @@ def _held_cases(check):
           "default: %r" % (M.review_key(t, _phase([]), "phase"),),
           M.review_key(t, _phase([]), "phase")[0] == "phase"
           and M.review_key(t, _phase([]), "always")[0] == "always")
+    # `review.taskReviewRisk` is read the same way, and an empty list is a
+    # recorded value - no task gets a reviewer - never read as none recorded.
+    listed = dict(_phase([]), reviewTaskRisk=["low", "med", "high"])
+    risk = (M.review_risk(dict(t, reviewTaskRisk=[]), listed, ("high",)),
+            M.review_risk(t, listed, ("high",)),
+            M.review_risk(t, _phase([]), ("high",)),
+            M.review_risk(t, dict(_phase([]), reviewTaskRisk=[]), ("high",)))
+    check("pk2r the task-risk list is the task's own when it records one, else "
+          "its phase's, else the live config's, naming which; an empty list "
+          "recorded on the task or the phase is that value, not none: %r"
+          % (risk,),
+          risk == (((), "task"), (("low", "med", "high"), "phase"),
+                   (("high",), "config"), ((), "phase")))
 
     # A round reviewed what its brief showed. A return records that in
     # `shown`; one filed before the list existed records it only in `tasks`.

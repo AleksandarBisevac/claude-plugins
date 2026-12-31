@@ -687,6 +687,9 @@ KNOWN_PHASE = {"id", "title", "status", "model", "blockedBy", "docs",
                # this phase; each task copies it. Its words are the schema
                # enum's.
                "reviewPerTask",
+               # `review.taskReviewRisk` recorded the same way, so a list
+               # rewritten partway through skips no review the phase owes.
+               "reviewTaskRisk",
                # The phase reviews recorded, one per head its brief was
                # computed at, which `audit-task.py finding --role reviewer`
                # writes; `_filed_returns` makes and reads them, and the schema
@@ -833,6 +836,9 @@ KNOWN_TASK = {"id", "title", "status", "model", "skills", "blockedBy",
               # `phase` close `not-asked`. The words of the first are the
               # schema enum's, for `redFirst`'s reason above.
               "reviewPerTask", "fixes",
+              # `review.taskReviewRisk` as this task's work began under it,
+              # kept for the same reason as `reviewPerTask`.
+              "reviewTaskRisk",
               # Where the task's wall time went: the first start, which a
               # restart's `startedAt` cannot keep, and one entry per measured
               # stage. Its kinds and keys are `_task_timing`'s tables, not a
