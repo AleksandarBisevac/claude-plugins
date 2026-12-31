@@ -773,6 +773,17 @@ orchestrator its own bookkeeping. A hook subprocess inherits the parent environm
 compares against all three ids and treats any match as its own lock. The tie goes to "ours":
 matching too eagerly costs a missed denial, failing to match breaks the run.
 
+**One drive process per phase is a guard, so it fails loud.** The phase lock is a lease every
+process of one session re-enters, so `drive-phase.py` takes `base-drive-<phase>` inside it,
+in-process and not handed off, around `next` and `restore`, and around each write of drive
+state the background verbs (`deferred-run`, `base-run`, `prove-beside`, `fix-leg-beside`) make:
+
+| Situation | Verdict |
+|---|---|
+| No claim, or one whose holder's pid is gone | **take it** and drive; given back on every way out |
+| Another live process holds it, this session's included | **wait** `_locks.default_wait`, then **stop** naming its pid; nothing changed |
+| No git repo, or a lock directory the library cannot write | **stop** — never read as held |
+
 **A lock name is a coordination convention, not an access boundary.** Any process that can run
 `audit-lock.py` can take `index`, a `phase-<id>` or a `base-<id>`, or remove any claim with `release --force`, and
 the `user-<name>` namespace for worktree tooling changes neither: its prefix keeps a user lock from

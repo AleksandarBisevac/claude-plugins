@@ -1904,9 +1904,12 @@ def queue_proof_stage(ctx, task):
     if stage is None:
         return
     queue_stage(ctx, task, "proof:%s" % (stage["startedAt"],), stage)
-    held = writer_state(ctx, task)
-    held[PROOF_STAGES] = list(held.get(PROOF_STAGES) or []) + [stage]
-    keep_writer(ctx, task, "writer", held)
+
+    def write():
+        held = writer_state(ctx, task)
+        held[PROOF_STAGES] = list(held.get(PROOF_STAGES) or []) + [stage]
+        keep_writer(ctx, task, "writer", held)
+    drive_exclusively(ctx, write)
 
 
 # The proof stages a writer's hand-out keeps, queued again by each step.
@@ -7193,7 +7196,8 @@ def fresh_keeper(ctx, task, launch):
     path = base_progress_path(ctx, task["id"], launch)
 
     def keep(**changes):
-        write_json_atomic(path, dict(read_base_progress(path), **changes))
+        drive_exclusively(ctx, lambda: write_json_atomic(
+            path, dict(read_base_progress(path), **changes)))
     return keep
 
 
@@ -10509,13 +10513,15 @@ def read_beside(ctx, task, field=BESIDE_FIELD):
 def keep_beside(ctx, task, mark, field=BESIDE_FIELD):
     """Keep `mark` as the proof's mark (or `field`'s) on the writer's
     hand-out, or drop it with `mark` None, the rest of the writer state as it
-    reads now."""
-    held = writer_state(ctx, task)
-    if mark is None:
-        held.pop(field, None)
-    else:
-        held[field] = mark
-    keep_writer(ctx, task, "writer", held)
+    reads now, under the drive claim (`drive_exclusively`)."""
+    def write():
+        held = writer_state(ctx, task)
+        if mark is None:
+            held.pop(field, None)
+        else:
+            held[field] = mark
+        keep_writer(ctx, task, "writer", held)
+    drive_exclusively(ctx, write)
 
 
 # Words that join two commands on a shell line: each side is read on its own.
@@ -20793,6 +20799,132 @@ def release_lock(ctx):
     return None
 
 
+# --- one drive process per phase ---------------------------------------------------
+# The phase lock is a lease the SESSION holds across calls, so every process of the
+# session re-enters it. The drive claim is a mutex inside that lease: a claim taken
+# in-process and not handed off, so the lock library re-enters it only for this
+# process and the children carrying its token, and serialises every other process
+# of the session. Its name sits under `base-` because the library accepts no other
+# prefix for a plugin claim, and `drive-` keeps it apart from the `base-<phase>`
+# and `base-launch-<phase>` claims the drive's own sweeps release.
+DRIVE_CLAIM_PREFIX = _locks.BASE_PREFIX + "drive-"
+DRIVE_CLAIM_TAKEN = "driveClaimTaken"
+# Set on the context of a background verb that writes drive state outside a
+# drive call (`deferred-run`, `base-run`, `prove-beside`, `fix-leg-beside`): its
+# writes take the drive claim (`drive_exclusively`). A drive or `restore` call
+# holds the claim for the whole call, so its writes need no claim of their own.
+WRITES_TAKE_CLAIM = "writesTakeDriveClaim"
+
+
+def drive_claim_name(phase):
+    """The lock name of the one drive process phase `phase` may have at a time."""
+    return DRIVE_CLAIM_PREFIX + phase
+
+
+def drive_exclusive(ctx):
+    """None once this process holds the phase's drive claim, else the stop.
+
+    Taken by `drive` right after `take_lock` and by the `restore` verb, for
+    the whole call. The background verbs that write drive state take it around
+    each read-modify-write only, through `drive_exclusively`: `deferred-run`
+    (its result and stage timing), `base-run` (its launch record, `fresh_keeper`),
+    `prove-beside` and `fix-leg-beside` (the writer's hand-out, `keep_beside` and
+    `queue_proof_stage`); `review-beside` writes no drive state itself - the
+    reviewer session it runs writes its own record - so it takes none, and none
+    of them holds it while it measures, runs a session or polls. Within one
+    process the claim is re-entered, and every child a holder starts inherits
+    its token, so a verb the drive runs re-enters it.
+    A live holder is waited out for `_locks.default_wait`, a holder whose pid is
+    gone is reclaimed at once, and a claim that cannot be written - no lock
+    directory, or one the library cannot write - is a stop like a refusal: this
+    is a guard, so failing to take it never reads as holding it. The stop names
+    the holder's pid read off the claim, and nothing has been changed when it is
+    returned. Give it back with `release_drive_exclusive`."""
+    took, stop = take_drive_claim(ctx)
+    if stop is None:
+        ctx[DRIVE_CLAIM_TAKEN] = took
+    return stop
+
+
+def take_drive_claim(ctx):
+    """`(took, stop)`: whether this call created the drive claim, and None once
+    this process holds it, else the stop (`drive_exclusive`)."""
+    name = drive_claim_name(ctx["phase"])
+    if not _locks.available(ctx["gitRoot"]):
+        return False, _stopped(ctx, "environment", paths_last(
+            "the drive claim %s cannot be taken: the checkout is not a git "
+            "repository, where the lock library keeps its claims; nothing was "
+            "changed" % (name,), [("checkout", ctx["gitRoot"])]))
+    said = []
+    code = _locks.acquire(ctx["gitRoot"], name, note="drive-phase %s" % (name,),
+                          wait=_locks.default_wait(name), reclaim=True,
+                          out=said.append)
+    if _locks.held(code):
+        return _locks.took(code), None
+    detail = " ".join(ln.strip() for ln in said) or "exit %d" % (code,)
+    if code != _locks.E_LIVE:
+        return False, _stopped(ctx, "environment", paths_last(
+            "the drive claim %s could not be taken; nothing was changed"
+            % (name,), [("lock", detail)]))
+    info = _locks.read_lock(_locks.claim_path(
+        _locks.lock_dir(ctx["gitRoot"]), name)) or {}
+    holder = ("pid %s" % (info["pid"],) if info.get("pid")
+              else "a process whose claim names no pid")
+    return False, _stopped(ctx, "environment", "another drive process of phase %s holds "
+                    "%s (%s), and was waited out for %gs; nothing was changed - "
+                    "`next` again once it has returned"
+                    % (ctx["phase"], name, holder, _locks.default_wait(name)))
+
+
+class DriveBusy(ValueError):
+    """The drive claim was refused around a write; `stop` is its `(code, text)`.
+    A ValueError, so a caller that knows no better still stops on it."""
+
+    def __init__(self, stop):
+        ValueError.__init__(self, stop[1])
+        self.stop = stop
+
+
+def drive_exclusively(ctx, write):
+    """What `write()` returns, run holding the drive claim when the context is
+    a background verb's (`WRITES_TAKE_CLAIM`) - re-entered when this process
+    already holds it, else taken for the write alone and given back however it
+    ends - and run as it is otherwise, under the claim of the drive or
+    `restore` call it belongs to. Raises DriveBusy with the stop when the claim
+    is refused, before `write` runs."""
+    if not ctx.get(WRITES_TAKE_CLAIM):
+        return write()
+    took, stop = take_drive_claim(ctx)
+    if stop is not None:
+        raise DriveBusy(stop)
+    try:
+        return write()
+    finally:
+        if took:
+            give_drive_claim(ctx)
+
+
+def release_drive_exclusive(ctx):
+    """Give back the drive claim this call took (`drive_exclusive`) -> None, or
+    the line saying it was no longer this process's to give back. A claim this
+    call only re-entered is left to the holder that took it."""
+    if not ctx.pop(DRIVE_CLAIM_TAKEN, False):
+        return None
+    return give_drive_claim(ctx)
+
+
+def give_drive_claim(ctx):
+    """Release the drive claim -> None, or the line saying why it was not."""
+    said = []
+    name = drive_claim_name(ctx["phase"])
+    code = _locks.release(ctx["gitRoot"], name, out=said.append)
+    if code == 0:
+        return None
+    return "%s %s: the drive claim %s was not given back (%s)" % (
+        PREFIX, ctx["phase"], name,
+        " ".join(ln.strip() for ln in said) or "exit %d" % (code,))
+
+
 def _next_chain_phase(ctx):
     """The phase id the plan's own readiness names next, once this phase's
     `done` is on disk - `None` when nothing is ready, read as "no chain to
@@ -24334,10 +24466,27 @@ def drive(ctx, answer=None, reason=None, fixes=()):
     The one exception is a usage refusal whose plan cannot be read to tell
     whether a dispatch is out: the lock is kept, because releasing it could let
     a second session take a phase whose executor may still be running, and the
-    next drive over a readable plan gives it back."""
+    next drive over a readable plan gives it back.
+
+    Between the two, one drive process per phase (`drive_exclusive`): a second
+    process of the session that re-entered the lease waits for the first, then
+    stops naming it - giving back no phase lock, which the first still drives
+    under - and the claim is given back on every way out, an exception too."""
     stop = take_lock(ctx)
     if stop is not None:
         return stop
+    busy = drive_exclusive(ctx)
+    if busy is not None:
+        return busy
+    try:
+        code, said = drive_leased(ctx, answer, reason, fixes)
+    finally:
+        lost = release_drive_exclusive(ctx)
+    return code, (said if lost is None else "%s\n%s" % (said, lost))
+
+
+def drive_leased(ctx, answer, reason, fixes):
+    """The body of `drive`, run under the phase lock and the drive claim."""
     try:
         asked = phase_tree_question(ctx, answer, reason)
         if asked is not None:
@@ -25972,9 +26121,12 @@ def deferred_run(ctx):
     def change(held):
         held["result"] = result
         return held
-    put_deferred(ctx, change, "the deferred suites' result")
-    record_phase_stage(ctx, "deferred", launch.get("at"), launch.get("head"),
-                       "drive.deferredRun.launch.at -> the result's write")
+
+    def write():
+        put_deferred(ctx, change, "the deferred suites' result")
+        record_phase_stage(ctx, "deferred", launch.get("at"), launch.get("head"),
+                           "drive.deferredRun.launch.at -> the result's write")
+    drive_exclusively(ctx, write)
     if inconclusive is not None:
         return _stop_text(ctx, "verb-refusal", "%s %s: deferred suite(s) inconclusive: %s" % (
             PREFIX, ctx["phase"], inconclusive_words(inconclusive)))
@@ -27958,11 +28110,17 @@ def restore_tree(ctx, task_id):
     stop = take_lock(ctx)
     if stop is not None:
         return stop
+    busy = drive_exclusive(ctx)
+    if busy is not None:
+        refused = None if held_before else release_lock(ctx)
+        return busy if refused is None else (busy[0], "%s\n%s" % (
+            busy[1], refused[1]))
     try:
         records = member_records(ctx)
         said = _worktrees.restore_copy(tree, task_id, is_record=lambda rel: (
             _invariants.is_record_path(rel, records)))
     finally:
+        lost = release_drive_exclusive(ctx)
         refused = None if held_before else release_lock(ctx)
     if said["restored"] is True:
         code, text = E_OK, ("%s %s: the work of %s put back into %s from its copy "
@@ -27982,6 +28140,8 @@ def restore_tree(ctx, task_id):
             PREFIX, ctx["phase"], said["error"])
     else:
         code, text = _stopped(ctx, "verb-refusal", said["error"])
+    if lost is not None:
+        text = "%s\n%s" % (text, lost)
     if refused is not None:
         text = "%s\n%s" % (text, refused[1])
     return code, text
@@ -28014,8 +28174,11 @@ def run_base_run(args, out):
         out("drive-phase.py: %s takes a task id; %s is a phase"
             % (BASE_RUN_VERB, args.id))
         return E_USAGE
+    ctx[WRITES_TAKE_CLAIM] = True
     try:
         code, text = base_run(ctx, args.id)
+    except DriveBusy as busy:
+        code, text = busy.stop
     except ValueError as exc:
         code, text = _stopped(ctx, "defect", exc)
     out(text)
@@ -28035,8 +28198,11 @@ def run_deferred_run(args, out):
         out("drive-phase.py: %s takes a phase id; %s is a task"
             % (DEFERRED_RUN_VERB, args.id))
         return E_USAGE
+    ctx[WRITES_TAKE_CLAIM] = True
     try:
         code, text = deferred_run(ctx)
+    except DriveBusy as busy:
+        code, text = busy.stop
     except ValueError as exc:
         code, text = _stopped(ctx, "defect", exc)
     out(text)
@@ -28058,6 +28224,8 @@ def run_review_beside(args, out):
         return E_USAGE
     try:
         code, text = review_beside(ctx, args.id, args.launch)
+    except DriveBusy as busy:
+        code, text = busy.stop
     except ValueError as exc:
         code, text = _stopped(ctx, "defect", exc)
     out(text)
@@ -28078,8 +28246,11 @@ def run_prove_beside(args, out, verb=PROOF_VERB, run=None):
         out("drive-phase.py: %s takes a task id; %s is a phase"
             % (verb, args.id))
         return E_USAGE
+    ctx[WRITES_TAKE_CLAIM] = True
     try:
         code, text = run(ctx, args.id, args.launch)
+    except DriveBusy as busy:
+        code, text = busy.stop
     except ValueError as exc:
         code, text = _stopped(ctx, "defect", exc)
     out(text)

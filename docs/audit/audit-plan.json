@@ -27885,6 +27885,22 @@
       "taskId": null,
       "fixedIn": null,
       "notes": null
+    },
+    {
+      "id": "BUG-196-ehn",
+      "title": "doctor's lock hygiene describes the drive claim base-drive-<phase> as a background base launch's claim",
+      "status": "open",
+      "severity": "low",
+      "reportedAt": "2026-12-31T11:11:12Z",
+      "reportedBy": null,
+      "description": "plugins/audit/scripts/status/_doctor_hygiene.py (abandoned-lock advice, ~line 357) classes every name starting with _locks.BASE_PREFIX as a background base launch's claim; drive-phase.py now also takes base-drive-<phase> (DRIVE_CLAIM_PREFIX) as the one-drive-process mutex, so an abandoned one is advised as a base-run's claim that the next base-run reclaims - it is reclaimed by the next drive instead. The advice should name the drive claim apart.",
+      "repro": null,
+      "expected": null,
+      "actual": null,
+      "files": [],
+      "taskId": null,
+      "fixedIn": null,
+      "notes": null
     }
   ],
   "deferred": {

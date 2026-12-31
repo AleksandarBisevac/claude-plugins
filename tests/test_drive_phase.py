@@ -39915,6 +39915,7 @@ def _lost_wave_cases(check):
           and _lw_outcome(bare)[3:] == _lw_outcome(kept)[3:])
     _ci_ref_cases(check, M)
     _lock_claim_cases(check, M)
+    _drive_mutex_cases(check, M)
 
 
 _LOCK_ENV = ("CLAUDE_CODE_SESSION_ID", "CLAUDE_PID", "AUDIT_LOCK_TOKENS")
@@ -39944,6 +39945,155 @@ def _lock_world(M, session):
                 os.environ[k] = v
         _harness.remove_tree(root)
     return root, _unit_ctx(gitRoot=root, project=root), lock, restore
+
+
+_DX_HOLDER = (
+    "import sys, _locks\n"
+    "code = _locks.acquire(sys.argv[1], sys.argv[2], note='dx holder', "
+    "out=lambda _l: None)\n"
+    "print(code, flush=True)\n"
+    "sys.stdin.read()\n")
+
+
+def _dx_drive(M, ctx, ran, raises=False):
+    """`(code, said, seconds)` of one `M.drive(ctx)` whose steps past the lock
+    and the drive claim are stubbed: the body appends to `ran`, and raises
+    RuntimeError when `raises` (the result is then None)."""
+    def body(_ctx, _answer, _reason, _fixes):
+        ran.append(1)
+        if raises:
+            raise RuntimeError("dx body")
+        return M.E_OK, "dx ran"
+    stubs = {"phase_tree_question": lambda *_a: None,
+             "sweep_base_trees": lambda *_a: None,
+             "settle_redo_pins": lambda *_a: None, "drive_locked": body}
+    kept = dict((k, getattr(M, k)) for k in stubs)
+    for k, v in stubs.items():
+        setattr(M, k, v)
+    began = time.time()
+    try:
+        code, said = M.drive(ctx)
+        return code, said, time.time() - began
+    except RuntimeError:
+        return None, None, time.time() - began
+    finally:
+        for k, v in kept.items():
+            setattr(M, k, v)
+
+
+def _drive_mutex_cases(check, M):
+    """(dx) One drive process per phase. The phase lock is a lease every
+    process of the session re-enters, so a second `next` process of the session
+    must wait for the drive claim the first holds and then stop naming it,
+    having run no step; sequential calls each take and give back the claim,
+    and a drive that raises gives it back too."""
+    name = "base-drive-%s" % (PHASE,)
+    root, ctx, lock, restore = _lock_world(M, "dx-session")
+    holder = None
+    try:
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(
+            p for p in sys.path if p and os.path.isdir(p)))
+        holder = subprocess.Popen(
+            [sys.executable, "-c", _DX_HOLDER, root, name], env=env,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8")
+        took = holder.stdout.readline().strip()
+        ran = []
+        code, said, seconds = _dx_drive(M, ctx, ran)
+        bound = M._locks.default_wait(name)
+        check("dx1 a second drive process of the session, started while the "
+              "first holds the drive claim, waits out the bound and stops "
+              "naming the first's pid, having run no step: %r"
+              % ((took, code, said, round(seconds, 1), bound, ran),),
+              took == "0" and code == M.E_STOPPED and ran == []
+              and "pid %d" % (holder.pid,) in (said or "")
+              and "nothing was changed" in (said or "")
+              and seconds >= bound * 0.9)
+    finally:
+        if holder is not None:
+            holder.stdin.close()
+            holder.wait()
+            holder.stdout.close()
+        restore()
+    root, ctx, lock, restore = _lock_world(M, "dx-session")
+    try:
+        claim = lambda: M._locks.read_lock(M._locks.claim_path(
+            M._locks.lock_dir(root), name))
+        ran = []
+        first = _dx_drive(M, ctx, ran)
+        between = claim()
+        second = _dx_drive(M, _unit_ctx(gitRoot=root, project=root), ran)
+        after = claim()
+        check("dx2 THE TWIN: two sequential drive calls of one session both "
+              "run - the claim is per call, given back on the way out, while "
+              "the session's phase lock stays held: %r"
+              % ((first[:2], second[:2], ran, between, after,
+                  (lock() or {}).get("note")),),
+              first[0] == M.E_OK and second[0] == M.E_OK and ran == [1, 1]
+              and between == {} and after == {}
+              and (lock() or {}).get("note") == "drive-phase next %s" % (PHASE,))
+        ran = []
+        raised = _dx_drive(M, _unit_ctx(gitRoot=root, project=root), ran,
+                           raises=True)
+        left = claim()
+        third = _dx_drive(M, _unit_ctx(gitRoot=root, project=root), ran)
+        check("dx3 a drive that raises gives the drive claim back: a third "
+              "call enters at once: %r"
+              % ((raised[0], left, third[:2], round(third[2], 1), ran),),
+              raised[0] is None and left == {} and third[0] == M.E_OK
+              and ran == [1, 1] and third[2] < M._locks.default_wait(name) / 2)
+    finally:
+        restore()
+    root, ctx, lock, restore = _lock_world(M, "dx-session")
+    holder = None
+    try:
+        ctx = dict(ctx, stateDir=os.path.join(root, ".claude", "state"))
+        ctx[M.WRITES_TAKE_CLAIM] = True
+        path = M.base_progress_path(ctx, "P1.1", "L1")
+        keep = M.fresh_keeper(ctx, {"id": "P1.1"}, "L1")
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(
+            p for p in sys.path if p and os.path.isdir(p)))
+        holder = subprocess.Popen(
+            [sys.executable, "-c", _DX_HOLDER, root, name], env=env,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8")
+        took = holder.stdout.readline().strip()
+        try:
+            keep(ran=True)
+            refused = None
+        except M.DriveBusy as busy:
+            refused = busy.stop
+        check("dx4 a background verb's write (base-run's launch record) "
+              "waits for the drive claim another process of the session holds, "
+              "then stops naming its pid with nothing written: %r"
+              % ((took, refused, os.path.exists(path)),),
+              took == "0" and refused is not None
+              and refused[0] == M.E_STOPPED
+              and "pid %d" % (holder.pid,) in refused[1]
+              and not os.path.exists(path))
+        holder.stdin.close()
+        holder.wait()
+        holder.stdout.close()
+        holder = None
+        claim = lambda: M._locks.read_lock(M._locks.claim_path(
+            M._locks.lock_dir(root), name))
+        keep(ran=True)
+        alone = (M.read_base_progress(path).get("ran"), claim())
+        outer = M.drive_exclusive(ctx)
+        keep(done=True)
+        nested = (M.read_base_progress(path).get("done"),
+                  (claim() or {}).get("pid"))
+        M.release_drive_exclusive(ctx)
+        check("dx5 THE TWIN: with no other holder the same write lands and "
+              "gives the claim back; inside this process's own drive claim it "
+              "re-enters, lands, and leaves the claim held for the drive: %r"
+              % ((alone, outer, nested, claim()),),
+              alone == (True, {}) and outer is None
+              and nested == (True, os.getpid()) and claim() == {})
+    finally:
+        if holder is not None:
+            holder.stdin.close()
+            holder.wait()
+            holder.stdout.close()
+        restore()
 
 
 def _lock_claim_cases(check, M):

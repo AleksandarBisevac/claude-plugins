@@ -6834,7 +6834,16 @@ drive's own acquire writes (`DRIVE_LOCK_NOTE`), which a re-entry leaves as it wa
 operator took by hand outlives a drive that only re-entered it (`lk1`); it is this run's when
 `_locks.held_by_us` says so, or when neither the claim nor the run names a session or pid - a
 terminal or CI drive, which then gives back the lock it took (`lk3`) - and never after this
-call's acquire was refused (`lk5`; `lock_held`). What CI left out and what the cadence counts
+call's acquire was refused (`lk5`; `lock_held`). Because every process of a session
+re-enters that lease, the drive also takes a mutex inside it: `drive_exclusive` takes
+`base-drive-<phase>` in-process, not handed off, right after the phase lock in `drive` and in
+`restore`, so a second process of the session waits `_locks.default_wait` and then stops naming
+the holder's pid with nothing changed (`dx1`), while sequential calls each take and give it
+back (`dx2`), an exception included (`dx3`); a claim that cannot be written is a stop, not a
+pass. The background verbs take it around each read-modify-write of drive state only
+(`drive_exclusively`) - `deferred-run`, `base-run`, `prove-beside`, `fix-leg-beside` - never
+while they measure or run a session, and a write refused it stops with nothing written (`dx4`);
+inside a process already holding it the write re-enters and leaves it held (`dx5`). What CI left out and what the cadence counts
 from is the mark `refs/audit/ci/<phase>` names, a blob holding the commit the last dispatch
 pushed, that dispatch's moment and the tasks done then (`ci_marked`). The first close under a
 cadence writes it with no commit, the phase's start and the tasks done before that close, so a

@@ -356,6 +356,11 @@ names; `phase-<phaseId>` also works — **take the narrowest one that covers you
   `resume` on that phase. Two DIFFERENT phases take two different locks → they run in **parallel**
   (separate worktrees), each writing only its own shard. A run that must also allocate an id or
   touch the index takes the index lock too, briefly (nested), then releases it.
+- **`base-drive-<phaseId>`** — taken by `drive-phase.py` itself inside the phase lock, for one
+  drive process at a time. The phase lock is your session's lease, so a parallel `next` of your
+  own session (a loop, a prompt hook, `auto`) re-enters it; this claim is that process's alone,
+  so the second process waits, then stops naming the first's pid with nothing changed. Run
+  `next` again once the first has returned; never take this claim by hand.
 
 **Exit codes are the protocol:**
 
