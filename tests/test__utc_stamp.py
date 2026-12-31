@@ -8,12 +8,14 @@ WHAT IS PINNED, and why each one is here rather than trusted:
   helper that formatted local time, dropped the `Z`, or used a space for the `T`
   each fails.
 - **Zero is a moment, not "now".** `epoch=0` is the guard against `epoch or now`.
-- **No epoch means the clock**, bracketed by two readings of the clock itself.
+- **No epoch means the clock**, within a small tolerance of a reading beside it
+  (a wall clock may step between two readings, so the stamp is not bracketed).
 - **The same text the writers wrote before they shared one**, checked against the
   two idioms they used (gmtime and the aware datetime) at the same instant.
 
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
+import calendar
 import datetime
 import re
 import sys
@@ -22,6 +24,8 @@ import time
 import _harness                                    # sets sys.path for scripts/ + hooks/
 from _output import safe_stdio                     # noqa: E402
 import _utc_stamp as M                             # noqa: E402
+
+CLOCK_TOLERANCE = 5     # seconds between the stamp and the reading beside it
 
 
 def _cases(check):
@@ -34,13 +38,17 @@ def _cases(check):
           % (M.utc_stamp(0),),
           M.utc_stamp(0) == "1970-01-01T00:00:00Z")
 
-    before = int(time.time())
+    # A wall clock can step between two readings, so the stamp is held to a
+    # reading beside it with a tolerance, in both directions, not bracketed.
     got = M.utc_stamp()
-    after = int(time.time())
+    beside = time.time()
     shaped = re.match(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$", got) is not None
-    check("us3 no epoch reads the clock: the stamp lies between two readings of "
-          "it, and has the shape: %r" % (got,),
-          shaped and M.utc_stamp(before) <= got <= M.utc_stamp(after))
+    offset = (calendar.timegm(time.strptime(got, M.STAMP_FORMAT)) - beside
+              if shaped else None)
+    check("us3 no epoch reads the clock: the stamp has the shape and lies within "
+          "%ds either side of a reading taken beside it: %r (%s s off)"
+          % (CLOCK_TOLERANCE, got, offset),
+          shaped and -CLOCK_TOLERANCE <= offset <= CLOCK_TOLERANCE)
 
     instant = 1234567890
     aware = (datetime.datetime.fromtimestamp(instant, datetime.timezone.utc)

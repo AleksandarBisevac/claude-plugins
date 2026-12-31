@@ -18206,7 +18206,8 @@
       "P131.1"
     ],
     "tests/test__utc_stamp.py": [
-      "P131.1"
+      "P131.1",
+      "P231.154-t0r"
     ],
     "tests/test__verdict_binding.py": [
       "P131.1",
@@ -23216,6 +23217,9 @@
     ],
     "changelog.d/P231.153-t0r.security.md": [
       "P231.153-t0r"
+    ],
+    "changelog.d/P231.154-t0r.fixed.md": [
+      "P231.154-t0r"
     ]
   },
   "bugs": [
