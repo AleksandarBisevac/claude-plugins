@@ -476,6 +476,13 @@ LAYERS = (
      # is not a downward edge. Its consumers are the driver and the integration
      # step, both entry points.
      "_wave",
+     # `_autonomy` answers "may the drive take this decision's default itself,
+     # and what is that default" - pure functions over a pending decision and
+     # the facts the driver reads for it. It sits above `_filed_returns`
+     # because it reads `_filed_returns.is_test_path`, the one rule for what a
+     # test file is, instead of spelling a second one. Its one consumer is the
+     # driver, an entry point.
+     "_autonomy",
      # `_status_facts` is `audit-status.py`'s machine-readable half: the rollup,
      # readiness, the submodule preflight and the gate. Same reasoning and the same
      # floor - `_manifest_io`/`_areas` below it, `_panel_state` above it.
@@ -3199,6 +3206,7 @@ OTHER_WRITERS = (
     ("scripts/governance/drive-phase.py", "auto_leave_owed",
      "drive-phase.write_json_atomic", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "auto_run", "<write>", _PW_DRIVE_FILE),
+    ("scripts/governance/drive-phase.py", "auto_start", "<write>", _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "created_since", "<write>", _PW_SCRATCH),
     ("scripts/governance/drive-phase.py", "findings_dispatch",
      "<write>", _PW_DRIVE_FILE),

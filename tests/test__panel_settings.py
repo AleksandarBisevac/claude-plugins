@@ -535,6 +535,7 @@ def _absent_readings():
         "usage.backfillOnFirstRun": _hc.usage_cfg({})["backfillOnFirstRun"],
         "journal.enabled": _hc.journal_records_calls({}),
         "executor.driveWithoutModel": _hc.drive_without_model_enabled({}),
+        "executor.autonomy": _hc.autonomy_enabled({}),
         "ci.pushCarry": M._config_rules.carry_push_setting({})[0],
     }
 

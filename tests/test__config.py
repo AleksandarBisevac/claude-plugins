@@ -2719,7 +2719,8 @@ def _cases(check):
     check("rk1 review.perTask ships `phase`, one of REVIEW_PER_TASK_MODES, "
           "review.maxRounds ships 2, and the module's key reference names both "
           "keys and all three words",
-          M.DEFAULTS.get("review") == {"perTask": "phase", "maxRounds": 2}
+          M.DEFAULTS.get("review") == {"perTask": "phase", "maxRounds": 2,
+                                        "carryLowsTo": None}
           and "review.maxRounds" in (M.__doc__ or "")
           and M.DEFAULTS["review"]["perTask"] in M.REVIEW_PER_TASK_MODES
           and "review.perTask" in (M.__doc__ or "")
@@ -5213,6 +5214,13 @@ _FILES_ALONE_EXEMPT = (
      "whether the enumerated `files` already hold one of the runner's config "
      "files, so a scope gap with nothing to widen is not asked - a list edit, "
      "never whether a change is declared"),
+    ("drive-phase.py", "autonomy_facts", True,
+     "which path a widen the drive answers itself would take from another "
+     "running task, read over both halves of what that task declares"),
+    ("drive-phase.py", "decision_record", False,
+     "a caller of autonomy_facts, which reads both halves itself"),
+    ("drive-phase.py", "take_own_answer", False,
+     "a caller of autonomy_facts, which reads both halves itself"),
     ("drive-phase.py", "runtime_boot_root", False,
      "whether a phase's enumerated `files` lie under the runtime boot's "
      "appRootPath, read from the `files` half alone, so a phase whose only "

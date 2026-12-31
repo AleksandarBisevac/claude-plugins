@@ -91,7 +91,8 @@ PORTABILITY_MODES = ("strict", "warn", "off")
 # the same shape PLAN_GATE_MODES above mirrors PLAN_GATE_TIERS.
 KNOWN_EXECUTOR = {"runsGate", "maxHours", "waveWidth", "worktreeSetup",
                   "worktreeRoot", "writerModel", "writerBudgetUsd",
-                  "writerEffort", "phaseGateOnly", "driveWithoutModel", "sessionMcp",
+                  "writerEffort", "phaseGateOnly", "driveWithoutModel", "autonomy",
+                  "sessionMcp",
                   "taskGateAlways", "taskGateRequired", "commitSeconds",
                   "gateResources"}
 # Mirror of `run-agent-session.EFFORTS`, the values its `--effort` takes: this
@@ -147,7 +148,7 @@ RUNS_GATE_MODES = ("never", "own-tests", "full")
 # Mirror of hooks/_config.py REVIEW_PER_TASK_MODES, pinned the same way: where a
 # task's three review answers are given - by a reviewer per task, by the phase
 # review at sign-off, or per task only where a computed signal fires.
-KNOWN_REVIEW = {"perTask", "maxRounds", "budgetUsd"}
+KNOWN_REVIEW = {"perTask", "maxRounds", "budgetUsd", "carryLowsTo"}
 REVIEW_PER_TASK_MODES = ("always", "phase", "signals")
 # When a long phase asks CI about itself before it lands. `cadence` holds the
 # triggers (`closes`: every N task closes, `hours`: every H hours of phase time,
@@ -1071,6 +1072,9 @@ def _check_executor(executor, findings, warnings):
             and not isinstance(executor["driveWithoutModel"], bool)):
         findings.append("executor.driveWithoutModel must be true or false (a "
                         "bool, not a string)")
+    if "autonomy" in executor and not isinstance(executor["autonomy"], bool):
+        findings.append("executor.autonomy must be true or false (a bool, not "
+                        "a string)")
     if "sessionMcp" in executor:
         problem = _session_mcp_shape_problem(executor["sessionMcp"])
         if problem:
@@ -1111,6 +1115,11 @@ def _check_review(review, findings, warnings):
     problem = review_budget_setting({"review": review})[1]
     if problem:
         findings.append(problem)
+    carry = review.get("carryLowsTo")
+    if carry is not None and not (isinstance(carry, str) and carry.strip()):
+        findings.append("review.carryLowsTo must be a task or bug id (a "
+                        "non-empty string) or null - %r names nothing to "
+                        "carry to" % (carry,))
 
 
 def _check_ci(ci, findings, warnings):

@@ -7288,6 +7288,15 @@ def _locked_start(args, project, config, mpath, tid, out):
     unanswered, unread = (([], []) if status == "in_progress"
                           else _unanswered_readers(project, config, mpath, node))
     if unanswered or (unread and not args.force):
+        if getattr(args, "as_json", False):
+            # The readers as data, so a caller that answers them - the step
+            # driver under `executor.autonomy` - declares what is owed without
+            # reading the refusal's words. This task's readers alone.
+            out(json.dumps({"ok": False, "id": tid, "refused": "readers",
+                            "unansweredReaders": _unanswered_rows(unanswered),
+                            "readersUnsearched": unread,
+                            "text": _unanswered_refusal(tid, unanswered, unread)}))
+            return E_USAGE
         out(_unanswered_refusal(
             tid, unanswered, unread,
             _sibling_unanswered(project, config, mpath, tid, phase),

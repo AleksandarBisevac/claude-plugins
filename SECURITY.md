@@ -1156,6 +1156,16 @@ point:
   bytes into a journal file directly — a word typed for another
   reason (`carry` in a sentence) is recorded as named, and a stop whose
   `drive.stop` row was never appended cannot be cited at all.
+- **An answer the drive took itself says so.** Under `executor.autonomy` (on unless set
+  false) the drive answers the decisions `_autonomy.DRIVE_ANSWERS` names with their default;
+  each such `drive.answer` row's reason opens with `the drive's own answer
+  (executor.autonomy):` and the phase counts them under `drive.autoAnswered`, so the trail
+  tells them from an owner's or a session's. None of them is a guard's answer: a review
+  whose intent diverges, a gate red at the task's base, a red-first proof that did not hold
+  with no round left, a high risk and a landing are printed for a human whatever the key
+  says, and a widen never declares a path under `.claude/`, `.github/`, `hooks/`,
+  `commands/`, `agents/` or `skills/`, or `CLAUDE.md`, `AGENTS.md` or `SECURITY.md`. What
+  this does not hold: the key is the project's config, which a same-user process can edit.
 - **A standing grant is the owner's typed prompt, journaled.** `#approve-high-risk` lets a
   high-risk commit through unasked and `#approve-diverges` answers a task review whose only
   open item is the intent answer `diverges` with `continue`, the grant's words as the reason;

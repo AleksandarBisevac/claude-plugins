@@ -358,6 +358,10 @@ FIELD_HELP = {
         "haiku, opus, sonnet) is passed on for Claude Code to resolve, and the "
         "session record names the id it resolved to. Unset, each writer runs on "
         "its task's own model, read the same way.",
+    "review.carryLowsTo":
+        "The task or bug id the drive carries a triage's open low findings to "
+        "by itself when nothing above low is open. Unset leaves that triage to "
+        "a human.",
     "review.budgetUsd":
         "The most one per-task reviewer session may spend, in USD, passed to the "
         "session as its budget. A positive number: zero or text is refused, not "
@@ -378,6 +382,14 @@ FIELD_HELP = {
         "A typed run verb runs the drive from the prompt hook and ends the turn "
         "with no model request when the drive finishes or stops. Off sends every "
         "such prompt to the model.",
+    "executor.autonomy":
+        "The drive takes the default answer of a decision that needs no "
+        "judgement itself - a red gate's writer round, a recut of a tree behind "
+        "the phase head, a widen for a test or a document the writer asked for, "
+        "a clean triage's sign-off - journals it, and goes on. A review whose "
+        "intent diverges, a gate red at its base, a high risk and an answer "
+        "that would file several tasks are always asked. Off asks every "
+        "decision.",
     "executor.phaseGateOnly":
         "Gate commands left to the phase gate: a writer session is told not to "
         "run them, and a task's recorded gate does not run them either. That "
@@ -757,6 +769,8 @@ SETTINGS_GROUPS = (
              "kind": "number", "min": 0},
             {"path": "executor.driveWithoutModel",
              "label": "Run the drive from the prompt hook", "kind": "bool"},
+            {"path": "executor.autonomy",
+             "label": "The drive answers routine decisions itself", "kind": "bool"},
             {"path": "executor.phaseGateOnly",
              "label": "Gate commands a task leaves to the phase gate",
              "kind": "list", "placeholder": "none"},
@@ -779,6 +793,8 @@ SETTINGS_GROUPS = (
              "kind": "int", "min": 1},
             {"path": "review.budgetUsd", "label": "Per-task reviewer budget (USD)",
              "kind": "number", "min": 0, "placeholder": "unset: the writer's budget"},
+            {"path": "review.carryLowsTo", "label": "Carry open low findings to",
+             "kind": "text", "placeholder": "unset: the triage asks"},
         ),
     },
     {
