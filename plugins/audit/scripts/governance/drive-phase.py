@@ -12735,9 +12735,9 @@ def ci_left_out(ctx, phase):
     sha = ci_dispatched(ctx, phase["id"])
     if not sha:
         return None
-    held = phase.get("ci") if isinstance(phase.get("ci"), dict) else {}
-    recorded = str(held.get("sha") or "")
-    if recorded and sha.startswith(recorded) and "conclusion" in held:
+    ci_record = phase.get("ci") if isinstance(phase.get("ci"), dict) else {}
+    recorded = str(ci_record.get("sha") or "")
+    if recorded and sha.startswith(recorded) and "conclusion" in ci_record:
         return None
     return {"sha": sha, "branch": ci_branch(phase)}
 
@@ -13044,8 +13044,8 @@ CI_RED_KEY = "red"
 def ci_open_red(phase):
     """The open "CI red at the phase head" record `phase.ci` holds, or None -
     None too once a green run closed it (`closedBy`)."""
-    held = phase.get("ci") if isinstance(phase.get("ci"), dict) else {}
-    red = held.get(CI_RED_KEY)
+    ci_record = phase.get("ci") if isinstance(phase.get("ci"), dict) else {}
+    red = ci_record.get(CI_RED_KEY)
     return red if isinstance(red, dict) and not red.get("closedBy") else None
 
 

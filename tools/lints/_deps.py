@@ -3283,7 +3283,7 @@ OTHER_WRITERS = (
      ("<write>", "<write>"), _PW_SCRATCH),
     ("scripts/governance/stamp-verification.py", "_lay_over",
      "<write>", _PW_SCRATCH),
-    ("scripts/governance/stamp-verification.py", "_save_leg",
+    ("scripts/governance/stamp-verification.py", "_write_entry",
      "_manifest_io.atomic_write_text",
      "a kept red-first leg, one `.json` file under `audit-red-legs` in the "
      "repository's common git directory - never the working tree, never "

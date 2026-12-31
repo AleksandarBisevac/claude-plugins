@@ -1909,7 +1909,6 @@ GIT_LISTING_EXEMPT = {
     ("drive-phase.py", "head_move"): _LISTING_FOLLOW_UP,
     ("drive-phase.py", "head_test_texts"): _LISTING_FOLLOW_UP,
     ("drive-phase.py", "restore_carry"): _LISTING_FOLLOW_UP,
-    ("drive-phase.py", "repo_has_path"): _LISTING_FOLLOW_UP,
     ("stamp-verification.py", "_npmrc_state"): _LISTING_FOLLOW_UP,
     ("stamp-verification.py", "leftover_throwaways"): _LISTING_NO_GIT_FLOOR,
     ("stamp-verification.py", "_remove_throwaway"): _LISTING_NO_GIT_FLOOR,

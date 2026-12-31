@@ -8019,6 +8019,9 @@ def _rs_full_result():
                             "excluded": ["docs/audit/audit-plan.json"],
                             "gate": [{"name": "unit", "command": "true"}],
                             "metaDigest": "sha256:mfull"},
+        # The identity with the declared files left out, and those files.
+        M.REUSE_SCOPE_KEY: {"key": "1:sha256:" + "cd" * 32,
+                            "files": ["src/a.py"]},
         # What a task's run deferred to the phase gate, off its affected answer.
         "affected": {M.DEFERRED_KEY: ["tests/test_d.py"],
                      M.DEFERRED_WIDEN_KEY: "unrecognised: no arm reads x.svg"},
@@ -14256,9 +14259,11 @@ def _widened_candidate_cases(check):
           "that dropped its file, a newer run of the subject, a word no "
           "repeat may carry and another subject's run each give none: %r"
           % (got[2:],), got[2:] == [None] * 7)
-    own = dict(repeat, testedState={"scopeDigest": "d"})
+    own = dict(repeat, testedState={"scopeDigest": "d", "scopeListDigest": "l"})
+    repeat = dict(repeat, testedState={"tree": {"key": "t"}})
     check("wc3 `reading_row` answers a repeat carrying its own reading with "
-          "itself, and one without with the run it repeats: %r"
+          "itself, and one whose testedState names only its tree with the run "
+          "it repeats: %r"
           % ([M.reading_row([base, own], own)["runId"],
               M.reading_row([base, repeat], repeat)["runId"]],),
           M.reading_row([base, own], own) is own
