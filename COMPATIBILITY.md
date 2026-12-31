@@ -747,6 +747,13 @@ is still true of a nested key.
   `commit-task-work.py --commit-timeout` still wins over it. A value that is not a
   positive number is refused by the validator.
 
+  **`executor.taskGateBlockShare` is an added key and keeps it.** Absent, a task's
+  gate's cut of a staged suite is said to be most of the suite past half its blocks.
+  Set, it is a number above 0 and at most 1 that moves that line; the cut runs either
+  way, and a value that is not such a number stops the task's gate.
+  `tests/test_validate_config.py` (`bs`) and `tests/test_run_test_gate.py` (`stc`)
+  hold the behaviour.
+
   **`executor.taskGateAlways` is an added key and keeps it.** Absent or empty, a task's
   gate defers exactly what it deferred before. Set, it is a list of suite paths: a suite
   it names that the affected selection picked and would leave to the phase gate runs in

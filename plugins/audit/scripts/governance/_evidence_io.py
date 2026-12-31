@@ -6857,18 +6857,25 @@ def meta_part(manifest):
                          if k not in RECORDER_META_KEYS)]
 
 
-def reuse_parts(content, gate, scope, meta, group=None, label=None):
+def reuse_parts(content, gate, scope, meta, group=None, label=None,
+                blocks=None):
     """The list a reuse key hashes: the tree's `content` digest, the declared
     `gate` as `[name, command]` pairs, the declared `scope`, the plan's `meta`
-    (`meta_part`), the `group` a group run owned when there is one, and a
-    `label` in front when the answer is not a task's or a phase's.
+    (`meta_part`), the `group` a group run owned when there is one, the
+    `blocks` a task gate cut its staged suites to when it cut any
+    (`[[suite, [labels]]]`), and a `label` in front when the answer is not a
+    task's or a phase's.
 
     ONE LIST FOR EVERY WRITER AND READER OF A KEY, so a part added here moves
-    all of them together. Nothing is added when `group` and `label` are empty,
-    which keeps the key a phase or task run took before the label existed."""
+    all of them together. Nothing is added when `group`, `blocks` and `label`
+    are empty, which keeps the key a phase or task run took before each
+    existed."""
     parts = [content, gate, scope, meta]
     if group:
         parts.append(["group", sorted(str(g) for g in group)])
+    if blocks:
+        parts.append(["blocks", [[str(suite), [str(lab) for lab in labels]]
+                                 for suite, labels in blocks]])
     if label:
         parts.insert(0, label)
     return parts

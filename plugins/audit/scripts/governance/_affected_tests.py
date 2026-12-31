@@ -1461,7 +1461,9 @@ def _support_settled(support, phase, meta, project, task_entries, build,
 # to that module breaks first - and deferred, it ran only after the task had
 # closed and the next had started on top of it. So a deferring task's own run
 # still runs those, through the same `steps_for` every selection takes, and
-# defers only the rest. A widening is never near and still defers whole.
+# defers only the rest. A widening is never near and still defers whole. A kept
+# own suite that is staged runs cut to the blocks the change reaches
+# (`run-test-gate.py`'s `staged_cuts`); the phase gate runs it whole.
 DEFERRED_SHOWN = 3
 # How many importer suites, over every changed module, a deferring task's run
 # still takes; past it they defer with the rest and only the changed modules'

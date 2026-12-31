@@ -31,7 +31,9 @@ step is `next <phaseId> --explain <subject>`. `--explain` only reads and says it
 Once every task is closed it dispatches the phase reviewer, records the review's findings in one
 write and prints one `review` step, the triage; `sign-off` with the summary then runs the phase gate, the
 invariants check, the verdict, the commit, the landing and the lock release as one step, and
-stops before the verdict when the phase gate is red. A phase already signed off goes straight to
+stops before the verdict when the phase gate is red - unless every red block of a staged suite
+names the one task that turned it red, run alone at the phase's task commits: then one fix task
+per block is filed against that task and the drive runs it. A phase already signed off goes straight to
 its commit and landing, which are safe to re-run: a branch already in its parent reports
 `already-contained` and keeps its `mergedAt`.
 

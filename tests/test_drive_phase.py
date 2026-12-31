@@ -5172,6 +5172,105 @@ def _red_line_cases(check):
           and "GATE VERDICT REUSED" not in why_said)
 
 
+_RBF_SUITE = ("def _a_cases(check):\n    check('a1 one', True)\n\n\n"
+              "def _b_cases(check):\n    check('b1 two', True)\n\n\n"
+              "STAGES = (('a-block', '_a_cases'), ('b-block', '_b_cases'))\n")
+
+
+def _red_block_fix_cases(check):
+    """A red phase gate held in staged blocks: each traced to the task that
+    turned it red files one fix task against it and the drive goes on; a
+    block no single task turned, or one handed back before, stays the
+    human's."""
+    M, why = _unit_driver("drive_phase_red_block_fix")
+    if M is None:
+        check("rbf1 the driver loads", False, why)
+        return
+    project = os.path.realpath(_harness.fixture_root("drive-rbf-"))
+    os.makedirs(os.path.join(project, "tests"))
+    with open(os.path.join(project, "tests", "test_mod.py"), "w",
+              encoding="utf-8") as fh:
+        fh.write(_RBF_SUITE)
+    real = M._culprit
+    row = {"runId": "rbf-run", "steps": [{"name": "g", "exit": 1, "failing": [
+        "tests/test_mod.py: FAIL a1 one", "tests/test_mod.py: FAIL b1 two"]}]}
+    phase = {"id": PHASE, "baseRef": "base0", "tasks": [
+        {"id": "P1.1", "status": "done", "commit": "c1", "files": ["mod.py"]},
+        {"id": "P1.2", "status": "done", "commit": "c2", "files": ["lib.py"]}]}
+    out = "GATE RED: g\n  evidence: recorded rbf-run\n"
+
+    def driven(culprits, ph, cap=None):
+        seen = []
+        fake = types.SimpleNamespace(**dict(
+            (k, getattr(real, k)) for k in dir(real) if not k.startswith("__")))
+        fake.MAX_TRACED = real.MAX_TRACED if cap is None else cap
+        fake.ordered_commits = lambda root, base, tasks: (
+            [("P1.1", "c1"), ("P1.2", "c2")], [])
+        fake.trace = lambda blocks, base, commits, make: [
+            dict(b, culprit=culprits.get(b["label"]), lines=["traced"])
+            for b in blocks]
+        M._culprit = fake
+
+        def verb(ctx, script, args, stdin=None, record=False):
+            seen.append((script, list(args)))
+            if script == "audit-task.py":
+                return 0, json.dumps({"id": "P1.%d" % (8 + len(seen),)}), ""
+            return 0, "", ""
+        M.run_verb = verb
+        M.gate_row = lambda ctx, text: row
+        try:
+            got = _caught(M.red_gate_stop, _step_ctx(project=project,
+                                                     gitRoot=project), ph, out, "")
+        finally:
+            M._culprit = real
+        return got, [a for s, a in seen if s == "audit-task.py"]
+    got, adds = driven({"a-block": ("P1.1", "c1"), "b-block": ("P1.2", "c2")},
+                       phase)
+    flag = lambda a, f: a[a.index(f) + 1] if f in a else None
+    check("rbf1 two red blocks each traced to one task file one fix task each, "
+          "bound to that task by its files and to the red run, and the drive "
+          "goes on to them: %r" % ((got, adds),),
+          got is M.HANDED_BACK and len(adds) == 2
+          and [a[1] for a in adds] == [
+              real.FIX_TITLE % ("a-block", "tests/test_mod.py"),
+              real.FIX_TITLE % ("b-block", "tests/test_mod.py")]
+          and [flag(a, "--files") for a in adds] == [
+              "mod.py,tests/test_mod.py", "lib.py,tests/test_mod.py"]
+          and all(flag(a, "--failing-from") == "rbf-run" for a in adds))
+    got, adds = driven({"a-block": ("P1.1", "c1")}, phase)
+    said = got[1] if isinstance(got, tuple) else str(got)
+    check("rbf2 a red block no single task turned files nothing and the red "
+          "stays the human's, the stop carrying what the tracing read: %r"
+          % ((got, adds),),
+          adds == [] and got is not M.HANDED_BACK
+          and "attribution: b-block of tests/test_mod.py - traced" in said)
+    again = dict(phase, tasks=phase["tasks"] + [
+        {"id": "P1.3", "status": "done",
+         "title": real.FIX_TITLE % ("b-block", "tests/test_mod.py")}])
+    got, adds = driven({"a-block": ("P1.1", "c1"), "b-block": ("P1.2", "c2")},
+                       again)
+    said = got[1] if isinstance(got, tuple) else str(got)
+    check("rbf3 a block handed back once and red again files nothing more - one "
+          "fix task per red block, never a second: %r" % ((got, adds),),
+          adds == [] and "was traced and handed back once and is red again"
+          in said)
+    got, adds = driven({"a-block": ("P1.1", "c1"), "b-block": ("P1.2", "c2")},
+                       phase, cap=1)
+    said = got[1] if isinstance(got, tuple) else str(got)
+    check("rbf5 more red blocks than are traced one by one file nothing - the "
+          "red is wide and the human's, never a task per block: %r"
+          % ((got, adds),),
+          adds == [] and "2 blocks are red, more than the 1 traced" in said)
+    M.signoff_step = lambda ctx, ph: M.HANDED_BACK
+    M.hold_signoff = lambda ctx, what, **given: None
+    M.signoff_held = lambda ctx: {}
+    M.git_head = lambda ctx: "head"
+    check("rbf4 a sign-off answer whose gate filed fix tasks is applied, and the "
+          "drive goes on to them as after a fix answer",
+          _caught(M.apply_phase_answer, _step_ctx(), {}, phase,
+                  {"decision": "triage"}, "sign-off", "ok", ()) is None)
+
+
 # The words a recorded run's `status` takes that hold no verdict a repeat may
 # copy - `run-test-gate.py`'s own, spelled here from its vocabulary.
 _GS_STATUSES = (("gs1", "no-checks"), ("gs2", "timed-out"),
@@ -40734,6 +40833,7 @@ STAGES = (("rwt-block", "_resource_wait_cases"),
           ("ge-block", "_empty_gate_cases"),
           ("ga-block", "_gate_reach_cases"),
           ("gl-block", "_red_line_cases"),
+          ("rbf-block", "_red_block_fix_cases"),
           ("gw-block", "_wave_rule_cases"),
           ("rv-block", "_reviewer_session_cases"),
           ("rrr-block", "_reviewer_refused_cases"),

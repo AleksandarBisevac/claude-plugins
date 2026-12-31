@@ -62,11 +62,12 @@ CHECK_NAME = "check"
 BUILT_AT_RUN = "(a label built when the case runs)"
 
 
-def stage_rows(text):
+def stage_rows(text, tree=None):
     """`[(label, function name)]` of the module-level `STAGES` table `text`
     defines, or None when it does not parse, defines none, or holds a row that
-    is not two string literals - a table this cannot read is no table."""
-    tree = parse(text)
+    is not two string literals - a table this cannot read is no table. `tree`,
+    when handed in, is `text` already parsed."""
+    tree = parse(text) if tree is None else tree
     if tree is None:
         return None
     for node in tree.body:
@@ -116,7 +117,7 @@ def handed_names(defn):
     return out
 
 
-def stage_reach(text, rows):
+def stage_reach(text, rows, tree=None):
     """`{function name: [label]}` - for each top-level function of the module
     `text`, the labels of the `rows` (`stage_rows`) whose block runs it, in
     table order: a row reaches its own function and every top-level function a
@@ -128,12 +129,15 @@ def stage_reach(text, rows):
     red-first proof makes (`narrow_command`) and the full run's check that no
     case sits outside every block (`_harness.unplaced_cases`), so a suite the
     check passes is one the cut can always place. A case in a helper several
-    blocks call is held by each of them."""
-    tree = parse(text)
+    blocks call is held by each of them. `tree`, when handed in, is `text`
+    already parsed; each function's callees are read once however many rows
+    reach it."""
+    tree = parse(text) if tree is None else tree
     if tree is None:
         return None
     defs = dict((node.name, node) for node in tree.body
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)))
+    callees = {}
     reach = {}
     for label, fn in rows or ():
         seen, todo = set(), [fn]
@@ -142,8 +146,10 @@ def stage_reach(text, rows):
             if name in seen or name not in defs:
                 continue
             seen.add(name)
-            todo.extend((handed_names(defs[name]) & set(defs))
-                        - bound_locally(defs[name]))
+            if name not in callees:
+                callees[name] = ((handed_names(defs[name]) & set(defs))
+                                 - bound_locally(defs[name]))
+            todo.extend(callees[name])
         for name in seen:
             held = reach.setdefault(name, [])
             if label not in held:

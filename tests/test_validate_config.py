@@ -389,7 +389,7 @@ def _schema_known_cases(check):
                  "writerEffort": "high", "phaseGateOnly": True,
                  "driveWithoutModel": True, "sessionMcp": [],
                  "taskGateAlways": ["tests/test_x.py"],
-                 "commitSeconds": 600}.get(key)
+                 "commitSeconds": 600, "taskGateBlockShare": 0.5}.get(key)
         _findings, warnings = _config_rules.validate_config(
             {"executor": {key: value}})
         unknown = [w for w in warnings if "unknown executor key" in w]
@@ -415,6 +415,30 @@ def _schema_known_cases(check):
     check("cs4 an absent executor.commitSeconds reads as None - the built-in "
           "bound, never a second literal",
           _config_rules.commit_seconds_setting({}) is None)
+    check("bs1 executor.taskGateBlockShare is a schema key and a known executor "
+          "key", "taskGateBlockShare" in executor_keys
+          and "taskGateBlockShare" in _config_rules.KNOWN_EXECUTOR)
+    for bad in (0, -0.5, 1.5, "0.5", True, None):
+        findings, _w = _config_rules.validate_config(
+            {"executor": {"taskGateBlockShare": bad}})
+        hits = [f for f in findings if "executor.taskGateBlockShare" in f]
+        check("bs2 executor.taskGateBlockShare %r is one finding, and the "
+              "setting refuses it rather than reading the default: %r"
+              % (bad, hits), len(hits) == 1
+              and _config_rules.task_gate_block_share_setting(
+                  {"executor": {"taskGateBlockShare": bad}})[0] is None)
+    for good in (0.1, 0.5, 1):
+        findings, warnings = _config_rules.validate_config(
+            {"executor": {"taskGateBlockShare": good}})
+        check("bs3 executor.taskGateBlockShare %r is accepted with no finding "
+              "and no warning: %r" % (good, findings + warnings),
+              findings == [] and warnings == []
+              and _config_rules.task_gate_block_share_setting(
+                  {"executor": {"taskGateBlockShare": good}}) == (good, None))
+    check("bs4 an absent executor.taskGateBlockShare reads as the one default "
+          "constant",
+          _config_rules.task_gate_block_share_setting({}) == (
+              _config_rules.TASK_GATE_BLOCK_SHARE_DEFAULT, None))
     # the twin: the warning still fires for a key the schema does not list
     _findings, warnings = _config_rules.validate_config(
         {"executor": {"taskGateAlwayz": []}})

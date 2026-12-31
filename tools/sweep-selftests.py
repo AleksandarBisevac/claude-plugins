@@ -7,6 +7,7 @@ sweeps that used to exist.
                                                  # - off CI, a budget shared with every other sweep on the machine
     tools/sweep-selftests.py PATH [PATH ...]     # only these suites, repo-relative; any other path is refused
     tools/sweep-selftests.py --shard 2/3         # the second of three cost-balanced parts
+    tools/sweep-selftests.py PATH --blocks PATH=LABEL,LABEL   # only those blocks of a named staged suite
     tools/sweep-selftests.py --record-costs .github/sweep-costs.json   # write per-file timings
     tools/sweep-selftests.py --costs-from-log LOG --platform win32 --record-costs .github/sweep-costs.json
                                                  # ...or read them off a saved CI log
@@ -2663,7 +2664,7 @@ def exempt_row(rel_path, reason):
 def sweep(paths, jobs=None, repo=None, encoding=None,
           timeout=DEFAULT_TIMEOUT, spaced=False, exempt=None, costs=None,
           deadline=None, locale_vars=None, os_name=None, block_costs=None,
-          part=None, pool=None):
+          part=None, pool=None, away=ELSEWHERE):
     """Run every path and return one graded row per file, sorted by path.
 
     `pool`, from `machine_pool`, makes each slot this run takes one of the
@@ -2681,8 +2682,9 @@ def sweep(paths, jobs=None, repo=None, encoding=None,
     `block_timeout` for a block); each row carries the `seconds` its processes
     took and, for a suite run as blocks, each block's, which `--record-costs`
     writes down, and the slots it held (`grant`). `part`, `{path: labels}`
-    from `shard_plan`, runs only those blocks of each suite it names, and that
-    suite's replay is told the rest ran in other parts. `deadline`, seconds from
+    from `shard_plan` or `chosen_blocks`, runs only those blocks of each suite
+    it names, and that suite's replay is told the rest are `away` - run in
+    other parts (`ELSEWHERE`), or not chosen (`NOT_CHOSEN`). `deadline`, seconds from
     this call, cuts each job's timeout to what is left of it when the job is
     admitted, so a file that hangs is named by then however late it started
     (`sweep_deadline`), and a job admitted after it is not started but named
@@ -2769,11 +2771,11 @@ def sweep(paths, jobs=None, repo=None, encoding=None,
         # dealt is listed as run elsewhere, so the replay neither runs nor
         # misses it.
         listed = os.path.join(box, "%d.replay.json" % (ticket,))
-        away = [{"label": lab, "elsewhere": ELSEWHERE} for lab in blocks[path]
+        left = [{"label": lab, "elsewhere": away} for lab in blocks[path]
                 if path in part and lab not in part[path]]
         with io.open(listed, "w", encoding="utf-8") as fh:
             json.dump([block_entry(lab, cp, r) for lab, cp, r in state["ran"]]
-                      + away, fh)
+                      + left, fh)
         replay = child(path, 1, timeout, ("--replay", listed),
                        reserve=REPLAY_RESERVE)
         return suite_ran(path, [(lab, r) for lab, _cp, r in state["ran"]],
@@ -3071,7 +3073,71 @@ def _flag_value(argv, name, fallback):
 # suite path. A flag missing here would have its value read as a path and be
 # refused by name, which is the loud direction to fail in.
 VALUE_FLAGS = ("--encoding", "--timeout", "--jobs", "--shard", "--record-costs",
-               "--costs-from-log", "--platform", "--workers")
+               "--costs-from-log", "--platform", "--workers", "--blocks")
+# `--blocks PATH=LABEL,LABEL` runs only those blocks of the named staged suite
+# PATH, and its replay names the rest as not chosen (`NOT_CHOSEN`) - the cut a
+# task gate runs a changed module's own suite under (`_gate_blocks`). Given
+# once per suite it cuts; a suite it does not name runs whole.
+BLOCKS_FLAG = "--blocks"
+# What a replay list says of a block `--blocks` left out. `tests/_harness.py`
+# holds the same words, since this file runs that one and may not import it to
+# start; case `bl4` reads both.
+NOT_CHOSEN = "not chosen by this sweep's --blocks"
+
+
+def chosen_blocks(argv, named, blocks):
+    """`({path: labels}, refusal)` - every `--blocks PATH=LABEL,LABEL` of
+    `argv`, each suite's labels in its `STAGES` order, or `(None, why)`.
+
+    REFUSED, NEVER NARROWED IN SILENCE: a value not of that shape, a path the
+    run does not name (a cut over a suite nobody asked to run), a suite the
+    sweep cannot read as staged (`blocks`, `staged_blocks`' answer), a label
+    its table does not hold, a suite given twice, and the flag beside
+    `--shard`, which deals blocks by cost and would overrule the choice."""
+    values = [argv[i + 1] for i, arg in enumerate(argv)
+              if arg == BLOCKS_FLAG and i + 1 < len(argv)]
+    values += [arg.split("=", 1)[1] for arg in argv
+               if arg.startswith(BLOCKS_FLAG + "=")]
+    if not values:
+        return {}, None
+    if _flag_value(argv, "--shard", None) is not None:
+        return None, ("sweep-selftests: --blocks chooses blocks and --shard "
+                      "deals them by cost - pass one or the other; nothing "
+                      "was run")
+    out = {}
+    for value in values:
+        path, sep, labels = value.partition("=")
+        wanted = [lab for lab in labels.split(",") if lab]
+        if not sep or not path or not wanted:
+            return None, ("sweep-selftests: --blocks takes PATH=LABEL[,LABEL...], "
+                          "got %r; nothing was run" % (value,))
+        if path not in (named or []):
+            return None, ("sweep-selftests: --blocks names %s, which this run "
+                          "does not name as a suite to run; nothing was run"
+                          % (path,))
+        if path in out:
+            return None, ("sweep-selftests: --blocks names %s twice - give its "
+                          "labels once; nothing was run" % (path,))
+        table = (blocks or {}).get(path)
+        if not table:
+            return None, ("sweep-selftests: --blocks names %s, whose STAGES "
+                          "table this sweep cannot read, so no block of it can "
+                          "be chosen; nothing was run" % (path,))
+        unknown = [lab for lab in wanted if lab not in table]
+        if unknown:
+            return None, ("sweep-selftests: --blocks names %s in %s, which its "
+                          "STAGES table does not hold; nothing was run"
+                          % (", ".join(unknown), path))
+        out[path] = [lab for lab in table if lab in wanted]
+    return out, None
+
+
+def chosen_line(chosen, blocks):
+    """The line a run cut by `--blocks` prints per suite before it starts."""
+    return "".join("blocks: %s runs %d of its %d blocks, chosen by --blocks: "
+                   "%s\n" % (path, len(labels), len(blocks[path]),
+                              ", ".join(labels))
+                   for path, labels in sorted(chosen.items()))
 
 
 def named_suites(argv, swept):
@@ -3326,7 +3392,14 @@ def main(argv):
     for note in table_notes(costs, paths) + (
             [block_problem] if block_problem and not cost_problem else []):
         sys.stdout.write("note: %s\n" % (note,))
-    part = None
+    part, away = None, ELSEWHERE
+    chosen, refusal = chosen_blocks(argv, named, staged_blocks(named or []))
+    if refusal:
+        sys.stderr.write(refusal + "\n")
+        return 2
+    if chosen:
+        part, away = chosen, NOT_CHOSEN
+        sys.stdout.write(chosen_line(chosen, staged_blocks(sorted(chosen))))
     if shard is not None:
         index, count = shard
         whole = len(paths)
@@ -3362,7 +3435,7 @@ def main(argv):
     rows = sweep(paths, jobs=jobs, encoding=encoding, timeout=timeout,
                  spaced=spaced, costs=costs, deadline=deadline,
                  locale_vars=locale_vars, os_name=os_name,
-                 block_costs=block_costs, part=part, pool=pool)
+                 block_costs=block_costs, part=part, pool=pool, away=away)
     if record:
         record_costs(record, rows, swept, jobs, labels=staged_blocks(swept))
     code = (render_quiet if quiet else render)(rows, jobs, encoding=encoding,
@@ -4355,6 +4428,82 @@ def _block_cost_cases(check):
           % ([[r["label"] for r in sd_results], sd_strays, sd_twice],),
           [r["label"] for r in sd_results] == ["a"] and sd_strays == []
           and sd_twice == {"a": 2})
+
+    # --- --blocks: a named staged suite cut to the blocks a caller chose -----
+    bl_table = {"tests/test_s.py": ["x-block", "y-block", "z-block"]}
+    bl_named = ["tests/test_s.py", "tests/test_t.py"]
+    bl_got = chosen_blocks(["tests/test_s.py", "--blocks",
+                            "tests/test_s.py=z-block,x-block"],
+                           bl_named, bl_table)
+    check("bl1 `--blocks PATH=LABEL,LABEL` chooses those blocks of the named "
+          "staged suite, in its STAGES order whatever order they were given "
+          "in, and no flag chooses nothing: %r" % (bl_got,),
+          bl_got == ({"tests/test_s.py": ["x-block", "z-block"]}, None)
+          and chosen_blocks(["tests/test_s.py"], bl_named, bl_table) == ({}, None)
+          and chosen_blocks(["--blocks=tests/test_s.py=y-block"], bl_named,
+                            bl_table)[0] == {"tests/test_s.py": ["y-block"]})
+    bl_refused = [chosen_blocks(argv, bl_named, bl_table)
+                  for argv in (["--blocks", "tests/test_s.py"],
+                               ["--blocks", "tests/test_u.py=x-block"],
+                               ["--blocks", "tests/test_t.py=x-block"],
+                               ["--blocks", "tests/test_s.py=w-block"],
+                               ["--blocks", "tests/test_s.py=x-block",
+                                "--blocks", "tests/test_s.py=y-block"],
+                               ["--blocks", "tests/test_s.py=x-block",
+                                "--shard", "1/2"])]
+    check("bl2 a `--blocks` that cannot be honoured is refused, each case by "
+          "its own words, and never narrows in silence - no labels, a suite "
+          "the run does not name, a suite that is not staged, a label its "
+          "table lacks, a suite given twice, beside --shard: %r" % (bl_refused,),
+          all(got[0] is None and "nothing was run" in got[1]
+              for got in bl_refused)
+          and [w in got[1] for w, got in zip(
+              ("PATH=LABEL", "does not name", "cannot read", "w-block",
+               "twice", "--shard"), bl_refused)] == [True] * 6)
+    check("bl3 a run cut by `--blocks` is named before it starts: the suite, "
+          "how many of its blocks run, and which",
+          chosen_line({"tests/test_s.py": ["x-block"]}, bl_table)
+          == "blocks: tests/test_s.py runs 1 of its 3 blocks, chosen by "
+             "--blocks: x-block\n")
+    check("bl4 the words a replay list carries for a block `--blocks` left out "
+          "are the harness's own, so its pool line says the block did not run",
+          NOT_CHOSEN == _harness.NOT_CHOSEN
+          and BLOCKS_FLAG in VALUE_FLAGS)
+    bl_box = tempfile.mkdtemp(prefix="sweep-blocks-")
+    try:
+        with io.open(os.path.join(bl_box, "c-cut"), "w", encoding="utf-8") as fh:
+            fh.write(_bk_suite(["p-block", "q-block", "r-block"]))
+        bl_row = sweep(["c-cut"], jobs=2, repo=bl_box, costs={},
+                       part={"c-cut": ["q-block"]}, away=NOT_CHOSEN)[0]
+    finally:
+        remove_tree(bl_box)
+    check("bl5 a suite cut to one block runs that block alone and its replay "
+          "is green over it, saying the other two were not chosen: ok %r, "
+          "cases %r" % (bl_row.get("ok"), sd_cases(bl_row)),
+          bl_row.get("ok") is True and sd_cases(bl_row) == ["bq1"]
+          and (_harness.REPLAY_CHOSEN_LINE % (1, 3, 2))
+          in (bl_row.get("output") or ""))
+    bl_live = "tests/test__output.py"
+    # The sweep's tally line for one green file, its case count captured.
+    BL_TALLY = r"(?m)^1/1 files ok, (\d+) cases$"
+    bl_labels = staged_blocks([bl_live]).get(bl_live) or []
+    bl_run = subprocess.run(
+        [sys.executable, os.path.abspath(__file__), bl_live, "--blocks",
+         "%s=%s" % (bl_live, bl_labels[0] if bl_labels else "none"),
+         "--jobs", "2", "--quiet"],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        universal_newlines=True, cwd=REPO, timeout=600)
+    check("bl6 the sweep run as a command with `--blocks` over a live staged "
+          "suite runs the chosen block alone - the line names it, and the "
+          "file's case count is that block's, below the suite's: exit %r, %r"
+          % (bl_run.returncode, bl_run.stdout[-600:]),
+          len(bl_labels) > 1 and bl_run.returncode == 0
+          and ("blocks: %s runs 1 of its %d blocks, chosen by --blocks: %s\n"
+               % (bl_live, len(bl_labels), bl_labels[0])) in bl_run.stdout
+          and re.search(BL_TALLY, bl_run.stdout) is not None
+          and int(re.search(BL_TALLY, bl_run.stdout).group(1)) < len(
+              re.findall(r"check\(", io.open(os.path.join(REPO, bl_live),
+                                              encoding="utf-8").read())))
 
 
 # The fixture never starts a `claude` it did not recognise: it reads the head of

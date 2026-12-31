@@ -438,6 +438,7 @@ import _invariants  # noqa: E402  (is_record_path: which changed paths are recor
 import _journal_io  # noqa: E402  (read_all: a high-risk answer given before the run; file_hash: the one file digest)
 import _commit_trail  # noqa: E402  (task_verdicts: the verdict commits git holds for a task an interrupted run left edits in)
 import _suite_command as _suites  # noqa: E402  (which command runs a task's added suites)
+import _block_culprit as _culprit  # noqa: E402  (red_blocks, trace, fix_task: the task that turned a staged block red)
 import _filed_returns as _fr  # noqa: E402  (where a filed return lives, and its read;
 #                                            the per-task review key a task holds;
 #                                            the drive's working directory, needs_human)
@@ -23904,9 +23905,102 @@ def chosen_phase_gate(ctx, phase, head, named=()):
                            "phase gate")
 
 
+def red_block_fixes(ctx, phase, out, err):
+    """`(filed, lines)` for a red phase gate whose red is in staged blocks:
+    each red block run alone at the phase's task commits (`_block_culprit`)
+    and, when every one names the one task that turned it red, one fix task
+    filed per block against that task - `filed` the ids. `filed` is None, and
+    `lines` say why, when any block names no single task, a fix task for the
+    block was filed before, or the red cannot be traced; then the red stays
+    the human's, as every red phase gate was. `([], [])` for a red holding no
+    staged block, or a gate that recorded no run."""
+    run = _RUN_ID.search(out + err)
+    if run is None:
+        # A gate that recorded no run left no failing cases to place.
+        return [], []
+    row = gate_row(ctx, out + err)
+    if row is None:
+        return None, ["attribution: the red run's recorded row cannot be read, "
+                      "so no red block is traced"]
+
+    def text_of(suite):
+        try:
+            with open(os.path.join(ctx["project"], suite), encoding="utf-8",
+                      errors="replace") as fh:
+                return fh.read()
+        except (IOError, OSError):
+            return None
+    blocks, unplaced = _culprit.red_blocks(row.get("steps"), text_of)
+    if not blocks and not unplaced:
+        return [], []
+    if unplaced:
+        return None, ["attribution: %s" % (why,) for why in unplaced[:3]]
+    if len(blocks) > _culprit.MAX_TRACED:
+        return None, ["attribution: %d blocks are red, more than the %d traced "
+                      "one by one, so the red is wide and is the human's"
+                      % (len(blocks), _culprit.MAX_TRACED)]
+    titles = set(str(t.get("title") or "") for t in _tasks(phase))
+    again = [b for b in blocks if _culprit.FIX_TITLE % (b["label"], b["suite"])
+             in titles]
+    if again:
+        return None, ["attribution: block %s of %s was traced and handed back "
+                      "once and is red again, so it is the human's"
+                      % (again[0]["label"], again[0]["suite"])]
+    base = phase.get("baseRef")
+    if not base:
+        return None, ["attribution: phase.baseRef is absent, so there is no "
+                      "commit to run the red blocks from"]
+    commits, left = _culprit.ordered_commits(ctx["gitRoot"], base, _tasks(phase))
+    if commits is None:
+        return None, ["attribution: %s" % (left[0],)]
+    hc = _loader.load_hooks_config(modname="audit__config")
+    top = hc.checkout_top(ctx["gitRoot"]) or ctx["gitRoot"]
+    rel = _posix_rel(os.path.relpath(ctx["project"], top))
+    traced = _culprit.trace(blocks, base, commits, lambda suite, label: (
+        _culprit.block_probe(ctx["gitRoot"], "" if rel == "." else rel, suite,
+                             label, [sys.executable])))
+    lines = ["attribution: %s" % (ln,) for ln in left]
+    for one in traced:
+        lines += ["attribution: %s of %s - %s" % (one["label"], one["suite"], ln)
+                  for ln in one["lines"]]
+    if any(one["culprit"] is None for one in traced):
+        return None, lines
+    by_id = dict((t.get("id"), t) for t in _tasks(phase))
+    filed = []
+    for one in traced:
+        title, files, description = _culprit.fix_task(
+            one, by_id.get(one["culprit"][0]) or {}, run.group(1))
+        got, stop = _verb_with_text(ctx, "audit-task.py", [
+            "add", title, ctx["manifest"], "--phase", phase["id"],
+            "--project-dir", ctx["project"], "--files", ",".join(files),
+            "--failing-from", run.group(1), "--json"], "--description",
+            description)
+        if stop is not None:
+            return None, lines + ["attribution: filing the fix task for %s "
+                                  "was refused after %s were filed: %s"
+                                  % (one["label"], filed or "none",
+                                     _clip(str(stop), 200))]
+        try:
+            filed.append(json.loads(got).get("id") or "?")
+        except ValueError:
+            filed.append("?")
+        ctx["did"].append("fix task %s added for red block %s of %s, turned "
+                          "red by %s" % (filed[-1], one["label"], one["suite"],
+                                         one["culprit"][0]))
+    return filed, lines
+
+
 def red_gate_stop(ctx, phase, out, err):
     """The stop for a red phase gate: its own GATE lines, the invariants run
-    beside it, and the remedy. Nothing after the gate has run."""
+    beside it, and the remedy. Nothing after the gate has run.
+
+    A red held in staged blocks is traced first (`red_block_fixes`): when each
+    red block names the one task that turned it red, a fix task is filed per
+    block and the drive goes on to them (`HANDED_BACK`); otherwise the stop
+    carries what the tracing read."""
+    filed, traced = red_block_fixes(ctx, phase, out, err)
+    if filed:
+        return HANDED_BACK
     said = gate_red_lines(out + err)[:3]
     run_id = _RUN_ID.search(out + err)
     code, inv_out, inv_err = run_verb(ctx, "verify-invariants.py", [
@@ -23917,6 +24011,7 @@ def red_gate_stop(ctx, phase, out, err):
              "run" % (PREFIX, ctx["phase"])] + ["  " + ln.strip() for ln in said]
     lines.append("  invariants: %s" % (
         "; ".join(breaches) if breaches else "exit %d, no breach printed" % (code,)))
+    lines += ["  " + ln for ln in traced]
     lines.append("  fix it in a new task: audit-task.py add \"<the fix>\" --phase "
                  "%s --files <files>%s, then next %s" % (
                      phase["id"], " --failing-from %s" % (run_id.group(1),)
@@ -24557,7 +24652,10 @@ def apply_phase_answer(ctx, manifest, phase, pending, answer, reason,
     else:
         given = {}
     hold_signoff(ctx, "the %s answer" % (answer,), **given)
-    return signoff_step(ctx, phase)
+    said = signoff_step(ctx, phase)
+    # A red gate traced to its tasks filed their fix tasks: the answer is
+    # applied, and the drive goes on to them as after a `fix` answer.
+    return None if said is HANDED_BACK else said
 
 
 def decline_answer(ctx, phase, name, reason):

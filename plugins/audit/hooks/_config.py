@@ -442,6 +442,9 @@ DEFAULTS = {
     # `commitSeconds` is deliberately absent: its default is the one constant
     # `_scoped_commit.COMMIT_SECONDS`, and `_config_rules.commit_seconds_setting`
     # answers None for an unset key so a caller resolves it to that constant.
+    # `taskGateBlockShare` is absent for the same reason: its default is the one
+    # constant `_config_rules.TASK_GATE_BLOCK_SHARE_DEFAULT`, which
+    # `task_gate_block_share_setting` answers for an unset key.
     "executor": {"runsGate": "own-tests", "maxHours": 3, "waveWidth": 1,
                  "driveWithoutModel": True, "autonomy": True,
                  "taskGateAlways": [], "taskGateRequired": []},

@@ -486,6 +486,12 @@
           ],
           "description": "'never' - the executor runs nothing itself and trusts the orchestrator's recorded run entirely. 'own-tests' (the default) - only the test(s) task.tests.add names, as the executor's own quick check. 'full' - every command in task.tests.gate, the same behaviour as if this key did not exist. A value outside the enum is refused rather than read as the default - see hooks/_config.py's executor_gate_policy, which returns null for it rather than 'own-tests'."
         },
+        "taskGateBlockShare": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "description": "The share of a staged suite's blocks past which a task gate's cut of that suite is said to be most of it. A task's gate runs a changed module's own staged suite as the blocks the change can reach (run-test-gate's staged_cuts); past this share one line says the cut is most of the suite. The cut runs either way, and the phase gate runs the suite whole. Absent: 0.5 (`_config_rules.TASK_GATE_BLOCK_SHARE_DEFAULT`). A value that is not a number above 0 and at most 1 is refused, and stops the task's gate."
+        },
         "commitSeconds": {
           "type": "number",
           "exclusiveMinimum": 0,

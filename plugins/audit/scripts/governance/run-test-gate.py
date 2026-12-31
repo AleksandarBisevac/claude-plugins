@@ -106,6 +106,7 @@ import contextlib
 import filecmp
 import json
 import os
+import posixpath
 import re
 import shlex
 import shutil
@@ -182,6 +183,12 @@ import _suite_command as _suite_cmd  # noqa: E402  (_suite_runner/_selects_cases
 #                                    that calls a suite runner with no path)
 import _runner_collects as _collects  # noqa: E402  (collects: which suites that
 #                                     runner's own collection rule takes)
+import _gate_blocks  # noqa: E402  (select_blocks: the blocks of a changed
+#                                  module's own staged suite a task gate runs)
+import _impact  # noqa: E402  (suite_stems: the names a module's own suite goes by)
+import _block_culprit  # noqa: E402  (red_blocks: the blocks a fix task's failing run
+#                                    was red in, which its gate's cut keeps)
+import _staged_cases  # noqa: E402  (stage_rows: whether a suite is staged at all)
 
 E_OK, E_FAIL, E_ASK = 0, 1, 2
 # A `--record` run (green or red) whose record in the plan could not be stored -
@@ -3520,6 +3527,147 @@ def kept_selection(project, manifest_path, tree, manifest, changed, names, own,
 # The project's never-deferred suites, read where the brief reads them too.
 task_gate_always_setting = _config_rules.task_gate_always_setting
 task_gate_required_setting = _config_rules.task_gate_required_setting
+task_gate_block_share_setting = _config_rules.task_gate_block_share_setting
+
+
+# --- a changed module's own staged suite, run as the blocks its change reaches ---
+# A TASK'S GATE RUNS A STAGED SUITE IT HOLDS FOR ITS CHANGE AS BLOCKS. A sweep
+# step naming a staged suite (`_harness.staged_main` over a `STAGES` table) that
+# is one of the task's changed files, or the own suite of a changed module
+# (`_impact.suite_stems`), runs only the blocks `_gate_blocks.select_blocks`
+# names for the change - the suite's changed cases and the blocks naming what
+# changed in the module - through the sweep's `--blocks PATH=LABEL,...`, so the
+# sweep's scratch directories and its block pool still run them. Measured on
+# the drive's own suite before this existed: a task touching the drive ran all
+# of its blocks on every gate round, the largest share of every task gate's
+# time. The phase gate never cuts (`args.task` is None there), so every block a
+# task gate left out runs at sign-off over the final tree. A suite the reading
+# cannot cut runs whole, said; the cut is in the reuse identity
+# (`reuse_identity`'s `blocks`), so a cut verdict is never repeated as a whole
+# suite's.
+def _git_show(tree, rel):
+    """HEAD's text of `rel`, relative to `tree`, or None when HEAD holds no
+    such file or git could not answer."""
+    return _git_text(tree, ["show", "HEAD:./%s" % (rel,)])
+
+
+def _tree_text(tree, rel):
+    """The text of `rel` in `tree`, or None when it reads no file."""
+    try:
+        with open(os.path.join(tree, *rel.split("/")), encoding="utf-8",
+                  errors="replace") as fh:
+            return fh.read()
+    except (IOError, OSError):
+        return None
+
+
+def sweep_suites(command):
+    """The suite paths a step running the selftest sweep over suites alone
+    names (`_suite_command.sweep_suites`), or None for any other step: a
+    compound command, a sweep with an option, a bare sweep."""
+    words = _phases.gate_entry_commands(command)
+    if len(words) != 1:
+        return None
+    args = _suite_cmd._sweep_args(words[0])
+    if not args or any(not a.replace("\\", "/").endswith(".py") for a in args):
+        return None
+    return _suite_cmd.sweep_suites(words[0])
+
+
+def _owners(suite, modules):
+    """The changed modules whose own suite `suite` is."""
+    stem = posixpath.splitext(posixpath.basename(suite))[0]
+    return [m for m in modules if stem in _impact.suite_stems(m)]
+
+
+def staged_cuts(tree, commands, changed, share, owed=None):
+    """`(commands, cuts, lines)` - the task gate's `commands` with each sweep
+    step over a staged suite the change holds cut to that suite's blocks
+    (`_gate_blocks.select_blocks`, `--blocks` appended), the cuts as
+    `[[suite, [labels]]]` in step order, and the lines saying what each suite
+    runs and why. `changed` is the task's changed paths, relative to `tree`;
+    `share` is `executor.taskGateBlockShare`. A step naming no such suite comes
+    back as it went in.
+
+    `owed` is `{suite: [labels]}`, the blocks the run a fix task was opened
+    from failed in (`failing_from_blocks`): each runs in that suite's cut
+    whatever the change names, so a fix task's gate always runs the red it
+    was filed for - a fix need not touch a name the red block reads."""
+    modules = [p for p in changed or [] if p.endswith(".py")
+               and not _phases.is_suite_path(p)]
+    owed = owed or {}
+    held = set(changed or []) | set(owed)
+    out, cuts, lines, picked = [], [], [], {}
+    for name, command in commands or []:
+        flags = []
+        for suite in sweep_suites(command) or []:
+            owners = _owners(suite, modules)
+            if suite not in held and not owners:
+                continue
+            if suite not in picked:
+                text = _tree_text(tree, suite)
+                rows = None if text is None else _staged_cases_rows(text)
+                if rows is None:
+                    continue
+                picked[suite] = _gate_blocks.select_blocks(
+                    suite, _git_show(tree, suite), text,
+                    [(m, _git_show(tree, m), _tree_text(tree, m) or "")
+                     for m in owners], share=share)
+                lines.extend(picked[suite]["lines"])
+                red = [lab for lab, _fn in rows
+                       if lab in (owed.get(suite) or ())]
+                if red and picked[suite]["blocks"] is not None:
+                    picked[suite]["blocks"] = [
+                        lab for lab, _fn in rows
+                        if lab in red or lab in picked[suite]["blocks"]]
+                    lines.append("blocks: %s also runs %s, red in the run "
+                                 "this fix task was opened from"
+                                 % (suite, ", ".join(red)))
+            blocks = picked[suite]["blocks"]
+            if blocks:
+                flags += ["--blocks", "%s=%s" % (suite, ",".join(blocks))]
+                cuts.append([suite, list(blocks)])
+        out.append((name, "%s %s" % (command, " ".join(
+            shlex.quote(f) for f in flags))) if flags else (name, command))
+    return out, cuts, lines
+
+
+def failing_from_blocks(project, manifest_path, task, tree):
+    """`(owed, why)` - `{suite: [labels]}`, the staged blocks red in the run a
+    fix task was opened from (its `tests.gateBasis` is
+    `failing-from-run:<runId>`), and None; `({}, None)` for a task opened from
+    no run; `(None, why)` when that run cannot be read, or a failure of it no
+    block can be named for - then nothing is cut, since the red the task was
+    filed for could be left out."""
+    basis = str(((task or {}).get("tests") or {}).get("gateBasis") or "")
+    word, sep, run_id = basis.partition(":")
+    if word != "failing-from-run" or not sep:
+        return {}, None
+    try:
+        read = _ev.read_rows(project, manifest_path=manifest_path)
+    except Exception as exc:                                   # noqa: BLE001
+        return None, ("the recorded runs could not be read (%s) to find run %s "
+                      "this fix task was opened from" % (exc, run_id))
+    row = _ev.row_by_run(read["rows"], run_id)
+    if row is None:
+        return None, "run %s this fix task was opened from is not recorded" % (
+            run_id,)
+    blocks, unplaced = _block_culprit.red_blocks(
+        row.get("steps"), lambda suite: _tree_text(tree, suite))
+    if unplaced:
+        return None, "run %s: %s" % (run_id, unplaced[0])
+    owed = {}
+    for one in blocks:
+        owed.setdefault(one["suite"], []).append(one["label"])
+    return owed, None
+
+
+def _staged_cases_rows(text):
+    """The `STAGES` rows of a suite's text, or None for a suite that is not
+    staged - asked cheaply first, since most suites are not."""
+    if "STAGES" not in text or "staged_main" not in text:
+        return None
+    return _staged_cases.stage_rows(text)
 
 
 def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
@@ -4059,7 +4207,7 @@ def _first_per_step(grading):
 
 
 def reuse_identity(project, manifest_path, manifest, commands, owns, group=None,
-                   tree=None):
+                   tree=None, blocks=None):
     """`{key, content, wide, basis, limit, grading, unexcluded}` - what this run
     would have to match to be a repeat, and the entries that are measured
     whatever matches. `content` is the tree's content key the identity was
@@ -4090,6 +4238,11 @@ def reuse_identity(project, manifest_path, manifest, commands, owns, group=None,
     `tree` is `--tree`'s directory: the exclusions are still the PROJECT's
     (they name the project's recorder paths, project-relative), and the content
     read is the tree's, because the tree is what the commands run over.
+
+    `blocks` is the cut a task gate ran its staged suites under
+    (`staged_cuts`), `[[suite, [labels]]]`: part of the key when there is one,
+    so a verdict over some blocks of a suite is never repeated for a run of
+    the whole suite, or of other blocks. A run with no cut keys as before.
     """
     code = _vb.code_key(project, manifest_path, tree=tree)
     excluded, unexcluded = code["excluded"], code["unexcluded"]
@@ -4111,9 +4264,10 @@ def reuse_identity(project, manifest_path, manifest, commands, owns, group=None,
         return {"key": None, "basis": cbasis, "limit": REUSE_LIMIT,
                 "grading": grading, "unexcluded": unexcluded}
     parts = _ev.reuse_parts(content, gate, scope, meta_part(manifest),
-                            group=group)
+                            group=group, blocks=blocks)
     wide = _ev.reuse_key(_ev.reuse_parts(content, gate, _ev.ANY_SCOPE,
-                                         meta_part(manifest), group=group))
+                                         meta_part(manifest), group=group,
+                                         blocks=blocks))
     return {"key": _ev.reuse_key(parts),
             "content": content,
             "wide": ({"key": wide, "files": scope} if wide else None),
@@ -9016,6 +9170,15 @@ def _answer(args, out):
                     "suites the project never defers; fix the config key, or "
                     "remove it" % (problem,))
                 return E_ASK
+        block_share, share_problem = task_gate_block_share_setting(
+            _ev.project_config_for(args.manifest, args.project_dir)[1])
+        if share_problem:
+            out("[run-test-gate] %s - fix the config key, or remove it for the "
+                "default" % (share_problem,))
+            return E_ASK
+        gate_records = (member_records(project, args.manifest, manifest,
+                                       args.phase, tree)
+                        if tree is not None else ())
         # ARMED AROUND THE GATHERING TOO: its listings are project commands in
         # sessions of their own, so a SIGTERM with no handler would leave them
         # running. Armed, a stop signal surfaces as an interrupt that tears each
@@ -9026,10 +9189,7 @@ def _answer(args, out):
         try:
             extra, published_extra, affected_info = affected_steps(
                 tree or project, tree is not None, manifest, args.phase,
-                args.task, commands,
-                records=member_records(project, args.manifest, manifest,
-                                       args.phase, tree)
-                if tree is not None else (), seen=seen,
+                args.task, commands, records=gate_records, seen=seen,
                 project=project, manifest_path=args.manifest, always=always,
                 required=required)
         except KeyboardInterrupt as exc:
@@ -9104,6 +9264,33 @@ def _answer(args, out):
     # declared part was read, so the digest is the declared gate's. The
     # identity below is taken over the steps as they stood before the join:
     # the same two lists are the same gate whichever way they are called.
+    # A CHANGED MODULE'S OWN STAGED SUITE RUNS AS THE BLOCKS ITS CHANGE
+    # REACHES (`staged_cuts`), on a task-scope run of the task's own gate: the
+    # phase gate's run never cuts, so whatever a task gate left out runs at
+    # sign-off. Cut after the declared part was read, so the digest stays the
+    # declared gate's, and before the identity, which carries the cut.
+    cuts, cut_published = [], []
+    if affected_info is not None:
+        gate_task = ([t for t in _phase_by_id(manifest, args.phase)
+                      .get("tasks") or [] if isinstance(t, dict)
+                      and t.get("id") == args.task] or [{}])[0]
+        changed, changed_why = task_changed_paths(
+            tree or project, gate_task.get("files"), tree is not None,
+            records=gate_records)
+        owed, owed_why = failing_from_blocks(project, args.manifest, gate_task,
+                                             tree or project)
+        if changed is None or owed is None:
+            cut_said = ["blocks: no staged suite is cut - %s, so each runs "
+                        "whole" % (changed_why or owed_why,)]
+        else:
+            cut_commands, cuts, cut_said = staged_cuts(
+                tree or project, commands, changed, block_share, owed=owed)
+            cut_published = [now for (_n, now), (_m, was)
+                             in zip(cut_commands, commands) if now != was]
+            commands = cut_commands
+        if not args.as_json:
+            for line in cut_said:
+                out("[run-test-gate] %s" % (line,))
     unjoined = commands
     if affected_info is not None:
         commands, joined_said = _affected.joined_steps(
@@ -9161,7 +9348,7 @@ def _answer(args, out):
         # would be.
         identity = reuse_identity(project, args.manifest, manifest,
                                   pre_steps + unjoined, owns, group=also,
-                                  tree=tree)
+                                  tree=tree, blocks=cuts)
         if identity.get("unexcluded"):
             # A NARROWING THAT DID NOT APPLY, SAID RATHER THAN LEFT FOR A COUNT TO
             # IMPLY. `recorded_paths` tried to leave this plugin's own writes out of
@@ -9437,6 +9624,7 @@ def _answer(args, out):
         res["recorded"] = _record_run(
             project, args, res, source,
             declared_commands + [("", c) for c in published_extra]
+            + [("", c) for c in cut_published]
             + [("", c) for _n, c in pre_steps]
             + [("", c) for _n, c in stage]
             + _narrowed_published(commands, run_commands, declared_commands,

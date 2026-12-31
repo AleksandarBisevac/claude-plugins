@@ -130,6 +130,17 @@ whose selection widened to the phase gate without deferring, runs that gate inst
 Absent or empty: nothing changes. A value that is not a list of non-empty strings
 stops the task's gate with a line naming the key, rather than reading as absent.
 
+## `executor.taskGateBlockShare` — when a task gate's cut is most of a suite
+
+A number above 0 and at most 1. A task's gate runs a changed module's own staged
+suite as the blocks the change can reach - the suite's changed cases and the blocks
+naming what changed in the module - and the phase gate runs the suite whole. When a
+cut holds more than this share of the suite's blocks, the run prints a line saying
+the cut is most of the suite. It changes only that line: the cut runs either way.
+
+Absent: 0.5. A value that is not a number above 0 and at most 1 stops the task's
+gate with a line naming the key, rather than reading as absent.
+
 ## `executor.gateResources` — gate steps that share a machine resource
 
 An object mapping a resource name to the gate entry names that hold it, such as

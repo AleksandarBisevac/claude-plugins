@@ -217,6 +217,11 @@ LAYERS = (
     # installs, so development code has no row in it - `tests_import_violations()`
     # states the one rule that applies to it, that nothing shipped may import it.
     ("_ui_theme", "_fmt", "_cli_fmt", "_manifest_io", "_areas", "_policy",
+     # `_gate_blocks` names the blocks of a changed module's own staged suite a
+     # task gate runs. It reaches `_output` and `_staged_cases`, one layer down,
+     # and nothing else: what it reads arrives as texts, so `run-test-gate`
+     # asks it and its cases drive it with no repository around them.
+     "_gate_blocks",
      # `_branch` answers where a phase's branch forks from and what it is called.
      # It reaches nothing but `_output` - it is arithmetic over the manifest dict
      # plus a git-ref regex - and it sits in this layer because the validator, the
@@ -402,6 +407,11 @@ LAYERS = (
      # answer to "is it stopped". It reaches `_locks` for the one rule on whether
      # a process still runs, which is why it sits above that module.
      "_proc_group",
+     # `_block_culprit` names the task of a phase that turned a staged block red,
+     # by running that block at the phase's task commits. It reads `_staged_cases`
+     # for which block holds a failing case and `_runner_output`, one layer down,
+     # for a failing line's case id; `run-test-gate` and `drive-phase` ask it.
+     "_block_culprit",
      # `_scope_companions` derives the files a change cannot avoid (manifest and
      # lockfile, locale files, the runner config). It reads `_runner_collects`, at
      # the floor, for whether the runner collects a path, so this is the first
