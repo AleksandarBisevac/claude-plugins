@@ -665,7 +665,7 @@ def _parsing_cases(check):
           got["errors"] == [] and data["errors"] == []
           and strays == [] and data["owed"] == [])
     drive = "plugins/audit/scripts/governance/drive-phase.py"
-    live = M.owed(REPO_ROOT, [drive])
+    live = M.owed(REPO_ROOT, [drive], exclude=_plan_exclude())
     rows = dict((r["file"], r["kind"]) for r in live["owed"])
     check("ps3 over this checkout, the readers owed for drive-phase.py hold the "
           "suite that parses it to list its `recorded_runs` callers: %r %r"
@@ -905,32 +905,66 @@ def _synthetic(names, name_files, prose, prose_names):
 CHECKOUT_GIT_TIMEOUT = 600
 _DRIVE = "plugins/audit/scripts/governance/drive-phase.py"
 _DRIVE_ROOTS = ("ci", "executor", "review")
+# This checkout's plan directory. Each shipped caller of these scans leaves the
+# plan's own directories out (`audit-lookup.py`'s section and listing through
+# `_plan_excludes`, `audit-task.py`'s owed readers through the manifest's
+# directory), so the checkout cases do too: they read the shape a task is
+# handed, and the plan's journals and phase files are most of what git tracks
+# here, a share that grows with every phase recorded.
+_PLAN_DIR = "docs/audit"
 
 
-def _patient_git(failures):
+def _plan_exclude():
+    """`(_PLAN_DIR,)` - raising when this checkout has no such directory, so a
+    moved plan fails its block by name instead of leaving the checkout cases
+    quietly scanning the plan again."""
+    if not os.path.isdir(os.path.join(REPO_ROOT, *_PLAN_DIR.split("/"))):
+        raise AssertionError("the plan directory %r is gone from this checkout; "
+                             "point _PLAN_DIR at where the plan lives" % (_PLAN_DIR,))
+    return (_PLAN_DIR,)
+
+
+def _patient_git(failures, finished, runs):
     """A git runner bounded by `CHECKOUT_GIT_TIMEOUT`, appending the stderr of
-    each call that did not finish to `failures`."""
+    each call that did not finish to `failures`. A call that finished is kept
+    in `finished` by its arguments and answered from there when asked again:
+    the section and the listing of one reading search the same tree with the
+    same greps, and a whole-tree `git grep` is most of what a reading costs. A
+    call that did not finish is never kept, so the next scan asking it runs it
+    again and records its own failure. Each call that did run git is
+    appended to `runs`."""
     def patient(argv, cwd):
+        key = (tuple(argv), cwd)
+        if key in finished:
+            return finished[key]
+        runs.append(key)
         code, out, err = M.run_git(argv, cwd, timeout=CHECKOUT_GIT_TIMEOUT)
         if code is None:
             failures.append(err)
+        else:
+            finished[key] = (code, out, err)
         return code, out, err
     return patient
 
 
 def _checkout_reading():
     """`(bounded section, its git failures, unbounded listing, its git
-    failures)` of the dependants block over this checkout, every git call
-    bounded by `CHECKOUT_GIT_TIMEOUT` and not by `_impact.GIT_TIMEOUT`; a
-    failure is the stderr of a call that did not finish, so a case can name
-    that cause rather than a missing name."""
-    block_failures, listing_failures = [], []
-    got = M.section(REPO_ROOT, [_DRIVE], "", "LIST-ALL",
-                    git=_patient_git(block_failures), config_roots=_DRIVE_ROOTS)
+    failures, git calls run)` of the dependants block over this checkout,
+    every git call bounded by `CHECKOUT_GIT_TIMEOUT` and not by
+    `_impact.GIT_TIMEOUT`; a failure is the stderr of a call that did not
+    finish, so a case can name that cause rather than a missing name. The two
+    scans share one set of finished calls, and each reading starts its own -
+    the count of calls run is how a case shows a reading asked git itself
+    rather than an earlier reading's answers."""
+    block_failures, listing_failures, finished, runs = [], [], {}, []
+    got = M.section(REPO_ROOT, [_DRIVE], "", "LIST-ALL", exclude=_plan_exclude(),
+                    git=_patient_git(block_failures, finished, runs),
+                    config_roots=_DRIVE_ROOTS)
     listing = M.render(M.dependants(REPO_ROOT, [_DRIVE], cap=None,
-                                    git=_patient_git(listing_failures),
+                                    exclude=_plan_exclude(),
+                                    git=_patient_git(listing_failures, finished, runs),
                                     config_roots=_DRIVE_ROOTS))
-    return got, block_failures, listing, listing_failures
+    return got, block_failures, listing, listing_failures, len(runs)
 
 
 _TOTALS_LINE = re.compile(r"names used elsewhere: (\d+) of (\d+) defined; named in "
@@ -959,7 +993,7 @@ def _compact_block_holds(lines, drive, totals=None):
 
 def _compact_cases(check):
     drive = _DRIVE
-    got, failures, listing, listing_failures = _checkout_reading()
+    got, failures, listing, listing_failures, ran = _checkout_reading()
     lines = got["lines"]
     found = _totals_of(lines)
     check("cp1 over this checkout, drive-phase.py's bounded block keeps its "
@@ -1015,7 +1049,7 @@ def _compact_cases(check):
                       "  names used elsewhere: %d of %d defined; named in prose: "
                       "%d files - every one: LIST-ALL"
                       % (M.NAME_CAP + 2, M.NAME_CAP + 3, M.PROSE_CAP + 2)])
-    before = M.owed(REPO_ROOT, [drive])
+    before = M.owed(REPO_ROOT, [drive], exclude=_plan_exclude())
     saved = (M._block, M.render, M._totals_line)
 
     def refuse(*_a, **_k):
@@ -1023,7 +1057,7 @@ def _compact_cases(check):
 
     M._block = M.render = M._totals_line = refuse
     try:
-        after, error = M.owed(REPO_ROOT, [drive]), None
+        after, error = M.owed(REPO_ROOT, [drive], exclude=_plan_exclude()), None
     except AssertionError as exc:
         after, error = None, str(exc)
     finally:
@@ -1040,10 +1074,10 @@ def _compact_cases(check):
     shipped = M.GIT_TIMEOUT
     M.GIT_TIMEOUT = 0.001
     try:
-        tiny_got, tiny_failures, tiny_listing, tiny_listing_failures = \
+        tiny_got, tiny_failures, tiny_listing, tiny_listing_failures, tiny_ran = \
             _checkout_reading()
         _code, _out, shipped_err = M.run_git(["grep", "-n", "-e", "x"], REPO_ROOT)
-        bare = M.section(REPO_ROOT, [_DRIVE], "", "LIST-ALL",
+        bare = M.section(REPO_ROOT, [_DRIVE], "", "LIST-ALL", exclude=_plan_exclude(),
                          config_roots=_DRIVE_ROOTS)
     finally:
         M.GIT_TIMEOUT = shipped
@@ -1053,11 +1087,14 @@ def _compact_cases(check):
     tiny_names = re.search(r"names used elsewhere \((\d+) of (\d+) defined\): ", tiny_text)
     tiny_prose = re.search(r"named in prose \((\d+) files\): ", tiny_text)
     check("cq1 cp1 and cp2 hold when git grep takes longer than "
-          "_impact.GIT_TIMEOUT: no call failed (%r %r), the first line leads "
+          "_impact.GIT_TIMEOUT: this reading ran as many git calls as cp1's "
+          "(%d, %d), none failed (%r %r), the first line leads "
           "with the file and its import callers, no sampled name or prose file "
           "is kept, the totals equal cp1's %r and the listing names both: %r"
-          % (tiny_failures, tiny_listing_failures, found, tiny_lines),
-          not tiny_failures and not tiny_listing_failures
+          % (tiny_ran, ran, tiny_failures, tiny_listing_failures, found,
+             tiny_lines),
+          ran > 0 and tiny_ran == ran
+          and not tiny_failures and not tiny_listing_failures
           and found is not None and _compact_block_holds(tiny_lines, drive, found)
           and tiny_names is not None and tiny_prose is not None
           and tiny_names.groups() == tiny_found[:2]
