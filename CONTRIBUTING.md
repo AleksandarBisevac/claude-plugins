@@ -1125,6 +1125,27 @@ never was one.
 For a multi-plugin future, `claude plugin tag` (official `{name}--v{version}`
 convention, cross-checks plugin.json ↔ marketplace entry) is the migration path.
 
+## Quality benchmark
+
+`BENCHMARK.md` is the contract for what "better driven work" means, and
+`tools/quality/README.md` is how to run it. What a contributor owes it:
+
+- **A change to how the plugin drives work carries scores, not impressions.** Score the
+  affected cases with `python3 tools/quality/quality.py score <case> <candidate>` for both
+  arms, pair them with `quality.py compare`, and put the per-criterion differences and
+  their intervals in the change's notes. "No difference" is reported with the minimum
+  difference the run could have detected, never as "equal".
+- **A new criterion arrives with a case that fails it.** The scorer's suites build small
+  synthetic repositories where each criterion has a passing and a failing candidate,
+  proven red first; a criterion no candidate fails has not been shown to measure
+  anything, and the suite is where that is shown.
+- **A case is admitted only when it can tell arms apart**: hidden tests red at the base
+  and green on the reference, every seeded wrong variant killed by them, and the
+  reference scoring full marks on every mechanical criterion that applies. A case both
+  arms always pass is retired from comparison after a pilot round.
+- **Pair runs and judges cost money and are operator-run.** The mechanical scorer never
+  calls a model, so it can run in the sweep; nothing that bills runs there.
+
 ## Decision record
 
 ### commands/ vs skills/ (evaluated 2026-07, v0.4.0): stay on `commands/`

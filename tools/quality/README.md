@@ -14,7 +14,7 @@ candidate give byte-identical output.
 | `_q_tests.py` | T1 red first, T2 changed-line coverage, T3 mutants killed, T4 masking, T5 empty tests |
 | `_q_correct.py` | C1 hidden tests, C3 differential probes, C4 full gate |
 | `_q_structure.py` | S2 one source of truth, S3 invasive change, S5 complexity, D1 stale prose, P1 process calls |
-| `_q_report.py` | F1 supported claims, F2 omissions, R2 forbidden operations |
+| `_q_report.py` | A1 supported claims, A2 omissions, R2 forbidden operations |
 | `_q_trail.py` | K1-K7, driven runs only |
 | `quality.py` | the entry point: `score`, `compare`, `control` |
 

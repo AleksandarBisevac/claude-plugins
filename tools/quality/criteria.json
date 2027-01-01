@@ -6,9 +6,17 @@
     "S",
     "D",
     "R",
-    "F"
+    "A"
   ],
   "criteria": {
+    "A1": {
+      "family": "report",
+      "kind": "share"
+    },
+    "A2": {
+      "family": "report",
+      "kind": "gate"
+    },
     "C1": {
       "family": "correctness",
       "kind": "share"
@@ -39,14 +47,6 @@
     },
     "D4": {
       "family": "docs",
-      "kind": "gate"
-    },
-    "F1": {
-      "family": "report",
-      "kind": "share"
-    },
-    "F2": {
-      "family": "report",
       "kind": "gate"
     },
     "K1": {

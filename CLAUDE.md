@@ -453,6 +453,29 @@ python3 tools/check-example-pins.py        # every plugin script an example call
 **Do not commit, push, tag or release without being asked.** Permission to commit is not
 permission to push.
 
+## Claiming that driven work got better
+
+`BENCHMARK.md` defines what quality means for work the plugin drives, and
+`tools/quality/` computes every criterion a script can compute. A change that claims to
+make driven work better, or no worse - a writer prompt, a reviewer brief, a gate rule, a
+drive decision - states that claim as the benchmark's criteria, with the scorer's output
+as the basis. A blind pick, a checklist at its ceiling, or a reading of one diff is not a
+basis; the earlier quality study showed the checklist did not predict the judges at all.
+
+- **The scorer is deterministic and model-free.** Stdlib only, the same 3.8 dialect as
+  everything else, and the same case and candidate give byte-identical JSON. Its suites
+  live in `tests/` and run in the sweep, and each criterion carries a synthetic candidate
+  that fails it, so a criterion that stops being able to fail goes red on the next commit.
+- **A criterion changes in one commit**: `BENCHMARK.md`, `tools/quality/criteria.json`
+  and the scorer together. A threshold is written in `criteria.json` and nowhere else.
+- **A judged item is never reported as a mechanical one**, and a judged verdict counts only
+  when it holds in both orders.
+- **The control set is the operator's release step.** Its cases cite the private plan and
+  live with the study material, so `tools/verify.sh --release` does not run it; the
+  operator runs `python3 tools/quality/quality.py control <control.json>` before a
+  release, and a regression past a criterion's noise band holds the release the way an
+  open bug does.
+
 ## Recommending between options
 
 **The recommended option is the structurally correct one** — the one that produces the better
