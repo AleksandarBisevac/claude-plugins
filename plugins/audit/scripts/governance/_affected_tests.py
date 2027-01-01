@@ -952,6 +952,12 @@ def select(changed, meta, facts, exclude=None):
     # leans on it settles it (`_support_arm`).
     listed = set(_ran(facts, "all")[0] or []) if readable \
         and all_template(meta) is not None else set()
+    # What a runner collects beyond the files named as tests, when the
+    # all-runners listing answers for it; None leaves a helper settled only by
+    # importers that are themselves imported or named as tests.
+    _paths, all_why = _ran(facts, "all")
+    collected = listed if readable and all_template(meta) is not None \
+        and all_why is None and not _untrusted(meta, facts) else None
     candidates = [p for p in changed if support_candidate(p) and p not in skip
                   and p not in absent and p not in listed]
     settled = set()
@@ -962,7 +968,7 @@ def select(changed, meta, facts, exclude=None):
                 (p, (set(g[0]), set(g[1])) if g is not None else None)
                 for p, g in refs.items()))
         named_by, settled = _support_arm(candidates, sources, parsed,
-                                         importers, graph)
+                                         importers, graph, collected)
         for path, basis in sorted(named_by.items()):
             add(path, "python", basis)
 
@@ -1068,17 +1074,28 @@ def near_suites(changed, importers, selected):
 # segments, as a whole string, and by the tests their importers reach, which
 # this section selects.
 #
+# A HELPER IS SETTLED ONLY WHEN EVERY FILE ITS IMPORTERS REACH THAT A RUNNER MAY
+# COLLECT IS SELECTED. The python arm selects a file named as a test
+# (`_is_python_test`: `test_*.py`, `*_test.py`, pytest's default
+# `python_files`), and a project may collect others - a configured pattern, a
+# file the all-runners listing names. So a file the upward closure reaches that
+# is not named as a test keeps the widening when the all-runners listing names
+# it, or - with no listing to ask - when nothing imports it: a file nothing
+# imports is run by something, and which runner is not known (`_unselected`).
+#
 # STILL SUPPORT, AND STILL WIDENING: a `conftest.py`, which its runner loads
 # with no import; a file the change deletes; a helper that runs as a program
 # (`_gate_blocks.runs_as_program`: a harness answering its own cases) or that
 # the all-runners listing names - its own run is one no arm names; a helper
-# that does not parse or that no test reaches; and a fixture no source names,
-# or only sources no test reaches.
+# that does not parse or that no test reaches; a helper a reader above keeps
+# unsettled; and a fixture no source names, or only sources no test reaches.
 #
-# WHAT THIS CANNOT SEE: a fixture reached through a path computed at runtime - a
-# glob over its directory, a name read from another file - when some other
-# source names it literally. The literal settles it and the computed reader is
-# left to the phase gate, which runs every suite.
+# WHAT THIS CANNOT SEE: a file reached through a path computed at runtime - a
+# glob over its directory, a name read from another file - by a reader that
+# neither imports it nor names it literally. For a fixture some other source
+# names literally, the literal settles it; for a helper its importers do. The
+# computed reader is left to the phase gate, which runs every suite, and to the
+# walk arm when it lists the helper's directory.
 CONFTEST = "conftest.py"
 
 
@@ -1101,25 +1118,45 @@ def _names_path(tree, path):
     return False
 
 
-def _tests_above(start, importers):
-    """Every Python test whose import closure reaches `start`, sorted."""
+def _closure_above(start, importers):
+    """Every file whose import closure reaches `start`, `start` included."""
     seen, stack = set((start,)), [start]
     while stack:
         for up in importers.get(stack.pop(), ()):
             if up not in seen:
                 seen.add(up)
                 stack.append(up)
-    return sorted(p for p in seen if _is_python_test(p))
+    return seen
 
 
-def _support_arm(candidates, sources, trees, importers, graph):
+def _tests_above(start, importers):
+    """Every Python test whose import closure reaches `start`, sorted."""
+    return sorted(p for p in _closure_above(start, importers)
+                  if _is_python_test(p))
+
+
+def _unselected(start, importers, collected):
+    """The files above `start` a runner may collect that the python arm does
+    not select, sorted: each not named as a test, and named by the all-runners
+    listing `collected` - or, with no listing (`collected` None), imported by
+    nothing, so run by something no arm knows."""
+    return sorted(p for p in _closure_above(start, importers) - set((start,))
+                  if not _is_python_test(p)
+                  and (p in collected if collected is not None
+                       else not importers.get(p)))
+
+
+def _support_arm(candidates, sources, trees, importers, graph, collected=None):
     """`(suites, settled)` - `{test: basis}` for every test reading a changed
     fixture of `candidates`, and the candidates an arm named a reader of. A
     `.py` candidate is a helper, named by the tests `importers` reaches from
-    it unless it runs as a program; any other is a fixture, named by the sources holding its path
-    (`_names_path`) - each one a test, or a module whose importers reach one.
-    `graph` builds `importer_map`'s answer when `importers` is None and a
-    module naming a fixture needs it; `trees` is the parse cache."""
+    it unless it runs as a program or a file above it a runner may collect is
+    one the python arm does not select (`_unselected` over `collected`, the
+    all-runners listing's paths, None when no listing answers); any other is a
+    fixture, named by the sources holding its path (`_names_path`) - each one a
+    test, or a module whose importers reach one. `graph` builds
+    `importer_map`'s answer when `importers` is None and a module naming a
+    fixture needs it; `trees` is the parse cache."""
     suites, settled = {}, set()
     for path in candidates:
         if path.endswith(".py"):
@@ -1127,7 +1164,8 @@ def _support_arm(candidates, sources, trees, importers, graph):
                 trees[path] = _parse(path, sources[path])
             tree = trees.get(path)
             if tree is not None and not _gate_blocks.runs_as_program(tree) \
-                    and importers is not None and _tests_above(path, importers):
+                    and importers is not None and _tests_above(path, importers) \
+                    and not _unselected(path, importers, collected):
                 settled.add(path)
             continue
         base = posixpath.basename(path)

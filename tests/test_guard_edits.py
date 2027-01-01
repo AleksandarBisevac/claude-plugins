@@ -224,6 +224,26 @@ def _cases(check):
             ".claude/state/plan-bypass-abc.json", "{}")
     _expect("f2 other state files allowed", "allow", "Write",
             ".claude/state/tdd-reminder-abc.json", "{}")
+    # The drive's kept answer: only drive-phase.py's own process writes it, so
+    # an edit tool writing one is forging an answer. Its neighbours in the same
+    # directory, and a read of it, are nothing this rule holds.
+    kept = ".claude/state/sessions/drive/P1.phase.answer.json"
+    _expect("f3 writing the drive's kept answer is blocked", "block", "Write",
+            kept, '{"word": "override"}')
+    _expect("f4 ...an Edit of it too, and a recased spelling that opens the "
+            "same file on a case-insensitive volume", "block", "Edit",
+            ".claude/state/Sessions/Drive/P1.PHASE.ANSWER.JSON", "{}")
+    _expect("f5 a session record beside it in the same directory is allowed",
+            "allow", "Write",
+            ".claude/state/sessions/drive/P1.1.20270101T000000Z.0.jsonl", "{}")
+    _expect("f6 a file merely ending in the suffix one directory deeper is "
+            "allowed", "allow", "Write",
+            ".claude/state/sessions/drive/x/P1.phase.answer.json", "{}")
+    ok_r, got_r = _harness.attempt(M.decide, {
+        "tool_name": "Read", "tool_input": {"file_path": kept}, "cwd": tmp},
+        cfg=cfg)
+    check("f7 a Read of the kept answer is allowed: %r" % (got_r,),
+          ok_r and got_r[0] == "allow")
 
     # the append-only journal. Blocked with empty content too: the point is the
     # PATH, and a truncation to nothing is the most destructive edit of all.
@@ -380,6 +400,13 @@ def _cases(check):
     _mcp("mc4 an MCP write of the bypass state is forgery here as well", "block",
          "mcp__fs__write_file",
          {"path": ".claude/state/plan-bypass-abc.json", "content": "{}\n"})
+    _mcp("mc4k an MCP write of the drive's kept answer is forgery too",
+         "block", "mcp__fs__write_file",
+         {"path": ".claude/state/sessions/drive/P1.phase.answer.json",
+          "content": '{"word": "override", "asked": {"decision": "gate-red"}}\n'})
+    _mcp("mc4r ...while an MCP read of it carries no write basis and is "
+         "allowed", "allow", "mcp__filesystem__read_text_file",
+         {"path": ".claude/state/sessions/drive/P1.phase.answer.json"})
     _mcp("mc5 an MCP write into the journal is refused - the trail is "
          "append-only whatever wrote it", "block", "mcp__github__push_files",
          {"files": [{"path": "docs/audit/journal/2026-08.abc.jsonl",

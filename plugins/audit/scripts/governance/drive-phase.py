@@ -3720,7 +3720,17 @@ PRINTED_DECISION = "printedDecision"
 # lock, a CI run still going or red -
 # keeps it, unless the stop marks `FACTS_MOVED`. A drive's own answer
 # (`take_own_answer`) is computed again each time, so it is never kept.
-KEPT_ANSWER_SUFFIX = ".phase.answer.json"
+#
+# A KEPT FILE IS NEVER EVIDENCE OF WHO GAVE THE ANSWER. Any process that can
+# write under the state directory can write one, a writer session included,
+# so nothing stored in it - no session mark, no giver - is read as a grant.
+# Where it meets its decision it is applied only as an answer any session may
+# give (`session_may_give`), or as one an owner-prompt journal row names for
+# the stop it answers (`_config.owner_prompt_row`, the reader `_owner_cite`
+# asks); any other word is refused by name, to be given again in the owner's
+# own `next --answer` (`kept_answer_refusal`). A `next` inside a runner-started
+# session neither keeps nor carries one.
+#
 # The verb a `next` may end on and still leave a kept answer for the next run,
 # and the stop kinds (`_decide.STOP_KINDS`) that may too: each is a condition
 # the next `next` reads again - the environment, an owed decision such as a CI
@@ -3732,36 +3742,57 @@ KEEPS_ANSWER_STOPS = ("environment", "owed-decision")
 # its work, under the decision: what the decision was computed over is gone,
 # so an answer given to it is not kept past the stop, whatever its kind.
 FACTS_MOVED = "factsMoved"
+# On an `ANSWER_GIVEN`: why this `next`'s answer has no kept copy
+# (`keep_answer`), so a `next` that does not apply it says it is not applied
+# rather than kept.
+UNKEPT = "unkept"
+# Set on the context once this `next` says its answer stays kept
+# (`say_answer_kept`): the stop it answers stays open with it, so the same
+# decision computed again keeps the stop's moment and the owner-prompt row
+# that named the answer still names that stop (`kept_answer_refusal`).
+ANSWER_STAYS = "answerStays"
 
 
 def kept_answer_path(ctx):
     """The file holding the phase's kept answer, beside the launch marks and
-    named apart from every task's files: a phase id is no task id."""
-    return os.path.join(sessions_dir(ctx), "drive", "%s%s" % (
-        _lock_alphabet(ctx["phase"]), KEPT_ANSWER_SUFFIX))
+    named apart from every task's files: a phase id is no task id. Spelled by
+    the hooks' `KEPT_ANSWER_DIR` and `KEPT_ANSWER_SUFFIX`, the names guard-edits
+    refuses an edit tool's write to."""
+    hc = _loader.load_hooks_config(modname="audit__config")
+    return os.path.join(ctx["stateDir"], *(hc.KEPT_ANSWER_DIR + ("%s%s" % (
+        _lock_alphabet(ctx["phase"]), hc.KEPT_ANSWER_SUFFIX),)))
 
 
 def keep_answer(ctx, given, reason, fixes):
     """Write `given` - the word and the identity it answers - with its reason,
     fix ids and carry target as the phase's kept answer. A file that cannot be
     written is a warning: the answer still stands for this `next`, and the
-    warning says it will not outlast it."""
+    warning says it will not outlast it. Inside a runner-started session
+    nothing is written: a session's answer is one the drive takes itself, and
+    a file a session left would replace the one the main session keeps. Why
+    the answer is not kept goes on `given` as `UNKEPT`, so no line later says
+    it is."""
+    if session_marks():
+        given[UNKEPT] = ("an answer given inside a runner-started session is "
+                         "not kept past its next")
+        return
     body = {"word": given["word"], "asked": dict(given["asked"]),
             "reason": reason, "fixes": list(fixes or ()),
-            "carryTo": ctx.get("carryTo"), "at": _utc_stamp(),
-            "session": session_marks()}
+            "carryTo": ctx.get("carryTo"), "at": _utc_stamp()}
     try:
         write_json_atomic(kept_answer_path(ctx), body)
     except OSError as exc:
-        warn(ctx, "--answer %s is not kept past this next: %s could not be "
-                  "written (%s)" % (given["word"], kept_answer_path(ctx), exc))
+        given[UNKEPT] = "%s could not be written (%s)" % (
+            kept_answer_path(ctx), exc)
+        warn(ctx, "--answer %s is not kept past this next: %s" % (
+            given["word"], given[UNKEPT]))
 
 
 def session_marks(env=None):
     """The marks a runner-started session carries (`_journal_io`'s
     `WRITER_SESSION_ENV` and `SESSION_SUBJECT_ENV`), those set non-blank in
-    `env` (else os.environ): kept with an answer, so the `next` that applies
-    it judges it as the process that gave it, not as itself."""
+    `env` (else os.environ): a `next` holding either neither keeps an answer
+    nor carries a kept one."""
     source = os.environ if env is None else env
     return dict((name, str(source.get(name)).strip())
                 for name in (_journal_io.WRITER_SESSION_ENV,
@@ -3803,11 +3834,37 @@ def drop_kept_answer(ctx):
 
 def kept_given(kept):
     """The `ANSWER_GIVEN` a kept answer stands for this `next`, carrying when
-    an earlier `next` began applying it (`mark_answer_begun`)."""
-    marks = kept.get("session")
+    an earlier `next` began applying it (`mark_answer_begun`). Nothing else the
+    file holds is carried: it names no giver a reader may trust."""
     return {"word": kept["word"], "asked": dict(kept["asked"]),
-            "spent": False, "kept": True, "begun": kept.get("begun"),
-            "session": marks if isinstance(marks, dict) else {}}
+            "spent": False, "kept": True, "begun": kept.get("begun")}
+
+
+def kept_answer_refusal(ctx, pending, word):
+    """The refusal of a kept answer `word` to `pending`, the decision it met,
+    or None. A kept file says nothing of who gave it, so the word stands only
+    where it is the answer any session may give (`session_may_give`), or where
+    an owner-prompt journal row names it for the open stop it answers - the
+    row `_owner_cite` cites, found by the hooks' own matcher. A journal that
+    cannot be read shows no such row."""
+    if session_may_give(ctx, pending, word):
+        return None
+    stop = open_stop(load_phase(ctx)[1])
+    if stop is not None and _decide.same_decision(stop[PARKED_FIELD],
+                                                  decision_identity(pending)):
+        try:
+            rows = _journal_io.read_all(ctx["project"])
+        except (OSError, ValueError):
+            rows = ()
+        if _owner_cite(ctx, stop, word, rows).get("parent"):
+            return None
+    return ("the kept --answer %s to the %s on %s is not applied: a kept answer "
+            "is a file under the drive's state, no evidence of who gave it, so "
+            "it stands only for the answer any session may give or for one an "
+            "owner prompt named at that stop, and no owner-prompt row names %s "
+            "there - the owner gives it again with `next --answer %s`" % (
+                word, pending.get("decision"), pending.get("task") or "the phase",
+                word, word))
 
 
 def mark_answer_begun(ctx, given):
@@ -3831,6 +3888,7 @@ def say_answer_kept(ctx, given, why):
     """Say on the did-line that an answer stays kept: which decision it waits
     for, and `why` this `next` did not apply it. The signal carries the head
     alone, so the basis the step stands on keeps its room there."""
+    ctx[ANSWER_STAYS] = True
     asked = given["asked"]
     head = "--answer %s kept for the %s on %s" % (
         given["word"], asked.get("decision"), asked.get("task") or "the phase")
@@ -3849,6 +3907,11 @@ def settle_applied_answer(ctx, given):
     unless what stopped the application was the index lock another run holds,
     which keeps it - said - for the next run of the same decision."""
     if ctx.get("stop") == "stop-index-lock":
+        if given.get(UNKEPT):
+            ctx["did"].append("--answer %s not applied: applying it met the "
+                              "plan index lock another run holds, and %s" % (
+                                  given["word"], given[UNKEPT]))
+            return
         mark_answer_begun(ctx, given)
         say_answer_kept(ctx, given, "applying it met the plan index lock "
                                     "another run holds")
@@ -3870,6 +3933,11 @@ def settle_unmet_answer(ctx, given, code, said):
     if code != E_USAGE and not ctx.get(FACTS_MOVED) and (
             verb in KEEPS_ANSWER or (
                 verb == "stop" and ctx.get("stopKind") in KEEPS_ANSWER_STOPS)):
+        if given.get(UNKEPT):
+            ctx["did"].append("--answer %s not applied: no decision came out "
+                              "this next, and %s" % (given["word"],
+                                                     given[UNKEPT]))
+            return
         say_answer_kept(ctx, given, "no decision came out this next")
         return
     drop_kept_answer(ctx)
@@ -21952,22 +22020,26 @@ def decision_record(ctx, pending, options, needs, command):
                             autonomy_facts(ctx, pending), command)
 
 
-def session_answer_refusal(ctx, pending, answer, env=None):
+def session_may_give(ctx, pending, answer):
+    """Whether `answer` to `pending` is one any session may give: the answer
+    the drive would take itself - `_autonomy.verdict` naming no human, and
+    that answer. Any other is the owner's: a decision the record marks for a
+    human, and a judgement over one the drive answers."""
+    options, _needs = decision_options(ctx, pending)
+    said = _autonomy.verdict(pending, options, autonomy_facts(ctx, pending))
+    return not said["human"] and answer == said["default"]
+
+
+def session_answer_refusal(ctx, pending, answer):
     """The refusal of a caller's `answer` to `pending` given from inside a
     runner-started writer or reviewer session (`_journal_io.owner_only_refusal`
-    over `env`), or None. Inside one, only the answer the drive would take
-    itself passes - `_autonomy.verdict` naming no human, and that answer -
-    since any other is the owner's: a decision the record marks for a human,
-    and a judgement over one the drive answers."""
+    over this process's environment), or None. Inside one, only an answer any
+    session may give passes (`session_may_give`)."""
     if pending is None:
         return None
     refused = _journal_io.owner_only_refusal("--answer %s to %s" % (
-        answer, pending.get("decision")), env)
-    if refused is None:
-        return None
-    options, _needs = decision_options(ctx, pending)
-    said = _autonomy.verdict(pending, options, autonomy_facts(ctx, pending))
-    if not said["human"] and answer == said["default"]:
+        answer, pending.get("decision")))
+    if refused is None or session_may_give(ctx, pending, answer):
         return None
     return refused
 
@@ -26690,7 +26762,9 @@ def drive_locked(ctx, answer, reason, fixes):
     (`block_given_here`). One the drive does not meet is not applied, and a
     did-line the signal never drops says so (`unmet_answer_clause`).
     An open stop the drive did not come to again is set aside, so the record
-    never holds one open past the facts that gave it.
+    never holds one open past the facts that gave it - unless the answer given
+    to it stays kept (`ANSWER_STAYS`), which holds it open until the answer is
+    applied or dropped.
 
     THE ANSWER IS KEPT BEFORE ANYTHING ELSE IS DONE (`keep_answer`), and a
     `next` given none carries the one kept (`read_kept_answer`): a `next` that
@@ -26712,7 +26786,7 @@ def drive_locked(ctx, answer, reason, fixes):
                                      tuple(kept.get("fixes") or ()))
         if not given["spent"]:
             settle_unmet_answer(ctx, given, code, said)
-        if stop is not None and code != E_USAGE:
+        if stop is not None and code != E_USAGE and not ctx.get(ANSWER_STAYS):
             set_aside_unmet(ctx, stop)
         return code, said
     route, _none = _pending_turn("route", {
@@ -26739,7 +26813,7 @@ def drive_locked(ctx, answer, reason, fixes):
     code, said = drive_answering(ctx, answer, reason, fixes)
     if given is not None and not given["spent"]:
         settle_unmet_answer(ctx, given, code, said)
-    if stop is not None and code != E_USAGE:
+    if stop is not None and code != E_USAGE and not ctx.get(ANSWER_STAYS):
         set_aside_unmet(ctx, stop)
     return code, said
 
@@ -26772,14 +26846,11 @@ def drive_answering(ctx, answer, reason, fixes):
             pending, word, why, named = met.pending, answer, reason, fixes
             manifest, phase = load_phase(ctx)
             given = ctx.get(ANSWER_GIVEN) or {}
-            refused = (session_answer_refusal(ctx, pending, word, env=(
-                given.get("session") if given.get("kept") else None))
+            refused = ((kept_answer_refusal(ctx, pending, word)
+                        if given.get("kept")
+                        else session_answer_refusal(ctx, pending, word))
                        or answer_refusal(ctx, pending, word, why, named)
                        or carry_target_refusal(ctx, manifest, phase, word))
-            if refused and given.get("kept") and given.get("session"):
-                refused = ("the kept --answer %s was given from a runner-started "
-                           "session and is judged as given there - %s"
-                           % (word, refused))
             if refused:
                 drop_kept_answer(ctx)
                 return E_USAGE, "%s %s: %s" % (PREFIX, ctx["phase"], refused)

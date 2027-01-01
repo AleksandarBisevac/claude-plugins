@@ -9889,7 +9889,9 @@ def _integrated_here(project, tids):
     checkout's git directory, so a verb over a task no wave integrated starts
     no second process. Every id when the file cannot be located or read: the
     withdrawal itself then answers, rather than an unread file reading as
-    nothing placed."""
+    nothing placed - a git that fails inside a checkout included. No id when
+    no directory from `project` up holds a `.git`: a directory git does not
+    track holds no integration to withdraw."""
     try:
         done = subprocess.run(["git", "-C", project, "rev-parse", "--git-path",
                                INTEGRATION_STATE], stdout=subprocess.PIPE,
@@ -9897,7 +9899,7 @@ def _integrated_here(project, tids):
     except (OSError, subprocess.SubprocessError):
         return list(tids)
     if done.returncode != 0:
-        return []
+        return list(tids) if _under_git(project) else []
     rel = done.stdout.decode("utf-8", "surrogateescape").strip()
     path = rel if os.path.isabs(rel) else os.path.join(project, rel)
     if not os.path.exists(path):
@@ -9910,6 +9912,20 @@ def _integrated_here(project, tids):
     return [t for t in tids if isinstance(held, dict)
             and isinstance(held.get(str(t)), dict)
             and held[str(t)].get("paths")]
+
+
+def _under_git(project):
+    """Whether `project` or a directory above it holds a `.git` entry - a
+    directory or a linked worktree's file - so a failed git lookup there is a
+    failure to report, not a checkout outside git."""
+    here = os.path.abspath(project)
+    while True:
+        if os.path.lexists(os.path.join(here, ".git")):
+            return True
+        up = os.path.dirname(here)
+        if up == here:
+            return False
+        here = up
 
 
 def _withdraw_integrated(project, mpath, tids):

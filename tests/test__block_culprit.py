@@ -419,6 +419,20 @@ def _suite_red_cases(check):
           "and a green only after the red each leave the landing unknown: %r"
           % (unplaced,),
           unplaced == [("unknown", [])] * 4)
+    flaky = [M.red_landing(fork, line, commits, r) for r in (
+        [(fork, M.GREEN), (l1, M.RED), (l1, M.GREEN)],
+        [(fork, M.GREEN), (l1, M.RED), (l2, M.GREEN)],
+        [(fork, M.RED), (fork, M.GREEN)])]
+    check("sr6 a red no later reading holds - a red and a green at one landing, "
+          "a red a later landing reads green, a red and a green at the fork "
+          "point - names no landing: %r" % (flaky,),
+          flaky == [("unknown", [])] * 3)
+    held = M.red_landing(fork, line, commits,
+                         [(fork, M.GREEN), (l1, M.RED), (l2, M.GREEN),
+                          (l3, M.RED)])
+    check("sr7 THE TWIN: an early red a green contradicts is passed over, and "
+          "the red that follows the last green names its landing: %r" % (held,),
+          held == ("introduced", [(("P1.3", "P1.4"), l3)]))
 
 
 def _dead_pid():

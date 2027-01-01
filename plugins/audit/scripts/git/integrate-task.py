@@ -58,8 +58,11 @@ its bytes were placed - blocked, held or cancelled, whose work is then in the
 phase tree and in no commit. Each path it placed is put back to the phase tree's
 HEAD, the working tree only, once the task's own tree is found to hold that work,
 so the task resumes from its tree and nothing is lost (`withdraw`). A path
-another integration also placed, or one whose only copy is the phase tree's, is
-kept and named. `audit-task.py`'s block, hold, cancel and amend run it.
+another integration also placed, one whose only copy is the phase tree's, or
+one whose phase-tree bytes are no longer the bytes the integration placed (a
+clash resolved there by hand since), is kept and named. Each withdrawal that
+moved or kept a path writes its own journal row. `audit-task.py`'s block,
+hold, cancel and amend run it.
 
 Exit codes:
   0  integrated, or already integrated, or there was nothing to integrate
@@ -72,6 +75,7 @@ Exit codes:
   4  it could not be asked - git would not answer. Not 0 and not a refusal
 """
 import argparse
+import hashlib
 import json
 import os
 import shlex
@@ -105,7 +109,7 @@ _output.install_path()
 import _claude_home  # noqa: E402  (a usage error names this copy and a newer installed one)
 import _evidence_io  # noqa: E402  (the follower protocol and its owners)
 import _invariants  # noqa: E402  (the git root, and the one record-path definition)
-import _journal_io  # noqa: E402,F401  (not read here: test_integrate_task.py finds the journal through it)
+import _journal_io  # noqa: E402  (the withdrawal's own journal row)
 import _loader  # noqa: E402  (load_hooks_config: the one door between git's path base and the plan's)
 import _manifest_io as _mio  # noqa: E402  (dual-format loader)
 import _merge_bytes  # noqa: E402  (merge_bytes: the one three-way merge of a path's bytes, shared with the drive)
@@ -263,6 +267,22 @@ def _file_bytes(root, rel):
 def _base_bytes(root, base, rel):
     code, out, _err = _git(root, ["show", "%s:%s" % (base, rel)])
     return out if code == 0 else None
+
+
+# What an integration records of each path it placed, so a withdrawal can tell
+# the bytes it placed from a change made in the phase tree since.
+ABSENT_DIGEST = "absent"
+
+
+def _digest(content):
+    """The recorded identity of `content` as `_file_bytes` reads it: a sha256
+    of the bytes, of a link's target behind `link:`, or `ABSENT_DIGEST`."""
+    if content is None:
+        return ABSENT_DIGEST
+    if isinstance(content, tuple):
+        return "link:" + hashlib.sha256(
+            str(content[1]).encode("utf-8", "surrogateescape")).hexdigest()
+    return hashlib.sha256(content).hexdigest()
 
 
 # --- the decisions (pure over bytes) ------------------------------------------------
@@ -458,7 +478,9 @@ def _integrate(manifest, phase, task, manifest_path, project, git_root, undeclar
             and all(_file_bytes(git_root, p) == _file_bytes(tree, p)
                     for p in paths) and set(paths) <= changed_since(git_root, base):
         entries[task_id] = {"base": base, "paths": paths, "status": "done",
-                            "regate": None, "overlapWith": []}
+                            "regate": None, "overlapWith": [],
+                            "placed": dict((p, _digest(_file_bytes(git_root, p)))
+                                           for p in paths)}
         _save_state(sfile, entries)
         return E_OK, dict(answer, already=True, regate=None,
                           sentence="task %s is already integrated: the phase tree "
@@ -538,7 +560,8 @@ def _integrate(manifest, phase, task, manifest_path, project, git_root, undeclar
     regate = any(p in siblings for p in written)
     entries[task_id] = {"base": base, "paths": written, "status": "writing",
                         "regate": regate, "overlapWith": overlap_with,
-                        "followers": followers}
+                        "followers": followers,
+                        "placed": dict((p, _digest(results[p])) for p in written)}
     _save_state(sfile, entries)
     for path in written:
         _place(git_root, tree, path, results[path])
@@ -580,8 +603,10 @@ def _place(git_root, tree, path, content):
 # change nobody accounts for. The withdrawal puts each such path back to the
 # phase tree's HEAD, in the working tree only, as `_place` writes. It never
 # loses work: a path is put back only while the task's own tree holds the
-# change, and the state keeps what it kept with why.
+# change and the phase tree still holds the very bytes the integration placed
+# (`placed`, their digests), and the state keeps what it kept with why.
 WITHDRAWN = "withdrawn"
+WITHDRAW_ACTION = "integration.withdraw"
 # The git modes a path put back to HEAD may hold: a file, an executable file,
 # a symbolic link. Anything else - a submodule - is kept and named.
 HEAD_MODES = (b"100644", b"100755", b"120000")
@@ -626,20 +651,64 @@ def withdraw(manifest, phase, task, manifest_path, project, git_root):
     tree no marker names: the phase tree's copy would then be the only one.
     Of the paths its state entry lists, one already at HEAD is `already`; one
     another task's entry lists too is kept (its bytes may be merged with that
-    task's); one the task's tree holds unchanged from the tree's base is kept,
-    since the phase tree's copy is then the only one; every other is put back
-    to HEAD and named `withdrawn`. The entry is marked `withdrawn` and lists
-    only what was kept, so a later integration of the task runs afresh and a
-    later withdrawal retries the kept paths."""
+    task's); one whose phase-tree bytes are not those the integration placed
+    - or whose placed digest the entry does not hold - is kept, since a change
+    made there since would be lost; one the task's tree holds unchanged from
+    the tree's base is kept, since the phase tree's copy is then the only one;
+    every other is put back to HEAD and named `withdrawn`. The entry is marked
+    `withdrawn` and lists only what was kept, so a later integration of the
+    task runs afresh and a later withdrawal retries the kept paths. A
+    withdrawal that withdrew or kept a path journals it (`journal`)."""
     task_id, phase_id = str(task.get("id")), str((phase or {}).get("id"))
     answer = {"task": task_id, "phaseId": phase_id, "tree": None,
               "withdrawn": [], "kept": {}, "already": [], "refused": None,
-              "error": None, "sentence": ""}
+              "error": None, "sentence": "", "journal": None}
     try:
-        return _withdraw(task, git_root, answer)
+        code, answer = _withdraw(task, git_root, answer)
     except (GitUnavailable, OSError) as exc:
         return E_NO_BASIS, dict(answer, error=str(exc),
                                 sentence="could not be asked: %s" % (exc,))
+    if code == E_OK and (answer["withdrawn"] or answer["kept"]):
+        answer = dict(answer, journal=_journal_withdrawal(
+            project, manifest_path, answer))
+    return code, answer
+
+
+def _journal_withdrawal(project, manifest_path, answer):
+    """Append the withdrawal's row - each path withdrawn to the task's tree,
+    each kept in the phase tree with why - and say whether it landed:
+    `{"journaled", "why"}`. The bytes already moved, so a row not appended is
+    said, never raised."""
+    task_id = answer["task"]
+    changes = [{"id": p, "field": WITHDRAWN, "from": "phase tree",
+                "to": "tree of %s" % (task_id,)} for p in answer["withdrawn"]]
+    changes += [{"id": p, "field": "kept", "to": "phase tree"}
+                for p in sorted(answer["kept"])]
+    path, why = _journal_io.append_from_cli_why(project, {
+        "action": WITHDRAW_ACTION, "target": task_id,
+        "summary": answer["sentence"],
+        "details": {"taskId": task_id, "phaseId": answer["phaseId"],
+                    "changes": changes},
+        "actor": {"sessionId": os.environ.get("CLAUDE_CODE_SESSION_ID"),
+                  "via": "integrate-task"}},
+        config=_journal_placement(project, manifest_path))
+    return {"journaled": bool(path), "why": None if path else str(why)}
+
+
+def _journal_placement(project, manifest_path):
+    """The journal config the withdrawal's row is written with: the project's
+    own config as read - an object, else nothing - handed to
+    `_journal_io.cli_journal_cfg`, the rule `audit-task.py`'s rows follow, so
+    the row lands beside the verb's."""
+    hc = _loader.load_hooks_config(modname="audit__config")
+    try:
+        with open(os.path.join(project, *hc.CONFIG_REL.split("/")),
+                  encoding="utf-8") as fh:
+            held = json.load(fh)
+    except (OSError, ValueError):
+        held = None
+    return _journal_io.cli_journal_cfg(held if isinstance(held, dict) else None,
+                                       manifest_path, project)
 
 
 def _withdraw(task, git_root, answer):
@@ -664,6 +733,7 @@ def _withdraw(task, git_root, answer):
                        "is not withdrawn - it would be lost" % (tree,))
     answer = dict(answer, tree=tree)
     base = marker.get("base") or own.get("base")
+    placed = own.get("placed") if isinstance(own.get("placed"), dict) else {}
     plan, kept, already = {}, {}, []
     for path in paths:
         mode, content = _head_entry(git_root, path)
@@ -679,6 +749,14 @@ def _withdraw(task, git_root, answer):
         elif mode is not None and content is None:
             kept[path] = "HEAD holds it as mode %s, which is not put back here" % (
                 mode.decode("ascii", "replace"),)
+        elif path not in placed:
+            kept[path] = ("the integration recorded no digest of the bytes it "
+                          "placed here, so a change made in the phase tree since "
+                          "cannot be told from them")
+        elif _digest(here) != placed[path]:
+            kept[path] = ("the phase tree's copy is not the bytes the integration "
+                          "placed - it changed there since, a clash resolved by "
+                          "hand among the ways - so it would be lost")
         elif _file_bytes(tree, path) != here \
                 and _file_bytes(tree, path) == _base_bytes(tree, base, path):
             kept[path] = ("%s's tree no longer holds this change, so the phase "
@@ -688,6 +766,8 @@ def _withdraw(task, git_root, answer):
     for path in sorted(plan):
         _put_head(git_root, path, plan[path][0], plan[path][1])
     entries[task_id] = dict(own, status=WITHDRAWN, paths=sorted(kept),
+                            placed=dict((p, d) for p, d in placed.items()
+                                        if p in kept),
                             withdrawn=sorted(set((own.get("withdrawn") or [])
                                                  + list(plan))))
     _save_state(sfile, entries)
@@ -797,6 +877,10 @@ def render(answer, out=print):
             out("  %s: %s" % (key, ", ".join(answer[key])))
     for path, why in sorted((answer.get("kept") or {}).items()):
         out("  kept: %s - %s" % (path, why))
+    journal = answer.get("journal") or {}
+    if journal and not journal.get("journaled"):
+        out("  journal: the withdrawal is NOT in the audit trail (%s)" % (
+            journal.get("why"),))
     for follower in answer.get("followers") or []:
         out("  follower: %s, written by `%s` (%s)" % (
             follower["path"], follower["recipe"], follower["owner"]))

@@ -801,7 +801,8 @@ is nothing to refuse, and a guard that warned anyway would be teaching people to
 ### `plugins/audit/hooks/guard-edits.py`
 Edit/Write/MultiEdit/NotebookEdit content guard. (1) Path-based protection first: denies edits
 of the INSTALLED plugin's own files (self-edit; dev-checkout exempt) and writes to
-`plan-bypass-*` state files (bypass forgery), and holds the audit config: a write to the file
+`plan-bypass-*` state files (bypass forgery) and to the drive's kept answer
+(`_config.is_kept_answer`, answer forgery), and holds the audit config: a write to the file
 `_config.load` reads (`_config.CONFIG_REL` under the project or a linked worktree of it) is
 denied to a subagent (`_config.is_subagent`) or a writer/reviewer session (`_config.writer_role`,
 any non-blank mark) and asked of the main session — dev checkout
@@ -822,8 +823,8 @@ outside it is not reached, because the guard reads only the new text. `--selftes
 file itself never trips a token-logging guard .
 **On `mcp__.*` it is not all of that**, and the module docstring argues it rule by rule: the
 self-edit refusal is reached on the TARGET alone (the installed plugin's directory sits outside
-the consuming repo, so refusing a read there costs nothing), bypass forgery, the append-only
-journal and the audit config are reached only with a write basis (all three live inside the
+the consuming repo, so refusing a read there costs nothing), bypass and answer forgery, the
+append-only journal and the audit config are reached only with a write basis (all of them live inside the
 repo, where refusing a read would be friction on honest work), and the custom rules and the token-logging ban are **not
 reached at all** — they grade the text that will become file bytes, and only an edit tool's
 fixed schema can name that text.
@@ -7084,14 +7085,21 @@ so does an application stopped by the index
 lock, which notes on the kept answer that its application began (`mark_answer_begun`): what it wrote
 before the lock may carry the phase past the decision, and the `next` that then goes on says the
 earlier run began applying it rather than that none was made. An answer given to a decision that
-has since changed is never applied to the new one. The kept answer carries the runner-started
-session's marks the giving process held (`session_marks`) and is judged by them when applied
-(`session_answer_refusal`), and a `next` inside a session carries none; `SECURITY.md` says what a
-file under the state directory does not hold. The `ka-block` stage of
+has since changed is never applied to the new one. The kept file is no evidence of who gave the
+answer, so nothing in it is read as a giver: where it meets its decision it is applied only as the
+answer any session may give (`session_may_give`, the one the drive would take itself) or as a word
+an `owner.prompt` row names for the stop it answers (`kept_answer_refusal`, asking the reader
+`_owner_cite` asks), and any other word is refused by name. While an answer stays kept its stop
+stays open (`ANSWER_STAYS`), so the decision computed again keeps the stop's moment and the owner's
+row still names it. A `next` inside a runner-started session (`session_marks`) neither keeps an
+answer (`UNKEPT`, said as not applied rather than kept) nor carries one, and `guard-edits` refuses
+an edit tool's write of the file (`_config.is_kept_answer`); `SECURITY.md` states the residual. The
+`ka-block` stage of
 `tests/test_drive_phase.py` drives each shape. A drive's own answer is computed again each time and
 never kept. An applied answer writes `drive.answer` - `word`, `reason`, `at` - and drops `parked`
-(`unpark`); a `next` that did not come to the open stop's decision again drops it too
-(`set_aside_unmet`), so the record holds no stop open past the facts that gave it. `--answer
+(`unpark`); a `next` that did not come to the open stop's decision again, and keeps no answer
+for it, drops it too (`set_aside_unmet`), so the record holds no stop open past the facts that gave
+it. `--answer
 sign-off` given in advance waits on no decision and writes none. Both writes go through
 `write_drive_record`, which is `_evidence_io.write_plan_file` - the plan-file lock every recorder
 takes - with the plan revalidated with the record in place, through `write_waiting_index_lock`: a

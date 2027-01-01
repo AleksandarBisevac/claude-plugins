@@ -50,11 +50,9 @@ import _worktrees  # noqa: E402  (a task tree's provenance)
 
 # --- the journal a CLI row is read with ---
 def journal_cfg(config, mpath, project):
-    """The journal config a CLI row is written AND read with - one answer, so a
-    reader looking for the rows this file wrote looks where they were written.
-    A project with a config keeps its own; one without gets `manifestPath` pinned
-    to where the named manifest is, so the journal lands beside it."""
-    return None if config else {"manifestPath": _output.posix_rel(mpath, project)}
+    """The journal config a CLI row is written AND read with
+    (`_journal_io.cli_journal_cfg`, the one statement of the rule)."""
+    return _journal_io.cli_journal_cfg(config, mpath, project)
 
 
 # --- the held reading ---

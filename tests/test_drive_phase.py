@@ -40901,12 +40901,54 @@ def _kept_answer_cases(check):
           and len(tried) == M.INDEX_BUSY_ATTEMPTS and kept
           and "--answer sign-off kept for the triage" in line
           and "waiting on the plan index lock" in line)
+    # The triage is the owner's here (autonomy off), so the kept copy stands
+    # only on an owner-prompt row naming its word at that stop.
+    typed = _owner_types(root, "sign-off")
     code, text = _next_plain(M, root, mpath)
     check("ka2 the next `next`, given no answer, applies the kept one where the "
-          "triage comes out again - the phase is signed off, the triage is not "
-          "asked again - and the kept copy is gone: %r"
-          % ((code, text[-600:], os.path.isfile(_kept_path(root))),),
-          code == 0 and _signed(mpath) and "decide triage" not in text
+          "triage comes out again, the owner's prompt having named sign-off at "
+          "that stop - the phase is signed off, the triage is not asked again - "
+          "and the kept copy is gone: %r"
+          % ((typed, code, text[-600:], os.path.isfile(_kept_path(root))),),
+          typed == 0 and code == 0 and _signed(mpath)
+          and "decide triage" not in text
+          and "kept from an earlier next, applied to the triage" in text
+          and not os.path.isfile(_kept_path(root)))
+
+    # A KEPT FILE IS NO EVIDENCE OF WHO GAVE IT. One written under the state
+    # directory by anything but the drive - no session mark in it, no owner
+    # prompt behind it - is refused by name where its owner-only word meets
+    # the decision, and the owner's own `next --answer` still applies the word.
+    def plant(root_, mpath_, word):
+        stop_ = M.open_stop(_phase_of(mpath_)) or {}
+        os.makedirs(os.path.dirname(_kept_path(root_)), exist_ok=True)
+        with open(_kept_path(root_), "w", encoding="utf-8") as fh:
+            json.dump({"word": word, "asked": stop_.get(M.PARKED_FIELD) or {},
+                       "reason": SUMMARY}, fh)
+        return bool(stop_.get(M.PARKED_FIELD))
+    root, mpath = _at_triage(M, "ka-planted")
+    planted = plant(root, mpath, "sign-off")
+    code, text = _next_plain(M, root, mpath)
+    check("ka2r a planted kept answer carrying the owner's word for a triage "
+          "only a human answers, with no session mark and no owner prompt, is "
+          "refused by name - exit 2, not signed off, the copy dropped: %r"
+          % ((planted, code, text[-500:]),),
+          planted and code == 2 and not _signed(mpath)
+          and "the kept --answer sign-off to the triage" in text
+          and "no owner-prompt row names sign-off" in text
+          and not os.path.isfile(_kept_path(root)))
+    code, text = _next_plain(M, root, mpath, *answer)
+    check("ka2o ...while the owner's own `next --answer sign-off` to that triage "
+          "is applied: %r" % ((code, text[-400:]),),
+          code == 0 and _signed(mpath) and "decide triage" not in text)
+    root, mpath = _at_triage(M, "ka-planted-auto")
+    _autonomy_config(root, True)
+    planted = plant(root, mpath, "sign-off")
+    code, text = _next_plain(M, root, mpath)
+    check("ka2t THE TWIN: a planted kept answer that is the one any session may "
+          "give - autonomy on, a clean triage whose default is sign-off - is "
+          "applied as kept: %r" % ((planted, code, text[-500:]),),
+          planted and code == 0 and _signed(mpath)
           and "kept from an earlier next, applied to the triage" in text
           and not os.path.isfile(_kept_path(root)))
 
@@ -41019,6 +41061,7 @@ def _kept_answer_cases(check):
         return M._stopped(ctx, "owed-decision", "%s is held: CI is red at the "
                           "phase head - run 779 ended failure" % (what,))
     M.ci_red_stop = ci_state
+    typed = _owner_types(root, "sign-off")
     try:
         runs = [_next_plain(M, root, mpath, *answer)]
         states.pop(0)
@@ -41036,7 +41079,8 @@ def _kept_answer_cases(check):
           "phase off, the triage not asked again: %r"
           % ((c1, t1[-300:], kept_running, c2, t2[-300:], kept_red, c3,
               t3[-400:]),),
-          c1 == 0 and "--answer sign-off kept for the triage" in t1
+          typed == 0 and c1 == 0
+          and "--answer sign-off kept for the triage" in t1
           and kept_running and c2 == 1 and "CI is red" in t2
           and "--answer sign-off kept for the triage" in t2 and kept_red
           and c3 == 0 and _signed(mpath) and "decide triage" not in t3
@@ -41063,10 +41107,10 @@ def _kept_answer_cases(check):
           code == 0 and "--answer sign-off not applied" in text
           and not os.path.isfile(_kept_path(root)) and not _signed(mpath))
 
-    # A kept answer is judged as the process that gave it: one a runner-started
-    # session gave stays that session's answer when the main session's `next`
-    # carries it, and a `next` inside a session carries none. The twin that
-    # applies the main session's own kept answer is ka6.
+    # A `next` inside a runner-started session neither keeps an answer nor
+    # carries one: a session's answer is one the drive takes itself, and a
+    # file it left would replace the one the main session keeps. The twin that
+    # keeps the main session's own answer is ka6.
     marker = M._journal_io.WRITER_SESSION_ENV
 
     def in_session(call):
@@ -41083,20 +41127,18 @@ def _kept_answer_cases(check):
     M.ci_red_stop = ci_state
     try:
         states[:] = ["running"]
-        in_session(lambda: _next_plain(M, root, mpath, *answer))
-        with open(_kept_path(root), encoding="utf-8") as fh:
-            marks = json.load(fh).get("session")
+        c1, t1 = in_session(lambda: _next_plain(M, root, mpath, *answer))
+        kept = os.path.isfile(_kept_path(root))
         states[:] = ["green"]
         code, text = _next_plain(M, root, mpath)
     finally:
         M.ci_red_stop = real_red
-    check("ka8 an answer a writer session gave, kept while CI ran, is refused "
-          "as that session's when the main session's `next` carries it to the "
-          "triage - exit 2, not signed off, the kept copy dropped: %r"
-          % ((marks, code, text[-400:]),),
-          marks == {marker: "ka-writer"} and code == 2 and "refused" in text
-          and "given from a runner-started session" in text
-          and not _signed(mpath) and not os.path.isfile(_kept_path(root)))
+    check("ka8 an answer a writer session gave while CI ran is not kept - no "
+          "file, the line saying it was not applied - so the main session's "
+          "next `next` asks the triage and signs nothing off: %r"
+          % ((c1, t1[-300:], kept, code, text[-400:]),),
+          c1 == 0 and not kept and "kept for the triage" not in t1
+          and code == 0 and "decide triage" in text and not _signed(mpath))
     root, mpath = _at_triage(M, "ka-session-carry")
     M.ci_red_stop = ci_state
     try:
