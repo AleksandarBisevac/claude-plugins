@@ -4376,7 +4376,12 @@ another tracked module, resolved by basename — or `same-name` — a top-level 
 UPPER_CASE constant in a tracked `.py` outside the declared files — whose name shares a term;
 each carries its kind, `file:line` and its docstring's first line. Ranking is shared terms,
 then `already-called` first, then the fewest tracked files naming it. Every scan is `git grep`
-or `git ls-files` through `_impact.run_git` (bounded by `_impact.GIT_TIMEOUT`), the result is
+or `git ls-files` through `_impact.run_git` (bounded by `_impact.GIT_TIMEOUT`); the same-name
+search reads only tracked `.py` files - the only hits it keeps - and it and the files-naming count
+ask git's PCRE form first, asking again in the extended or fixed-string form when git was built
+without PCRE, since git's POSIX matcher took tens of seconds on a case-folded alternation of every
+term over a large tree. A declared file is parsed once per call and read there for its defs and its
+calls (`_called`, one walk); a candidate's tree is read for its top level and let go. The result is
 cut at `CAP` with `shown` and `total` beside it, a failed git call is `error` on the result,
 and an empty result carries a `note` naming the terms and files it searched. `text_names`
 lives here rather than in `audit-lookup.py`, which imports it, because an entry point is not a
@@ -4751,6 +4756,9 @@ bounded sentence every surface prints for both (`plan_unreadable()` gives the tw
 answers to a reader that reads no ledger, and `plan_unreadable_records()` is the one door
 `/audit:status`, the report and the panel ask it through: it resolves the project as every reader
 does and, when the read itself raises, answers one whole-plan entry rather than an empty list).
+`read_rows()` reads each body's records once (`body_readings()`) and hands that one reading to
+both `records_of_bodies()` and `unreadable_records()`, and `record_reading()` answers the
+projection and `record_problem()`'s verdict together, asking each rule once.
 A record that will not read still names the run it carries, and `unreadable_record_runs()` hands
 that back beside the same entry (`_plan_records` puts `runId` on the problem it finds), so a
 reader asking which run a cache points at - `tools/check-example-ledgers.py` - can tell a pointer

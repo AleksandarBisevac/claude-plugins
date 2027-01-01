@@ -335,7 +335,11 @@ def _references(root, path, exclude, git):
 def defined_names(source):
     """The top-level `def`/`class` names of a Python source, in order; raises
     `SyntaxError` for a source that does not parse."""
-    tree = ast.parse(source)
+    return defined_in(ast.parse(source))
+
+
+def defined_in(tree):
+    """`defined_names` of a module already parsed."""
     kinds = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
     return [n.name for n in tree.body
             if isinstance(n, kinds) and not _PRIVATE_NAME.match(n.name)]

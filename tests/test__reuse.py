@@ -15,7 +15,14 @@ question a task's code is about.
   (`ru4`): the two sentinels are told apart both ways.
 - **A cut keeps shown and total** (`ru5`), through the named `CAP` and through
   the caller's own cap.
+- **The same-name search reads tracked `.py` files only, PCRE first** (`ru6`),
+  and a git that refuses PCRE is asked again in the extended form with the
+  same answer (`ru7`) - not an error, not an empty list; the files-naming
+  count asks PCRE first too (`ru6`).
+- **A call through an import written below it still counts** (`rc1`): the
+  imports and the calls are read in one walk and matched after it.
 """
+import ast
 import os
 import sys
 
@@ -123,6 +130,34 @@ def _run_cases(check, root):
           bare["error"] and bare["note"] is None and bare["candidates"] == [],
           repr(bare))
 
+    asked = []
+
+    def recording(argv, cwd):
+        asked.append(list(argv))
+        return M._impact.run_git(argv, cwd)
+    M.candidates(root, [DECLARED], TITLE, DESCRIPTION, git=recording)
+    same = [a for a in asked if a[:2] == ["grep", "-n"]]
+    counts = [a for a in asked if a[:1] == ["grep"] and "-o" in a]
+    check("ru6 the same-name search reads only tracked .py files outside the "
+          "declared ones, and it and the files-naming count ask the PCRE form "
+          "first",
+          len(same) == 1 and "-P" in same[0]
+          and same[0][same[0].index("--") + 1:] == ["*.py", ":(exclude)%s" % DECLARED]
+          and len(counts) == 1 and "-P" in counts[0],
+          repr((same, counts)))
+
+    def no_pcre(argv, cwd):
+        if "-P" in argv:
+            return 128, "", ("fatal: cannot use Perl-compatible regexes when "
+                             "not compiled with USE_LIBPCRE\n")
+        return M._impact.run_git(argv, cwd)
+    extended = M.candidates(root, [DECLARED], TITLE, DESCRIPTION, git=no_pcre)
+    check("ru7 a git without PCRE is asked again in the extended form, and the "
+          "answer is the one the PCRE form gives",
+          extended["error"] is None and extended["candidates"] == result["candidates"]
+          and extended["total"] == result["total"] == 2,
+          repr((extended["error"], extended["candidates"])))
+
     capped = M.candidates(root, [DECLARED], TITLE, DESCRIPTION, cap=1)
     saved = M.CAP
     M.CAP = 1
@@ -135,6 +170,16 @@ def _run_cases(check, root):
           and (named_cap["shown"], named_cap["total"]) == (1, 2)
           and capped["candidates"][0]["name"] == "job_blocks",
           repr((capped["shown"], capped["total"], named_cap["shown"])))
+
+
+def _called_cases(check):
+    # The walk is breadth first, so the import sits a level deeper than the
+    # call for the call to be met first.
+    late = M._called(ast.parse("zz.job_blocks('')\n\n\n"
+                               "def h():\n    import zz\n    from yy import parse\n"))
+    check("rc1 a call met before the import it goes through is still a call "
+          "into that module, listed after every from-import",
+          late == [("yy", "parse"), ("zz", "job_blocks")], repr(late))
 
 
 def _term_cases(check):
@@ -151,6 +196,7 @@ def _term_cases(check):
 def _selftest():
     def body(check):
         _term_cases(check)
+        _called_cases(check)
         _cases(check)
     return _harness.run(body)
 

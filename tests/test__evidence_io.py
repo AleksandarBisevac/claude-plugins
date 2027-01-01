@@ -12968,6 +12968,52 @@ def _keep_both_verb_cases(check):
         _harness.remove_tree(tmp)
 
 
+def _read_once_cases(check):
+    """(ro) `read_rows` reads each phase body's records once: the runs they
+    give and the records that would not read are two answers about one
+    reading, so neither reader walks the records again. `record_reading` is
+    `project_record` and `record_problem` asked together, each rule once."""
+    tmp = _harness.fixture_root("audit-evidence-read-once-")
+    ids = {"taskId": "P1.1", "phaseId": "P1"}
+    real = M._plan_records
+    calls = []
+
+    def counting(phase, doc):
+        calls.append(phase.get("id"))
+        return real(phase, doc)
+    try:
+        root, mpath, _spath = _lr_project(tmp, "once")
+        M.write_record(root, mpath, "task", ids, M.run_record(
+            _kb_red("R1", "2026-11-18T04:04:19Z")))
+        M._plan_records = counting
+        try:
+            read = M.read_rows(root, manifest_path=mpath)
+        finally:
+            M._plan_records = real
+        check("ro1 read_rows reads the records of each phase body once: %r "
+              "(runs %r)" % (calls, [r.get("runId") for r in read["rows"]]),
+              calls == ["P1"]
+              and [r.get("runId") for r in read["rows"]] == ["R1"])
+
+        doc = M.record_schema()[0]
+        stored = M.plan_bodies(mpath, root)[0][0][1]["tasks"][0][M.RECORD_KEY]
+        broken = dict(stored)
+        broken.pop("gateSource", None)
+        pairs = [(M.record_reading(r, doc, scope="task"),
+                  (M.project_record(r, "task")[0],
+                   M.record_problem(r, doc, scope="task")))
+                 for r in (stored, broken, "not an object")]
+        check("ro2 record_reading answers as project_record and record_problem "
+              "do, for a record that reads, one missing a field the writer "
+              "always writes, and a value that is no object: %r" % (pairs,),
+              all(a == b for a, b in pairs)
+              and pairs[0][0][0] is not None and pairs[0][0][1] is None
+              and pairs[1][0][0] is None and pairs[1][0][1] is not None
+              and pairs[2][0][1] is not None)
+    finally:
+        _harness.remove_tree(tmp)
+
+
 def _container_twice_cases(check):
     """(kv) A key written twice on an object that holds records below it - a
     phase's `tasks`, the index's `phases` - makes every record under it
@@ -14294,6 +14340,7 @@ STAGES = (("rd-block", "_record_digest_cases"),
           ("rfg-block", "_runnable_full_gate_cases"),
           ("kv-block", "_keep_both_verb_cases"),
           ("kc-block", "_container_twice_cases"),
+          ("ro-block", "_read_once_cases"),
           ("pd-block", "_plan_door_cases"),
           ("bu-block", "_boundary_upgrade_cases"),
           ("pk-block", "_plan_readers_cases"),
