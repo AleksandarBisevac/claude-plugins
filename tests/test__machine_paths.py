@@ -14,6 +14,11 @@ WHAT IS PINNED, and why each one is here rather than trusted:
   full redaction twice over one corpus - once through the shipped pre-reject,
   once with it replaced by a match-all - and demands identical output, so a
   pre-reject narrowed past a shape fails by naming the string.
+- **The roots are resolved once, and a change is still seen.** The checkout,
+  home and temp roots are kept per state of what they read; `mc1`, `mc2` and
+  `mc4` change HOME, the working directory and `tempfile.tempdir` between two
+  redactions in one process and demand the new root replaced whole, and `mc3`
+  and `mc5` count `realpath` calls so a memo that stopped remembering is red.
 - **The old door still opens.** `_journal_io` re-exports these names as the SAME
   objects, so `tools/check-committed-pii.py` and every caller keep judging by
   the one pattern set.
@@ -24,6 +29,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
 import _output                                     # noqa: E402
@@ -446,9 +452,149 @@ def _escape_cases(check):
           all(k[1] == "windows-user-path" for k in kept))
 
 
+# The variables and the temp directory the roots memo keys on, held and put
+# back around each memo case so the rest of the suite sees the process's own.
+_HELD_ENV = ("HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "TMPDIR", "TEMP",
+             "TMP")
+
+
+def _restore(held, tempdir, cwd):
+    for key, value in held.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
+    tempfile.tempdir = tempdir
+    os.chdir(cwd)
+
+
+def _counting_realpath(calls, real):
+    """A `realpath` that appends each path it is asked about to `calls` and
+    answers as `real` does."""
+    def counted(path, *args, **kwargs):
+        calls.append(path)
+        return real(path, *args, **kwargs)
+    return counted
+
+
+def _memo_cases(check):
+    """The roots are resolved once per state of what they read, and a change
+    to that state between two calls in one process is seen by the second.
+
+    The fixture's home, temp directory and checkouts all sit under one
+    scratch directory that is itself none of them, and each home holds a
+    SPACE: without its home as a known root the token grammar ends the path
+    at the space and the tail survives beside the token, so a memo answering
+    with the roots from before the change leaves a fragment a case can name."""
+    base = _harness.fixture_root("machine-paths-memo-")
+    home_a = os.path.join(base, "Home One")
+    home_b = os.path.join(base, "Home Two")
+    temp = os.path.join(base, "t")
+    repo_a = os.path.join(base, "work", "repo")
+    repo_b = os.path.join(base, "elsewhere", "Other Repo")
+    for path in (home_a, home_b, temp, os.path.join(repo_a, "src"),
+                 os.path.join(repo_b, "src")):
+        os.makedirs(path)
+    held = dict((k, os.environ.get(k)) for k in _HELD_ENV)
+    held_tempdir, held_cwd = tempfile.tempdir, os.getcwd()
+    try:
+        for key in ("HOMEDRIVE", "HOMEPATH"):
+            os.environ.pop(key, None)
+        for key in ("TMPDIR", "TEMP", "TMP"):
+            os.environ[key] = temp
+        tempfile.tempdir = temp
+        said = "read %s then %s"
+        os.environ["HOME"] = os.environ["USERPROFILE"] = home_a
+        first = M.redacted_free_text(repo_a, said % (
+            os.path.join(home_a, "My Notes", "a.md"), os.path.join(repo_a, "src", "x.py")))
+        os.environ["HOME"] = os.environ["USERPROFILE"] = home_b
+        second = M.redacted_free_text(repo_a, said % (
+            os.path.join(home_b, "My Notes", "b.md"), os.path.join(repo_a, "src", "x.py")))
+        output = M.redacted_paths(repo_a, "at %s" % (
+            os.path.join(home_b, "My Notes", "b.md"),))
+        want = said % (M.OUTSIDE_TOKEN, "src/x.py")
+        check("mc1 HOME changed between two redactions in one process: the "
+              "second replaces the NEW home whole, in free text and program "
+              "output alike, no fragment of it kept beside the token: %r"
+              % ((first, second, output),),
+              first == want and second == want
+              and output == "at %s" % (M.OUTSIDE_TOKEN,)
+              and "Notes" not in second + output)
+
+        # The temp directory set on `tempfile` alone, no variable changed.
+        temp_c = os.path.join(base, "Temp Three")
+        os.makedirs(temp_c)
+        tempfile.tempdir = temp_c
+        moved = M.redacted_free_text(repo_a, "kept %s" % (
+            os.path.join(temp_c, "My Run", "c.log"),))
+        check("mc4 the temp directory set on `tempfile` between two "
+              "redactions, no environment variable changed: the new one is "
+              "replaced whole, no fragment kept beside the token: %r" % (moved,),
+              moved == "kept %s" % (M.OUTSIDE_TOKEN,))
+        tempfile.tempdir = temp
+
+        # Each path spelled as the working directory spells it, which is the
+        # spelling `.` resolves to.
+        os.chdir(repo_a)
+        here_a = M.redacted_free_text(".", "wrote %s" % (
+            os.path.join(os.getcwd(), "src", "x.py"),))
+        os.chdir(repo_b)
+        in_b = os.path.join(os.getcwd(), "src", "y.py")
+        here_b = M.redacted_free_text(".", "wrote %s" % (in_b,))
+        rel_b = M.repo_relative_or_token(".", in_b)
+        check("mc2 the checkout changed between two redactions in one process "
+              "(the project spelled `.`, the working directory moved): the "
+              "second is spelled against the NEW checkout: %r"
+              % ((here_a, here_b, rel_b),),
+              here_a == "wrote src/x.py" and here_b == "wrote src/y.py"
+              and rel_b == "src/y.py")
+        os.chdir(held_cwd)
+
+        # A project spelling no earlier call used, so the first redaction
+        # resolves its roots and every later one must not.
+        # Free text holding only repo-relative tokens, and program output
+        # holding no path token: neither resolves a path of its own, so every
+        # `realpath` either makes is the roots'.
+        fresh = os.path.join(repo_a, "src", "..")
+        free_lines = ["see src/f%d.py and docs/n%d.md" % (i, i) for i in range(200)]
+        plain_lines = ["step %d finished" % (i,) for i in range(200)]
+        one, many, rel = [], [], []
+        real = os.path.realpath
+        os.path.realpath = _counting_realpath(one, real)
+        try:
+            M.redacted_free_text(fresh, free_lines[0])
+            M.redacted_paths(fresh, plain_lines[0])
+            os.path.realpath = _counting_realpath(many, real)
+            free = [M.redacted_free_text(fresh, line) for line in free_lines]
+            plain = [M.redacted_paths(fresh, line) for line in plain_lines]
+            os.path.realpath = _counting_realpath(rel, real)
+            spelled = [M.repo_relative_or_token(fresh, "src/f%d.py" % (i,))
+                       for i in range(len(free_lines))]
+        finally:
+            os.path.realpath = real
+        check("mc3 the roots are resolved ONCE for many strings: the first "
+              "redaction against a new project resolves them (%d realpath "
+              "calls) and %d more strings through both redactions add %d, "
+              "each string kept as written: %r"
+              % (len(one), len(free_lines) + len(plain_lines), len(many),
+                 many[:4]),
+              len(one) > 0 and many == [] and free == free_lines
+              and plain == plain_lines)
+        check("mc5 resolving many paths against one project resolves each PATH "
+              "and the project ONCE: the project asked %d time(s) over %d "
+              "paths, every answer repo-relative: %r"
+              % (rel.count(fresh), len(spelled), spelled[:2]),
+              rel.count(fresh) == 1 and len(rel) > len(spelled)
+              and spelled == ["src/f%d.py" % (i,) for i in range(len(spelled))])
+    finally:
+        _restore(held, held_tempdir, held_cwd)
+
+
 def _selftest():
     return _harness.run(lambda check: (_cases(check), _escape_cases(check),
-                                       _needle_cases(check)))
+                                       _needle_cases(check),
+                                       _harness.stage(check, "mc-block",
+                                                      _memo_cases)))
 
 
 if __name__ == "__main__":

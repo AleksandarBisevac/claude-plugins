@@ -94,7 +94,7 @@ def repo_relative_or_token(project, path):
         # those apart, and only before something stringifies it.
         return OUTSIDE_TOKEN
     try:
-        root = os.path.realpath(str(project))
+        root = _real_root(project)
         raw = path.replace("\\", "/")
         if not raw:
             return OUTSIDE_TOKEN
@@ -371,6 +371,57 @@ _ABS_TOKEN = re.compile(r"(?<![A-Za-z0-9_.@$+~/\\-])"
                         r"(?:[A-Za-z]:)?[/\\][~A-Za-z0-9_.@$:+\\/-]+")
 
 
+# --- the roots, resolved once for what they read -------------------------------
+# A redaction runs per string and a plan holds thousands of them, while the
+# roots it matches against - the checkout's, the home and temp directories' -
+# are the same for every one. Resolving them is several `realpath` calls, each
+# a filesystem walk, and on Windows a handle opened per call; so each answer
+# is kept, keyed on everything it reads: the project as given, the working
+# directory (a relative spelling resolves against it), every environment
+# variable a home or temp directory is named by (`expanduser` reads
+# `HOMEDRIVE`/`HOMEPATH` on Windows) and `tempfile.tempdir`, which a caller
+# may set directly. A change to any of them is a new key, so a value is never
+# matched against roots from before the change.
+#
+# WHAT THE KEY CANNOT SEE is a symlink retargeted under an unchanged spelling
+# inside one process: the resolved spelling from before is still replaced,
+# the new target's is not a known root, and only the shape check
+# (`machine_path_shape`) stands between that spelling and a row. No caller
+# retargets a root while it redacts.
+_ROOT_ENV = ("HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "TMPDIR", "TEMP",
+             "TMP")
+# Past this many keys the memo starts over: a process redacts against one
+# checkout, and a suite building many fixtures should not hold every one.
+ROOTS_MEMO_SIZE = 32
+_ROOTS_MEMO = {}
+
+
+def _working_dir():
+    """The working directory, or None when it is gone - a spelling `abspath`
+    cannot resolve either, so the answer it keys is that of a missing one."""
+    try:
+        return os.getcwd()
+    except OSError:
+        return None
+
+
+def _remembered(kind, project, compute):
+    """`compute()`, asked once per `kind`, project and state of what the roots
+    read - the comment above names it - and answered from the memo after."""
+    key = (kind, str(project) if project else None, _working_dir(),
+           tuple(os.environ.get(name) for name in _ROOT_ENV), tempfile.tempdir)
+    if key not in _ROOTS_MEMO:
+        if len(_ROOTS_MEMO) >= ROOTS_MEMO_SIZE:
+            _ROOTS_MEMO.clear()
+        _ROOTS_MEMO[key] = compute()
+    return _ROOTS_MEMO[key]
+
+
+def _real_root(project):
+    """`realpath` of the project root, through the memo."""
+    return _remembered("real", project, lambda: os.path.realpath(str(project)))
+
+
 def _checkout_roots(project):
     """Every spelling of `project`'s root a value could carry, posix-separated.
 
@@ -380,6 +431,12 @@ def _checkout_roots(project):
     starts with it - so it is left out rather than refusing everything."""
     if not project:
         return ()
+    return _remembered("checkout", project,
+                       lambda: _resolved_checkout_roots(project))
+
+
+def _resolved_checkout_roots(project):
+    """`_checkout_roots`, resolved afresh."""
     spellings = set()
     for way in (os.path.abspath, os.path.realpath):
         try:
@@ -433,8 +490,17 @@ def _spellings(path):
 def _known_roots(project, environ=None):
     """`((spelling, inside), ...)`, longest first: every spelling of the
     checkout root (`inside` True) and of the roots outside it a value could
-    carry - the checkout's parent, the home directory, the temp directory."""
-    env = os.environ if environ is None else environ
+    carry - the checkout's parent, the home directory, the temp directory.
+    Through the memo when `environ` is the process's own; a given `environ` is
+    resolved afresh."""
+    if environ is not None:
+        return _resolved_known_roots(project, environ)
+    return _remembered("known", project,
+                       lambda: _resolved_known_roots(project, os.environ))
+
+
+def _resolved_known_roots(project, env):
+    """`_known_roots` over `env`, resolved afresh."""
     inside = set(_checkout_roots(project))
     outside = set()
     if project:
