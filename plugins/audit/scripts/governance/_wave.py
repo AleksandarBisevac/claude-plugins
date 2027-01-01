@@ -221,7 +221,7 @@ def _added_suite(entry):
     return _bare(str(entry).split(": ", 1)[0].strip())
 
 
-def _same_suite(one, other):
+def same_suite(one, other):
     """Two spellings of one suite path: equal, or one a `/`-bounded suffix of
     the other, because a runner may print a path relative to its own directory
     while the plan writes it from the project root."""
@@ -237,7 +237,7 @@ def fixes_red_at_base(task, red_at_base):
     tests = task.get("tests") if isinstance(task.get("tests"), dict) else {}
     named = [_added_suite(e) for e in (tests.get("add") or [])
              if isinstance(e, str)]
-    return any(_same_suite(n, _bare(r)) for n in named
+    return any(same_suite(n, _bare(r)) for n in named
                for r in red_at_base or [] if isinstance(r, str))
 
 

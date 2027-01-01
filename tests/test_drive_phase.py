@@ -42261,6 +42261,8 @@ STAGES = (("rwt-block", "_resource_wait_cases"),
           ("cl-block", "_carry_local_cases"),
           ("np-block", "_nested_project_cases"),
           ("bb-block", "_base_red_drive_cases"),
+          ("bro-block", "_base_red_origin_cases"),
+          ("iro-block", "_integration_owner_cases"),
           ("bm-block", "_base_measure_cases"),
           ("bn-block", "_base_need_cases"),
           ("rcd-block", "_recorder_red_cases"),
@@ -44670,6 +44672,132 @@ def _base_red_drive_cases(check):
           said[0].startswith("; run P1.3 first; red at base too: %s" % (suite,))
           and "r-base" in said[0]
           and said[1] == "; no base run recorded" and said[2] == "")
+
+
+def _base_red_origin_cases(check):
+    """(bro) A red at the task's base that an earlier landing of the phase
+    brought is named as that landing's, and the task filed to fix it is sent
+    first - never the environment, never a task that merely adds a case to
+    the suite. A red the phase's fork point holds keeps today's words. The
+    seams are the ledger read and the two git readings of the phase's line."""
+    M, why = _unit_driver("drive_phase_base_red_origin")
+    if M is None:
+        check("bro0 the driver loads: %s" % (why,), False)
+        return
+    suite = "tests/test_s.py"
+    fork, l1, l2 = "f0" * 20, "a1" * 20, "b2" * 20
+    clean = _tree_stamp.dirty_digest([])[0]
+
+    def clean_run(run, head, code):
+        step = {"name": "affected/python: %s" % (suite,), "exit": code}
+        if code:
+            step.update(failingSuites=[suite], failingSuitesBasis=(
+                "the 1 suite file(s) pytest %s, read from its lines"
+                % (_evio.NAMED_FAILING,)))
+        return {"runId": run, "ts": "2026-10-19T05:00:00Z", "taskId": "P1.9",
+                "testedState": {"head": head, "dirtyDigest": clean},
+                "steps": [step]}
+    reading = {"run": "r-base", "head": l2, "atBase": [suite],
+               "introduced": [], "verdict": "base-only"}
+    current = {"runId": "r-task", "ts": "2026-10-19T06:00:00Z", "taskId": "P1.3",
+               _evio.BASE_RED_KEY: reading}
+    adder = {"id": "P1.4", "status": "pending", "files": ["d.py"],
+             "tests": {"add": ["%s: a case beside the red one" % (suite,)]}}
+    fixer = {"id": "P1.5", "status": "pending", "files": ["e.py", suite],
+             "tests": {_vocab.FAILING_BLOCKS_KEY: {suite: ["a-block"]}}}
+    tasks = [{"id": "P1.1", "status": "done", "commit": l1, "files": ["a.py"]},
+             {"id": "P1.2", "status": "done", "commit": l2, "files": ["b.py"]},
+             {"id": "P1.3", "status": "in_progress", "files": ["c.py"]}, adder]
+    ctx = {"project": "unused", "config": {}, "manifest": "unused.json",
+           "gitRoot": "/nowhere"}
+    real = (M._culprit.first_parent_line, M._culprit.ordered_commits,
+            M.recorded_runs)
+
+    def clause(rows, extra=()):
+        phase = {"id": PHASE, "status": "in_progress", "baseRef": fork,
+                 "tasks": tasks + list(extra)}
+        manifest = {"meta": {}, "phases": [phase]}
+        M.recorded_runs = lambda _ctx: {"rows": rows}
+        try:
+            return M.base_red_why(ctx, "", manifest, phase, tasks[2], reading)
+        except Exception as exc:                               # noqa: BLE001
+            return "raised %s: %s" % (type(exc).__name__, exc)
+    M._culprit.first_parent_line = lambda root, base: ([l1, l2], None)
+    M._culprit.ordered_commits = lambda root, base, ts, line=None: (
+        [("P1.1", l1), ("P1.2", l2)], [])
+    try:
+        placed = clause([clean_run("g0", fork, 0), clean_run("g1", l1, 0),
+                         current])
+        filed = clause([clean_run("g0", fork, 0), clean_run("g1", l1, 0),
+                        current], [fixer])
+        at_fork = clause([clean_run("r0", fork, 1), clean_run("g1", l1, 0),
+                          current], [fixer])
+    finally:
+        (M._culprit.first_parent_line, M._culprit.ordered_commits,
+         M.recorded_runs) = real
+    check("bro1 a base red the records place at P1.2's landing (green at the "
+          "landing before) names that landing and that no task is filed to fix "
+          "it - and does not send the reader to the task that merely adds a "
+          "case to the red suite: %r" % (placed,),
+          placed.startswith("; red since P1.2's landing b2b2b2b2 (green before "
+                            "it) - no task is filed to fix it")
+          and "P1.4" not in placed)
+    check("bro2 ...and with a task filed to fix that red (it owes the suite's "
+          "blocks), the reader is sent to it first: %r" % (filed,),
+          filed.startswith("; run P1.5 first: filed for the red P1.2's landing "
+                           "b2b2b2b2 brought") and "P1.4" not in filed)
+    check("bro3 THE TWIN: a red the phase's fork point holds too keeps today's "
+          "words - the ready task adding a case to the suite, and the base run: "
+          "%r" % (at_fork,),
+          at_fork.startswith("; run P1.4 first; red at base too: %s - run r-base"
+                             % (suite,)) and "P1.2" not in at_fork
+          and "P1.5" not in at_fork)
+    held = M.phase_red_origins
+    M.phase_red_origins = lambda *a, **k: {suite: ([("P1.2", l2)], [])}
+    try:
+        named_base = {"verdict": "base-only", "run": 9, "introduced": [],
+                      "atBase": [suite], "unknown": []}
+        name, said, _extra = _bts_decide(M, named_base, ["unit", "e2e"])
+    finally:
+        M.phase_red_origins = held
+    check("bro4 a two-step base red in a set-up base tree that an earlier "
+          "landing brought is asked as gate-red-base without the environment "
+          "basis (bts10 is its twin, with no landing placed): %r"
+          % ((name, said),),
+          name == "gate-red-base" and "environment" not in said
+          and "executor.worktreeSetup" not in said)
+
+
+def _integration_owner_cases(check):
+    """(iro) A dirty refusal whose stray paths are another member's integrated
+    work keeps that member on the plan and leads the decision with it and the
+    verb that takes the work out; a stray no integration placed keeps today's
+    words."""
+    M, why = _unit_driver("drive_phase_integration_owner")
+    if M is None:
+        check("iro0 the driver loads: %s" % (why,), False)
+        return
+    asked = []
+    M.decision = lambda ctx, name, t, why, extra=None: asked.append(why) or why
+    owned = M.refusal_kept({"kind": "dirty", "paths": ["a.txt"],
+                            "tasks": ["P1.1", "P1.3"],
+                            "owners": {"P1.1": ["a.txt"]}})
+    loose = M.refusal_kept({"kind": "dirty", "paths": ["stray.txt"],
+                            "tasks": ["P1.3"], "owners": {}})
+    for kept, paths in ((owned, ["a.txt"]), (loose, ["stray.txt"])):
+        M.integration_refused({}, {"id": "P1.3"}, kept, paths)
+    check("iro1 the kept refusal names the owner, and the decision leads with "
+          "its integrated work and the verbs that take it out: %r"
+          % ((owned, asked[:1]),),
+          owned.get("owners") == ["P1.1"]
+          and asked[0].startswith("the phase tree holds the integrated, "
+                                  "uncommitted work of P1.1 - its close, or")
+          and "--withdraw" in asked[0] and asked[0].endswith(
+              "dirty, a.txt (tasks P1.1, P1.3)"))
+    check("iro2 THE TWIN: a stray no integration placed keeps no owner and "
+          "today's words: %r" % ((loose, asked[1:]),),
+          "owners" not in loose
+          and asked[1:] == ["dirty, stray.txt (tasks P1.3)"])
 
 
 # The gate a base-measurement fixture runs: the sweep output kept for the tree

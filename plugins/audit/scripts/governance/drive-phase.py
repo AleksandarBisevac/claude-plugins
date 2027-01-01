@@ -2378,14 +2378,16 @@ def ready_red_at_base(ctx, manifest, phase):
     return reading
 
 
-def base_red_why(ctx, text, manifest, phase, task, reading=None):
+def base_red_why(ctx, text, manifest, phase, task, reading=None, origins=None):
     """The clause a gate-red decision adds about the task's base, off the row
     the gate run says it recorded - or off `reading`, a base reading taken
     since (`base_reading_for`): the base run and what it charges to the base,
-    and the ready task that fixes a suite red there, to run first. "" when
-    there is no base reading. Clipped, because the decision is printed whole
-    into the main loop; the gate's own output and the row hold the reading
-    unclipped."""
+    and the task to run first - the one filed to fix a red an earlier landing
+    of the phase brought (`phase_red_origins`, which `origins` carries when
+    the caller already asked it), else the ready task that adds a case to a
+    suite red there. "" when there is no base reading. Clipped, because the
+    decision is printed whole into the main loop; the gate's own output and
+    the row hold the reading unclipped."""
     if reading is None:
         found = _RUN_ID.search(text or "")
         if not found:
@@ -2413,13 +2415,105 @@ def base_red_why(ctx, text, manifest, phase, task, reading=None):
     if reading.get("introduced"):
         clause += "; red the task introduced: %s" % (
             ", ".join(reading["introduced"]),)
+    if origins is None:
+        origins = phase_red_origins(ctx, phase, task, reading)
+    unplaced = [s for s in reading.get("atBase") or [] if s not in origins]
     ready = set(_status_facts.ready_tasks(manifest))
     fixers = [t["id"] for t in _tasks(phase) if t["id"] in ready
               and t["id"] != task["id"]
-              and _wave.fixes_red_at_base(t, reading.get("atBase"))]
+              and _wave.fixes_red_at_base(t, unplaced)]
     if fixers:
         clause = "; run %s first%s" % (", ".join(fixers), clause)
-    return _clip(clause, BASE_CLAUSE_BYTES)
+    return _clip(origin_lead(origins) + clause, BASE_CLAUSE_BYTES)
+
+
+# A RED AT THE TASK'S BASE IS NOT ALWAYS THE ENVIRONMENT'S. A task's base is
+# the phase head it started at, so a suite an earlier task of the same phase
+# broke is red there too, and reading it as "the base is red, so not the work"
+# points at nobody. When the recorded runs place the red's start at a task
+# landing after the phase's fork point (`_block_culprit.red_landing`), the
+# decision names that landing and, where a task is already filed to fix that
+# red (`red_fixers`), sends the reader to it first. A suite red at the fork
+# point itself, or one the records cannot place, keeps the plain base red.
+def red_fixers(phase, task, suite):
+    """The live tasks of `phase` other than `task` filed to fix `suite`'s red:
+    one owing blocks of it (`tests.failingBlocks`, what the phase gate's
+    tracing files) or one fixing a finding that names it
+    (`fix_named_findings`). A task that merely adds a case to the suite
+    (`tests.add`) is not filed for its red."""
+    ids = []
+    for each in _tasks(phase):
+        if each["id"] == task["id"] or each.get("status") in _mio.TERMINAL:
+            continue
+        owed = (each.get("tests") or {}).get(_vocab.FAILING_BLOCKS_KEY) or {}
+        if any(_wave.same_suite(str(s), suite) for s in owed) \
+                or fix_named_findings(fixed_findings(phase, each), [suite], None):
+            ids.append(each["id"])
+    return ids
+
+
+def phase_red_origins(ctx, phase, task, reading, rows=None):
+    """`{suite: (landings, fixers)}` for each suite `reading` holds red at the
+    task's base whose red the recorded runs place at a task landing of this
+    phase, past its fork point `phase.baseRef` (`_block_culprit.red_landing`
+    over `suite_readings`): `landings` are `[(ids, sha)]`, `fixers`
+    `red_fixers`. A suite red at the fork point, or one the records cannot
+    place, is absent; `{}` when the phase records no baseRef, the context
+    names no git root, git cannot list the line, or the ledger cannot be
+    read - nothing is run to find out."""
+    at_base = [str(s) for s in (reading or {}).get("atBase") or []]
+    base, root = phase.get("baseRef"), ctx.get("gitRoot")
+    if not at_base or not base or not root:
+        return {}
+    line, _why = _culprit.first_parent_line(root, base)
+    if line is None:
+        return {}
+    commits, _left = _culprit.ordered_commits(root, base, _tasks(phase),
+                                              line=line)
+    if rows is None:
+        try:
+            rows = recorded_runs(ctx)["rows"]
+        except Exception:                                      # noqa: BLE001
+            return {}
+    origins = {}
+    for suite in at_base:
+        verdict, landings = _culprit.red_landing(
+            base, line, commits, _culprit.suite_readings(rows, suite))
+        if verdict == "introduced":
+            origins[suite] = (landings, red_fixers(phase, task, suite))
+    return origins
+
+
+def _landed_words(landings):
+    """The task landings a red began at, as a reader names them: one task's
+    landing, or the ones the records do not separate."""
+    ids = [i for ids, _sha in landings
+           for i in (ids if isinstance(ids, tuple) else (ids,))]
+    if len(landings) == 1:
+        return "%s's landing %s" % (" and ".join(ids), landings[0][1][:8])
+    return "one of the landings of %s" % (", ".join(ids),)
+
+
+def origin_lead(origins):
+    """What a gate-red decision leads with for the reds `phase_red_origins`
+    placed: the fix tasks filed for them, to run first; else the landing each
+    began at - the records hold it green before that landing - with no task
+    filed to fix it. "" when none was placed."""
+    if not origins:
+        return ""
+    begun = []
+    for suite in sorted(origins):
+        words = _landed_words(origins[suite][0])
+        if words not in begun:
+            begun.append(words)
+    fixers = []
+    for suite in sorted(origins):
+        fixers += [f for f in origins[suite][1] if f not in fixers]
+    if fixers:
+        return "; run %s first: filed for the red %s brought" % (
+            ", ".join(fixers), " / ".join(begun))
+    return "; red since %s (green before it) - no task is filed to fix it" % (
+        " / ".join(begun),)
 
 
 def current_task(ctx, task):
@@ -8732,8 +8826,11 @@ def gate_red_decision(ctx, manifest, phase, task, text, tree=None):
         return step
     head = (said[0].strip() if said else "exit 1")[:80]
     note = base_note(reading)
+    origins = (phase_red_origins(ctx, phase, task, reading)
+               if isinstance(reading, dict) and not note else {})
     why = head + (("; " + note) if note and not base_behind(reading) else (
-        base_red_why(ctx, text, manifest, phase, task, reading)
+        base_red_why(ctx, text, manifest, phase, task, reading,
+                     origins if isinstance(reading, dict) else None)
         + ("; " + note if note else "")))
     verdict = {"verdict": verdict_taken(ctx, text, tree)}
     # Read off the start's mark by `base_refusal` when the decision is
@@ -8750,7 +8847,9 @@ def gate_red_decision(ctx, manifest, phase, task, text, tree=None):
         why = "%s; red at base on a case finding %s names, which %s was " \
               "filed to fix - its work, so its writer is sent" % (
                   head, ", ".join(named), task["id"])
-    env = None if named or records_red(ctx, gate_row(ctx, text)) \
+    # A red an earlier landing of the phase brought is that landing's, never
+    # the environment's, whatever tree the base was measured in.
+    env = None if named or origins or records_red(ctx, gate_row(ctx, text)) \
         else environment_red(ctx, task, reading, gate_row(ctx, text))
     if env is not None:
         return decision(ctx, "gate-red-base", task, "%s; %s%s" % (
@@ -18660,12 +18759,25 @@ def refused_integration(ctx, task):
 
 def refusal_kept(refused):
     """What the plan keeps of `integrate-task.py`'s refusal `refused`: its
-    kind, the tasks it names, how many paths and their digest - never the
-    paths, nor the reason that spells them (`keep_words` keeps those)."""
+    kind, the tasks it names, the tasks whose integrated work a `dirty` one
+    found (`owners`), how many paths and their digest - never the paths, nor
+    the reason that spells them (`keep_words` keeps those)."""
     paths = [str(p) for p in refused.get("paths") or []]
-    return {"kind": refused.get("kind"),
+    kept = {"kind": refused.get("kind"),
             "tasks": [str(t) for t in refused.get("tasks") or []],
             "pathCount": len(paths), WORDS_DIGEST: words_digest(paths)}
+    owners = refused.get("owners")
+    if isinstance(owners, dict) and owners:
+        kept["owners"] = sorted(str(t) for t in owners)
+    return kept
+
+
+# The words an integration-refused decision leads with when the phase tree's
+# stray paths are another member's integrated, uncommitted work: whose, and the
+# verb that takes it back out - so the decision is not read as a stray edit.
+OWNED_STRAY = ("the phase tree holds the integrated, uncommitted work of %s - "
+               "its close, or `integrate-task.py <manifest> <id> --withdraw` "
+               "once it has left the wave, takes it out; ")
 
 
 def integration_refused(ctx, task, kept, paths=None):
@@ -18678,8 +18790,11 @@ def integration_refused(ctx, task, kept, paths=None):
             "%s path(s)" % (kept.get("pathCount"),))
     named = paths if isinstance(paths, str) else ", ".join(paths) or "no path"
     tasks = ", ".join(kept.get("tasks") or [])
+    owned = (OWNED_STRAY % (", ".join(kept["owners"]),)
+             if kept.get("owners") else "")
     return decision(ctx, "integration-refused", task, _clip(
-        "%s, %s (tasks %s)" % (kept.get("kind"), named, tasks), 140),
+        "%s%s, %s (tasks %s)" % (owned, kept.get("kind"), named, tasks),
+        140 + len(owned)),
         extra={STOP_BASIS: "%s, %s path(s) (tasks %s)" % (
             kept.get("kind"), kept.get("pathCount"), tasks)})
 

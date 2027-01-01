@@ -5494,8 +5494,10 @@ def _locked_cancel(args, project, config, mpath, tid, reason, out):
             out("FINDING: " + line)
         return E_INVALID
 
+    moved, moved_lines, withdrawal = _withdraw_integrated(
+        project, mpath, [tid] if kind == "task" else cascaded)
     jres = _journal_cancel(project, config, mpath, kind, tid, phase_id,
-                           reason, cascade, released, freed_bugs)
+                           reason, cascade, released, freed_bugs, moved)
     index_note = _index_dirty_note(written, mpath, project, phase_id)
     git_root = os.path.abspath(os.path.join(project,
                                             (config or {}).get("gitRoot") or "."))
@@ -5517,9 +5519,12 @@ def _locked_cancel(args, project, config, mpath, tid, reason, out):
         result.update(_index_dirty_key(index_note))
         result.update(_phase_branch_key(branch_note))
         result["phaseLockReleased"] = lock_note
+        result["withdrawal"] = withdrawal
         out(json.dumps(result, indent=2, sort_keys=True))
         return 0
     out("[audit-task] %s %s cancelled -- %s" % (kind, tid, reason))
+    for line in moved_lines:
+        out(line)
     if cascaded:
         out("  also cancelled inside it: %s" % ", ".join(cascaded))
     if released:
@@ -5552,7 +5557,7 @@ def _cascade_ids(cascade):
 
 
 def _journal_cancel(project, config, mpath, kind, tid, phase_id, reason,
-                    cascade, released=(), freed_bugs=()):
+                    cascade, released=(), freed_bugs=(), withdrawn=()):
     """The `task.cancel` / `phase.cancel` row: why the work stopped, and what
     stopped with it.
 
@@ -5581,6 +5586,10 @@ def _journal_cancel(project, config, mpath, kind, tid, phase_id, reason,
     new: the summary already names the same ids verbatim in the same committed
     file, and a task id names neither a machine nor a person.
 
+    `withdrawn` is what `_withdraw_integrated` took back out of the phase
+    checkout and kept there, one `changes` entry per path, as `task.block`
+    carries it.
+
     `cancelledId` IS NOT WRITTEN, which is the same argument from the other end.
     It was handed over for a phase cancel and dropped, and it was redundant the
     whole time -- `_find_target` returns a phase as its own owning phase, so
@@ -5602,7 +5611,7 @@ def _journal_cancel(project, config, mpath, kind, tid, phase_id, reason,
         summary += " (bug %s free for a new fix task)" % ", ".join(freed_bugs)
     changes = [{"id": c["id"], "field": "status",
                 "from": c["was"], "to": "cancelled"}
-               for c in cascade if c.get("id")] + list(released)
+               for c in cascade if c.get("id")] + list(released) + list(withdrawn)
     if changes:
         details["changes"] = changes
     return _journal_row(project, config, mpath, "%s.cancel" % kind, summary,
@@ -5840,10 +5849,12 @@ def _locked_amend(args, project, config, mpath, tid, reason, fields, out):
                + [{"id": new_id, "field": k, "from": node.get(k), "to": v}
                   for k, v in sorted(fields.items())]
                + rewired + list(retargeted) + bug_moved)
+    moved, moved_lines, withdrawal = _withdraw_integrated(project, mpath, [tid])
     jres = _journal_row(project, config, mpath, "task.amend",
                         "%s amended as %s: %s" % (tid, new_id, reason),
                         {"taskId": tid, "phaseId": phase_id, "reason": reason,
-                         "fromId": tid, "toId": new_id, "changes": changes})
+                         "fromId": tid, "toId": new_id,
+                         "changes": changes + moved})
     git_root = os.path.abspath(os.path.join(project,
                                             (config or {}).get("gitRoot") or "."))
     _drop_start_records(git_root, [spent])
@@ -5855,7 +5866,7 @@ def _locked_amend(args, project, config, mpath, tid, reason, fields, out):
                   "retargetedFindings": [c["id"] for c in retargeted],
                   "movedBug": [c["id"] for c in bug_moved
                                if c["field"] == "taskId"],
-                  "written": written,
+                  "written": written, "withdrawal": withdrawal,
                   "warnings": _wg.collapse_machine(warnings, written_manifest)}
         result.update(jres)
         result.update(stdin_notes_key(args))
@@ -5864,6 +5875,8 @@ def _locked_amend(args, project, config, mpath, tid, reason, fields, out):
         return 0
     out("[audit-task] task %s cancelled and replaced by %s -- %s"
         % (tid, new_id, reason))
+    for line in moved_lines:
+        out(line)
     out("  corrected: %s" % ", ".join(sorted(fields)))
     if rewired_ids:
         out("  dependants now on %s: %s" % (new_id, ", ".join(rewired_ids)))
@@ -9839,6 +9852,88 @@ def _json_tail(result, args, jres, warnings, written_manifest, index_note):
     return json.dumps(result, indent=2, sort_keys=True)
 
 
+# A task leaving a wave after its work was integrated - blocked, held, cancelled,
+# amended - leaves that work in the phase checkout and in no commit, where the
+# next member's integration refuses it as a stray change and every later member
+# stalls behind it. So each of those verbs, once its write stands, runs
+# `integrate-task.py --withdraw` for the task: the work goes back out of the
+# phase checkout and stays in the task's own tree, and what was withdrawn rides
+# the verb's journal row. It is a run of an entry point, not an import - one entry
+# point may not import another - and asks nothing of a task no integration
+# placed bytes for.
+WITHDRAW_TIMEOUT_SECONDS = 300
+# `integrate-task.py`'s state file, mirrored as `drive-phase.py` mirrors it: the
+# cases that block an integrated member drive the real verb, which is what goes
+# red if the two drift.
+INTEGRATION_STATE = "audit-wave-integration.json"
+
+
+def _integrated_here(project, tids):
+    """The ids of `tids` whose work an integration still lists as placed in the
+    checkout at `project` - read off `integrate-task.py`'s state file in that
+    checkout's git directory, so a verb over a task no wave integrated starts
+    no second process. Every id when the file cannot be located or read: the
+    withdrawal itself then answers, rather than an unread file reading as
+    nothing placed."""
+    try:
+        done = subprocess.run(["git", "-C", project, "rev-parse", "--git-path",
+                               INTEGRATION_STATE], stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return list(tids)
+    if done.returncode != 0:
+        return []
+    rel = done.stdout.decode("utf-8", "surrogateescape").strip()
+    path = rel if os.path.isabs(rel) else os.path.join(project, rel)
+    if not os.path.exists(path):
+        return []
+    try:
+        with open(path, encoding="utf-8") as fh:
+            held = json.load(fh).get("tasks") or {}
+    except (OSError, ValueError, AttributeError):
+        return list(tids)
+    return [t for t in tids if isinstance(held, dict)
+            and isinstance(held.get(str(t)), dict)
+            and held[str(t)].get("paths")]
+
+
+def _withdraw_integrated(project, mpath, tids):
+    """`(changes, lines, answers)` after withdrawing each of `tids`' integrated
+    work from the checkout at `project`: journal `changes` naming each path
+    withdrawn or kept, the lines a human reads (empty when nothing was
+    integrated), and `{tid: answer}` for `--json`. A withdrawal that could not
+    run is said in `lines` and its answer, never folded into "nothing"."""
+    changes, lines, answers = [], [], {}
+    script = _loader.script_path("integrate-task.py")
+    for tid in _integrated_here(project, tids):
+        argv = [sys.executable, script, os.path.abspath(mpath), str(tid),
+                "--project", os.path.abspath(project), "--withdraw", "--json"]
+        try:
+            done = subprocess.run(argv, cwd=project, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE,
+                                  timeout=WITHDRAW_TIMEOUT_SECONDS)
+            got = json.loads(done.stdout.decode("utf-8", "replace"))
+            code = done.returncode
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            got, code = {"error": "%s" % (exc,)}, None
+        if not isinstance(got, dict):
+            got = {"error": "integrate-task.py printed no answer"}
+        answers[tid] = dict(got, exit=code)
+        if code != 0:
+            lines.append("  integrated work of %s NOT withdrawn (exit %s): %s - "
+                         "rerun `integrate-task.py %s %s --withdraw`" % (
+                             tid, code, got.get("sentence") or got.get("error")
+                             or "no answer", os.path.basename(mpath), tid))
+            continue
+        if got.get("withdrawn") or got.get("kept"):
+            lines.append("  %s" % (got.get("sentence"),))
+        changes += [{"id": p, "field": "withdrawn", "from": "phase checkout",
+                     "to": "tree of %s" % (tid,)} for p in got.get("withdrawn") or []]
+        changes += [{"id": p, "field": "kept", "to": "phase checkout"}
+                    for p in sorted(got.get("kept") or {})]
+    return changes, lines, answers
+
+
 # `block`: the status the orchestrator sets on exhausted attempts and on a
 # refused start, and the one an operator sets for a dependency no id can name -
 # another team's endpoint, a reply nobody has sent. `blockedBy` refuses such a
@@ -9899,22 +9994,25 @@ def _locked_block(args, project, config, mpath, tid, reason, out):
     if isinstance(wrote, int):
         return wrote
     written, written_manifest, warnings = wrote
+    moved, moved_lines, withdrawal = _withdraw_integrated(project, mpath, [tid])
     jres = _journal_row(project, config, mpath, "task.block",
                         "%s blocked in %s, was %s: %s"
                         % (tid, phase_id, status, reason),
                         {"taskId": tid, "phaseId": phase_id, "reason": reason,
-                         "changes": changes})
+                         "changes": changes + moved})
     index_note = _index_dirty_note(written, mpath, project, phase_id)
     linked = bool(((assembled.get("meta") or {}).get("ado") or {}))
     if args.as_json:
         out(_json_tail({"ok": True, "id": tid, "phase": phase_id,
                         "status": "blocked", "was": status, "reason": reason,
                         "changes": changes, "adoEchoOwed": linked,
-                        "written": written},
+                        "withdrawal": withdrawal, "written": written},
                        args, jres, warnings, written_manifest, index_note))
         return 0
     out("[audit-task] %s blocked in %s -- was %s: %s"
         % (tid, phase_id, status, reason))
+    for line in moved_lines:
+        out(line)
     if linked:
         out("  ADO: this plan links a board, and a task entering blocked owes the "
             "ADO echo (reference/orchestrator.md -> ADO echo) - this verb does "
@@ -10146,21 +10244,24 @@ def _locked_hold(args, project, config, mpath, tid, reason, out):
     if isinstance(wrote, int):
         return wrote
     written, written_manifest, warnings = wrote
+    moved, moved_lines, withdrawal = _withdraw_integrated(project, mpath, [tid])
     jres = _journal_row(project, config, mpath, "task.hold",
                         "%s held in %s, was %s: %s"
                         % (tid, phase_id, status, reason),
                         {"taskId": tid, "phaseId": phase_id, "reason": reason,
-                         "changes": changes})
+                         "changes": changes + moved})
     index_note = _index_dirty_note(written, mpath, project, phase_id)
     linked = bool(((assembled.get("meta") or {}).get("ado") or {}))
     if args.as_json:
         out(_json_tail({"ok": True, "id": tid, "phase": phase_id,
                         "status": "held", "was": status, "reason": reason,
                         "changes": changes, "adoEchoOwed": linked,
-                        "written": written},
+                        "withdrawal": withdrawal, "written": written},
                        args, jres, warnings, written_manifest, index_note))
         return 0
     out("[audit-task] %s held in %s -- was %s: %s" % (tid, phase_id, status, reason))
+    for line in moved_lines:
+        out(line)
     if linked:
         out("  ADO: this plan links a board, and a task entering held owes the "
             "ADO echo (reference/orchestrator.md -> ADO echo) - this verb does "

@@ -360,6 +360,67 @@ def _repo_body(check, repo):
           repr(traced))
 
 
+_SUITE_S = "tests/test_s.py"
+
+
+def _clean_row(head, exit_code, suite=_SUITE_S, digest=None):
+    """A recorded run whose tested tree was commit `head` itself, one derived
+    step over `suite` exiting `exit_code` - naming the suite failing when red."""
+    step = {"name": "affected/python: %s" % (suite,), "exit": exit_code}
+    if exit_code:
+        step.update(failingSuites=[suite], failingSuitesBasis=(
+            "the 1 suite file(s) pytest %s, read from its lines"
+            % (M._evio.NAMED_FAILING,)))
+    return {"runId": "run-%s-%d" % (head[:4], exit_code),
+            "testedState": {"head": head, "dirtyDigest": digest
+                            or M._evio.CLEAN_DIRTY_DIGEST}, "steps": [step]}
+
+
+def _suite_red_cases(check):
+    """`suite_readings` and `red_landing`: where a suite's red began on the
+    phase's line, read off recorded runs alone."""
+    fork, l1, l2, l3 = "f0" * 20, "a1" * 20, "b2" * 20, "c3" * 20
+    rows = [_clean_row(fork, 0), _clean_row(l1, 1),
+            _clean_row(l2, 1, digest="sha256:not-clean"),
+            _clean_row(l3, 1, suite="tests/test_other.py"),
+            {"runId": "task", M._evio.BASE_RED_KEY: {
+                "head": l2, "atBase": [_SUITE_S], "introduced": []}},
+            {"runId": "task2", M._evio.BASE_RED_KEY: {
+                "head": l3, "atBase": [], "introduced": ["sub/" + _SUITE_S]}},
+            "not a row"]
+    got = M.suite_readings(rows, _SUITE_S)
+    check("sr1 a suite's readings: green and red from runs whose tree was the "
+          "commit, red at a base reading's head for a suite it holds at base and "
+          "green for one it holds introduced - never a run over uncommitted work "
+          "or another suite's red: %r" % (got,),
+          got == [(fork, M.GREEN), (l1, M.RED), (l2, M.RED), (l3, M.GREEN)])
+    line = [l1, l2, l3]
+    commits = [("P1.1", l1), ("P1.2", l2), (("P1.3", "P1.4"), l3)]
+    one = M.red_landing(fork, line, commits,
+                        [(fork, M.GREEN), (l1, M.GREEN), (l2, M.RED), (l3, M.RED)])
+    check("sr2 green at the landing before and red at the next: the red began "
+          "at that one landing: %r" % (one,),
+          one == ("introduced", [("P1.2", l2)]))
+    several = M.red_landing(fork[:12], line, commits,
+                            [(fork, M.GREEN), (l3[:10], M.RED)])
+    check("sr3 landings the readings do not separate are all named, a short "
+          "sha matching its commit: %r" % (several,),
+          several == ("introduced", [("P1.1", l1), ("P1.2", l2),
+                                     (("P1.3", "P1.4"), l3)]))
+    at_fork = M.red_landing(fork, line, commits,
+                            [(fork, M.RED), (l1, M.GREEN), (l2, M.RED)])
+    check("sr4 THE TWIN: a red the fork point itself holds is the phase base's, "
+          "whatever the landings after it read: %r" % (at_fork,),
+          at_fork == ("at-phase-base", []))
+    unplaced = [M.red_landing(fork, line, commits, r) for r in (
+        [(l2, M.RED)], [(fork, M.GREEN), ("d4" * 20, M.RED)], [],
+        [(l2, M.GREEN), (l1, M.RED)])]
+    check("sr5 no green before the first red, a red off the line, no reading, "
+          "and a green only after the red each leave the landing unknown: %r"
+          % (unplaced,),
+          unplaced == [("unknown", [])] * 4)
+
+
 def _dead_pid():
     """A pid no process holds: a child that has exited and been reaped."""
     done = subprocess.Popen([sys.executable, "-c", "pass"])
@@ -368,7 +429,8 @@ def _dead_pid():
 
 
 STAGES = (("rb-block", "_red_cases"), ("cp-block", "_culprit_cases"),
-          ("fx-block", "_fix_cases"), ("rc-block", "_repo_cases"))
+          ("fx-block", "_fix_cases"), ("rc-block", "_repo_cases"),
+          ("sr-block", "_suite_red_cases"))
 
 
 if __name__ == "__main__":

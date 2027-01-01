@@ -1375,7 +1375,7 @@ with exit 4 and the drive refuses to re-file. The one write is the scratch direc
 merge (`_deps.OTHER_WRITERS`). Its cases are `tests/test__merge_bytes.py`.
 
 ### `plugins/audit/scripts/git/integrate-task.py`
-`integrate-task.py <manifest> <taskId> [--undeclared widen|discard|block] [--json]` — carries one
+`integrate-task.py <manifest> <taskId> [--undeclared widen|discard|block | --refresh-records | --withdraw] [--json]` — carries one
 wave task tree's work into the phase tree, because that tree is removed afterwards and whatever
 is not carried is lost. It writes bytes into the phase tree's **working tree** and a state file in
 its git directory, and never touches the index (`commit-task-work` stages the declared files and
@@ -1403,7 +1403,16 @@ needing a browser, or a follower with no recipe, is never run here; a path no ow
 whose bytes the recipe does not reproduce, stays the decision, whose `unreproduced` names why.
 When the undeclared paths left are all browser followers, the drive prints the orchestrator the
 recipe to run in the task tree and widens what that run wrote. A clean overlap is integrated
-with `regate: true`. Every refusal is reached before the first write.
+with `regate: true`. Every refusal is reached before the first write. A `dirty` refusal names,
+for each stray path an earlier integration of another base placed (`stray_owners`), that task and
+the verb that resolves it: its close while it is in progress, else `--withdraw` (`iq8`, `iq9`).
+
+`--withdraw` is the inverse, for a member that left the wave after its bytes were placed:
+`audit-task.py`'s `block`, `hold`, `cancel` and `amend` run it once their write stands, and fold
+what it did into their journal row. Each path the task's state entry lists goes back to the phase
+tree's HEAD, in the working tree only, while the task's own tree holds the change; a path another
+entry lists too, or one the task's tree no longer holds, is kept and named, and a task in progress
+or with no tree standing is refused before any write (`iq1`-`iq7`, `iq10`).
 
 A second run says "already integrated", from the state file or, if that is lost, from the bytes
 (then `regate` is `null`: unknown). Exit codes: 0 integrated, 1 refused, 2 usage, 3 decision owed,
@@ -5479,7 +5488,16 @@ commit that did not land in that range. `trace` runs `culprit` per block; `by_cu
 traced blocks by task and `fix_task` is the one fix task per culprit, owing exactly its blocks.
 `MAX_TRACED` bounds the blocks traced at one gate. The caller is `drive-phase.py`'s
 `attribute_red`, the background tracing `red_block_fixes` dispatches; `run-test-gate.py`'s
-`failing_from_blocks` reads `red_blocks` too, for a fix task that names no blocks it owes. Cases:
+`failing_from_blocks` reads `red_blocks` too, for a fix task that names no blocks it owes.
+
+A suite's red is placed the same way with nothing run, off the runs already recorded:
+`suite_readings` reads what each row says of a suite at a commit itself (a step of a run whose
+tested tree was its HEAD, and a base reading's `atBase` and `introduced` at its `head`), and
+`red_landing` places its first red after the last green on the line `first_parent_line` lists -
+`at-phase-base` when the fork point itself holds it red, `introduced` with the landings between,
+else `unknown`. `drive-phase.py`'s `phase_red_origins` reads it for a task gate red at its base,
+so a red an earlier landing of the phase brought is named as that landing's, not the base's or the
+environment's (`sr1`-`sr5`; `bro1`-`bro4` in `tests/test_drive_phase.py`). Cases:
 `tests/test__block_culprit.py`.
 
 ### `plugins/audit/scripts/governance/_gate_derive.py`
