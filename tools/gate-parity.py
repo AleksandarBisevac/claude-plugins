@@ -1797,6 +1797,12 @@ AUDITED_EXEMPTIONS = {
     # the table to skip it, but whether a row's sentence is true of a live
     # session neither judges, so this is the weaker strength too.
     "CLAUDE_LIVE_WRITES": ("live", "tools/sweep-selftests.py cw10"),
+    # ...and what it excuses of the drive's writes for a run the drive launched.
+    # `cw10e` drives every row with its example under the drive's own subjects -
+    # excused - under none or another phase's - not excused - and a removal -
+    # never excused; `cw10b` formats each writer's constant. Whether a row's
+    # sentence is true of a live drive neither judges, so the weaker strength.
+    "CLAUDE_DRIVE_WRITES": ("live", "tools/sweep-selftests.py cw10e"),
     "EXCLUDED": ("live", "tests/test__refs.py t2"),
     # The suites whose own cases walk every script's source: `af27c` reports a row
     # whose suite file is gone or no longer defines the walk it names; the sentence

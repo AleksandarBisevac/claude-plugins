@@ -340,15 +340,20 @@ def sweep_failures(text):
     return named
 
 
-# --- what a red sweep row says about the work -------------------------------
+# --- a red sweep row that names no failing check -----------------------------
 # A sweep row is red for two different kinds of reason. Most name a check: a
 # suite that failed a case, crashed, printed no contract or leaked a file.
-# Some name none - they are facts about the run: the hang detector killed the
-# suite, the sweep's deadline refused to start it, it could not be started at
-# all, or the checkout's own `.claude/` changed while no single suite's window
-# held the moment (the row the sweep files under its `CLAUDE_ROW`). Inside a
-# staged suite the same fact is a block that `DID NOT REPORT`: the harness
-# says that block's cases never ran, which is not a case failing.
+# Some name none: the hang detector killed the suite, the sweep's deadline
+# refused to start it, it could not be started at all, or the checkout's own
+# `.claude/` changed while no single suite's window held the moment (the row
+# the sweep files under its `CLAUDE_ROW`). Inside a staged suite the same shape
+# is a block that `DID NOT REPORT`: the harness says that block's cases never
+# ran. NONE OF THESE SAYS WHO CAUSED IT. A change that calls `sys.exit` inside
+# a block, hangs a suite or writes into `.claude/` makes exactly these rows,
+# and so does a starved machine or another process - so the rows are
+# UNATTRIBUTED, never "unmeasured": the step stays a red, and the drive settles
+# whose it is by a rerun and a run at the base, which is evidence, where the
+# shape of the output is not.
 #
 # Mirrored from `tools/sweep-selftests.py` (`CLAUDE_ROW`, `TIMEOUT_WHY`,
 # `DEADLINE_WHY`, `UNSTARTED_WHY`) and `tests/_harness.py`'s replay, because a
@@ -382,9 +387,10 @@ def sweep_row_names_check(path, why, block):
     return not (labels and all(unreported_label(lb) for lb in labels))
 
 
-def sweep_unmeasured(text):
-    """The rows of a red sweep when none of them names a failing check -
-    `[(path, why)]`, non-empty - else None: a sweep that is not red, whose
+def sweep_unattributed(text):
+    """The red rows of a sweep when none of them names a failing check -
+    `[(path, why)]`, non-empty, the why of a row whose suite failed only
+    blocks that did not report followed by those blocks - else None: a sweep that is not red, whose
     FAIL lines do not account for every red file (`sweep_failures`), or
     that named at least one check."""
     rows = sweep_failures(text)
@@ -394,10 +400,13 @@ def sweep_unmeasured(text):
     if any(sweep_row_names_check(path, why, blocks.get(path))
            for path, why in rows):
         return None
-    return rows
+    labels = dict((path, _house_fail_labels(blocks.get(path) or ""))
+                  for path, _why in rows)
+    return [(path, "%s (%s)" % (why, "; ".join(labels[path]))
+             if labels[path] else why) for path, why in rows]
 
 
-def house_unmeasured(text, cmd=None):
+def house_unattributed(text, cmd=None):
     """The failing labels of one house suite's own run when every one is a
     block that did not report - non-empty - else None: a run that is not a
     house one (`read_tally`), or that failed a case."""
@@ -409,6 +418,62 @@ def house_unmeasured(text, cmd=None):
     if labels and all(unreported_label(lb) for lb in labels):
         return labels
     return None
+
+
+# --- a traceback out of the project's own code ------------------------------
+# A sweep that dies before its summary graded nothing, and that is two very
+# different events: the machine or the runner ended it (a kill, a refusal to
+# start), or the project's own code raised while the sweep was starting - a
+# syntax error put into a module it imports is the work's, and a rerun of the
+# same tree raises it again. The traceback's frames are what tell them apart:
+# one inside the project is the project's code running.
+_TRACEBACK_HEAD = "Traceback (most recent call last):"
+_TRACEBACK_FRAME = re.compile(r'^[ \t]+File "([^"]+)", line (\d+)')
+
+
+def _inside_project(path, root):
+    """Whether a traceback frame's `path` is a file of the project at `root`:
+    under it once resolved (a relative path is read against it); with no
+    `root`, a relative path, which is how a script started from the
+    project's own directory prints itself."""
+    if path.startswith("<"):
+        return False
+    if root is None:
+        return not os.path.isabs(path)
+    full = os.path.realpath(os.path.join(root, path))
+    top = os.path.realpath(root)
+    try:
+        return os.path.commonpath([full, top]) == top
+    except ValueError:
+        return False
+
+
+def project_traceback(text, root=None):
+    """`(path, line, error)` - the innermost frame of the last traceback in
+    `text` that is a file of the project at `root` (`_inside_project`; the
+    path relative to `root` when one is given), and the error line the
+    traceback ends on - else None: no traceback, one that ends on no error
+    line, or one with no frame in the project."""
+    body = plain_text(text)
+    at = body.rfind(_TRACEBACK_HEAD)
+    if at < 0:
+        return None
+    frames, error = [], None
+    for line in body[at:].splitlines()[1:]:
+        frame = _TRACEBACK_FRAME.match(line)
+        if frame:
+            frames.append((frame.group(1), int(frame.group(2))))
+        elif line.strip() and line[:1] not in (" ", "\t"):
+            error = line.strip()
+            break
+    mine = [f for f in frames if _inside_project(f[0], root)]
+    if not mine or error is None:
+        return None
+    path, number = mine[-1]
+    if root is not None and os.path.isabs(path):
+        path = os.path.relpath(os.path.realpath(path),
+                               os.path.realpath(root)).replace(os.sep, "/")
+    return path, number, error
 
 
 def sweep_tally(text):

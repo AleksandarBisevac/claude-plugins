@@ -349,7 +349,10 @@ time of its own to read, so it is reported on that row with no suite named, and 
 made with something in it is reported through what is in it. `state/` is watched too: only
 the names the live session's hooks and the drive give a slot there are left out, each row
 of `CLAUDE_LIVE_WRITES` carrying its writer and the observation behind it, so a name a
-session starts to write that no row knows reddens the sweep until a row is added. Its
+session starts to write that no row knows reddens the sweep until a row is added. What the
+drive writes beside a gate it launched is not left out: a row of `CLAUDE_DRIVE_WRITES`
+excuses an added or rewritten file only when its name carries a subject that drive named
+for the run (`AUDIT_GATE_DRIVE_WRITES`), and a removal never. Its
 other runtime directories are still not watched, and each row of `CLAUDE_UNWATCHED` says
 why. A suite that exited non-zero AND wrote there is told for both in one line. The
 prevention half: the runner refuses to start when its temp directory has a `.git` above

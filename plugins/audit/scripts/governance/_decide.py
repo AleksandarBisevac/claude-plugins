@@ -94,14 +94,18 @@ DECISIONS = {
     # started again, `block` stops the task with the reason. No attempt is
     # spent either way: a cancel is not the work's fault.
     "gate-cancelled": (("rerun", "block"), ("block",)),
-    # A task's gate whose runs of one start reached no verdict on the work
-    # `CANCELLED_BOUND` times - a step stopped at its bound, one that could
-    # not run, a sweep red naming no failing check (`settle_unmeasured` in the
-    # drive, which measured it again itself below the bound). No writer round
-    # is offered: nothing failed that a writer could fix. `rerun` measures it
-    # once more, `override` goes on over the run on the human's reason, as
-    # over a red at base, `block` stops the task. `_autonomy` never takes it:
-    # no row of `DRIVE_ANSWERS` names it.
+    # A task's gate the drive measured again and still cannot charge: runs
+    # of one start that reached no verdict `CANCELLED_BOUND` times - a step
+    # stopped at its bound, one that could not run (`settle_unmeasured` in
+    # the drive) - or a red naming no failing check that the drive's own
+    # rerun repeated and the base showed too, or could not show
+    # (`unattributed_decision`). The work may cause either, and so may the
+    # machine: the line names what each run recorded, and the human reads
+    # it. A red naming no check that the base does not show is the work's,
+    # and its writer is sent without asking. `rerun` measures it once more,
+    # `override` goes on over the run on the human's reason, as over a red at
+    # base, `block` stops the task. `_autonomy` never takes it: no row of
+    # `DRIVE_ANSWERS` names it.
     "gate-unmeasured": (("rerun", "override", "block"), ("override", "block")),
     # The same count reached by the phase's gate: `rerun` launches it once
     # more, `decline` is the human's no to signing the phase off over a gate
@@ -518,7 +522,7 @@ GATE_OVERRIDE_WHY = ("the decision names no recorded gate run, and an "
                      "override goes over the one run it names: rerun "
                      "measures the gate so one is recorded")
 # The decisions whose `override` goes on over a gate run the work is not
-# charged with: a red at base, or a run that reached no verdict.
+# charged with: a red at base, or a run nothing measured charges to anybody.
 GATE_OVERRIDE_DECISIONS = ("gate-red-base", "gate-red-base-unknown",
                            "gate-unmeasured")
 
@@ -665,11 +669,11 @@ def _gate_turn(facts):
 def _no_verdict_turn(facts):
     """A gate run that reached no verdict - cancelled, or replaced before it
     was read back - counted in a row with this one (`cancelled`, `replaced`),
-    or recorded with no verdict on the work, counted over the start
-    (`unmeasured`): run again below `CANCELLED_BOUND` of each, else ask,
-    since the same no-verdict again is a cause outside the work. A red-first
-    proof child that ended with no outcome is counted as `cancelled` here
-    too."""
+    or recorded with no verdict, counted over the start (`unmeasured`): run
+    again below `CANCELLED_BOUND` of each, else ask, since the same
+    no-verdict again is no longer chance and a human reads whose it is. A
+    red-first proof child that ended with no outcome is counted as
+    `cancelled` here too."""
     if all(facts[k] < CANCELLED_BOUND
            for k in ("cancelled", "replaced", "unmeasured")):
         return {"arm": "rerun"}

@@ -143,6 +143,10 @@ import _journal_io  # noqa: E402  (DRIVE_ORIGIN_ENV: the drive's origin mark)
 # `um` cases in `tests/test_run_test_gate.py` fail when the two part.
 UNATTENDED_ENV = "AUDIT_GATE_UNATTENDED"
 UNATTENDED_VALUE = "true"
+# The subjects a drive names for the gate it launched, read the same way and
+# pinned equal to `run-test-gate.DRIVE_WRITES_ENV` by its `dw` cases;
+# `CLAUDE_DRIVE_WRITES` says what they excuse.
+DRIVE_WRITES_ENV = "AUDIT_GATE_DRIVE_WRITES"
 
 
 def child_text(raw):
@@ -500,7 +504,7 @@ SESSION_NAMES = ("CLAUDECODE", "AUDIT_LOCK_TOKENS",
                  _loader.load_hooks_config().WRITER_SESSION_ENV,
                  _loader.load_hooks_config().SESSION_SUBJECT_ENV,
                  _journal_io.DRIVE_ORIGIN_ENV,
-                 UNATTENDED_ENV)
+                 UNATTENDED_ENV, DRIVE_WRITES_ENV)
 
 # AN IDENTITY THE CALLER EXPORTS IS AMBIENT TOO. Refusing git's guess closes only
 # half of it: a developer with one of these exported hands every suite an identity
@@ -950,34 +954,84 @@ CLAUDE_LIVE_WRITES = (
      "state/sessions/P1.1.writer.20260101T000000Z.42.stderr",
      "the claude child's stderr, open beside its stream for the whole session "
      "(`stderr_path` in `_run` of scripts/governance/run-agent-session.py)"),
-    # The rows below are what a drive writes while a gate it launched runs on
-    # the same checkout. Missing, they made that gate's sweep red with no suite
-    # named: a reviewer dispatched beside the gate wrote its hand-out, scratch
-    # and agents file inside the gate's window.
-    ("^state/sessions/" + _STREAM_STEM + "\\.agents\\.json$",
+)
+_LIVE_WRITES_RE = tuple(re.compile(row[0]) for row in CLAUDE_LIVE_WRITES)
+# WHAT THE DRIVE WRITES BESIDE A GATE IT LAUNCHED, EXCUSED FOR THAT GATE ALONE.
+# A reviewer dispatched beside the gate writes its hand-out, scratch and agents
+# file, every `next` appends the step log, and a gate the drive launched writes
+# its receipts - all inside the gate's window on the same checkout, where no
+# suite can be named for them. Matched by name for any session, they hid a
+# suite that reached the real checkout and ran the drive there, the phase's
+# kept answer included. So these rows are NOT left out of the snapshot: a
+# change under one is excused only when the run was launched by a drive, which
+# names its subjects in `DRIVE_WRITES_ENV` (`run-test-gate.DRIVE_WRITES_ENV`
+# is the source: the phase, the task and the launch's own receipt), and the
+# path's `named` component is one of them or starts with one and a dot. A
+# removal is never excused - the drive removes none of these while its gate
+# runs - and with no drive subjects nothing is. The older `state/drive` and
+# `state/briefs` rows above stay in the session table: a writer session's own
+# sweep, which no drive launched and which names no subject, is what they
+# serve. Rows are `(pattern with a `named` group, an example the pattern
+# matches, the sentence naming the writer)`; `cw10e` drives each.
+CLAUDE_DRIVE_WRITES = (
+    ("^state/sessions/(?P<named>" + _STREAM_STEM + ")\\.agents\\.json$",
      "state/sessions/P1.1.reviewer.20260101T000000Z.42.agents.json",
      "a reviewer session's agent definition, written beside its stream "
      "(AGENTS_SUFFIX in scripts/governance/run-agent-session.py)"),
-    ("^state/sessions/drive(?:/|$)",
+    ("^state/sessions/drive/(?P<named>[^/]+)",
      "state/sessions/drive/P1.1.20260101T000000Z.0.dispatch.json",
      "the drive's hand-outs - a session's dispatch, prompt and record, a "
      "gate's launch mark and its run sidecar (HANDOUTS_DIRNAME in "
      "scripts/governance/drive-phase.py)"),
-    ("^state/sessions/scratch(?:/|$)",
+    ("^state/sessions/scratch/(?P<named>[^/]+)",
      "state/sessions/scratch/P1.1/P1.1.writer.20260101T000000Z.42.skills.md",
      "each session's scratch - its skills file, its TMPDIR record, a "
      "reviewer's prompt (SCRATCH_DIRNAME in scripts/governance/drive-phase.py)"),
-    ("^state/gate-receipts(?:/|$)",
+    ("^state/gate-receipts/(?P<named>[^/]+)$",
      "state/gate-receipts/2026-01-01T00_00_00Z-0a1b2c3d.started",
-     "a background gate's receipts - the run's start and what it recorded - "
-     "written by every gate the drive launches, a sibling's included "
+     "a background gate's receipts - the run's start and what it recorded "
      "(RECEIPTS_DIR in scripts/governance/drive-phase.py)"),
-    ("^state/steps/[^/]+\\.steps\\.jsonl$",
+    ("^state/steps/(?P<named>[^/]+\\.steps\\.jsonl)$",
      "state/steps/P1.steps.jsonl",
      "the drive's step log, appended by every next call - a wait on a gate "
      "included (LOG_DIR and LOG_SUFFIX in scripts/governance/_step_clock.py)"),
 )
-_LIVE_WRITES_RE = tuple(re.compile(row[0]) for row in CLAUDE_LIVE_WRITES)
+_DRIVE_WRITES_RE = tuple(re.compile(row[0]) for row in CLAUDE_DRIVE_WRITES)
+
+
+def drive_subjects(environ=None):
+    """The subjects a drive that launched this run names (`DRIVE_WRITES_ENV`,
+    space-separated), or `()` when none did."""
+    environ = os.environ if environ is None else environ
+    return tuple(word for word in environ.get(DRIVE_WRITES_ENV, "").split()
+                 if word)
+
+
+def drive_written(rel, subjects):
+    """True when `rel` (a path below `.claude/`) is a name a row of
+    `CLAUDE_DRIVE_WRITES` matches whose `named` component is one of
+    `subjects` or starts with one and a dot - a file the launching drive
+    writes for its own phase, task or launch."""
+    for pattern in _DRIVE_WRITES_RE:
+        found = pattern.match(rel)
+        if found:
+            named = found.group("named")
+            return any(named == word or named.startswith(word + ".")
+                       for word in subjects)
+    return False
+
+
+def drive_excused(changes, subjects):
+    """`(kept, excused)` - `changes` (`claude_changes`) split by whether the
+    launching drive's own write accounts for one (`drive_written`): an entry
+    added or rewritten under its subjects. A removal is always kept."""
+    kept, excused = [], []
+    for change in changes:
+        if not change.get("removed") and drive_written(change["path"], subjects):
+            excused.append(change)
+        else:
+            kept.append(change)
+    return kept, excused
 CLAUDE_UNWATCHED = (
     ("logs", "hook logs the live session appends to"),
     ("usage", "the usage ledger the live session appends to"),
@@ -1113,7 +1167,7 @@ def claude_changes(before, after):
         was, now = before.get(rel), after.get(rel)
         shown = rel + ("/" if (now or was)[0] == "dir" else "")
         if now is None:
-            found.append({"path": rel, "at": None,
+            found.append({"path": rel, "at": None, "removed": True,
                           "untimed": "a removal leaves no time of its own to read",
                           "text": "DELETED %s, which was there before it ran"
                                   % (shown,)})
@@ -2858,8 +2912,11 @@ def sweep(paths, jobs=None, repo=None, encoding=None,
             pool["leave"]()
         shutil.rmtree(pycache, ignore_errors=True)
         shutil.rmtree(box, ignore_errors=True)
-    by_suite, loose = claude_verdicts(
+    claude_kept, _excused = drive_excused(
         claude_changes(claude_before, claude_snapshot(watched)),
+        drive_subjects())
+    by_suite, loose = claude_verdicts(
+        claude_kept,
         # A child that never started (the spaced layout could not be built) ran
         # in no window and can be named for nothing.
         dict((r["path"], r["windows"] if "windows" in r
@@ -3601,6 +3658,40 @@ def _claude_watch_cases(check):
               % ([(r["path"], r["ok"], r["why"]) for r in rows],),
               len(rows) == 2 and all(r["ok"] for r in rows))
 
+        # -- cw1d: the launching drive's own write, and only under a drive -----
+        # The same suite writes the step log the drive appends; the sweep is
+        # run once with the drive's subjects in its environment and once with
+        # none, so a table excusing the name for anyone reddens the second.
+        drive_runs = []
+        held_words = os.environ.pop(DRIVE_WRITES_ENV, None)
+        try:
+            for words in ("P1 P1.1", None):
+                repo = _fresh("drive-%s" % ("named" if words else "none"),)
+                dw = _suite(repo, "drive_log",
+                            "d = os.path.join(CL, 'state', 'steps')\n"
+                            "os.makedirs(d)\n"
+                            "open(os.path.join(d, 'P1.steps.jsonl'), 'w')"
+                            ".write('{}')\n"
+                            "time.sleep(0.4)\n")
+                if words:
+                    os.environ[DRIVE_WRITES_ENV] = words
+                try:
+                    drive_runs.append(sweep([dw], jobs=1, repo=repo, timeout=30))
+                finally:
+                    os.environ.pop(DRIVE_WRITES_ENV, None)
+        finally:
+            if held_words is not None:
+                os.environ[DRIVE_WRITES_ENV] = held_words
+        check("cw1d a write under the drive's step log is excused when the drive "
+              "that launched the sweep names its phase, and RED, naming the "
+              "path, when no drive did: %r"
+              % ([[(r["path"], r["ok"], r["why"]) for r in run]
+                  for run in drive_runs],),
+              len(drive_runs) == 2 and len(drive_runs[0]) == 1
+              and drive_runs[0][0]["ok"]
+              and not all(r["ok"] for r in drive_runs[1])
+              and "P1.steps.jsonl" in " ".join(r["why"] for r in drive_runs[1]))
+
         # -- deletions and rewrites are findings too ----------------------------
         repo = _fresh("destroy")
         d = _suite(repo, "destroyer",
@@ -3842,6 +3933,34 @@ def _claude_watch_cases(check):
               % (claude_live_written(twin), twin_let_through),
               claude_live_written(twin) is True and twin_let_through == [])
 
+        # -- cw10e: the drive's writes are excused for its own gate alone -------
+        mine = ("P1", "2026-01-01T00_00_00Z-0a1b2c3d")
+        examples = [row[1] for row in CLAUDE_DRIVE_WRITES]
+        excused = [x for x in examples if drive_written(x, mine)]
+        unlaunched = [x for x in examples if drive_written(x, ())]
+        fixture = [x for x in examples if drive_written(x, ("P9", "P1.2"))]
+        skipped_whole = [x for x in examples if claude_live_written(x)]
+        kept, let = drive_excused(
+            [{"path": examples[1], "text": "ADDED", "at": 1},
+             {"path": examples[1], "text": "DELETED", "at": None,
+              "removed": True},
+             {"path": "state/sessions/drive/P9.phase.answer.json",
+              "text": "REWROTE", "at": 2}], mine)
+        check("cw10e every row of the drive's table excuses its example under "
+              "the subjects the drive names for its gate - and none under no "
+              "subjects (a sweep no drive launched), none under another "
+              "phase's or task's subjects (a suite's fixture reaching the real "
+              "checkout), none left out of the snapshot by name, and a REMOVAL "
+              "under the drive's own subjects, or a rewrite under another's, "
+              "is still a change: excused %r, unlaunched %r, fixture %r, "
+              "skipped whole %r, kept %r"
+              % (excused, unlaunched, fixture, skipped_whole,
+                 [c["text"] for c in kept]),
+              len(examples) > 0 and excused == examples and unlaunched == []
+              and fixture == [] and skipped_whole == []
+              and [c["text"] for c in kept] == ["DELETED", "REWROTE"]
+              and [c["text"] for c in let] == ["ADDED"])
+
         # -- cw10b: the rows against the writers' own spellings -------------------
         # Each name is FORMATTED from the constant its writer formats, read off
         # the writer's source, never typed here: a writer that renames its slot
@@ -3921,17 +4040,25 @@ def _claude_watch_cases(check):
                 derived.append(stem + constant(*agents))
         except Exception as exc:  # noqa: BLE001 - an unread writer is a red, named
             unread.append(("run-agent-session.py", "_stream_path: %s" % (exc,)))
-        not_skipped = [x for x in derived if not claude_live_written(x)]
+        # The drive's names are formatted with subjects `x` and `P1`, the
+        # ones a drive launching this gate would name for them.
+        not_skipped = [x for x in derived if not claude_live_written(x)
+                       and not drive_written(x, ("x", "P1"))]
         underived = [row[1] for row, rx in zip(CLAUDE_LIVE_WRITES, _LIVE_WRITES_RE)
                      if not any(rx.match(x) for x in derived)]
+        drive_underived = [row[1] for row, rx in zip(CLAUDE_DRIVE_WRITES,
+                                                     _DRIVE_WRITES_RE)
+                           if not any(rx.match(x) for x in derived)]
         check("cw10b every slot name a writer's own constant spells, formatted the "
-              "way the writer formats it, is skipped by the live-session table, "
-              "and the rows no constant derives are exactly the journal "
-              "pre-image and the TDD reminder, whose writers format the name "
-              "inline: unread %r, not skipped %r, underived %r"
-              % (unread, not_skipped, underived),
+              "way the writer formats it, is skipped by the live-session table "
+              "or excused by the drive's table under the drive's subjects, "
+              "every drive row is reached by one, and the rows no constant "
+              "derives are exactly the journal pre-image and the TDD reminder, "
+              "whose writers format the name inline: unread %r, not skipped "
+              "%r, underived %r, drive rows underived %r"
+              % (unread, not_skipped, underived, drive_underived),
               sidecar is not None and unread == [] and len(derived) > 0
-              and not_skipped == []
+              and not_skipped == [] and drive_underived == []
               and sorted(underived)
               == sorted(row[1] for row in CLAUDE_LIVE_WRITES
                         if row[0].startswith(("^state/journal-preimage-",

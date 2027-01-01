@@ -6750,6 +6750,28 @@ run; both are top-level, so both draw from that pool (`join_machine`) rather tha
 every core, and the `bsb` cases hold it with the stage and the step run together - over the
 pool, and with it switched off, where the same pair goes past the budget.
 
+**THE DRIVE'S SUBJECTS.** A run passed `--launch` or `--receipt` also sets
+`AUDIT_GATE_DRIVE_WRITES` (`DRIVE_WRITES_ENV`, `drive_subjects`): its phase, its task in the
+drive's two file-name spellings and its receipt's own name, the names the launching drive writes
+its hand-outs, scratch, receipts and step log under while the gate runs. This repository's sweep
+excuses an added or rewritten file in the checkout's `.claude/` under one of its
+`CLAUDE_DRIVE_WRITES` rows only when the file's name carries one of those subjects, never a
+removal, and nothing at all for a run no drive launched; it drops the variable from its children
+as it drops the unattended mark. The `dw` cases hold the setting, and the sweep's `cw1d` and
+`cw10e` what it excuses.
+
+**A red that names no failing check is a red whose cause is open.** A sweep or house-suite step
+whose red names no failing check - every red row a kill at the sweep's timeout, a refusal at its
+deadline, a job that could not start, a suite failing only blocks that did not report, or the
+checkout's `.claude/` row - stays `failed` and carries `unattributed`
+(`_evidence_io.UNATTRIBUTED_KEY`, `unattributed_red`), the rows named. So does a sweep that ends
+before its summary on a traceback with a frame inside the project
+(`_runner_output.project_traceback`); one with no such traceback is `could-not-run`
+(`sweep_died_unseen`). The work makes every one of those shapes and so does the machine, so the
+step is read at base like any red, and the drive settles whose it is by a rerun and the base
+(`settle_unattributed` and `unattributed_decision` in `drive-phase.py`). The `unm` cases hold both halves, one of them over a real staged suite whose block calls
+`sys.exit`.
+
 **A task's run cuts a changed module's own staged suite to its blocks; the phase gate never
 does.** On a task-scope run of the task's own gate (not `--own`), each sweep step naming a staged
 suite the change holds - one of the task's changed files, or the own suite of a changed module
