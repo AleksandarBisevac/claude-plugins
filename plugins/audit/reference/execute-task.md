@@ -662,7 +662,8 @@ verb writes and refuses, and what the run commands leave behind, is
    - **Where it is due, ask the reviewer the intent question — one call per task, and only when
      the gate you just ran came back green.** A red gate already has its answer and the task goes
      back through step 2; there is nothing to bind a claim to yet. Spawn
-     `subagent_type: "audit:audit-reviewer"`, `model = phase.review.model`, `description`
+     `subagent_type: "audit:audit-reviewer"`, `model = review.taskReviewModel` when the config
+     sets it (`writer`: the task's own model), else `phase.review.model`, `description`
      starting with the task id, and **`mode: task`** in the prompt. **Its brief is computed
      too** —
      ```

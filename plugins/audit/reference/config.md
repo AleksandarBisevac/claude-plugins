@@ -250,6 +250,22 @@ no basis for a skip. `["low", "med", "high"]` reviews every task, the behaviour 
 key existed; `[]` reviews none. Anything else is refused by the validator and stops the drive
 by name rather than being read as the default.
 
+## `review.taskReviewModel` — the model a per-task reviewer runs on
+
+A full model id (`claude-<family>-<version>`), an alias (`fable`, `haiku`, `opus`, `sonnet`)
+passed on for Claude Code to resolve, or `writer`: the task's own resolved writer model. Set, it
+names the model of every per-task reviewer session over the phase's `review.model`, which then
+names only the phase reviewer's (`reviewer_session_setting`, through
+`_config_rules.task_review_model_setting`); the dispatch's basis names the key. Unset - the
+default - the per-task reviewer runs on the phase's `review.model`, else the writer's, as before
+the key existed. It matters because every phase `audit-task.py` adds (`add-phase`, a batch,
+`seed`) starts with `review.model: sonnet`, so without the key a task written on `opus` is
+reviewed on `sonnet`. The
+phase reviewer and the validation session never read it. Any other value - an empty string,
+`null`, a misspelt alias - is refused by the validator and by the preflight before a writer
+starts, never read as the unset case; `writer` on a task with no resolved writer model is
+refused the same way.
+
 ## `usage.ledgerDir` — the record a commit's co-author trailer is read from
 
 The commits the driver makes through `commit-task-work.py` follow one trailer

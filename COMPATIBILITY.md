@@ -872,6 +872,15 @@ is still true of a nested key.
   the phase review answers it as before. A config that writes `["low", "med", "high"]` gets a
   reviewer for every task, as before. No config accepted before is refused, and no key read
   before stops being read.
+  **`review.taskReviewModel` is an additive config key.** Absent, a per-task reviewer runs on
+  the phase's `review.model`, else the writer's, exactly as before; set, it names that
+  reviewer's model and wins over the phase's `review.model`, which then names only the phase
+  reviewer's. The precedence is promised: the config key beats the phase field for the per-task
+  reviewer, and the phase reviewer never reads the key. It takes a full model id, an alias, or
+  `writer` (the task's own writer model); any other value is refused - the refusal binds only a
+  config that writes the new key, so no config accepted before is refused.
+  `tests/test__config_rules.py` (`trm1`-`trm6`) holds the behaviour; nothing checks the
+  paragraph against it.
 - **When two keys can express the same thing, which one wins is written down.**
   `planGate` beats `enforce`, and that precedence does not change without a major
   release. A superseded key is kept and documented, never silently reinterpreted.

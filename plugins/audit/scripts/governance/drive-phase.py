@@ -204,8 +204,9 @@ each resumed run, and its `retry` starts a fresh session.
 
 THE PER-TASK REVIEWER IS A SESSION UNDER THE SAME KEYS, AND ITS STREAM IS READ.
 Its dispatch names `run-agent-session.py --role reviewer`, on the model
-`review.model` names when it is set and the
-writer's otherwise, and its prompt
+the config's `review.taskReviewModel` names when it is set (`writer`: the
+task's own), else the phase's `review.model` when that is set, else the
+writer's, and its prompt
 says the session files nothing: the drive files its last message through
 `submit` (`reviewer_session_step`). It counts the `tool_use` blocks in the
 saved stream first (`stream_tool_calls`), because a review of code no tool
@@ -4252,16 +4253,18 @@ def preflight_problem(ctx, task):
     its writer (`task_writer` - no `executor.writerBudgetUsd`, a writer model
     or task model that is neither an alias nor a full id), its per-task
     reviewer and the phase reviewer (`reviewer_session_setting` - a
-    `review.model` that is neither, or none with no writer model at phase
-    scope). Asked before the task starts, because the reviewers are otherwise
-    only read after the writer has spent."""
+    `review.model` or `review.taskReviewModel` that is neither, or none with
+    no writer model at phase scope). Asked before the task starts, because the
+    reviewers are otherwise only read after the writer has spent. Only the
+    per-task reviewer is read with the config: the phase reviewer takes neither
+    `review.budgetUsd` nor `review.taskReviewModel`."""
     writer, problem = task_writer(ctx, task)
     if problem or not writer:
         return problem
     phase = load_phase(ctx)[1]
-    for session in (writer, writer_setting(ctx["config"])[0]):
-        _setting, problem = reviewer_session_setting(
-            phase, session, ctx["config"])
+    for session, config in ((writer, ctx["config"]),
+                            (writer_setting(ctx["config"])[0], None)):
+        _setting, problem = reviewer_session_setting(phase, session, config)
         if problem:
             return problem
     return None
@@ -4395,10 +4398,13 @@ def reviewer_session_setting(phase, session, config=None):
     A caller that passes the project's `config` is the per-task reviewer's: its
     budget is `review.budgetUsd` when that is set (`budgetBasis` names it), else
     the writer's own with the basis saying so, and a `review.budgetUsd` that
-    does not read is the problem. Without `config` the budget is the writer's
-    and no `budgetBasis` is carried - the phase reviewer and the validation
-    session."""
-    setting, problem = _reviewer_model_setting(phase, session)
+    does not read is the problem. Its model is `review.taskReviewModel` when
+    that is set (`_task_reviewer_model_setting`), over the phase's
+    `review.model`. Without `config` the budget is the writer's, no
+    `budgetBasis` is carried and `review.taskReviewModel` is not read - the
+    phase reviewer and the validation session."""
+    setting, problem = (_reviewer_model_setting(phase, session) if config is None
+                        else _task_reviewer_model_setting(phase, session, config))
     if problem or config is None:
         return setting, problem
     budget, problem = _config_rules.review_budget_setting(config)
@@ -4408,6 +4414,26 @@ def reviewer_session_setting(phase, session, config=None):
         return dict(setting, budgetBasis="executor.writerBudgetUsd, "
                     "review.budgetUsd absent"), None
     return dict(setting, budget=budget, budgetBasis="review.budgetUsd"), None
+
+
+def _task_reviewer_model_setting(phase, session, config):
+    """The per-task reviewer's model half: `(setting, problem)`. A set
+    `review.taskReviewModel` names the model, `writer` meaning the task's own
+    resolved writer model (`session`'s); absent, the phase's `review.model`
+    decides as for every reviewer (`_reviewer_model_setting`)."""
+    model, basis, problem = _config_rules.task_review_model_setting(config)
+    if problem:
+        return None, problem
+    if model is None:
+        return _reviewer_model_setting(phase, session)
+    if model != _config_rules.TASK_REVIEW_MODEL_WRITER:
+        return dict(session, model=model, basis=basis), None
+    if not session.get("model"):
+        return None, ("review.taskReviewModel is %s, and no writer model is "
+                      "resolved for this task, so its reviewer session has "
+                      "none to run on" % (model,))
+    return dict(session, basis="%s (%s)" % (
+        basis, session.get("basis") or "executor.writerModel")), None
 
 
 def _reviewer_model_setting(phase, session):

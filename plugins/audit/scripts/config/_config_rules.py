@@ -149,7 +149,10 @@ RUNS_GATE_MODES = ("never", "own-tests", "full")
 # task's three review answers are given - by a reviewer per task, by the phase
 # review at sign-off, or per task only where a computed signal fires.
 KNOWN_REVIEW = {"perTask", "maxRounds", "budgetUsd", "carryLowsTo",
-                "taskReviewRisk"}
+                "taskReviewRisk", "taskReviewModel"}
+# The one word `review.taskReviewModel` takes besides a model: the task's own
+# writer model, whatever model the phase's `review.model` names.
+TASK_REVIEW_MODEL_WRITER = "writer"
 REVIEW_PER_TASK_MODES = ("always", "phase", "signals")
 # The words a task's `risk` is recorded in (`audit-task.py add --risk`, the plan
 # schema's `task.risk` enum), and so the only words `review.taskReviewRisk` may
@@ -296,6 +299,40 @@ def review_budget_setting(config):
                   "the config (/audit:doctor names it), or leave the key out "
                   "for the writer's own budget; it is not read as that "
                   "default" % (budget,))
+
+
+def task_review_model_setting(config):
+    """`(model, basis, problem)` - `review.taskReviewModel` as `config` sets it:
+    the model every per-task reviewer session runs on, over the phase's
+    `review.model`, which then names the phase reviewer's alone. A full id or
+    an alias comes back as `resolve_model` reads it; `TASK_REVIEW_MODEL_WRITER`
+    comes back as itself, for the caller to replace with the task's resolved
+    writer model. `(None, None, None)` when the key is absent: the phase's
+    `review.model`, else the writer's, exactly as before the key existed.
+
+    REFUSED, NOT FOLDED INTO THE ABSENT CASE: a key present with a value that
+    names no model (`""`, `null`, `opus-4`) is a reviewer model somebody meant
+    to choose, and a reviewer that quietly ran on the phase's would make the
+    setting look applied."""
+    block = (config or {}).get("review")
+    if not isinstance(block, dict) or "taskReviewModel" not in block:
+        return None, None, None
+    value = block["taskReviewModel"]
+    if value == TASK_REVIEW_MODEL_WRITER:
+        return value, ("review.taskReviewModel %s, the task's own writer model"
+                       % (TASK_REVIEW_MODEL_WRITER,)), None
+    if isinstance(value, str) and value:
+        model, basis, problem = resolve_model(value, "review.taskReviewModel")
+        if not problem:
+            return model, basis, None
+        if VERSION_FIRST_MODEL_ID.match(value):
+            return None, None, problem
+    return None, None, ("review.taskReviewModel is %r, which is no alias (%s), "
+                        "no full model id and not %r - fix the config "
+                        "(/audit:doctor names it), or leave the key out for "
+                        "the phase's review.model; it is not read as that "
+                        "default" % (value, ", ".join(MODEL_ALIASES),
+                                     TASK_REVIEW_MODEL_WRITER))
 
 
 def _positive_number(value):
@@ -1194,6 +1231,9 @@ def _check_review(review, findings, warnings):
                         "of %r is refused rather than read as the default"
                         % (review["maxRounds"],))
     problem = review_budget_setting({"review": review})[1]
+    if problem:
+        findings.append(problem)
+    problem = task_review_model_setting({"review": review})[2]
     if problem:
         findings.append(problem)
     if "taskReviewRisk" in review and not _risk_list(review["taskReviewRisk"]):
