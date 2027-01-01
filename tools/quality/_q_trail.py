@@ -149,11 +149,8 @@ def _project(state, tree, scratch):
 
 
 def _remove(path):
-    def _writable(func, target, _exc):
-        os.chmod(target, 0o700)
-        func(target)
     if os.path.isdir(path) and not os.path.islink(path):
-        shutil.rmtree(path, onerror=_writable)
+        _output.remove_tree(path)
     elif os.path.lexists(path):
         os.remove(path)
 

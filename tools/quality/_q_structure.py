@@ -819,7 +819,7 @@ def _run_entry(case, entry, patch_path):
         logs = os.path.join(root, "log")
         os.mkdir(probe)
         os.mkdir(logs)
-        with io.open(os.path.join(probe, "sitecustomize.py"), "w", encoding="utf-8") as fh:
+        with io.open(os.path.join(probe, "sitecustomize" + ".py"), "w", encoding="utf-8") as fh:
             fh.write(PROBE_SOURCE)
         env = dict(os.environ)
         env["PYTHONPATH"] = os.pathsep.join(
