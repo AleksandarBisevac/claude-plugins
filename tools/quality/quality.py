@@ -172,8 +172,9 @@ def score(case_dir, candidate_dir, criteria=None, here=None, log=None):
                 metrics.extend(_absent_metrics(entry, criteria,
                                                "module %s is not present" % (name,)))
             elif problem:
-                metrics.extend(_absent_metrics(entry, criteria,
-                                               "the fresh tree could not be built"))
+                metrics.extend(_absent_metrics(
+                    entry, criteria, "the fresh tree could not be built: %s"
+                    % (problem.split(":", 1)[0],)))
             else:
                 mod = _load_module(name, here)
                 metrics.extend(_checked(mod.score(case, candidate, tree, criteria),
@@ -188,6 +189,18 @@ def score(case_dir, candidate_dir, criteria=None, here=None, log=None):
     return json.loads(_scrub(json.dumps(record),
                              {tree: TREE_TOKEN,
                               os.path.dirname(tree): SCRATCH_TOKEN}))
+
+
+def case_fault(record):
+    """The reason a record says nothing about its candidate, or None.
+
+    A patch that does not apply is the candidate's result and `compare` lists
+    it; a clone or checkout that fails is the case's fault, and a record built
+    over it must not read as a scored candidate."""
+    tree = record.get("tree", "ok")
+    if tree == "ok" or tree.startswith("apply-failed"):
+        return None
+    return tree
 
 
 def render(record):
@@ -382,12 +395,18 @@ def main(argv, out=None, err=None):
             if len(rest) != 2:
                 err.write(USAGE)
                 return 2
-            text = render(score(rest[0], rest[1], log=err))
+            record = score(rest[0], rest[1], log=err)
+            text = render(record)
             if dest:
                 with io.open(dest, "w", encoding="utf-8", newline="\n") as fh:
                     fh.write(text)
             else:
                 out.write(text)
+            fault = case_fault(record)
+            if fault:
+                err.write("quality.py score: the case could not be built, so "
+                          "nothing was scored: %s\n" % (fault,))
+                return 2
             return 0
         if sub == "compare":
             if not rest:

@@ -154,7 +154,8 @@ def _score_cases(check, root, fx):
           stale["tree"].startswith("apply-failed: ")
           and [m["value"] for m in stale["metrics"]] == [None, None, None]
           and stale["metrics"][0]["basis"]
-          == "not computed: the fresh tree could not be built", stale)
+          == "not computed: the fresh tree could not be built: apply-failed",
+          stale)
 
     for name, text, want in (("undeclared", _FAKE_UNDECLARED, "Z9"),
                              ("wrong_kind", _FAKE_WRONG_KIND, "'share'"),
@@ -300,6 +301,27 @@ def _cli_cases(check, root, fx):
                 io.StringIO(), err)
     check("qy24 a candidate that cannot be read is exit 2, named on stderr",
           rc == 2 and "quality.py score:" in err.getvalue(), err.getvalue())
+    err = io.StringIO()
+    rc = M.main(["score", fx["case"], fx["stale"]], io.StringIO(), err)
+    check("qy24b a patch that does not apply is the candidate's result: exit 0",
+          rc == 0, (rc, err.getvalue()))
+    broken = os.path.join(root, "case-broken")
+    with open(os.path.join(fx["case"], "case.json"), encoding="utf-8") as fh:
+        record = json.load(fh)
+    record["base"] = "0" * 40
+    _write_json(os.path.join(broken, "case.json"), record)
+    _write(os.path.join(broken, "task.md"), "add b\n")
+    out, err = io.StringIO(), io.StringIO()
+    rc = M.main(["score", broken, fx["good"]], out, err)
+    got = json.loads(out.getvalue()) if out.getvalue() else {}
+    bases = set(m["basis"] for m in got.get("metrics", []))
+    check("qy24c a case whose base cannot be checked out is exit 2 naming the "
+          "checkout, and every metric's basis says which step failed",
+          rc == 2 and "could not be built" in err.getvalue()
+          and got.get("tree", "").startswith("checkout-failed")
+          and bases == set(["not computed: the fresh tree could not be built: "
+                            "checkout-failed"]),
+          (rc, err.getvalue(), sorted(bases)))
 
     control = os.path.join(root, "control.json")
     got = json.loads(written)
