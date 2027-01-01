@@ -37,6 +37,10 @@ Inspects the *incoming* text (new content) and the target path, and blocks:
   4. Bypass forgery — writing <stateDir>/plan-bypass-*.json directly would arm
      the plan-first opt-out without a user prompt. Those files may only be
      created by detect-plan-skip.py (i.e. by the USER typing the keyword).
+     The drive's kept answer (`_config.is_kept_answer`) is held the same way:
+     only drive-phase.py's own process writes it, never an edit tool. The
+     drive already reads no giver out of that file, so this is a second wall,
+     not the one the answer's authority rests on.
 
   5. Journal edits — the audit trail under `journal.dir` (default: beside the
      manifest) is APPEND-ONLY and written by the plugin, never by hand. An edit
@@ -332,6 +336,13 @@ _MCP_BYPASS = (
     "operation it asked for."
 )
 
+_KEPT_ANSWER = (
+    "Writing the drive's kept answer directly is not allowed (answer "
+    "forgery): %s\n"
+    "Only `next --answer` keeps an answer there, from the drive's own process; "
+    "to answer a decision, run that command.%s"
+)
+
 _MCP_JOURNAL = (
     "The audit journal is append-only: %s\n"
     "It is written by the plugin (panel saves, the journal-writes hook, "
@@ -438,6 +449,10 @@ def _decide_mcp(data, cfg):
         base = rel.rsplit("/", 1)[-1]
         if rel.startswith(state_rel + "/") and base.startswith("plan-bypass-"):
             return ("block", _MCP_BYPASS % (rel, basis, op))
+        if _config.is_kept_answer(rel, state_rel):
+            return ("block", _KEPT_ANSWER % (rel, (
+                "\nThis call carries %s, which is what makes it a write; `%s` "
+                "is the operation it asked for." % (basis, op))))
         if _config.in_journal(tree["root"], cfg, loc):
             return ("block", _MCP_JOURNAL % (rel, basis, op))
         if _is_audit_config(tree):
@@ -486,6 +501,8 @@ def decide(data, *, cfg=None):
                     "(bypass forgery): %s\n"
                     "A bypass may only be armed by the USER including the bypass "
                     "keyword in their prompt." % rel)
+        if _config.is_kept_answer(rel, state_rel):
+            return ("block", _KEPT_ANSWER % (rel, ""))
 
         # 5. the append-only audit trail
         if tree["inside"] and _config.in_journal(tree["root"], cfg, path):

@@ -2322,6 +2322,52 @@ def _named_support_cases(check):
           "read it at HEAD: %r" % (gone["widen"],),
           gone["widen"] is not None and "test support" in gone["widen"])
 
+    # A helper is settled only when every file above it a runner may collect
+    # is one the python arm selects: a file not named as a test that nothing
+    # imports, or that the all-runners listing names, keeps the widening.
+    above = {
+        "tests/_shared.py": "import os\n",
+        "tests/test_a.py": "import _shared\n",
+        "tests/check_more.py": "import _shared\n",
+        "tests/_solo.py": "import os\n",
+        "tests/solo_test.py": "import _solo\n",
+        "tests/_deep.py": "import os\n",
+        "tests/_mid.py": "import _deep\n",
+        "tests/test_mid.py": "import _mid\n",
+        "tests/_lh.py": "import os\n",
+        "tests/test_lh.py": "import _lh\n",
+        "tests/check_lh.py": "import _lh\n",
+        "tests/test_checks.py": "import check_lh\n",
+    }
+
+    def ask_above(path, listing=None):
+        meta, facts = {}, {"pySources": above}
+        if listing is not None:
+            meta = {"phaseGate": {"derived": {
+                "listing": {"all": "runner --list-all"}}}}
+            facts["all"] = {"command": "runner --list-all", "exit": 0,
+                            "paths": listing}
+        res = M.select([path], meta, facts)
+        return sorted(p for p, _a in _suites(res)), res["widen"]
+    unlisted = ask_above("tests/_shared.py")
+    named = ask_above("tests/_lh.py", ["tests/test_lh.py", "tests/check_lh.py",
+                                       "tests/test_checks.py"])
+    check("afi6 a helper a file not named as a test also imports - one nothing "
+          "imports, with no all-runners listing to ask, or one the listing "
+          "names though a test imports it too - still widens, since the python "
+          "arm does not select that file: %r / %r" % (unlisted, named),
+          unlisted[1] is not None and named[1] is not None)
+    ruled = ask_above("tests/_shared.py", ["tests/test_a.py"])
+    solo = ask_above("tests/_solo.py")
+    deep = ask_above("tests/_deep.py")
+    check("afi7 THE TWIN: the same helper is settled when the listing answers "
+          "and does not name that file; a helper only a `*_test.py` imports "
+          "selects it and is settled; and one reached through a helper that a "
+          "test imports is settled: %r / %r / %r" % (ruled, solo, deep),
+          ruled == (["tests/test_a.py"], None)
+          and solo == (["tests/solo_test.py"], None)
+          and deep == (["tests/test_mid.py"], None))
+
 
 def _selftest():
     def body(check):

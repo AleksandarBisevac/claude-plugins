@@ -2141,6 +2141,15 @@ def append_from_cli(project, entry, config=None):
     return append_from_cli_why(project, entry, config=config)[0]
 
 
+def cli_journal_cfg(config, mpath, project):
+    """The journal config a CLI row is written AND read with, `config` the
+    project's own config as read (falsy when it has none) - one answer, so a
+    reader looking for the rows a CLI wrote looks where they were written. A
+    project with a config keeps its own; one without gets `manifestPath` pinned
+    to where the named manifest `mpath` is, so the journal lands beside it."""
+    return None if config else {"manifestPath": _output.posix_rel(mpath, project)}
+
+
 def append_from_cli_why(project, entry, config=None):
     """`append_from_cli`, with `append_why`'s reason: `(path, None)` or
     `(False, reason)`. Never raises."""

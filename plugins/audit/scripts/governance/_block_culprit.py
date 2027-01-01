@@ -567,13 +567,17 @@ def red_landing(base, line, commits, readings):
     (`suite_readings`) at commits of that line; `commits` are
     `ordered_commits`' landings.
 
-    `at-phase-base` when a reading holds it red at `base` itself: the red came
-    with the phase's fork point, and `landings` is empty. `introduced` when
-    the earliest red reading on the line follows a green one: `landings` are
-    the task landings after the last green and up to that red - one names the
-    task whose landing turned it red, several are the ones the readings do not
-    separate. `unknown` when no reading holds it red, none holds it green
-    before its first red, or no landing lies between them."""
+    `at-phase-base` when a reading holds it red at `base` itself and none
+    green there: the red came with the phase's fork point, and `landings` is
+    empty. `introduced` when a red reading follows the last green one on the
+    line: `landings` are the task landings after that green and up to the
+    first red past it - one names the task whose landing turned it red,
+    several are the ones the readings do not separate. So a landing is named
+    only for a red no green reading contradicts at or after its commit: a red
+    and a green at one commit, or a red a later green follows, is a reading
+    that does not hold (a flaky timeout among the ways), and it places
+    nothing. `unknown` when no reading holds it red, none holds it green, no
+    red follows the last green, or no landing lies between them."""
     def place(commit):
         if _evio.same_head(commit, base):
             return -1
@@ -583,17 +587,19 @@ def red_landing(base, line, commits, readings):
         return None
     placed = [(place(c), v) for c, v in readings or []]
     reds = sorted(p for p, v in placed if p is not None and v == RED)
+    greens = [p for p, v in placed if p is not None and v == GREEN]
     if not reds:
         return "unknown", []
-    if reds[0] == -1:
+    if reds[0] == -1 and -1 not in greens:
         return "at-phase-base", []
-    greens = [p for p, v in placed if p is not None and v == GREEN
-              and p < reds[0]]
     if not greens:
         return "unknown", []
     low = max(greens)
+    after = [p for p in reds if p > low]
+    if not after:
+        return "unknown", []
     landed = [(ids, sha) for ids, sha in commits or []
-              if place(sha) is not None and low < place(sha) <= reds[0]]
+              if place(sha) is not None and low < place(sha) <= after[0]]
     return ("introduced", landed) if landed else ("unknown", [])
 
 

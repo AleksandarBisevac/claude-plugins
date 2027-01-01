@@ -1811,7 +1811,8 @@ per session (`detect-plan-skip`) and blocks `/audit` at preflight.
    task's writer is not one of them: it is a top-level session with no agent
    definition.
 3. **Self-modification.** `guard-edits` denies edits to the installed plugin's
-   own directory and to `plan-bypass-*` state files (bypass forgery), with a
+   own directory, to `plan-bypass-*` state files (bypass forgery) and to the
+   drive's kept answer (answer forgery), with a
    dev-mode exception when the plugin checkout IS the working repo. Claude Code
    settings/hook wiring files outside the plugin remain editable by design
    (upstream: anthropics/claude-code#32376).
@@ -1868,19 +1869,22 @@ per session (`detect-plan-skip`) and blocks `/audit` at preflight.
    wrote it, not that the owner did. The residual is the one above: a session that
    strips both marks from its environment is refused by nothing here.
 
-   **A kept answer is judged by the process that gave it, and a file is not a
-   process.** An `--answer` outlives its `next` as a file under the drive's state
-   directory (`drive-phase.py`'s `keep_answer`), so a `next` that waited on the plan's
-   index lock or on CI does not lose it. The file carries the two marks as the giving
-   process held them, and a later `next` judges the answer by those when it applies it,
-   so a session's answer stays a session's; a `next` that itself runs inside a
-   runner-started session carries no kept answer at all. What it does not hold is a
-   process writing the file directly: the state directory is exempt from the plan gate,
-   and a kept answer written there by hand, naming the identity of a decision that comes
-   out, is applied by the next `next` the main session runs as if that session had
-   given it. That is the standing of the drive's hand-outs and launch marks beside it,
-   and one step short of the stripped environment above, since it needs a file write
-   rather than a `next`.
+   **A kept answer is never owner evidence.** An `--answer` outlives its `next` as a
+   file under the drive's state directory (`drive-phase.py`'s `keep_answer`), so a
+   `next` that waited on the plan's index lock or on CI does not lose it. Anything that
+   can write the state directory can write that file, so nothing stored in it is read as
+   who gave the answer: where it meets its decision, a later `next` applies it only when
+   it is the answer any session may give - the one the drive would take itself - or when
+   an `owner.prompt` row (*Owner evidence has one writer*, below) names that word for
+   the stop it answers; any other word is refused by name, and the owner gives it again
+   with `next --answer` (`kept_answer_refusal`). A `next` that runs inside a
+   runner-started session neither keeps an answer nor carries a kept one. `guard-edits`
+   also refuses an edit-tool or MCP write of the file (`_config.is_kept_answer`), as it
+   refuses a forged bypass. **Residual:** a shell-form write of the file reaches no
+   hook; what it can carry is bounded by the rule above - a session's own answer, or a
+   word the owner already typed at that stop. The drive's hand-outs and launch marks
+   beside it keep the standing the kept answer had before: a file written there directly
+   is read as the drive's own, and none of them carries an owner's answer.
 
    **Owner evidence has one writer.** A journal row some reader honours as the owner's
    own decision is owner evidence, and `_journal_io.OWNER_EVIDENCE` is the whole list:

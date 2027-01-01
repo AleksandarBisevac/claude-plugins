@@ -757,6 +757,42 @@ def _withdraw_kept_cases(check):
         _harness.remove_tree(world["root"])
 
 
+def _withdraw_hand_cases(check):
+    """A withdrawal by hand, over a phase tree the owner edited after the
+    integration: a path whose phase-tree bytes are no longer those the
+    integration placed is kept and named, the untouched one goes back to
+    HEAD, and the withdrawal writes its own journal row."""
+    world = _world("itq5", {"P1.1": ["a.txt", "b.txt"]},
+                   {"a.txt": "a\n", "b.txt": "b\n"})
+    try:
+        _write(world["trees"]["P1.1"], "a.txt", "a1\n")
+        _write(world["trees"]["P1.1"], "b.txt", "b1\n")
+        first = _integrate(world, "P1.1")[0]
+        _write(world["proj"], "a.txt", "a1 resolved by hand\n")
+        _plan_status(world, "P1.1", "blocked")
+        code, answer = _withdraw(world, "P1.1")
+        rows = [r for r in _journal_rows(world["proj"])
+                if r.get("action") == M.WITHDRAW_ACTION]
+        changes = [(c.get("id"), c.get("field")) for r in rows
+                   for c in (r.get("details") or {}).get("changes") or []]
+        check("iq11 a path the owner changed in the phase tree after the "
+              "integration placed it is kept and named, its bytes untouched, "
+              "while the untouched path goes back to HEAD: %r" % (
+                  (first, code, answer.get("withdrawn"), answer.get("kept")),),
+              first == 0 and code == 0 and answer.get("withdrawn") == ["b.txt"]
+              and list(answer.get("kept") or {}) == ["a.txt"]
+              and "not the bytes the integration placed" in answer["kept"]["a.txt"]
+              and _read(world["proj"], "a.txt") == "a1 resolved by hand\n"
+              and _read(world["proj"], "b.txt") == "b\n")
+        check("iq12 ...and the withdrawal journals what it withdrew and kept in "
+              "a row of its own: %r" % ((answer.get("journal"), changes),),
+              (answer.get("journal") or {}).get("journaled") is True
+              and len(rows) == 1
+              and changes == [("b.txt", M.WITHDRAWN), ("a.txt", "kept")])
+    finally:
+        _harness.remove_tree(world["root"])
+
+
 def _withdraw_verbs_cases(check):
     """Cancel, hold and amend take a member out of the wave as block does, and
     each takes the member's integrated work back out of the phase tree."""
@@ -849,6 +885,7 @@ def _cases(check):
     _harness.stage(check, "itq2", _withdraw_kept_cases)
     _harness.stage(check, "itq3", _dirty_owner_cases)
     _harness.stage(check, "itq4", _withdraw_verbs_cases)
+    _harness.stage(check, "itq5", _withdraw_hand_cases)
     _harness.stage(check, "itp", _topology_cases)
     _harness.stage(check, "itk", _record_set_cases)
     _harness.stage(check, "itc", _conflict_cases)

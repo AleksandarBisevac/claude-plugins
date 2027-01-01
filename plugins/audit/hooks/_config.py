@@ -6818,6 +6818,28 @@ SESSION_STATE_PREFIXES = (
     JOURNAL_PREIMAGE_PREFIX, RUNNING_STAMP_PREFIX, SESSION_ENDED_PREFIX)
 
 
+
+# --- the drive's kept answer ------------------------------------------------------
+# Where `drive-phase.py` keeps a phase's answer between two `next` runs:
+# `<stateDir>/<KEPT_ANSWER_DIR>/<phase><KEPT_ANSWER_SUFFIX>`. The drive's own
+# process writes it and no edit tool ever does, so guard-edits refuses a tool
+# write of one as it refuses a forged plan-first bypass. drive-phase builds the
+# path from these names, so the file it writes and the file the guard holds
+# are one spelling.
+KEPT_ANSWER_DIR = ("sessions", "drive")
+KEPT_ANSWER_SUFFIX = ".phase.answer.json"
+
+
+def is_kept_answer(rel, state_rel):
+    """Whether `rel`, a path relative to a tree's root, is a phase's kept answer
+    in that tree's state directory `state_rel`. Compared case-folded: on a
+    case-insensitive volume a recased spelling opens the same file."""
+    head = ("/".join((str(state_rel).strip("/"),) + KEPT_ANSWER_DIR) + "/").lower()
+    low = str(rel or "").lower()
+    tail = low[len(head):] if low.startswith(head) else ""
+    return "/" not in tail and tail.endswith(KEPT_ANSWER_SUFFIX) \
+        and len(tail) > len(KEPT_ANSWER_SUFFIX)
+
 def _session_keys(session_id):
     """The spellings a session's id takes in a state file's name: each writer
     reduces it to a file-name-safe class of its own (`writer_key`'s and the

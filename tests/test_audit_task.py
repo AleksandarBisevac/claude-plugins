@@ -29637,6 +29637,35 @@ def _write_check_cases(check):
         _harness.remove_tree(tmp)
 
 
+
+def _integrated_here_cases(check):
+    """Which tasks a leaving verb asks `integrate-task.py --withdraw` about:
+    a git lookup that fails inside a checkout names every task, so the
+    withdrawal answers for itself, never an empty list that reads as
+    nothing integrated; a directory no git tracks names none."""
+    scratch = _harness.fixture_root("at-integrated-here-")
+    try:
+        broken = os.path.join(scratch, "broken")
+        os.makedirs(broken)
+        with open(os.path.join(broken, ".git"), "w", encoding="utf-8") as fh:
+            fh.write("gitdir: %s\n" % (os.path.join(scratch, "no-such-dir"),))
+        plain = os.path.join(scratch, "plain")
+        os.makedirs(plain)
+        repo = os.path.join(scratch, "repo")
+        os.makedirs(repo)
+        _harness.git(repo, "init", "-q")
+        got = (M._integrated_here(broken, ["P1.1", "P1.2"]),
+               M._integrated_here(plain, ["P1.1"]),
+               M._integrated_here(repo, ["P1.1"]))
+        check("ih1 a git lookup that fails inside a checkout (a .git naming a "
+              "git directory that is gone) names every task for the withdrawal "
+              "to answer: %r" % (got,), got[0] == ["P1.1", "P1.2"])
+        check("ih2 THE TWIN: a directory no .git sits above names no task, and "
+              "a repository holding no integration state names none: %r"
+              % (got,), got[1] == [] and got[2] == [])
+    finally:
+        _harness.remove_tree(scratch)
+
 STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("at2-block", "_reshape_cases"),
           ("at3-block", "_flag_cases"), ("at4-block", "_start_cases"),
           ("smv-block", "_start_moved_cases"),
@@ -29696,7 +29725,8 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("ttb-block", "_task_tree_write_cases"),
           ("tno-block", "_tool_note_origin_cases"),
           ("sas-block", "_standing_stub_cases"),
-          ("wc-block", "_write_check_cases"))
+          ("wc-block", "_write_check_cases"),
+          ("ih-block", "_integrated_here_cases"))
 
 
 if __name__ == "__main__":
