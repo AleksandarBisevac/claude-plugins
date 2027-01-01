@@ -10,9 +10,18 @@ scoring a half-described case.
 
 The candidate is never measured in the tree it ran in: `fresh_tree` clones the
 case's repository at the base into a scratch directory and applies the
-candidate's patch there, so a run cannot pass on a working-tree state no commit
-holds. A patch that does not apply is a result of its own (`apply-failed`), never
-an empty diff.
+candidate's patch there, so a run is judged on the change it left against the
+base and on nothing else its working directory held. A patch that does not apply
+is a result of its own (`apply-failed`), never an empty diff; a patch that
+changes nothing (empty, or only bookkeeping) is the base itself, scored like any
+other candidate.
+
+BOOKKEEPING IS NEVER THE WORK. A driven run commits its own plan and journal and
+may write under `.claude/`; a bare session does neither. Every patch this module
+hands out or applies - the candidate's, the reference's, a mutant's - first loses
+each file section whose path matches `criteria.json`'s `bookkeeping_globs`
+(`drop_bookkeeping`), for both arms alike, so no scorer module ever sees those
+files and no criterion can count them for or against either arm.
 
 Every criterion returns `metric(...)`: an id from `criteria.json`, a value, the
 kind of value, and the basis it was computed from. A criterion that cannot be
@@ -112,11 +121,18 @@ def _git(args, cwd, timeout=600):
     return run(["git"] + list(args), cwd, timeout=timeout)
 
 
-def fresh_tree(case, patch_path=None, scratch=None):
+def fresh_tree(case, patch_path=None, scratch=None, globs=None):
     """`(tree, problem)`: a clone of the case's repository at its base, with
     `patch_path` applied and committed when given. `problem` is None on success,
     or the reason the tree could not be built ("apply-failed: ..."). The caller
-    removes `tree` with `remove_tree`."""
+    removes `tree` with `remove_tree`.
+
+    The patch is applied without its bookkeeping sections (`globs`, default
+    `criteria.json`'s `bookkeeping_globs`), written to a file beside the tree
+    when any was dropped. A patch left with no section - empty, or bookkeeping
+    only - applies nothing: the tree is the base, with the same empty
+    `candidate` commit on top that every other candidate's tree has, so a
+    module reading `HEAD` against the base sees one shape for every candidate."""
     root = scratch or tempfile.mkdtemp(prefix="quality-")
     tree = os.path.join(root, "tree")
     repo = case_path(case, case["repo"])
@@ -128,9 +144,17 @@ def fresh_tree(case, patch_path=None, scratch=None):
     if code != 0:
         return tree, "checkout-failed: %s" % (out.strip()[-300:],)
     if patch_path:
-        code, out = _git(["apply", "--binary", "--index", patch_path], tree)
-        if code != 0:
-            return tree, "apply-failed: %s" % (out.strip()[-300:],)
+        with open(patch_path, "rb") as fh:
+            raw = fh.read()
+        kept, dropped = drop_bookkeeping(raw, globs)
+        if dropped:
+            patch_path = os.path.join(root, "patch-without-bookkeeping")
+            with open(patch_path, "wb") as fh:
+                fh.write(kept)
+        if kept.strip():
+            code, out = _git(["apply", "--binary", "--index", patch_path], tree)
+            if code != 0:
+                return tree, "apply-failed: %s" % (out.strip()[-300:],)
         code, out = _git(["-c", "user.name=quality", "-c",
                           "user.email=quality@invalid", "commit", "--quiet",
                           "--no-verify", "--allow-empty", "-m", "candidate"], tree)
@@ -154,6 +178,72 @@ def remove_tree(tree):
     shutil.rmtree(root, onerror=_writable)
 
 
+def _diff_path(line):
+    """The new path a `diff --git a/<old> b/<new>` line names."""
+    parts = line.split(" b/", 1)
+    return parts[1] if len(parts) == 2 else line.split()[-1]
+
+
+def glob_match(path, pattern):
+    """Whether repo-relative `path` matches `pattern`, where `**` crosses
+    directories and `*` and `?` stay inside one - so `changelog.d/*.md` holds no
+    file of a subdirectory, while `docs/audit/**` holds every file under it."""
+    out, i = [], 0
+    while i < len(pattern):
+        if pattern.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif pattern[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif pattern[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(pattern[i]))
+            i += 1
+    return re.match("".join(out) + r"\Z", path.replace("\\", "/")) is not None
+
+
+def matches_any(path, globs):
+    return any(glob_match(path, g) for g in globs)
+
+
+def bookkeeping_globs(criteria=None):
+    """The globs naming files a run keeps for itself rather than as its work."""
+    return list((criteria or load_criteria())["bookkeeping_globs"])
+
+
+def drop_bookkeeping(patch, globs=None):
+    """`(kept, dropped)`: `patch` (text or bytes, returned as the same type)
+    without every `diff --git` section whose new path matches one of `globs`
+    (default `bookkeeping_globs()`), and the sorted paths it dropped.
+
+    Nothing dropped returns `patch` unchanged, byte for byte. When every section
+    is dropped, `kept` is empty, the text before the first section included: a
+    patch of bookkeeping only changes nothing. The split is done on bytes, so a
+    text line that is not UTF-8 reaches `git apply` as it was written."""
+    globs = bookkeeping_globs() if globs is None else list(globs)
+    is_text = not isinstance(patch, bytes)
+    data = patch.encode("utf-8") if is_text else patch
+    preamble, sections = [], []
+    for line in data.splitlines(True):
+        if line.startswith(b"diff --git "):
+            path = _diff_path(line.rstrip(b"\r\n").decode("utf-8", "replace"))
+            sections.append([path, [line]])
+        elif sections:
+            sections[-1][1].append(line)
+        else:
+            preamble.append(line)
+    dropped = sorted(set(p for p, _lines in sections if matches_any(p, globs)))
+    if not dropped:
+        return patch, []
+    kept_sections = [b"".join(lines) for p, lines in sections
+                     if not matches_any(p, globs)]
+    kept = b"".join(preamble + kept_sections) if kept_sections else b""
+    return (kept.decode("utf-8") if is_text else kept), dropped
+
+
 _HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 
@@ -173,8 +263,7 @@ def parse_patch(text):
     old_line = new_line = 0
     for line in text.splitlines():
         if line.startswith("diff --git "):
-            parts = line.split(" b/", 1)
-            path = parts[1] if len(parts) == 2 else line.split()[-1]
+            path = _diff_path(line)
             current = files.setdefault(path, {"added": [], "removed": [],
                                               "binary": False, "status": "M",
                                               "hunks": 0})
@@ -213,27 +302,36 @@ def read_text(path):
         return fh.read()
 
 
-def candidate_patch(candidate):
-    """The candidate's patch text."""
-    return read_text(case_path(candidate, candidate["patch"]))
+def candidate_patch(candidate, globs=None):
+    """The candidate's patch text without its bookkeeping sections - the text
+    `fresh_tree` applies, so what a module parses is what the tree holds."""
+    text = read_text(case_path(candidate, candidate["patch"]))
+    return drop_bookkeeping(text, globs)[0]
 
 
-def reference_patch(case):
-    """The reference solution as a patch text: `reference.patch` when the case
-    carries one, else `git diff --binary base..commit` in the case's repository."""
+def candidate_bookkeeping(candidate, globs=None):
+    """The sorted paths `candidate_patch` leaves out of the candidate's patch."""
+    text = read_text(case_path(candidate, candidate["patch"]))
+    return drop_bookkeeping(text, globs)[1]
+
+
+def reference_patch(case, globs=None):
+    """The reference solution as a patch text, without its bookkeeping sections:
+    `reference.patch` when the case carries one, else `git diff --binary
+    base..commit` in the case's repository."""
     ref = case["reference"]
     if ref.get("patch"):
-        return read_text(case_path(case, ref["patch"]))
+        return drop_bookkeeping(read_text(case_path(case, ref["patch"])), globs)[0]
     repo = case_path(case, case["repo"])
     code, out = _git(["diff", "--binary", case["base"], ref["commit"]], repo)
     if code != 0:
         raise CaseError("reference diff failed: %s" % (out.strip()[-300:],))
-    return out
+    return drop_bookkeeping(out, globs)[0]
 
 
 def is_test_path(path):
-    """A file the case treats as a test: under a `tests/` directory, or named
-    `test_*.py` / `*_test.py`."""
+    """A file the case treats as a test: under a `tests/` directory, or whose
+    name starts `test_`, or ends `_test` before the Python extension."""
     name = os.path.basename(path)
     return ("tests/" in "/" + path or name.startswith("test_")
-            or name.endswith("_test.py"))
+            or name.endswith("_test" + ".py"))
