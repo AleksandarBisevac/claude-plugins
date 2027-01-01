@@ -3581,6 +3581,23 @@ def _git_show(tree, rel):
     return _git_text(tree, ["show", "HEAD:./%s" % (rel,)])
 
 
+def _head_holds(tree, rel):
+    """Whether HEAD holds `rel`, relative to `tree`: True, False, or None when
+    git could not answer - what tells a file new at HEAD, which the cut reads
+    as every name in it changed, from a copy `_git_show` could not read.
+    `rev-parse --verify --quiet` exits 1, silent, for an object HEAD does not
+    hold, and otherwise fails loud (128) - the two are told apart by code."""
+    try:
+        proc = subprocess.run(["git", "-C", tree, "rev-parse", "--verify",
+                               "--quiet", "HEAD:./%s" % (rel,)],
+                              stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL,
+                              timeout=_affected.GIT_TIMEOUT_SECONDS)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return {0: True, 1: False}.get(proc.returncode)
+
+
 def _tree_text(tree, rel):
     """The text of `rel` in `tree`, or None when it reads no file."""
     try:
@@ -3685,6 +3702,11 @@ def staged_cuts(tree, commands, changed, share, owed=None):
         if path not in texts:
             texts[path] = (_git_show(tree, path), _tree_text(tree, path) or "")
         return texts[path]
+
+    def unread(path):
+        # A HEAD text of None is a file new at HEAD only when git says HEAD
+        # holds no such file; a copy it could not read is never taken for one.
+        return texts_of(path)[0] is None and _head_holds(tree, path) is not False
     for name, command in commands or []:
         flags = []
         for suite in sweep_suites(command) or []:
@@ -3697,6 +3719,12 @@ def staged_cuts(tree, commands, changed, share, owed=None):
                 if rows is None:
                     continue
                 able, why = blocks_supported(tree, command, asked)
+                gone = [m for m in modules if unread(m)]
+                if able and gone:
+                    able, why = False, (
+                        "HEAD's copy of %s could not be read and git did not "
+                        "say HEAD holds no such file, so it cannot be read as "
+                        "a new file" % (gone[0],))
                 if not able:
                     picked[suite] = {"blocks": None}
                     lines.append("blocks: %s runs whole - %s" % (suite, why))

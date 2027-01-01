@@ -5358,11 +5358,18 @@ binding), `names X` (a block naming a top-level name the change touched, as a na
 attribute; a change to `main` also selects every block naming the module's file), or `reaches X via
 caller Y` (`reverse_reach`: a changed name no block names is walked back through its callers -
 within the module and across the modules the suite or an owner imports - to the first caller a
-block names). The walk stops the cut rather than widening it: reaching an entry point
+block names; a module that imports another reaches its name as `alias.name`, a string, or the bare
+name its `from x import name` binds, never through a bare name of its own that is the same word).
+**A module new at HEAD has no caller at HEAD, so it is read by its names alone**: its statements
+binding no name (the path preamble's bare calls, a main guard) and the names only an import binds
+reach a block only through a module importing it - whose import is that module's own changed name -
+or through a block naming its file (`new_file_token`, printed as `names <the new file X>`), so its
+blocks are those reaching its names plus those reaching its importers' changed names, and its
+bootstrap lines never run a suite whole. The walk stops the cut rather than widening it: reaching an entry point
 (`entry_names` - `main` and the names the module's top level runs) or a name the suite's own
 driver reads (`driver_names`) runs the suite whole, said, because every block runs past it. So
 does a changed name nothing relates to a block, an empty selection, a changed statement binding no
-name, and a cut past `executor.taskGateBlockShare` of the suite's blocks. A changed module neither
+name in a module HEAD holds, and a cut past `executor.taskGateBlockShare` of the suite's blocks. A changed module neither
 the suite nor an owner imports is said apart and selects nothing. `changed_names` compares the two
 copies' top-level statements by `ast.dump` without line numbers, so moved code names nothing. Nothing
 a cut leaves out is lost: the gate records a cut suite as owed to the phase gate
@@ -6620,7 +6627,9 @@ suite the change holds - one of the task's changed files, or the own suite of a 
 (`_impact.suite_stems`) - has `--blocks PATH=LABEL,...` appended with the labels
 `_gate_blocks.select_blocks` names from the suite's and the module's text at HEAD and in the tree
 (`staged_cuts`); one line per suite says how many blocks run and why, or that it runs whole and
-why. Through the sweep, not as `--selftest --stage` calls, so the blocks keep the sweep's scratch
+why. A module whose HEAD copy cannot be read is read as new at HEAD only when git says HEAD holds
+no such file (`_head_holds`); otherwise every staged suite runs whole, said, since a copy git could
+not read is no new file. Through the sweep, not as `--selftest --stage` calls, so the blocks keep the sweep's scratch
 directories, its block pool and its summary. The cut happens after the declared part is read, so
 the gate digest a commit binds to is the declared gate's, and before the reuse identity, which
 carries it (`reuse_identity(blocks=...)`, `_evidence_io.reuse_parts`): a verdict over some blocks

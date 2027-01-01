@@ -352,8 +352,9 @@ verb writes and refuses, and what the run commands leave behind, is
         When that suite is staged (a `STAGES` table), the task's gate runs only the blocks
         holding the cases the task added or edited, the blocks naming what it changed, and the
         blocks naming the first caller of a changed name no block names (`_gate_blocks`),
-        through the sweep's `--blocks`, each with its relation printed; a change it cannot
-        relate runs the suite whole, said. The cut suite is owed to the phase gate, which
+        through the sweep's `--blocks`, each with its relation printed; a module the task
+        adds is related by its names and its importers' changes, never run whole for its
+        bootstrap lines; a change it cannot relate runs the suite whole, said. The cut suite is owed to the phase gate, which
         runs every suite whole, so a block the task gate left out runs at sign-off. A block
         red there is traced in the background to the task that turned it red, and one fix
         task is filed per culprit, owing exactly its blocks; a red no single task turned is
