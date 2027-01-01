@@ -790,14 +790,14 @@ def _is_passage(value, path):
             and posixpath.basename(path) not in value)
 
 
-def _occurrences(file_text, value, starts=None):
+def _occurrences(file_text, value, starts):
     """`[(first, last)]` - the 1-based lines each verbatim occurrence of
-    `value` spans in `file_text`. `starts` is `_line_starts(file_text)`, for a
-    caller asking of one text many times; without it each line is counted."""
+    `value` spans in `file_text`, placed through `starts`
+    (`_line_starts(file_text)`), which a caller asking of one text many times
+    computes once."""
     found, at = [], file_text.find(value)
     while at >= 0:
-        first = (bisect.bisect_right(starts, at) if starts is not None
-                 else file_text.count("\n", 0, at) + 1)
+        first = bisect.bisect_right(starts, at)
         found.append((first, first + value.count("\n")))
         at = file_text.find(value, at + 1)
     return found
