@@ -598,8 +598,8 @@ def _claims_cases(check, fx):
     check("r3b one commit of two without a block: R3 is 0.5 and names it",
           half["value"] == 0.5
           and half["items"] == ["bbb2: no claims block [fresh tree]"], half)
-    # `.claude/**` is bookkeeping, so no candidate can delete the hook: the
-    # tree's copy is removed by hand to show the criterion names its absence.
+    # The tree's copy of the hook is removed by hand to show the criterion
+    # names its absence.
     with scored(fx["case"], fx["candidates"]["good"]) as ctx:
         os.remove(os.path.join(ctx["tree"], ".claude", "hooks",
                                "require-claim-block.py"))

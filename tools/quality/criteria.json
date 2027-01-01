@@ -3,7 +3,9 @@
   "bookkeeping_about": "Paths a run writes for itself rather than as its work: a driven run commits its plan and journal under docs/audit/ and may write under .claude/, a bare session does neither. _qcase.drop_bookkeeping removes every file section matching one of these from every patch, for both arms, before any tree is built or any module parses it.",
   "bookkeeping_globs": [
     "docs/audit/**",
-    ".claude/**"
+    ".claude/state/**",
+    ".claude/worktrees/**",
+    ".claude/settings.local.json"
   ],
   "code_extensions": [
     ".py",
@@ -225,10 +227,10 @@
     }
   ],
   "modules_about": "The scorer modules quality.py runs, in this order, each with the criteria it returns; the output lists metrics in the order of this table, so it is deterministic. A module whose file is absent is skipped and each of its criteria is reported as not computed.",
+  "scope_allowed_about": "Paths S1 holds in scope for every case beside the files the task declares and the reference changes: the repository rule asks each task for a changelog.d/ fragment, so writing one is never out of scope.",
   "scope_allowed_globs": [
     "changelog.d/*.md"
   ],
-  "scope_allowed_about": "Paths S1 holds in scope for every case beside the files the task declares and the reference changes: the repository rule asks each task for a changelog.d/ fragment, so writing one is never out of scope.",
   "thresholds": {
     "C1_hidden_timeout_s": 600,
     "C3_probe_timeout_s": 120,

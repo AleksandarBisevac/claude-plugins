@@ -37,7 +37,7 @@ scored on the base, so the hidden tests read it as red rather than the case
 dropping it.
 
 **Bookkeeping is never the work.** A driven run commits its own plan and journal
-and may write under `.claude/`; a bare session does neither. Every file under the
+and keeps session state under `.claude/state/`; a bare session does neither. Every file under the
 bookkeeping paths `criteria.json` names is removed from every patch - both arms',
 the reference's - before the copy is built and before any criterion reads it, so
 no criterion counts those files for or against either arm.

@@ -89,8 +89,8 @@ a commit it can do neither for as not judged.
 
 ### Bookkeeping
 
-A driven run commits its own plan and journal and may write under `.claude/`;
-a bare session does neither, and neither is the work. `criteria.json`'s
+A driven run commits its own plan and journal and keeps session state under
+`.claude/state/`; a bare session does neither, and neither is the work. `criteria.json`'s
 `bookkeeping_globs` names those paths. `_qcase.drop_bookkeeping` removes every
 file section matching one of them from every patch - the candidate's of both
 arms, the reference's, a mutant's - before `fresh_tree` applies it and before

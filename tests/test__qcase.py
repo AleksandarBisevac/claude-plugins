@@ -249,10 +249,10 @@ def _bookkeeping_cases(check, root):
           "glob is anchored at the repository root",
           [M.glob_match(p, g) for p, g in (
               ("docs/audit/journal/2026/x.jsonl", "docs/audit/**"),
-              (".claude/state/s.json", ".claude/**"),
+              (".claude/state/s.json", ".claude/state/**"),
               ("changelog.d/T-1.fixed.md", "changelog.d/*.md"),
               ("changelog.d/sub/T-1.fixed.md", "changelog.d/*.md"),
-              ("src/.claude/x.py", ".claude/**"),
+              ("src/.claude/state/x.py", ".claude/state/**"),
               ("docs/auditx/y.md", "docs/audit/**"))]
           == [True, True, True, False, False, False])
     repo, base, patch = _bookkeeping_repo(root)
@@ -263,6 +263,12 @@ def _bookkeeping_cases(check, root):
                       "docs/audit/phases/P1.json"]
           and sorted(M.parse_patch(kept.decode("latin-1"))) == ["src/a.py"]
           and b"\xe9" in kept and isinstance(kept, bytes), (dropped, kept[:300]))
+    check("q26b the repository's own tooling under .claude/ is work, not "
+          "bookkeeping: a hook or a setting a task changes is scored",
+          [any(M.glob_match(p, g) for g in globs) for p in (
+              ".claude/hooks/guard.py", ".claude/settings.json",
+              ".claude/state/x.json", ".claude/settings.local.json")]
+          == [False, False, True, True], globs)
     text = patch.decode("utf-8", "replace")
     same, none = M.drop_bookkeeping(text, ["nothing/**"])
     only, all_dropped = M.drop_bookkeeping(
