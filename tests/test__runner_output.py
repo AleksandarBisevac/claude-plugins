@@ -424,10 +424,13 @@ _LINE_END_EXTRA = (
     "FAILED (failures=1)\n",
     "[Passed] a (5s)\n[Failed] b (1m 2s) (Assertion is false: \"x\" is "
     "visible)\n\n1/2 Flow Failed\n",
+    "PASS pl1 first case\nFAIL pl-block DID NOT REPORT - its process ended "
+    "without writing its cases\nSELFTEST FAILED: 1/2 cases passed\n",
 )
 # The readers the line-end case must find, written out: a derivation that read
 # nothing would otherwise compare nothing and pass.
-_LINE_END_FLOOR = ("failing_cases", "house_case_lines", "jest_failures",
+_LINE_END_FLOOR = ("failing_cases", "house_case_lines", "house_unmeasured",
+                   "jest_failures",
                    "playwright_line_cases",
                    "playwright_line_tally", "read_run_tally", "read_tally",
                    "run_failing_cases", "summary_count", "summary_reader",

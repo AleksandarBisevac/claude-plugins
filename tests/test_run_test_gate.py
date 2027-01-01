@@ -14146,6 +14146,118 @@ def _staged_cut_runner_cases(check):
           and red is None and other is None and graded == old)
 
 
+# --- a red that names no failing check ------------------------------------------
+_UNM_SWEEP = "python3 tools/sweep-selftests.py tests/test_a.py tests/test_b.py"
+
+
+def _unm_sweep(rows, blocks=(), ok=1):
+    """A sweep's output: each `(path, why, block)` of `blocks` reprinted under
+    its header, a FAIL line per `(path, why)` of `rows`, and the summary."""
+    out = ["  ok   tests/test_b.py  [1.0s]"]
+    for path, why, block in blocks:
+        out += ["", "--- %s: %s ---" % (path, why), block]
+    out.append("")
+    out += ["FAIL  %s: %s" % (path, why) for path, why in rows]
+    out.append("%d/%d files ok, %d cases" % (ok, ok + len(rows), 40))
+    return "\n".join(out) + "\n"
+
+
+def _unmeasured_red_cases(check):
+    """A sweep or house-suite red that names no failing check is
+    could-not-run - a fact about the run, which the drive measures again -
+    and every red that names one stays failed, as does any other command's
+    non-zero exit."""
+    S = _harness._load_sweep()
+    claude = (S.CLAUDE_ROW, "changed while the sweep ran: ADDED state/x - "
+              "unattributed: 2 suites were running at that moment")
+    dnr = ("x-block DID NOT REPORT - its process ended without writing its "
+           "cases, so the cases in THIS block did not run; every other block "
+           "did")
+    tail = "SELFTEST FAILED: 3/4 cases " + "passed"
+    shapes = {
+        "claude": _unm_sweep([claude]),
+        "timeout": _unm_sweep([("tests/test_a.py", S.TIMEOUT_WHY % (300,))]),
+        "deadline": _unm_sweep([("tests/test_a.py", S.DEADLINE_WHY % (900,))]),
+        "unstarted": _unm_sweep([("tests/test_a.py",
+                                 S.UNSTARTED_WHY % ("[Errno 2] no such file",))]),
+        "dnr": _unm_sweep([("tests/test_a.py", "exited 1")], [(
+            "tests/test_a.py", "exited 1", "FAIL %s\n%s" % (dnr, tail))]),
+        "nosummary": "Traceback (most recent call last):\nKeyError: 'x'\n",
+    }
+    read = dict((k, M.unmeasured_red(1, v, _UNM_SWEEP)) for k, v in shapes.items())
+    check("unm1 a sweep red whose every row names no check is read as "
+          "could-not-run with a basis naming the rows: the unattributed "
+          "checkout `.claude/` row, a kill at the timeout, a refusal at the "
+          "deadline, a job that could not start, a suite failing only a block "
+          "that did not report, and a sweep that died before its summary - "
+          "each spelled from the sweep's own constants: %r" % (read,),
+          all(read.values())
+          and S.CLAUDE_ROW in read["claude"]
+          and "did not finish within 300s" in read["timeout"]
+          and "no summary line" in read["nosummary"])
+    twins = {
+        "case": _unm_sweep([("tests/test_a.py", "exited 1")], [(
+            "tests/test_a.py", "exited 1", "FAIL ab1 the case broke\n" + tail)]),
+        "dnr-and-case": _unm_sweep([("tests/test_a.py", "exited 1")], [(
+            "tests/test_a.py", "exited 1",
+            "FAIL %s\nFAIL ab1 the case broke\n%s" % (dnr, tail))]),
+        "crash": _unm_sweep([("tests/test_a.py", "exited 1")], [(
+            "tests/test_a.py", "exited 1", "Traceback\nImportError: x\n")]),
+        "hung-leak": _unm_sweep([("tests/test_a.py", S.TIMEOUT_WHY % (300,)
+                                 + "; and wrote into checkout .claude: "
+                                 "ADDED state/mine")]),
+        "claude-and-case": _unm_sweep([claude, ("tests/test_a.py", "exited 1")],
+                                     [("tests/test_a.py", "exited 1",
+                                       "FAIL ab1 the case broke\n" + tail)],
+                                     ok=0),
+    }
+    kept = dict((k, M.unmeasured_red(1, v, _UNM_SWEEP)) for k, v in twins.items())
+    plain = [M.unmeasured_red(1, "", "ruff check ."),
+             M.unmeasured_red(1, "error: x\n", "npm test"),
+             M.unmeasured_red(0, shapes["claude"], _UNM_SWEEP)]
+    check("unm2 THE TWINS: a sweep red that names a check stays a red of the "
+          "work - a failing case, a case beside a block that did not report, "
+          "a suite that crashed (the row names it), a hung suite that also "
+          "leaked, the `.claude/` row beside a failing suite - and so does "
+          "any other command's non-zero exit, structured output or not, and "
+          "a green sweep is nothing: %r" % ((kept, plain),),
+          not any(kept.values()) and plain == [None, None, None])
+    house = [M.unmeasured_red(1, "FAIL %s\n%s\n" % (dnr, tail),
+                              "python3 tests/test_a.py --selftest"),
+             M.unmeasured_red(1, "FAIL %s\nFAIL ab1 broke\n%s\n" % (dnr, tail),
+                              "python3 tests/test_a.py --selftest")]
+    check("unm3 a house suite's own run failing only blocks that did not report "
+          "is could-not-run, and the same run failing a case beside them is "
+          "not: %r" % (house,),
+          house[0] is not None and "did not report" in house[0]
+          and house[1] is None)
+    seen = []
+    _harness.replay_results(
+        lambda label, ok, detail=None: seen.append((label, ok)),
+        [{"label": "x-block", "out": "", "err": "", "report": None,
+          "why": S.TIMEOUT_WHY % (7,)}])
+    check("unm4 the harness's replay of a block that wrote no cases is a label "
+          "the reader takes for a block that did not report, not a case: %r"
+          % (seen,),
+          len(seen) == 1 and seen[0][1] is False
+          and _ro.unreported_label(seen[0][0])
+          and not _ro.unreported_label("ab1 the case broke"))
+    step = M.observed_step("selftests", _UNM_SWEEP, 1, shapes["claude"], {}, 10)
+    twin = M.observed_step("selftests", _UNM_SWEEP, 1, twins["case"], {}, 10)
+    statuses = [M.run_status([st], M.failed_steps([st]), None, None, [], False)
+                for st in (step, twin)]
+    check("unm5 the recorded step and the run read it the same way: the "
+          "`.claude/`-only red is a could-not-run step whose basis says why "
+          "and which names no failing suite, so the run is could-not-run; its "
+          "twin with a failing case is a failed step in a failed run: %r"
+          % ((step.get("outcome"), step.get("outcomeBasis"),
+              step.get("failingSuites"), twin.get("outcome"), statuses),),
+          step.get("outcome") == M.CANNOT_RUN
+          and "names no failing check" in (step.get("outcomeBasis") or "")
+          and "failingSuites" not in step
+          and not twin.get("outcome") and statuses == [M.CANNOT_RUN, "failed"])
+
+
 def _staged_cut_fix_cases(check):
     """A fix task opened from a failing run: its gate's cut keeps the blocks
     that run failed in, whatever its change names."""
@@ -17672,9 +17784,10 @@ def _no_check_cases(check):
         _s, green, _t = _read(_sweep([stopped, refs_red], 1),
                               _sweep([], 3), base_code=0)
         # The base red on suites the task's run passes, and the task's run
-        # naming no failing case at all: its case list cannot say a suite
-        # holds none, so the rule does not reach it.
-        _s, alone, alone_text = _read(_sweep([stopped], 2), base_red_two)
+        # naming no failing check at all - its one red a suite killed at its
+        # timeout: that run measured nothing, so it is no red to grade.
+        alone_step, alone, alone_text = _read(_sweep([stopped], 2),
+                                              base_red_two)
     finally:
         _harness.remove_tree(repo)
     told = (timed_text.split(M.BASE_RED_INTRODUCED, 1) + [""])[1]
@@ -17708,14 +17821,14 @@ def _no_check_cases(check):
     # The second direction: the rule must not reach a stage whose base step
     # was green, nor turn the only red there is into "red at base".
     check("nk3 a suite red with no failing check is still the task's where the "
-          "base step was green, and where the run names no failing case at all, "
-          "since that list cannot say a suite holds none - never base-only: "
-          "%r / %r" % (green, alone),
+          "base step was green - never base-only - and a run whose only red is "
+          "that suite, naming no failing check at all, is no red: it reads "
+          "could-not-run with nothing graded against its base: %r / %r"
+          % (green, (alone_step.get("outcome"), alone)),
           green.get("verdict") == "introduced"
           and green.get("introduced") == [quiet, refs]
           and not green.get("noCheck")
-          and alone.get("verdict") == "introduced"
-          and alone.get("introduced") == [quiet] and not alone.get("noCheck")
+          and alone_step.get("outcome") == M.CANNOT_RUN and alone is None
           and M.BASE_RED_ONLY not in alone_text)
 
 
@@ -21826,7 +21939,8 @@ STAGES = (("grl-block", "_gate_resource_cases"),
           ("jx-block", "_junit_report_gate_cases"),
           ("hse-block", "_writer_session_hook_cases"),
           ("dre-block", "_demo_recorder_env_cases"),
-          ("stc-block", "_staged_cut_cases"))
+          ("stc-block", "_staged_cut_cases"),
+          ("unm-block", "_unmeasured_red_cases"))
 
 
 if __name__ == "__main__":
