@@ -302,7 +302,8 @@ declared test directory after the lock is not among the locked paths and is not
 compared. THE LAST MESSAGE IS ALSO READ FOR CLAUSE COVERAGE, before the task gate is
 launched and again before the stamp (`writer_answer`, `_clause_coverage.check`):
 its closing JSON object must answer every clause `task_clauses` numbers, and a
-`delivered` answer must cite a path the diff touches. A gap - an unanswered or malformed clause, a path outside the diff, or no
+`delivered` answer must cite a path the diff touches. A gap - an unanswered or malformed clause, a clause the writer
+answered `delivered: false`, a path outside the diff, or no
 JSON object at all - files nothing and asks `clauses-uncovered-writer`, whose `resume`
 sends the uncovered clauses to the session as a round of `MAX_RESUME_ROUNDS`; past
 them, or with the writer setting no longer reading (`executor.writerBudgetUsd`
@@ -315,6 +316,9 @@ message comes back or the rounds are spent (`_decide`'s `clause-gap` point) -
 or when the session did not end on a message of its own (`writer_ended_short`:
 its cost cap, a turn limit, an error, a kill, a stream that cannot be read), or
 inside a wave walk, where the decision is held for the walk as any member's is.
+A declined clause gets one such round, told to deliver the clause or name its
+file under the `scope` key; declined again after it, the decision is marked for
+a human with the writer's reasons, which `executor.autonomy` never answers.
 What the writer wrote stays a claim: only whether each clause was answered and
 whether the cited file changed is checked. A `scope` entry beside the clause
 entries is the writer asking for files its task does not declare, read before
@@ -844,7 +848,7 @@ STEPS = {
                  "wrote it and no attempt is spent; block keeps the task.",)},
     "decide-clauses-uncovered-writer": {
         "line": "decide clauses-uncovered-writer %(task)s: the writer's last "
-                "message leaves acceptance clauses unanswered (%(why)s); "
+                "message leaves acceptance clauses uncovered (%(why)s); "
                 "nothing was filed",
         "rule": ("recommended: resume - the uncovered clauses go to the session "
                  "that wrote it and no attempt is spent; block keeps the task.",)},
@@ -865,7 +869,7 @@ STEPS = {
                  "it would ask the commit over the same record.",)},
     "decide-clauses-uncovered": {
         "line": "decide clauses-uncovered %(task)s: the writer's last message "
-                "leaves acceptance clauses unanswered (%(why)s); nothing was "
+                "leaves acceptance clauses uncovered (%(why)s); nothing was "
                 "filed",
         "rule": ("retry starts a fresh session and spends an attempt; block keeps "
                  "the task.",)},
@@ -9938,12 +9942,21 @@ def clauses_uncovered(ctx, task, result, clauses, left=(), short=None):
     stream holds no result text at all - a session stopped at its cost cap or
     its turn limit, killed, or with a stream that cannot be read - and
     resuming a capped session reloads that session's context and spends budget
-    nobody asked for. Such a gap is asked, and a did-line names why."""
+    nobody asked for. Such a gap is asked, and a did-line names why.
+
+    A clause the writer answered `delivered: false` is a gap like any other,
+    and its round is a `DECLINED_KIND` one: the resume hands the clause back
+    with the instruction to deliver it or ask for its file
+    (`_clause_coverage.DECLINED_RESUME_LINE`). A declined gap coming back
+    after such a round was dispatched on this start is marked for a human
+    (`_autonomy.HUMAN_KEY`) with the writer's own reasons, so
+    `executor.autonomy` never answers it."""
     why = clause_gap_why(result, left)
     session = recorded_session(task)
     held = writer_state(ctx, task)
     no_json = bool(result["gaps"]) and all(
         g.get("reason") == "no-json" for g in result["gaps"])
+    declined = _cc.declined_gaps(result)
     if no_json and short is not None:
         ctx["did"].append("%s: clauses-uncovered asked, not resumed by the "
                           "drive - the writer session did not end on a message "
@@ -9953,11 +9966,19 @@ def clauses_uncovered(ctx, task, result, clauses, left=(), short=None):
         "roundsLeft": held["resumes"] < MAX_RESUME_ROUNDS,
         "noJson": no_json and short is None,
         "autoSpent": any(d.get("kind") == NO_JSON_KIND
-                         for d in held["dispatches"])})["arm"]
+                         for d in held["dispatches"]),
+        "declined": bool(declined),
+        "declinedSpent": any(d.get("kind") == DECLINED_KIND
+                             for d in held["dispatches"])})["arm"]
     if arm == "ask":
         return decision(ctx, "clauses-uncovered", task, why)
     extra = {"session": session, "prompt": CLAUSES_UNCOVERED_HEAD,
              "failing": _cc.resume_text(result, clauses).splitlines()}
+    if declined:
+        extra[RESUME_KIND_KEY] = DECLINED_KIND
+    if arm == "ask-human":
+        extra[_autonomy.HUMAN_KEY] = _clip(DECLINED_AGAIN % ("; ".join(
+            "clause %d: %s" % (g["n"], g["detail"]) for g in declined),), 400)
     if arm == "auto-resume":
         return answered_by_drive(ctx, dict(
             {"decision": "clauses-uncovered-writer", "task": task["id"],
@@ -10022,6 +10043,13 @@ def _no_json_answer_reason(result):
 # a writer message holding no readable JSON answer. It is read off the start's
 # hand-outs to take that resume once per start, and `cap_note` names it.
 NO_JSON_KIND = "clause coverage, no JSON answer"
+# The kind of round a resume over a clause the writer declined is: read off the
+# start's hand-outs so a clause declined again after one is a human's.
+DECLINED_KIND = "clause coverage, a clause declined"
+# Why a clause declined again after a declined round goes to a human, with the
+# writer's reasons after it.
+DECLINED_AGAIN = ("the writer answered a clause not delivered again after a "
+                  "round sent it back to deliver it: %s")
 # The key a pending decision carries the kind of its resume round under, read by
 # `resume_writer` alone and set by the two decisions that name one of their own
 # (the clause check here, and a writer's scope request). It is not `kind`: a
@@ -10744,8 +10772,8 @@ def scope_request_step(ctx, manifest, phase, task):
     Offered only while the session that asked has a round left under
     `MAX_RESUME_ROUNDS`: past them a widen could only start the task afresh
     over the work in the tree, so the request is noted on the task and the
-    round is settled as it stands - its declined clauses are filed as
-    declined. A request the drive cannot read, or one for files the task
+    round is settled as it stands - its declined clauses are then clause
+    gaps, asked as the plain `clauses-uncovered`. A request the drive cannot read, or one for files the task
     already declares, is said and asks nothing.
 
     Every requested path is read through `repointed_request` first: one that
@@ -12266,9 +12294,9 @@ def writer_answer(ctx, manifest, phase, task, tree=None):
     run over a tree the resumed round is about to replace. A clause gap is
     judged the same way wherever it is read; no clause waits on the gate.
 
-    CLAUSE COVERAGE: a clause the writer left unanswered, or answered with a
-    file the diff does not touch, goes back to the session instead of being
-    filed in silence. A message the stream could not give is a gap of every
+    CLAUSE COVERAGE: a clause the writer left unanswered, answered
+    `delivered: false`, or answered with a file the diff does not touch, goes
+    back to the session instead of being filed in silence. A message the stream could not give is a gap of every
     clause, never covered. A re-opened task's clauses are read against the
     commits it carried that HEAD still holds, as well as this start's diff:
     what such a commit delivered is its own work. A carried commit HEAD does
@@ -12392,7 +12420,7 @@ def file_writer_return(ctx, manifest, phase, task, tree=None, gate=True):
     if stop is not None:
         return stop
     paths, claim, why = answer["paths"], answer["claim"], answer["why"]
-    covered, left = answer["covered"], answer["left"]
+    left = answer["left"]
     if bound is not None:
         # The bound run is what read the implementation, so a digest of it
         # held from the round the proof was asked in - which `writer_prove`
@@ -12411,9 +12439,6 @@ def file_writer_return(ctx, manifest, phase, task, tree=None, gate=True):
         did_or_warn(ctx, refused, "%s: %s%s" % (
             task["id"], said, "" if refused is None
             else " (not noted: %s)" % (refused,)))
-    if covered["declined"]:
-        ctx["did"].append("%s: the writer reports clause %s as not delivered"
-                          % (task["id"], ", ".join(str(n) for n in covered["declined"])))
     line, stop = take_stamp(ctx, task, tree) if tree else take_stamp(ctx, task)
     if stop is not None:
         return stop

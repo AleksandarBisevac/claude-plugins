@@ -49,9 +49,11 @@ def _status(status):
                        "cancelled", "held"))
 
 
-def _gap(no_json=True, session=True, rounds_left=True, auto_spent=False):
+def _gap(no_json=True, session=True, rounds_left=True, auto_spent=False,
+         declined=False, declined_spent=False):
     return _arm("clause-gap", noJson=no_json, session=session,
-                roundsLeft=rounds_left, autoSpent=auto_spent)
+                roundsLeft=rounds_left, autoSpent=auto_spent,
+                declined=declined, declinedSpent=declined_spent)
 
 
 def _rows():
@@ -472,6 +474,27 @@ def _clause_gap_cases(check):
           and got[(True, True, True, True)] == "ask-writer"
           and got[(False, True, True, True)] == "ask-writer"
           and asked == sorted(k for k in got if not (k[1] and k[2])))
+
+    # A declined clause: every combination of the six facts, so a rule that
+    # asks a human on the first decline, never asks one, or asks one past the
+    # budget in place of the plain decision answers some row wrongly.
+    every = dict(((nj, s, r, a, d, ds), _gap(nj, s, r, a, d, ds))
+                 for nj in (True, False) for s in (True, False)
+                 for r in (True, False) for a in (True, False)
+                 for d in (True, False) for ds in (True, False))
+    human = sorted(k for k, v in every.items() if v == "ask-human")
+    check("dc34 a clause the writer declined is asked of the writer the first "
+          "time and of a human once a declined round was dispatched this "
+          "start - only with a session and a round left, and never over the "
+          "one automatic no-JSON resume; with no decline the arms are the "
+          "four-fact table's: %r" % (human,),
+          human == sorted(k for k in every if k[1] and k[2] and k[4] and k[5]
+                          and not (k[0] and not k[3]))
+          and every[(False, True, True, False, True, False)] == "ask-writer"
+          and every[(False, True, True, False, True, True)] == "ask-human"
+          and every[(False, True, False, False, True, True)] == "ask"
+          and all(every[k + (False, ds)] == got[k]
+                  for k in got for ds in (True, False)))
 
 
 def _comment_above(source, opening):
