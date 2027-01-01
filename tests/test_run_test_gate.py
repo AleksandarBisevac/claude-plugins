@@ -40,6 +40,7 @@ import _harness                                    # sets sys.path for scripts/ 
 import _output                                     # noqa: E402  (PLUGIN_ROOT, for the schema read)
 from _output import safe_stdio                     # noqa: E402
 import _loader                                     # noqa: E402  (script_path: resolve by basename)
+import _output_lints                               # noqa: E402  (PATH_PREAMBLE, the pinned bootstrap)
 import _proc_group as _pg                          # noqa: E402  (the teardown `_tear_down` is)
 import _journal_io                                 # noqa: E402  (the rows a stamp anchors)
 import _invariants                                 # noqa: E402  (record_rels: the one record set)
@@ -13927,7 +13928,8 @@ def _staged_cut_cases(check):
                 ("pkg/core.py", "import fresh\n\n\ndef alpha():\n"
                                 "    return fresh.cite()\n\n\n"
                                 "def beta():\n    return 2\n"),
-                ("pkg/fresh.py", "import sys\n\nsys.path.insert(0, '.')\n\n\n"
+                ("pkg/fresh.py", "import os\nimport sys\n\n"
+                                 + _output_lints.PATH_PREAMBLE + "\n\n"
                                  "def cite():\n    return 1\n")):
             with open(os.path.join(root, *rel.split("/")), "w",
                       newline="\n") as fh:
@@ -13944,8 +13946,8 @@ def _staged_cut_cases(check):
             M._head_holds = held
         check("stc16 a module the change adds, imported by the suite's own "
               "module, is read as new at HEAD - git says HEAD holds no such "
-              "file - so its bare bootstrap call cuts rather than running the "
-              "suite whole; a HEAD copy git could not read and did not say is "
+              "file - so its pinned path preamble cuts rather than running "
+              "the suite whole; a HEAD copy git could not read and did not say is "
               "absent is never read as new: the suite runs whole, said",
               cuts == [["tests/test_core.py", ["a-block"]]]
               and held(root, "pkg/fresh.py") is False

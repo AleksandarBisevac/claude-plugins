@@ -131,10 +131,11 @@ after the measurement and is refused. "Measured under the gate" is the row's
 steps, their dropped count, and its `gateDigest` of what each entry resolves to.
 `--override-verdict <reason>` commits anyway and leaves a journal row naming the
 run it went over and the reason; it is refused while the journal is off, because
-an override recorded nowhere is a gate quietly removed. `drive-phase.py` reads
-that row as the override of the run it names, so a drive over a red at base
-committed this way goes on rather than asking the red again; the drive's own way
-past that red is its `override` answer, which commits nothing.
+an override recorded nowhere is a gate quietly removed, and refused inside a
+runner-started writer or reviewer session (`_journal_io.owner_only_refusal`),
+because going on over a gate is the owner's answer. The drive does not read that
+row as an override of its own: its way past a red at base is its `override`
+answer, which commits nothing.
 
 WHY IT DOES NOT WRITE `task.commit`. The SHA is only knowable after the commit
 this makes, and the shard is inside that commit - so writing it here would need a
@@ -2419,6 +2420,10 @@ def main(argv, out=print):
     if args.state and args.override is not None:
         return _usage("--override-verdict binds a task commit to its gate; a "
                       "--state commit carries no work and has no verdict")
+    if args.override is not None:
+        refused = _journal_io.owner_only_refusal("--override-verdict")
+        if refused:
+            return _usage(refused)
 
     manifest, code = _load(args.manifest)
     if manifest is None:

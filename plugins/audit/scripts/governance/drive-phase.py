@@ -796,14 +796,14 @@ STEPS = {
                 "case red at base too (%(why)s)%(run)s",
         "rule": ("No writer session is sent: the base commit fails the same "
                  "cases. block stops the task with the reason; rerun measures "
-                 "the gate again; %s" % (GATE_OVERRIDE_RULE,),)},
+                 "the gate again.", GATE_OVERRIDE_RULE)},
     "decide-gate-red-base-unknown": {
         "line": "decide gate-red-base-unknown %(task)s: recorded gate red, and "
                 "whether its base is red too is not knowable (%(why)s)%(run)s",
         "rule": ("No writer session is sent and no round is spent: nothing says "
                  "the task introduced the red. measure-base measures the base "
                  "again; rerun measures the gate again; block stops the task "
-                 "with the reason; %s" % (GATE_OVERRIDE_RULE,),
+                 "with the reason.", GATE_OVERRIDE_RULE,
                  "resume (the recorded writer session, a round spent) and retry "
                  "(a fresh start, an attempt spent) are the way past a base "
                  "that can never be measured, and are never recommended: "
@@ -8455,6 +8455,22 @@ RECEIPTS_DIR = "gate-receipts"
 # from `run-test-gate.py`'s `STARTED_SUFFIX`, since an entry point may not
 # import another.
 STARTED_SUFFIX = ".started"
+# THE LAUNCHER'S CLAIM ON A BACKGROUND RUN, beside its receipt under this
+# suffix: `{"pid", "at", "log"}`, written under a `_locks` lock by whoever
+# starts the run: line (`claim_run_launch`) before the child exists, so two drivers reading
+# one not-started wait start it once - the one that loses the claim starts
+# nothing. The run's own start (`STARTED_SUFFIX`) stays the evidence that it
+# began; a claim with no start beside it is a launch made that has not begun
+# (`gate_launch`), which is never launched again.
+LAUNCHED_SUFFIX = ".launched"
+# How long a claimed launch may go with no start beside it before it reads as
+# launched and never started: the run writes its start as its first act once
+# its arguments parse, so a claim this old with none is a run that died first.
+LAUNCH_START_SECONDS = 60
+# The `_locks` name a launcher takes while it reads and writes a run's launch
+# mark, before the receipt's name - a background-run name (`base-`) the lock
+# library issues, held only for that read and write.
+RUN_LAUNCH_LOCK_PREFIX = _locks.BASE_PREFIX + "run-launch-"
 _RECORDED = re.compile(r"evidence: recorded ([^\s;]+)[\s;]*record "
                        r"(sha256-[0-9a-f]+)")
 SPENT_MARK = "spent"
@@ -13952,16 +13968,16 @@ def gate_override_answer(ctx, task, pending, reason):
 def gate_override(ctx, task, run_id):
     """The reason a human gave to go on over `task`'s red gate run `run_id`,
     or None: the newest `GATE_OVERRIDE` noted on the start that names that
-    run, else a `commit-task-work.py --override-verdict` commit of the task
-    made over it, read off the journal row that commit leaves
-    (`journal_override`) - so the drive reads either record alike."""
+    run. The drive's own recorded answer is the only override it reads - a
+    journal row is not one, since a session can append a row of any action
+    its writer names."""
     if not run_id:
         return None
     for held in reversed(_fr.start_marks(plan_task(ctx, task), GATE_OVERRIDE)):
         if isinstance(held, dict) and held.get("runId") == run_id \
                 and str(held.get("reason") or "").strip():
             return str(held["reason"]).strip()
-    return journal_override(ctx, task["id"], run_id)
+    return None
 
 
 def green_or_overridden(ctx, manifest, task):
@@ -13976,34 +13992,6 @@ def green_or_overridden(ctx, manifest, task):
     if red is not None and gate_override(ctx, task, red.get("runId")):
         return _evio.STORED_HOLDS
     return word
-
-
-# The journal action an override commit of `commit-task-work.py` leaves.
-VERDICT_OVERRIDDEN_ACTION = _invariants.ACTION_VERDICT_OVERRIDDEN
-
-
-def journal_override(ctx, task_id, run_id):
-    """The reason of the newest journal row recording a commit of `task_id`
-    made over its gate run `run_id` (`VERDICT_OVERRIDDEN_ACTION`) whose commit
-    was not withdrawn after it (`_invariants.ACTION_COMMIT_WITHDRAWN`, by the
-    row's nonce), or None - a journal that does not read included."""
-    try:
-        rows = _journal_io.read_all(ctx["project"], ctx.get("config"))
-    except Exception:                                          # noqa: BLE001
-        return None
-    nonce_key = _invariants.NONCE_KEY
-    withdrawn = set((r.get("details") or {}).get(nonce_key) for r in rows
-                    if r.get("action") == _invariants.ACTION_COMMIT_WITHDRAWN)
-    found = None
-    for row in rows:
-        details = row.get("details") or {}
-        if row.get("action") == VERDICT_OVERRIDDEN_ACTION \
-                and details.get("taskId") == task_id \
-                and details.get("runId") == run_id \
-                and details.get(nonce_key) not in withdrawn \
-                and str(details.get("reason") or "").strip():
-            found = str(details["reason"]).strip()
-    return found
 
 
 def commit_args(ctx, task, override=None):
@@ -16896,14 +16884,15 @@ def gate_wait_said(ctx, task_id, since, argv, unread=None, launched=None,
                            show=launch_unstarted(state), launch=state)
 
 
-def gate_launch(launched, since):
+def gate_launch(launched, since, now=None):
     """`(state, why)`: whether the gate run handed out at `since` was started,
     read off the pid its launch mark `launched` holds (`GATE_RUN_PID`), else
     the one the run wrote beside its receipt as it began (`gate_started`):
     `started` while it runs, `cannot-tell` when it has ended with no row or
-    cannot be probed, `not-started` when the launch names a receipt and no
-    run wrote a start beside it, and `unobserved` when it names none, so
-    nothing a run leaves could say."""
+    cannot be probed, or when a launcher claimed it and its run has written
+    no start yet (`launch_claimed`, read at `now`), `not-started` when the
+    launch names a receipt and neither a claim nor a start is beside it, and
+    `unobserved` when it names none, so nothing a run leaves could say."""
     launched = launched or {}
     pid = launched.get(GATE_RUN_PID)
     if not isinstance(pid, int) or isinstance(pid, bool):
@@ -16912,6 +16901,9 @@ def gate_launch(launched, since):
             return LAUNCH_UNSEEN, (
                 "launch not observed: no pid of its run is recorded")
         if pid is None and problem == STARTED_ABSENT:
+            claimed = launch_claimed(launched.get("argv"), now)
+            if claimed is not None:
+                return LAUNCH_UNKNOWN, claimed
             return LAUNCH_NOT_STARTED, (
                 "not started: no run wrote its start beside its receipt "
                 "since %s" % (since,))
@@ -16936,10 +16928,10 @@ def gate_started(argv):
     such file exists - no run of the launch began; `(None, why)` when one is
     there and does not read as a start, which says a run may have begun;
     `(None, None)` when `argv` names no receipt, so no run of it writes one."""
-    words = list(argv or [])
-    if RECEIPT_FLAG not in words[:-1]:
+    receipt = _receipt_of(argv)
+    if receipt is None:
         return None, None
-    path = words[words.index(RECEIPT_FLAG) + 1] + STARTED_SUFFIX
+    path = receipt + STARTED_SUFFIX
     if not os.path.lexists(path):
         return None, STARTED_ABSENT
     try:
@@ -16955,12 +16947,115 @@ def gate_started(argv):
 
 
 def drop_started(receipt):
-    """Remove the start a run wrote beside `receipt`, once its receipt is
-    read: the launch it spoke for is settled."""
+    """Remove the start a run wrote beside `receipt`, and its launcher's
+    claim, once its receipt is read: the launch they spoke for is settled."""
+    for suffix in (STARTED_SUFFIX, LAUNCHED_SUFFIX):
+        try:
+            os.remove(receipt + suffix)
+        except OSError:
+            pass
+
+
+def _receipt_of(argv):
+    """The receipt path `argv` names after `RECEIPT_FLAG`, or None."""
+    words = list(argv or [])
+    if RECEIPT_FLAG not in words[:-1]:
+        return None
+    return words[words.index(RECEIPT_FLAG) + 1]
+
+
+def claim_run_launch(ctx, command, log_path):
+    """`(mark path, None)` once this process holds the launch of `command` -
+    its mark (`LAUNCHED_SUFFIX`) written beside the receipt it names, where no
+    other launcher wrote one first; `(None, None)` when it names no receipt,
+    so there is nothing to claim; `(None, why)` when another launcher holds
+    it, or the claim could not be taken - either way the command is not
+    started.
+
+    THE EXCLUSION IS A `_locks` LOCK, the drive's one way to take one
+    (`RUN_LAUNCH_LOCK_PREFIX` and the receipt's name, refused at once while
+    held, taken over from a holder that is gone). Under it the mark is read
+    and, when absent, written; the lock is given back at once, and the mark
+    outlives this process, so a launch made stays made."""
+    receipt = _receipt_of(shlex.split(command))
+    if receipt is None:
+        return None, None
+    path = receipt + LAUNCHED_SUFFIX
+    if not _locks.available(ctx["project"]):
+        return None, ("no launch claim can be taken in %s - it is not a git "
+                      "repository, where the lock library keeps its claims"
+                      % (ctx["project"],))
+    name = RUN_LAUNCH_LOCK_PREFIX + _lock_alphabet(os.path.basename(receipt))
+    said = []
+    code = _locks.acquire(ctx["project"], name, note="launch %s" % (
+        os.path.basename(receipt),), wait=0, per_call=True, reclaim=True,
+        out=said.append)
+    if not _locks.took(code):
+        return None, "its launch is being claimed by another launcher (%s)" % (
+            " ".join(ln.strip() for ln in said) or "the lock answered %d" % (
+                code,))
     try:
-        os.remove(receipt + STARTED_SUFFIX)
+        if os.path.lexists(path):
+            held = _read_claim(path)
+            return None, ("its launch is claimed already%s, so it is not "
+                          "started again" % (
+                              " (pid %s at %s)" % (held.get("pid"),
+                                                   held.get("at"))
+                              if held else ""))
+        try:
+            os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+            write_json_atomic(path, {"pid": os.getpid(), "at": time.strftime(
+                "%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "log": log_path})
+        except OSError as exc:
+            return None, "its launch mark %s could not be written (%s)" % (
+                path, exc.__class__.__name__)
+        return path, None
+    finally:
+        _locks.release(ctx["project"], name, out=lambda _line: None)
+
+
+def release_launch_claim(path):
+    """Give back a launch claim whose command never started."""
+    if path:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def _read_claim(path):
+    """The claim at `path` as a dict, or {} when it does not read as one."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            body = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+def launch_claimed(argv, now=None):
+    """The sentence for a launch of `argv` a launcher claimed
+    (`claim_run_launch`) whose run has written no start, read at `now`: still
+    within `LAUNCH_START_SECONDS` of the claim, or past it - launched and
+    never started, with where the launch's output went. None when no claim
+    is beside the receipt `argv` names. Neither is launched again."""
+    receipt = _receipt_of(argv)
+    if receipt is None:
+        return None
+    path = receipt + LAUNCHED_SUFFIX
+    try:
+        age = (time.time() if now is None else now) - os.path.getmtime(path)
     except OSError:
-        pass
+        return None
+    held = _read_claim(path)
+    who = "launched%s" % (" by pid %s at %s" % (held.get("pid"), held.get("at"))
+                          if held else "")
+    if age < LAUNCH_START_SECONDS:
+        return ("%s, and its run has written no start yet - not launched "
+                "again" % (who,))
+    return ("%s and never started: no start beside its receipt %d s after the "
+            "claim; its output is in %s - not launched again" % (
+                who, int(age), held.get("log") or "no log the claim names"))
 
 
 def background_dispatch(step, subject, argv, lines, basis, why=None,
@@ -21441,6 +21536,26 @@ def decision_record(ctx, pending, options, needs, command):
     return _autonomy.record(pending, options, needs,
                             pending.get("task") or ctx["phase"],
                             autonomy_facts(ctx, pending), command)
+
+
+def session_answer_refusal(ctx, pending, answer, env=None):
+    """The refusal of a caller's `answer` to `pending` given from inside a
+    runner-started writer or reviewer session (`_journal_io.owner_only_refusal`
+    over `env`), or None. Inside one, only the answer the drive would take
+    itself passes - `_autonomy.verdict` naming no human, and that answer -
+    since any other is the owner's: a decision the record marks for a human,
+    and a judgement over one the drive answers."""
+    if pending is None:
+        return None
+    refused = _journal_io.owner_only_refusal("--answer %s to %s" % (
+        answer, pending.get("decision")), env)
+    if refused is None:
+        return None
+    options, _needs = decision_options(ctx, pending)
+    said = _autonomy.verdict(pending, options, autonomy_facts(ctx, pending))
+    if not said["human"] and answer == said["default"]:
+        return None
+    return refused
 
 
 def take_own_answer(ctx, pending):
@@ -26195,7 +26310,8 @@ def drive_answering(ctx, answer, reason, fixes):
             own = None
             pending, word, why, named = met.pending, answer, reason, fixes
             manifest, phase = load_phase(ctx)
-            refused = (answer_refusal(ctx, pending, word, why, named)
+            refused = (session_answer_refusal(ctx, pending, word)
+                       or answer_refusal(ctx, pending, word, why, named)
                        or carry_target_refusal(ctx, manifest, phase, word))
             if refused:
                 return E_USAGE, "%s %s: %s" % (PREFIX, ctx["phase"], refused)
@@ -27911,7 +28027,11 @@ def auto_run(ctx, commands, interrupted, halts=(), started=None):
 def auto_child(ctx, command, log):
     """`(process, None)` of `command` started as a child in a process group of
     its own, its output to `log`, or `(None, problem)` when it could not
-    start."""
+    start - a command naming a receipt only once this process holds its
+    launch claim (`claim_run_launch`), given back when the child never began."""
+    claim, refused = claim_run_launch(ctx, command, getattr(log, "name", None))
+    if refused is not None:
+        return None, "not started: %s" % (refused,)
     try:
         return subprocess.Popen(
             auto_argv(command), cwd=ctx["project"],
@@ -27919,6 +28039,7 @@ def auto_child(ctx, command, log):
             stdin=subprocess.DEVNULL, stdout=log, stderr=log,
             **_proc_group.group_kwargs()), None
     except (OSError, ValueError) as exc:
+        release_launch_claim(claim)
         return None, "could not start: %s" % (exc,)
 
 

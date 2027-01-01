@@ -51209,6 +51209,64 @@ def _auto_launch_cases(check):
                    "no receipt": M.LAUNCH_UNSEEN,
                    "pid noted": M.LAUNCH_STARTED})
 
+    claims = _harness.fixture_root("drive-aul-claim-")
+    launcher = {"project": root}
+    one = os.path.join(claims, "r-3")
+    command = " ".join(shlex.quote(w) for w in [
+        "python3", "-c", "pass", M.LAUNCH_FLAG, "tok", M.RECEIPT_FLAG, one])
+    first = M.claim_run_launch(launcher, command, "the-log")
+    second = M.claim_run_launch(launcher, command, "the-log")
+    bare = M.claim_run_launch(launcher, "python3 -c pass", "the-log")
+    M.release_launch_claim(first[0])
+    again = M.claim_run_launch(launcher, command, "the-log")
+    check("aul7 two launchers claiming one run's launch: one wins and the "
+          "other is refused, so the run starts once; THE TWINS, a command "
+          "naming no receipt claims nothing, and a claim given back is won "
+          "again: %r" % ((first, second, bare, again),),
+          first[0] == one + M.LAUNCHED_SUFFIX and first[1] is None
+          and second[0] is None and "claimed already" in (second[1] or "")
+          and bare == (None, None) and again[0] == first[0])
+    claim_argv = shlex.split(command)
+    at = os.path.getmtime(one + M.LAUNCHED_SUFFIX)
+    early = M.gate_launch({"argv": claim_argv}, "then", now=at + 1)
+    late = M.gate_launch({"argv": claim_argv}, "then",
+                         now=at + M.LAUNCH_START_SECONDS + 5)
+    M.drop_started(one)
+    dropped = (os.path.exists(one + M.LAUNCHED_SUFFIX),
+               M.gate_launch({"argv": claim_argv}, "then")[0])
+    check("aul8 a claimed launch whose run wrote no start is never read as "
+          "not-started - auto would launch it again - but as cannot-tell: "
+          "within the bound its start is awaited, past it the launch is said "
+          "launched and never started with the log its output went to; THE "
+          "TWIN, with the claim settled, not-started again (aul4): %r"
+          % ((early, late, dropped),),
+          early[0] == M.LAUNCH_UNKNOWN and "no start yet" in early[1]
+          and late[0] == M.LAUNCH_UNKNOWN and "never started" in late[1]
+          and "the-log" in late[1]
+          and dropped == (False, M.LAUNCH_NOT_STARTED))
+    log_path = os.path.join(claims, "auto.log")
+    with open(log_path, "ab") as log:
+        M.claim_run_launch(launcher, command, "another-driver")
+        lost = M.auto_child(launcher, command, log)
+        M.drop_started(one)
+        won = M.auto_child(launcher, command, log)
+        if won[0] is not None:
+            won[0].wait()
+        held = M._read_claim(one + M.LAUNCHED_SUFFIX)
+        M.drop_started(one)
+        missing = os.path.join(claims, "no-such-program")
+        failed = M.auto_child(launcher, " ".join(shlex.quote(w) for w in [
+            missing, M.RECEIPT_FLAG, one]), log)
+    check("aul9 auto starts a run another driver claimed not at all, said; "
+          "THE TWINS, with no claim it starts the run and holds the claim, "
+          "naming its log, and a command that cannot start gives its claim "
+          "back: %r" % ((lost, won, held, failed),),
+          lost[0] is None and "claimed already" in (lost[1] or "")
+          and won[0] is not None and won[1] is None
+          and held.get("pid") == os.getpid() and held.get("log") == log_path
+          and failed[0] is None and "could not start" in (failed[1] or "")
+          and not os.path.exists(one + M.LAUNCHED_SUFFIX))
+
     R = _loader.load_script("run-test-gate.py", "rtg_write_started")
     wrote = os.path.join(_harness.fixture_root("drive-aul-write-"), "sub",
                          "r-2")
@@ -51518,6 +51576,24 @@ def _gate_override_cases(check):
           and no_reason[0] == M.E_USAGE and "--reason" in no_reason[1]
           and bool(run_id))
     reason = "the base is red for a host reason"
+    marker = M._journal_io.WRITER_SESSION_ENV
+    held_marker = os.environ.get(marker)
+    os.environ[marker] = "writer"
+    try:
+        in_session = _signal_raw(M, root, mpath, "--answer", "override",
+                                 "--reason", "a session's own reason")
+    finally:
+        if held_marker is None:
+            os.environ.pop(marker, None)
+        else:
+            os.environ[marker] = held_marker
+    noted = _fr.start_marks(tasks_of(mpath).get("P1.1") or {}, M.GATE_OVERRIDE)
+    check("gov8 override --reason given from inside a runner-started writer "
+          "session is refused as the owner's answer, with nothing noted; THE "
+          "TWIN, the same answer with no session mark, is taken (gov4): %r"
+          % ((in_session, noted),),
+          in_session[0] == M.E_USAGE and "owner's answer" in in_session[1]
+          and noted == [])
     o_code, answered = _signal_next(M, root, mpath, "--answer", "override",
                                     "--reason", reason)
     task = tasks_of(mpath).get("P1.1") or {}
@@ -51573,30 +51649,23 @@ def _gate_override_cases(check):
           "reason, another run of the gate - red again - reads none, and so "
           "does no run: %r" % (found,),
           found == ("the base is red for a host reason", None, None))
-    journal = _harness.fixture_root("drive-gov-journal-")
     J = M._journal_io
     real_read = J.read_all
-    nonce = M._invariants.NONCE_KEY
-    rows = [{"action": M.VERDICT_OVERRIDDEN_ACTION,
-             "details": {"taskId": "P1.1", "runId": "r-7", nonce: "n1",
-                         "reason": "by hand"}},
-            {"action": M.VERDICT_OVERRIDDEN_ACTION,
-             "details": {"taskId": "P1.1", "runId": "r-8", nonce: "n2",
-                         "reason": "withdrawn"}},
-            {"action": M._invariants.ACTION_COMMIT_WITHDRAWN,
-             "details": {"taskId": "P1.1", nonce: "n2"}}]
-    J.read_all = lambda project, config=None: list(rows)
+    forged = [{"action": M._invariants.ACTION_VERDICT_OVERRIDDEN,
+               "actor": {"kind": "session", "role": "writer"},
+               "details": {"taskId": "P1.1", "runId": "forged-run",
+                           M._invariants.NONCE_KEY: "n1",
+                           "reason": "a session's own override"}}]
+    J.read_all = lambda project, config=None: list(forged)
     try:
-        read = (M.journal_override({"project": journal}, "P1.1", "r-7"),
-                M.journal_override({"project": journal}, "P1.1", "r-8"),
-                M.journal_override({"project": journal}, "P1.2", "r-7"))
+        read = M.gate_override(gate_ctx, task, "forged-run")
     finally:
         J.read_all = real_read
-    check("gov6 a commit-task-work --override-verdict commit over the red run "
-          "is read by the drive as the same override, off the journal row it "
-          "leaves; THE TWINS, a row whose commit was withdrawn and a row of "
-          "another task read none: %r" % (read,),
-          read == ("by hand", None, None))
+    check("gov6 a journal row recording an override of the red run - which a "
+          "session can append under any action - changes nothing: the drive "
+          "reads only its own recorded answer, and that run reads no "
+          "override: %r" % (read,),
+          read is None)
 
 
 if __name__ == "__main__":

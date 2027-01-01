@@ -1807,6 +1807,17 @@ per session (`detect-plan-skip`) and blocks `/audit` at preflight.
    above, so the route narrows what an honest caller does and does not bound a
    governed agent. The two keys are the ones a cost-conscious owner changes between
    runs, which is why they, and nothing else the policy rests on, are settable.
+
+   **The owner's answers refuse a session the same way.** `drive-phase.py`'s `--answer`
+   to a decision its record marks for a human - and any answer other than the one the
+   drive would take itself - and `commit-task-work.py --override-verdict` are refused
+   when the call carries the writer-session marker or the session subject the runner
+   sets, either non-blank (`_journal_io.owner_only_refusal`). The drive reads an
+   override of a red gate only from its own recorded answer on the task's start, never
+   from a journal row: `audit-journal.py append` writes a row under any action its
+   caller names, so a row shows that something wrote it, not that the owner did. The
+   residual is the one above: a session that strips both marks from its environment is
+   refused by nothing here.
 4. **Test-file exemption.** Test files are exempt from plan-first so red-first
    TDD stays frictionless — the first act of a red-first fix is writing a test
    that fails, and a gate that blocks that blocks the discipline. Logic can

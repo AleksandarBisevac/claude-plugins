@@ -7156,7 +7156,11 @@ itself, once. Every wait on a `run:` line carries that evidence as the signal's 
 `signal_of` refuses to build one without it, so a new wait cannot silently fall back to the
 model - read by its own reader: a session's (`session_launch`), a base's (`base_launch`), a gate's
 off the start `run-test-gate.py` writes beside its receipt (`gate_started`, `STARTED_SUFFIX`), and
-a proof's or a tracing's off the pid its run noted. The launch is compared with the runs so far - the
+a proof's or a tracing's off the pid its run noted. Whoever starts a gate's `run:` line first
+writes a mark beside its receipt under a `_locks` lock (`claim_run_launch`, `LAUNCHED_SUFFIX`,
+in `auto_child`), so two drivers reading one not-started wait start it once; a claim with no start
+beside it reads `cannot-tell` - its start awaited for `LAUNCH_START_SECONDS`, then launched and
+never started, naming the launch's log (`launch_claimed`) - and is never launched again. The launch is compared with the runs so far - the
 two compared with `--share-cores` left out of both (`auto_command_key`), because a
 wait prints a gate launched beside a proof again without it - and a command it has already run `AUTO_REPEAT_BOUND` times with no progress is a named
 stop. A `done` carrying `moved` - the tree `make-tree` made or `go-there` named - is no end: the
@@ -7491,12 +7495,13 @@ again is `base-only` the decision is `gate-red-base`, which sends no writer sess
 `block`, `rerun` and `override` - the owner's going on over the red, which needs `--reason`, is
 never the drive's (`_autonomy.HUMAN_ANSWERS`), and is withheld while the red names no run
 (`_decide.withheld`). It commits nothing: `gate_override_answer` notes `{runId, reason}` on the
-start (`GATE_OVERRIDE`), `gate_override` reads it back for that run alone - or the
-`_invariants.ACTION_VERDICT_OVERRIDDEN` row a `commit-task-work.py --override-verdict` commit over
-the same run left, a withdrawn commit's row excepted - and the gate step, the filing and the close
-read the overridden red as the gate's answer, so the drive goes to the proof, the reviewer and a
-close whose commit carries the reason. `bm1`-`bm4` drive the decision and `gov1`-`gov7` the
-override. A fix task is the exception: a task filed as
+start (`GATE_OVERRIDE`), `gate_override` reads it back for that run alone - never a journal row,
+which a session can append under any action - and the gate step, the filing and the close read the
+overridden red as the gate's answer, so the drive goes to the proof, the reviewer and a close whose
+commit carries the reason. An answer the record marks for a human, and any answer but the one the
+drive would take itself, is refused from inside a writer or reviewer session
+(`session_answer_refusal` over `_journal_io.owner_only_refusal`), as `commit-task-work.py
+--override-verdict` is. `bm1`-`bm4` drive the decision and `gov1`-`gov8` the override. A fix task is the exception: a task filed as
 the fix of a finding (`fixed_findings` - its `fixes`, or a finding's `fixTask`) exists to turn a
 base-red case green, so when a finding it fixes
 names a failing case - a path of the finding's `file` that the base reading holds red or a red

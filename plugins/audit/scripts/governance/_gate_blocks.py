@@ -29,15 +29,25 @@ never a run, and over-approximating:
   first caller each path up from it meets.
 
 A FILE NEW AT HEAD HAS NO CALLER AT HEAD, so it is read by its names alone
-(`changed_names`): its statements binding no name - the path preamble's bare
-calls, a main guard - and the names only an import binds reach a block only
-through a module importing the file, whose import is that module's own changed
-name, or through a block naming the file (`new_file_token`). Its blocks are
-those reaching its names plus those reaching the changed names of the modules
-that import it.
+(`changed_names`): the names only an import binds reach a block only through a
+module importing the file, whose import is that module's own changed name, and
+its main guard and the pinned path preamble's statements (`pinned_preamble`)
+act on nothing outside it, so they reach a block only through a module
+importing the file or a block naming it (`new_file_token`). Any other of its
+statements binding no name - a registration into another module's table, a
+`sys.path` or environment write - acts on code that never names the file, and
+runs the suite whole. Its blocks are those reaching its names plus those
+reaching the changed names of the modules that import it.
+
+A FILE THE CHANGE DELETES is read as changed in every name and statement it
+held, and is never set aside as imported by neither side: what read it did so
+at HEAD, where this reading does not walk, so a statement of it binding no
+name, or a name of it no block names, runs the suite whole.
 
 A change the cut cannot relate runs the suite whole, said: a changed top-level
-statement of a file HEAD holds binding no name, a changed name the suite's
+statement of a file HEAD holds binding no name, a new file's statement binding
+no name that is neither its main guard nor the pinned preamble, a name of a
+deleted file nothing relates, a changed name the suite's
 driver reads, a walk reaching an entry point, a changed name of the suite's
 own module nothing relates, an empty selection, and a cut past
 `executor.taskGateBlockShare`.
@@ -46,12 +56,14 @@ whole over the final tree (`run-test-gate.staged_cuts` records it so).
 
 A LEAF. It imports `_output` and `_staged_cases` and nothing else, so the
 reader that rewrites a gate's commands (`run-test-gate.py`) and its cases can
-ask it without the selection's import graph.
+ask it without the selection's import graph. The pinned preamble is read from
+the lints directory as text, never imported.
 
 Stdlib only, Python 3.8 compatible. The cases are in
 `tests/test__gate_blocks.py`.
 """
 import ast
+import functools
 import os
 import posixpath
 import re
@@ -92,10 +104,12 @@ FILE_TOKEN = "<the module's file>"
 
 # --- one reading of a text ----------------------------------------------------------
 def reading(text):
-    """`{"tree", "named", "loose", "defs", "imported"}` of a module's text -
-    its ast, each top-level name with the dump of every statement binding it,
-    the dumps of the statements binding none (the module docstring left out),
-    its top-level functions and classes by name, and the names only an
+    """`{"tree", "named", "loose", "loud", "defs", "imported"}` of a
+    module's text - its ast, each top-level name with the dump of every
+    statement binding it, the dumps of the statements binding none (the module
+    docstring left out), those of them that are not a main guard
+    (`_is_main_guard`), its top-level functions and classes by name, and the
+    names only an
     import binds - or None when it does not parse. Read once and handed to
     every question below, since a suite this cuts can run to tens of
     thousands of lines. A dump carries no line numbers, so code that only
@@ -103,7 +117,7 @@ def reading(text):
     tree = _staged_cases.parse(text)
     if tree is None:
         return None
-    named, loose, other = {}, [], set()
+    named, loose, loud, other = {}, [], [], set()
     for at, node in enumerate(tree.body):
         if at == 0 and _is_docstring(node):
             continue
@@ -111,6 +125,8 @@ def reading(text):
         names = _bound(node)
         if not names:
             loose.append(dump)
+            if not _is_main_guard(node):
+                loud.append(dump)
         if not isinstance(node, (ast.Import, ast.ImportFrom)):
             other.update(names)
         for name in names:
@@ -118,8 +134,8 @@ def reading(text):
     defs = dict((n.name, n) for n in tree.body
                 if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef,
                                   ast.ClassDef)))
-    return {"tree": tree, "named": named, "loose": loose, "defs": defs,
-            "imported": set(named) - other}
+    return {"tree": tree, "named": named, "loose": loose, "loud": loud,
+            "defs": defs, "imported": set(named) - other}
 
 
 def _bound(node):
@@ -148,6 +164,53 @@ def _is_docstring(node):
             and isinstance(node.value.value, str))
 
 
+def _is_main_guard(node):
+    """Whether a top-level statement is a main guard - an `if` comparing
+    `__name__` equal to `"__main__"` - with no `else`: a body that runs only
+    when the file is started as a program."""
+    test = getattr(node, "test", None)
+    return (isinstance(node, ast.If) and not node.orelse
+            and isinstance(test, ast.Compare) and len(test.ops) == 1
+            and isinstance(test.ops[0], ast.Eq)
+            and isinstance(test.left, ast.Name) and test.left.id == "__name__"
+            and isinstance(test.comparators[0], ast.Constant)
+            and test.comparators[0].value == "__main__")
+
+
+# Where the pinned path preamble is held: `PATH_PREAMBLE`, a triple-quoted
+# string assigned at the start of a line of the lints' output module.
+PREAMBLE_FILE = "_output_lints.py"
+PREAMBLE_NAME = "PATH_PREAMBLE = "
+
+
+@functools.lru_cache(maxsize=None)
+def pinned_preamble(lints_dir=None):
+    """The text of the pinned path preamble (`PATH_PREAMBLE` in
+    `PREAMBLE_FILE` under `lints_dir`, `_output.LINTS_DIR` when None), read as
+    text and never imported, or "" when no such file or assignment is there:
+    an installed plugin carries no lints, and then no statement of a new file
+    is taken for the preamble, so such a statement runs the suite whole."""
+    path = os.path.join(lints_dir or _output.LINTS_DIR, PREAMBLE_FILE)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            src = fh.read()
+    except (IOError, OSError, UnicodeDecodeError):
+        return ""
+    quote = "'" * 3
+    start = src.find("\n" + PREAMBLE_NAME + quote)
+    if start < 0:
+        return ""
+    start += 1 + len(PREAMBLE_NAME)
+    end = src.find(quote, start + len(quote))
+    if end < 0:
+        return ""
+    try:
+        text = ast.literal_eval(src[start:end + len(quote)])
+    except (SyntaxError, ValueError):
+        return ""
+    return text if isinstance(text, str) else ""
+
+
 def _methods(read, name):
     """The method names of the top-level class `name` in a `reading`."""
     node = (read or {}).get("defs", {}).get(name)
@@ -157,7 +220,7 @@ def _methods(read, name):
                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)))
 
 
-def changed_names(head, now):
+def changed_names(head, now, preamble=""):
     """`(names, why)` - the top-level names whose binding statements differ
     between two `reading`s, HEAD's and the working tree's (added, removed or
     edited), a changed class's methods with it, and None; or `(None, why)`
@@ -169,18 +232,30 @@ def changed_names(head, now):
     that name is another module, every reader of it inside the file is a
     changed name already, and a reader outside reaches it only through a
     module importing the file - whose import of it is that module's own
-    changed name. For the same reason its statements binding none (the path
-    preamble's bare calls, a main guard) are no change a name must place:
-    nothing at HEAD runs them, and what reaches them is a module importing
-    the file or a block naming it, which `select_blocks` selects by
-    `new_file_token`. An existing file's changed statement binding no name
-    still cannot be placed, and its changed import is still a changed name."""
+    changed name. Its main guard and the statements of the pinned preamble
+    (`preamble`, the text `pinned_preamble` reads) are no change a name must
+    place either: neither acts on anything outside the file, nothing at HEAD
+    runs them, and what reaches them is a module importing the file or a
+    block naming it, which `select_blocks` selects by `new_file_token`. Any
+    other statement of it binding no name can act on code that never names
+    the file, so it cannot be placed. An existing file's changed statement
+    binding no name still cannot be placed, and its changed import is still a
+    changed name."""
     if now is None:
         return None, "the working copy does not parse"
     if head is None:
         return None, "HEAD's copy does not parse"
     before = {"named": {}, "loose": [], "defs": {}} if head is NEW else head
-    if head is not NEW and sorted(now["loose"]) != sorted(before["loose"]):
+    if head is NEW:
+        quiet = (reading(preamble) or {}).get("loose") or []
+        if any(dump not in quiet for dump in now["loud"]):
+            return None, ("a top-level statement of the new file binds no "
+                          "name and is neither its main guard nor the pinned "
+                          "path preamble (a registration, a sys.path or "
+                          "environment write), so it can act on code that "
+                          "never names the file and no block can be named "
+                          "for it")
+    elif sorted(now["loose"]) != sorted(before["loose"]):
         return None, ("a top-level statement that binds no name changed (a "
                       "main guard, a bare call), so no block can be named "
                       "for it")
@@ -491,23 +566,27 @@ def _reason(own, direct, reached):
 
 
 def select_blocks(suite, suite_head, suite_wt, modules, share=None,
-                  owners=None):
+                  owners=None, preamble=None):
     """`{suite, total, blocks, whole, lines}` - the blocks of the staged suite
     `suite` a task's gate runs for this change. `suite_head` and `suite_wt` are
     the suite's text at HEAD (None when it is new) and in the working tree;
     `modules` is `[(path, head_text, wt_text)]` for each changed module the cut
-    relates to the suite, a HEAD text of None for a module new at HEAD;
+    relates to the suite, a HEAD text of None for a module new at HEAD and a
+    working text of None or blank for a module the change deletes;
     `owners` the paths among them whose own suite it is (every one when None)
     - the others are modules the suite or an owner imports, a test-support
     module among them; `share` the fraction of the suite's blocks past which
-    the suite runs whole.
+    the suite runs whole; `preamble` the pinned preamble's text
+    (`pinned_preamble` when None).
 
     `whole` is the reason the suite runs whole, else None and `blocks` names
     the labels to run in table order, each with its relation to the change on
     the cut line: the task's own case (`test_blocks`), a changed name it names
     (the direct half), or a changed name it reaches through a caller it names
     (`reverse_reach`). A module new at HEAD is related by its names and by a
-    block naming its file (`changed_names`, `new_file_token`). A suite whose
+    block naming its file (`changed_names`, `new_file_token`); a module the
+    change deletes is never set aside, and a name of it nothing relates runs
+    whole, since what read it did so at HEAD. A suite whose
     table cannot be read, a suite new at HEAD, a change that cannot be
     placed, a change the suite's driver reads, a walk reaching an entry
     point, a changed name of the suite's own module nothing relates, an empty
@@ -531,6 +610,9 @@ def select_blocks(suite, suite_head, suite_wt, modules, share=None,
         return whole("its own change: %s" % (why,))
     files = tuple(posixpath.basename(p) for p in owners)
     fresh = [path for path, head, _wt in modules if head is None]
+    gone = set(path for path, head, wt in modules
+               if head is not None and not (wt or "").strip())
+    preamble = pinned_preamble() if preamble is None else preamble
     named = block_mentions(suite_wt, now, rows, file_names=files,
                            new_files=fresh)
     driver = driver_names(suite_wt, now, rows)
@@ -539,11 +621,11 @@ def select_blocks(suite, suite_head, suite_wt, modules, share=None,
               for path, head, wt in modules]
     held = [now] + [r for p, _h, r in parsed if p in owners and r is not None]
     for path, mod_head, mod_now in parsed:
-        if path not in owners and not any(
+        if path not in owners and path not in gone and not any(
                 imports_module(r, path) for r in held):
             apart.append(path)
             continue
-        names, why = changed_names(mod_head, mod_now)
+        names, why = changed_names(mod_head, mod_now, preamble)
         if names is None:
             return whole("%s: %s" % (path, why))
         read_by_driver = sorted(names & driver)
@@ -569,6 +651,12 @@ def select_blocks(suite, suite_head, suite_wt, modules, share=None,
     walked = reverse_reach(seeds, reads, named, driver)
     if walked["whole"]:
         return whole(walked["whole"])
+    loose_gone = dict((p, n) for p, n in walked["loose"].items() if p in gone)
+    if loose_gone:
+        path = sorted(loose_gone)[0]
+        return whole("%s is deleted by the change and held %s, which no block "
+                     "names - what read it did so at HEAD, which this reading "
+                     "does not walk" % (path, _shown(loose_gone[path])))
     loose_own = dict((p, n) for p, n in walked["loose"].items() if p in owners)
     if loose_own:
         path = sorted(loose_own)[0]
