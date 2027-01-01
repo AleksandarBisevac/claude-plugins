@@ -22257,7 +22257,17 @@ def _auto_token_cases(check, M, root, mpath, marks, bound):
     named after the token, and a proof child's `--launch` beside it - with
     nothing moved between is a repeat, and ends at the bound with the named
     stop; THE TWIN: the same relaunches with HEAD moved before each step are
-    progress and reach done."""
+    progress and reach done.
+
+    The two commands of one step are started together (`auto_run`), so each
+    marks a file of its own in a directory (`_auto_marks`): sharing one file,
+    a line can be lost where an append is a seek then a write, and the count
+    reads short while the loop ran every command."""
+    own = os.path.join(os.path.dirname(marks), "token-marks")
+    os.makedirs(own, exist_ok=True)
+    gate_mark, proof_mark = (os.path.join(own, "%s.log" % (n,))
+                             for n in ("gate", "proof"))
+
     def relaunches(n):
         out = []
         for _n in range(n):
@@ -22265,23 +22275,28 @@ def _auto_token_cases(check, M, root, mpath, marks, bound):
             receipt = os.path.join(root, ".claude", "state", "receipts",
                                    tok.replace(":", "_"))
             out.append(_auto_said(M, "dispatch-gate", runs=[
-                _auto_command(marks, 0, "gate", M.LAUNCH_FLAG, tok,
+                _auto_command(gate_mark, 0, "gate", M.LAUNCH_FLAG, tok,
                               M.RECEIPT_FLAG, receipt),
-                _auto_command(marks, 0, M.PROOF_VERB, M.LAUNCH_FLAG, tok)]))
+                _auto_command(proof_mark, 0, M.PROOF_VERB, M.LAUNCH_FLAG, tok)]))
         return out
-    if os.path.exists(marks):
-        os.remove(marks)
-    spun = _auto_scripted(M, root, mpath, relaunches(bound + 3)
-                          + [_auto_said(M, "done-task")])
+    _auto_clear(own)
+    steps = relaunches(bound + 3)
+    # The mark files one step's commands name, read off the step the loop is
+    # handed: a fixture gone back to one shared file names one path twice.
+    named = [shlex.split(r)[3] for r in steps[0]["runs"]]
+    check("au5f the two commands one relaunch step starts together are handed "
+          "two different mark files: %r" % ((named,),),
+          len(named) == 2 and len(set(named)) == 2)
+    spun = _auto_scripted(M, root, mpath, steps + [_auto_said(M, "done-task")])
     check("au5c a dispatch relaunched under a fresh launch token each time, "
           "nothing else moved, is a repeat: it ends with auto-no-progress at "
           "the bound, its commands run no more times than the bound: %r"
-          % ((spun, len(_auto_marks(marks))),),
+          % ((spun, _auto_marks(own)),),
           spun["code"] == AUTO_STOP and "auto-no-progress" in spun["out"]
-          and len(_auto_marks(marks)) == 2 * bound
+          and len(_auto_marks(gate_mark)) == bound
+          and len(_auto_marks(proof_mark)) == bound
           and spun["nexts"] == bound + 1)
-    if os.path.exists(marks):
-        os.remove(marks)
+    _auto_clear(own)
 
     def move_head(_n):
         _harness.git(root, "commit", "-q", "--allow-empty", "-m", "moved")
@@ -22289,9 +22304,11 @@ def _auto_token_cases(check, M, root, mpath, marks, bound):
                            + [_auto_said(M, "done-task")], between=move_head)
     check("au5d THE TWIN: the same relaunches with HEAD moved before each step "
           "are progress - they run past the bound and reach done: %r"
-          % ((moved, len(_auto_marks(marks))),),
+          % ((moved, _auto_marks(own)),),
           moved["code"] == AUTO_DONE
-          and len(_auto_marks(marks)) == 2 * (bound + 2))
+          and len(_auto_marks(gate_mark)) == bound + 2
+          and len(_auto_marks(proof_mark)) == bound + 2)
+    _auto_clear(own)
     # A writer round or a review moves the mark as HEAD does: the key reads
     # each task's newest writer and reviewer dispatch.
     U, _why = _load("drive_phase_au5e")
@@ -22368,7 +22385,8 @@ def _auto_marks(where):
     case may assert: every case of `_auto_cases`, and au36/au37 in
     `_auto_wave_cases`. Commands one step starts together - a wave's members,
     which `auto_run` starts at once - each get a file of their OWN in a
-    directory, read here as one list: au30, au30b and au31. Two children
+    directory, read here as one list: au30, au30b and au31, and the gate and
+    proof commands one relaunch step starts in au5c and au5d. Two children
     appending to one file at once can lose a line where an append is a seek
     followed by a write, as on windows, so a wave sharing one file is a case
     that can fail while the loop under it is right."""
