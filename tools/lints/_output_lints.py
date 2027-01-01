@@ -2822,8 +2822,7 @@ COVERAGE_EXEMPT = {}
 # `tests/` reads as an orphan.
 DEV_DIRS = (("lints", LINTS_DIR),
             ("demo", os.path.join(REPO_ROOT, "tools", "demo")),
-            ("quality", os.path.join(REPO_ROOT, "tools", "quality")),
-            )
+            ("quality", os.path.join(REPO_ROOT, "tools", "quality")))
 DEV_FILES = (("tools", os.path.join(REPO_ROOT, "tools", "_usage_bench.py")),
              ("tools", os.path.join(REPO_ROOT, "tools", "bench-report.py")),
              ("tools", os.path.join(REPO_ROOT, "tools", "plan-window.py")))
