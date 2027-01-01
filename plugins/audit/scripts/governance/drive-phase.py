@@ -3282,10 +3282,20 @@ def write_waiting_index_lock(project, path, change, doing, outcome, repair):
 
 
 def _spent_note(waited):
-    """What a busy-lock stop adds to its reason: that the wait was spent."""
-    return ("" if not waited else " (waited %d time%s, %d s apart, before "
-            "giving up)" % (waited, "" if waited == 1 else "s",
-                            INDEX_BUSY_PAUSE_SECONDS))
+    """What a busy-lock refusal adds to its reason: that the wait was spent,
+    and how long each try waited - the lock's own bound, then the pause."""
+    return ("" if not waited else " (tried %d times, each waiting up to %g s "
+            "for the lock, %d s apart, before giving up)" % (
+                waited + 1, _locks.default_wait(_evio.SHARD_LOCK),
+                INDEX_BUSY_PAUSE_SECONDS))
+
+
+class IndexLockBusy(ValueError):
+    """A plan record the drive could not write because another live run held
+    the plan's index lock past every try `write_waiting_index_lock` makes.
+    A ValueError, so every caller that reads a refused record as a warning
+    goes on doing so; `drive` reads this one as the `stop-index-lock` wait,
+    a state the next `next` resumes from, rather than a stop of its own."""
 
 
 def write_drive_record(ctx, change, what, task_id=None, phase_key=None):
@@ -3294,7 +3304,8 @@ def write_drive_record(ctx, change, what, task_id=None, phase_key=None):
     given `phase_key`, of the phase's list under that key - on
     the phase, in the file that holds it, under the plan-file lock, scrubbed of
     machine paths and revalidated; raise ValueError naming `what` when it was
-    not written. A new stop or answer in the phase's record is appended to the
+    not written - `IndexLockBusy` when what refused it was another live run's
+    index lock, held past every try. A new stop or answer in the phase's record is appended to the
     journal as well (`_drive_rows`): the record keeps only the newest of each,
     and every caller writes through here. A record that came out different
     from the one the lock found is listed under `RECORDS_WRITTEN_KEY` as
@@ -3358,9 +3369,11 @@ def write_drive_record(ctx, change, what, task_id=None, phase_key=None):
         "%s was not written on the phase" % (what,),
         "run next again once the plan lock is free")
     if got["reason"]:
-        raise ValueError("%s could not be written on phase %s: %s%s"
-                         % (what, ctx["phase"], got["reason"],
-                            _spent_note(waited)))
+        refused = IndexLockBusy if _evio.index_lock_busy(got["reason"]) \
+            else ValueError
+        raise refused("%s could not be written on phase %s: %s%s"
+                      % (what, ctx["phase"], got["reason"],
+                         _spent_note(waited)))
     if waited:
         ctx["did"].append("waited out the plan index lock (held by another "
                           "run) %d time%s before writing %s" % (
@@ -3581,11 +3594,187 @@ RERUN_ALONG = "rerunAlong"
 PRINTED_DECISION = "printedDecision"
 
 
+# --- an answer kept for the decision it was given to ----------------------------
+# AN ANSWER LASTS UNTIL THE DRIVE HAS APPLIED IT OR COMPUTED ANOTHER DECISION,
+# not until the `next` that carried it ends. It is written under the drive's
+# state directory before anything else the `next` does - a file no plan lock
+# guards, so another run holding the plan's index lock cannot refuse it - bound
+# to the identity of the stop it answers (`_decide.IDENTITY`). A later `next`
+# given no `--answer` carries it as if it were given again, and `answer_meets`
+# decides it as it decides a fresh one: applied to that same decision, never
+# to another. It is dropped once it is applied - unless the application
+# itself met the busy index lock, which leaves it for the next run of the same
+# decision - once another decision is computed in its place, once it is
+# refused, and once a `next` ends on anything but a wait or a stop whose
+# condition the next `next` reads again - the drive then went on past the
+# decision, or stopped on an edit, a defect or an outcome that is answered
+# anew. A `next` that waits, or stops on its environment or on an owed
+# decision (`KEEPS_ANSWER_STOPS`), before any decision comes out - the index
+# lock, a CI run still going or red -
+# keeps it, unless the stop marks `FACTS_MOVED`. A drive's own answer
+# (`take_own_answer`) is computed again each time, so it is never kept.
+KEPT_ANSWER_SUFFIX = ".phase.answer.json"
+# The verb a `next` may end on and still leave a kept answer for the next run,
+# and the stop kinds (`_decide.STOP_KINDS`) that may too: each is a condition
+# the next `next` reads again - the environment, an owed decision such as a CI
+# red until CI is green - so the decision the answer was given to may still
+# come out over the facts it was given on.
+KEEPS_ANSWER = ("wait",)
+KEEPS_ANSWER_STOPS = ("environment", "owed-decision")
+# Set on the context by a stop over a task tree that moved, or holds a copy of
+# its work, under the decision: what the decision was computed over is gone,
+# so an answer given to it is not kept past the stop, whatever its kind.
+FACTS_MOVED = "factsMoved"
+
+
+def kept_answer_path(ctx):
+    """The file holding the phase's kept answer, beside the launch marks and
+    named apart from every task's files: a phase id is no task id."""
+    return os.path.join(sessions_dir(ctx), "drive", "%s%s" % (
+        _lock_alphabet(ctx["phase"]), KEPT_ANSWER_SUFFIX))
+
+
+def keep_answer(ctx, given, reason, fixes):
+    """Write `given` - the word and the identity it answers - with its reason,
+    fix ids and carry target as the phase's kept answer. A file that cannot be
+    written is a warning: the answer still stands for this `next`, and the
+    warning says it will not outlast it."""
+    body = {"word": given["word"], "asked": dict(given["asked"]),
+            "reason": reason, "fixes": list(fixes or ()),
+            "carryTo": ctx.get("carryTo"), "at": _utc_stamp(),
+            "session": session_marks()}
+    try:
+        write_json_atomic(kept_answer_path(ctx), body)
+    except OSError as exc:
+        warn(ctx, "--answer %s is not kept past this next: %s could not be "
+                  "written (%s)" % (given["word"], kept_answer_path(ctx), exc))
+
+
+def session_marks(env=None):
+    """The marks a runner-started session carries (`_journal_io`'s
+    `WRITER_SESSION_ENV` and `SESSION_SUBJECT_ENV`), those set non-blank in
+    `env` (else os.environ): kept with an answer, so the `next` that applies
+    it judges it as the process that gave it, not as itself."""
+    source = os.environ if env is None else env
+    return dict((name, str(source.get(name)).strip())
+                for name in (_journal_io.WRITER_SESSION_ENV,
+                             _journal_io.SESSION_SUBJECT_ENV)
+                if str(source.get(name) or "").strip())
+
+
+def read_kept_answer(ctx):
+    """The phase's kept answer as `keep_answer` wrote it, or None when there
+    is none. One that does not read as an answer is said as a warning and
+    removed: a word with no decision to bind it to may not be applied."""
+    path = kept_answer_path(ctx)
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            body = json.load(fh)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as exc:
+        body, why = None, str(exc)
+    else:
+        why = "it names no word and no decision"
+    asked = body.get("asked") if isinstance(body, dict) else None
+    if isinstance(asked, dict) and asked.get("decision") \
+            and isinstance(body.get("word"), str) and body["word"]:
+        return body
+    warn(ctx, "the kept answer %s does not read (%s); it is dropped and not "
+              "applied" % (path, why))
+    drop_kept_answer(ctx)
+    return None
+
+
+def drop_kept_answer(ctx):
+    """Remove the phase's kept answer; one already gone is nothing to drop."""
+    try:
+        os.remove(kept_answer_path(ctx))
+    except FileNotFoundError:
+        pass
+
+
+def kept_given(kept):
+    """The `ANSWER_GIVEN` a kept answer stands for this `next`, carrying when
+    an earlier `next` began applying it (`mark_answer_begun`)."""
+    marks = kept.get("session")
+    return {"word": kept["word"], "asked": dict(kept["asked"]),
+            "spent": False, "kept": True, "begun": kept.get("begun"),
+            "session": marks if isinstance(marks, dict) else {}}
+
+
+def mark_answer_begun(ctx, given):
+    """Note on the kept answer that this `next` began applying it before the
+    index lock stopped it. What the application wrote before it stopped may
+    carry the phase past the decision, so a later `next` that does not meet
+    it again says the application began rather than that none was made."""
+    path = kept_answer_path(ctx)
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            body = json.load(fh)
+        body["begun"] = body.get("begun") or _utc_stamp()
+        write_json_atomic(path, body)
+    except (OSError, ValueError, AttributeError, TypeError) as exc:
+        warn(ctx, "the kept answer %s could not note that its application "
+                  "began (%s)" % (path, exc))
+    given["begun"] = True
+
+
+def say_answer_kept(ctx, given, why):
+    """Say on the did-line that an answer stays kept: which decision it waits
+    for, and `why` this `next` did not apply it. The signal carries the head
+    alone, so the basis the step stands on keeps its room there."""
+    asked = given["asked"]
+    head = "--answer %s kept for the %s on %s" % (
+        given["word"], asked.get("decision"), asked.get("task") or "the phase")
+    say_clause(ctx, "%s: %s; the next `next` applies it where that decision "
+               "comes out again, and to no other" % (head, why), head)
+
+
+def kept_answer_clause(clause):
+    """Whether a did-clause says an answer stays kept (`say_answer_kept`)."""
+    text = _flat(clause)
+    return text.startswith("--answer ") and " kept for the " in text
+
+
+def settle_applied_answer(ctx, given):
+    """After `apply_answer` acted on the human's answer: drop the kept copy,
+    unless what stopped the application was the index lock another run holds,
+    which keeps it - said - for the next run of the same decision."""
+    if ctx.get("stop") == "stop-index-lock":
+        mark_answer_begun(ctx, given)
+        say_answer_kept(ctx, given, "applying it met the plan index lock "
+                                    "another run holds")
+        return
+    drop_kept_answer(ctx)
+    if given.get("kept"):
+        asked = given["asked"]
+        ctx["did"].append("--answer %s, kept from an earlier next, applied to "
+                          "the %s on %s" % (given["word"], asked.get("decision"),
+                                            asked.get("task") or "the phase"))
+
+
+def settle_unmet_answer(ctx, given, code, said):
+    """An answer no decision of this `next` met: kept, said, when the `next`
+    ended on a wait (`KEEPS_ANSWER`) or a stop of a kind the next `next` reads
+    again (`KEEPS_ANSWER_STOPS`); else dropped, with the line saying it was not
+    applied. A stop marking `FACTS_MOVED` drops it too."""
+    verb = _decide.verb_of(step_of(ctx, said))
+    if code != E_USAGE and not ctx.get(FACTS_MOVED) and (
+            verb in KEEPS_ANSWER or (
+                verb == "stop" and ctx.get("stopKind") in KEEPS_ANSWER_STOPS)):
+        say_answer_kept(ctx, given, "no decision came out this next")
+        return
+    drop_kept_answer(ctx)
+    ctx["did"].append(answer_not_applied(given))
+
+
 def answer_meets(ctx, pending):
     """Whether this `next`'s answer is the answer to `pending`, the decision
     the drive just computed. Asked once, at the first decision computed - the
     one the drive would print - and spent there: an answer given to another
-    decision is not applied, and a did-line says so."""
+    decision is not applied, and a did-line says so; a kept copy of it is
+    dropped there (`drop_kept_answer`)."""
     given = ctx.get(ANSWER_GIVEN)
     if not given or given.get("spent"):
         return False
@@ -3594,6 +3783,7 @@ def answer_meets(ctx, pending):
                           "answered": given["asked"]})["arm"]
     if arm == "apply":
         return True
+    drop_kept_answer(ctx)
     ctx["did"].append(answer_not_applied(given, pending))
     return False
 
@@ -3609,6 +3799,10 @@ def answer_not_applied(given, pending=None):
                                  pending.get("task") or "the phase")
         now = ("; it comes out again over what changed" if computed == named
                else "; %s comes out now" % (computed,))
+    if given.get("begun"):
+        return "--answer %s not applied: an earlier next began applying it, " \
+            "and the %s it was given to no longer comes out%s" % (
+                given["word"], named, now)
     return "--answer %s not applied: the %s it was given to no longer comes " \
         "out%s" % (given["word"], named, now)
 
@@ -3636,8 +3830,10 @@ def observation_clause(clause):
 
 def kept_whole_clause(clause):
     """Whether `signal_line` carries a did-clause whole, never cut to `+N`: an
-    answer not applied, the hand-out a dispatch wrote, and `changed nothing`."""
-    return unmet_answer_clause(clause) or _flat(clause) in (
+    answer not applied or kept, the hand-out a dispatch wrote, and `changed
+    nothing`."""
+    return unmet_answer_clause(clause) or kept_answer_clause(clause) \
+        or _flat(clause) in (
         DISPATCH_WRITTEN, STOP_RECORDED, CHANGED_NOTHING) \
         or _flat(clause).startswith(RECORD_WRITTEN)
 
@@ -18290,6 +18486,7 @@ def unsettled_stop(ctx, task, tree):
     left = _worktrees.tree_unsettled(tree)
     if left["unsettled"] is False:
         return None
+    ctx[FACTS_MOVED] = True
     return _stopped(ctx, "owed-decision", unsettled_said(ctx, task["id"], tree, left))
 
 
@@ -18349,6 +18546,7 @@ def advance_member(ctx, task, tree):
     # refused by the move already, and is `tree-not-moved` below.
     left = _worktrees.tree_unsettled(tree)
     if said["kept"] or left["unsettled"] is True:
+        ctx[FACTS_MOVED] = True
         return _stopped(ctx, "environment", unsettled_said(ctx, task["id"], tree, left,
                                             said["error"]))
     if not (said["advanced"] or said["already"]):
@@ -26109,6 +26307,8 @@ def drive(ctx, answer=None, reason=None, fixes=()):
         sweep_base_trees(ctx)
         code, said = drive_locked(ctx, answer, reason, fixes)
         settle_redo_pins(ctx)
+    except IndexLockBusy as exc:
+        code, said = index_lock_wait(ctx, exc)
     except ValueError as exc:
         code, said = _stopped(ctx, "defect", exc)
     except BaseException:
@@ -26125,6 +26325,28 @@ def drive(ctx, answer=None, reason=None, fixes=()):
     if refused is not None:
         return code, "%s\n%s" % (said, refused[1])
     return code, said
+
+
+def index_lock_wait(ctx, exc):
+    """`(E_STOPPED, text)` of the `stop-index-lock` wait a plan record refused
+    by another live run's index lock makes (`IndexLockBusy`): the record's own
+    refusal, with how long it was waited, then the step's rule. The record
+    is one the next `next` computes again from what it is made of - a writer
+    session's entry from the session's own record under the state directory,
+    which nothing here removes - and an answer this `next` carried stays kept
+    for that run (`say_answer_kept`), said here."""
+    given = ctx.get(ANSWER_GIVEN)
+    if given and os.path.exists(kept_answer_path(ctx)):
+        if given.get("spent"):
+            mark_answer_begun(ctx, given)
+        say_answer_kept(ctx, given, (
+            "applying it met the plan index lock another run holds"
+            if given.get("spent") else "no decision came out this next"))
+    ctx["stop"] = "stop-index-lock"
+    return _stop_text(ctx, "environment", "\n".join(
+        ["%s %s: waiting on the plan index lock - %s" % (PREFIX, ctx["phase"],
+                                                          exc)]
+        + list(STEPS["stop-index-lock"]["rule"])))
 
 
 # --- the checkout a phase is driven from -------------------------------------------
@@ -26340,9 +26562,31 @@ def drive_locked(ctx, answer, reason, fixes):
     (`block_given_here`). One the drive does not meet is not applied, and a
     did-line the signal never drops says so (`unmet_answer_clause`).
     An open stop the drive did not come to again is set aside, so the record
-    never holds one open past the facts that gave it."""
+    never holds one open past the facts that gave it.
+
+    THE ANSWER IS KEPT BEFORE ANYTHING ELSE IS DONE (`keep_answer`), and a
+    `next` given none carries the one kept (`read_kept_answer`): a `next` that
+    waits or stops before the decision comes out - a plan index lock another
+    run holds, a CI run still going or red - leaves it for the next run of
+    that decision instead of losing it."""
     _manifest, phase = load_phase(ctx)
     stop = open_stop(phase)
+    # A `next` run inside a runner-started session carries no kept answer:
+    # an answer the owner gave is the main session's to apply.
+    kept = read_kept_answer(ctx) \
+        if answer is None and not session_marks() else None
+    if kept is not None:
+        given = kept_given(kept)
+        ctx[ANSWER_GIVEN] = given
+        if kept.get("carryTo") and not ctx.get("carryTo"):
+            ctx["carryTo"] = kept["carryTo"]
+        code, said = drive_answering(ctx, kept["word"], kept.get("reason"),
+                                     tuple(kept.get("fixes") or ()))
+        if not given["spent"]:
+            settle_unmet_answer(ctx, given, code, said)
+        if stop is not None and code != E_USAGE:
+            set_aside_unmet(ctx, stop)
+        return code, said
     route, _none = _pending_turn("route", {
         "asked": stop, "answer": answer, "reason": reason,
         "only": ctx.get("only"), "fixes": fixes, "carryTo": ctx.get("carryTo"),
@@ -26363,9 +26607,10 @@ def drive_locked(ctx, answer, reason, fixes):
     if route == "answer":
         given = {"word": answer, "asked": dict(stop[PARKED_FIELD]), "spent": False}
         ctx[ANSWER_GIVEN] = given
+        keep_answer(ctx, given, reason, fixes)
     code, said = drive_answering(ctx, answer, reason, fixes)
     if given is not None and not given["spent"]:
-        ctx["did"].append(answer_not_applied(given))
+        settle_unmet_answer(ctx, given, code, said)
     if stop is not None and code != E_USAGE:
         set_aside_unmet(ctx, stop)
     return code, said
@@ -26398,14 +26643,23 @@ def drive_answering(ctx, answer, reason, fixes):
             own = None
             pending, word, why, named = met.pending, answer, reason, fixes
             manifest, phase = load_phase(ctx)
-            refused = (session_answer_refusal(ctx, pending, word)
+            given = ctx.get(ANSWER_GIVEN) or {}
+            refused = (session_answer_refusal(ctx, pending, word, env=(
+                given.get("session") if given.get("kept") else None))
                        or answer_refusal(ctx, pending, word, why, named)
                        or carry_target_refusal(ctx, manifest, phase, word))
+            if refused and given.get("kept") and given.get("session"):
+                refused = ("the kept --answer %s was given from a runner-started "
+                           "session and is judged as given there - %s"
+                           % (word, refused))
             if refused:
+                drop_kept_answer(ctx)
                 return E_USAGE, "%s %s: %s" % (PREFIX, ctx["phase"], refused)
         manifest, phase = load_phase(ctx)
         said = apply_answer(ctx, manifest, phase, pending, word, why, named)
-        if own is not None:
+        if own is None:
+            settle_applied_answer(ctx, ctx[ANSWER_GIVEN])
+        else:
             ctx["carryTo"] = own.carry_to
         if said is not None:
             return _as_result(said)
@@ -27509,12 +27763,13 @@ def written_clauses(ctx):
 def changes_of(ctx):
     """The did-clauses of this step that say something changed: every one but
     the warnings, which report what did not happen as it should, an answer
-    not applied, which says nothing was done with it, and an observation
-    (`observation_clause`). A step with none of its own says the writes
-    `written_clauses` names."""
+    not applied or kept for a later `next`, which says nothing was done with
+    it, and an observation (`observation_clause`). A step with none of its
+    own says the writes `written_clauses` names."""
     warned = set(ctx.get("warnings") or [])
     own = [c for c in ctx["did"] if _flat(c) and c not in warned
-           and not unmet_answer_clause(c) and not observation_clause(c)]
+           and not unmet_answer_clause(c) and not kept_answer_clause(c)
+           and not observation_clause(c)]
     return own or written_clauses(ctx)
 
 

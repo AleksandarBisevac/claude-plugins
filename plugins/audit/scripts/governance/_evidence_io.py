@@ -3539,7 +3539,7 @@ def write_plan_file(project, path, change, note, session_id=None, wait=None,
     holds.
 
     A LIVE HOLDER IS WAITED OUT, not skipped: `wait` seconds (`_locks`'
-    `WAIT_SECONDS` when None), then refused with a sentence and the file byte
+    `default_wait` of this lock when None), then refused with a sentence and the file byte
     for byte as it was. A dead holder is NOT taken over here - that is a human's
     call, and the sentence says what to run (`lock_state`). A lock this run
     already holds (`ours`: a verb that launched this, or the session's own
@@ -3570,7 +3570,10 @@ def write_plan_file(project, path, change, note, session_id=None, wait=None,
                 return _unwritten(again)
             detail = again if state == "held" else detail
         if not _locks.held(code):
-            bound = _locks.WAIT_SECONDS if wait is None else float(wait)
+            # The bound `acquire` waited, which for this lock is the index
+            # lock's own (`default_wait`), so the refusal says the wait it made.
+            bound = (_locks.default_wait(SHARD_LOCK) if wait is None
+                     else float(wait))
             return _unwritten("%s %gs (%s); %s" % (
                 INDEX_BUSY_HEAD, bound,
                 detail or " ".join(" ".join(str(s).split()) for s in said)

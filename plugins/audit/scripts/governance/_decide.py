@@ -357,8 +357,8 @@ OWED_ANSWER, OWED_RUN, OWED_PROMPT = "answer", "run", "prompt"
 OWED_WITHOUT_RUN = {
     "wait-ci": ("poll", "the CI run at the phase head: `next` again later, "
                 "which reads it"),
-    "stop-index-lock": ("poll", "git's index lock, held by another process: "
-                        "`next` again once it is gone"),
+    "stop-index-lock": ("poll", "the plan's index lock, held by another "
+                        "live run: `next` again once it is free"),
     "follow-browser": ("recipe", "the browser recipe its `next:` names, run "
                        "in the task's tree, then `next`"),
 }
