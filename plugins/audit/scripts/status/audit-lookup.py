@@ -1267,10 +1267,14 @@ def affected_commands(ctx, manifest, phase, task):
 
 # Said to the driven writer right after the declared files: a writer handed a
 # list edits every entry, and a document declared in case it needed a change was
-# rewritten though the behaviour it describes had not changed. The plain
+# rewritten though the behaviour it describes had not changed. The other way
+# round, a writer reading the list as a cage declined a documentation clause
+# whose right file was undeclared and never asked for it. The plain
 # composition does not carry it, so it stays the measured baseline's bytes.
-CEILING_LINE = ("The declared files are the most this task may change, not a "
-                "list to change: edit a declared document only when the "
+CEILING_LINE = ("The declared files are where the plan expects the change, not "
+                "a list to change or a cage for the requirement: a requirement "
+                "whose right home is an undeclared file is asked for (below), "
+                "never dropped. Edit a declared document only when the "
                 "behaviour it describes changes, and say in your last message, "
                 "before its JSON object, which declared files were left "
                 "untouched and why.")
@@ -1301,7 +1305,9 @@ SCOPE_REQUEST_LINES = (
     % (_cc.SCOPE_REQUEST_KEY,),
     SCOPE_REQUEST_EXAMPLE,
     "The drive answers the request and records the answer. An edit outside "
-    "the declared files without a request is judged as an undeclared change.")
+    "the declared files without a request is judged as an undeclared change, "
+    "and the drive sends a clause answered not delivered without one back to "
+    "you, then to a human.")
 
 
 # The shape a test the task adds must have, stated to the driven writer under
@@ -1317,6 +1323,10 @@ RED_AT_HEAD_LINE = (
     "the new case must fail there and live in a declared test file.")
 TEST_SHAPE_LINES = (
     "Each test you add has this shape:",
+    "- Tests to add is a minimum: every refusal and edge the description "
+    "names gets its own case, and so does each edge the change creates (a "
+    "cycle, empty or duplicate input, a state it refuses) - the reviewer "
+    "probes them;",
     "- each Tests to add entry is asserted by at least one literal assertion "
     "on the value its clause names, not on something near it;",
     "- a check that must fire has a twin case on a near input where it must "
@@ -2156,6 +2166,24 @@ CLAUSE_QUOTING_LINES = [
     % (_fr._CONTRADICTED_CLAUSE_MARKER,)]
 
 
+# The per-task reviewer's edge probe, a section of its own after the intent
+# question. A review that graded the diff only against what the tests named
+# passed a change that deadlocked on a cycle through its own input, which a
+# plain session had handled; the severities are the ones the drive routes on
+# (a med or higher sends the task back to its writer).
+EDGE_PROBE_TITLE = "The edges the change creates"
+EDGE_PROBE_LINES = (
+    "Go through the description clause by clause against the diff: a clause "
+    "the diff leaves undone is a finding, its issue opening with the marker "
+    "above.",
+    "Then probe, by reading, the edges the change itself creates - not only "
+    "those its tests name: a cycle (a thing waiting on itself, directly or "
+    "through another), empty and duplicate input, each state the change must "
+    "refuse. Each one mishandled is a finding with its file:line: med when it "
+    "yields a wrong result, a hang or a crash, low when only its test is "
+    "missing.")
+
+
 def _filed_gaps(task, filed):
     """The tests.add gaps a filed return carries: the drive's own reading
     (`testsAddGaps`, written at `submit` against the labels the suite printed)
@@ -2657,6 +2685,7 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session,
                             function_context=True, exclude=left_out)
     lines += _section(TASK_NAMES_TITLE, _task_names_lines(task, plain, new))
     lines += _section("The intent question", CLAUSE_QUOTING_LINES)
+    lines += _section(EDGE_PROBE_TITLE, EDGE_PROBE_LINES)
     lines += unchanged_review_lines(ctx, manifest, phase, task, tree)
     # A reviewer launched beside the gate (`beside_gate`) is shown no earlier
     # run, so its ledger row is not read at all.
