@@ -869,6 +869,14 @@ def child_debris(work, home):
 # the temp directory is.
 CLAUDE_CHANNEL = "checkout .claude"
 CLAUDE_ROW = ".claude/ (the checkout's own)"
+# The reasons a job that never finished is graded with: killed by its timeout,
+# refused by the deadline, or never started. Each is a fact about the run and
+# names no failing check, and the gate reads them that way -
+# `_runner_output.sweep_row_names_check` mirrors these three and `CLAUDE_ROW`,
+# and `test_run_test_gate`'s `unm` cases format them from here.
+TIMEOUT_WHY = "did not finish within %ds"
+DEADLINE_WHY = "not started: the sweep's deadline of %ds had passed"
+UNSTARTED_WHY = "could not be started: %s"
 _SID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 _SLOT = "(?:[.-][0-9a-f]+)*"
 # A session stream's stem, `<task>.<role>.<stamp>.<pid>`: what `_stream_path` formats
@@ -942,6 +950,32 @@ CLAUDE_LIVE_WRITES = (
      "state/sessions/P1.1.writer.20260101T000000Z.42.stderr",
      "the claude child's stderr, open beside its stream for the whole session "
      "(`stderr_path` in `_run` of scripts/governance/run-agent-session.py)"),
+    # The rows below are what a drive writes while a gate it launched runs on
+    # the same checkout. Missing, they made that gate's sweep red with no suite
+    # named: a reviewer dispatched beside the gate wrote its hand-out, scratch
+    # and agents file inside the gate's window.
+    ("^state/sessions/" + _STREAM_STEM + "\\.agents\\.json$",
+     "state/sessions/P1.1.reviewer.20260101T000000Z.42.agents.json",
+     "a reviewer session's agent definition, written beside its stream "
+     "(AGENTS_SUFFIX in scripts/governance/run-agent-session.py)"),
+    ("^state/sessions/drive(?:/|$)",
+     "state/sessions/drive/P1.1.20260101T000000Z.0.dispatch.json",
+     "the drive's hand-outs - a session's dispatch, prompt and record, a "
+     "gate's launch mark and its run sidecar (HANDOUTS_DIRNAME in "
+     "scripts/governance/drive-phase.py)"),
+    ("^state/sessions/scratch(?:/|$)",
+     "state/sessions/scratch/P1.1/P1.1.writer.20260101T000000Z.42.skills.md",
+     "each session's scratch - its skills file, its TMPDIR record, a "
+     "reviewer's prompt (SCRATCH_DIRNAME in scripts/governance/drive-phase.py)"),
+    ("^state/gate-receipts(?:/|$)",
+     "state/gate-receipts/2026-01-01T00_00_00Z-0a1b2c3d.started",
+     "a background gate's receipts - the run's start and what it recorded - "
+     "written by every gate the drive launches, a sibling's included "
+     "(RECEIPTS_DIR in scripts/governance/drive-phase.py)"),
+    ("^state/steps/[^/]+\\.steps\\.jsonl$",
+     "state/steps/P1.steps.jsonl",
+     "the drive's step log, appended by every next call - a wait on a gate "
+     "included (LOG_DIR and LOG_SUFFIX in scripts/governance/_step_clock.py)"),
 )
 _LIVE_WRITES_RE = tuple(re.compile(row[0]) for row in CLAUDE_LIVE_WRITES)
 CLAUDE_UNWATCHED = (
@@ -1531,10 +1565,10 @@ def run_one(rel_path, repo=None, encoding=None, timeout=DEFAULT_TIMEOUT,
         code = done.returncode
         output = child_text(done.stdout)
     except subprocess.TimeoutExpired as exc:
-        code, output = None, "did not finish within %ds" % (timeout,)
+        code, output = None, TIMEOUT_WHY % (timeout,)
         partial = child_text(exc.stdout or b"")
     except OSError as exc:
-        code, output = None, "could not be started: %s" % (exc,)
+        code, output = None, UNSTARTED_WHY % (exc,)
     ended_ns = time.time_ns()
     seconds = time.monotonic() - began
     # MEASURED BEFORE THE REMOVAL, so what the child left is read rather than
@@ -2611,8 +2645,7 @@ def not_started(path, deadline):
     an output `grade` reads as the reason - so the file, or the block in its
     suite's replay, is named rather than run for a second it cannot use."""
     return {"path": path, "code": None, "debris": [], "refused": True,
-            "output": "not started: the sweep's deadline of %ds had passed"
-                      % (deadline,)}
+            "output": DEADLINE_WHY % (deadline,)}
 
 
 def suite_ran(path, blocks_ran, replay):
@@ -3800,7 +3833,7 @@ def _claude_watch_cases(check):
             "state/sessions/P1.1.writer.20260101T000000Z.42.stderr.bak",
             "state/sessions/P1.1.writer.20260101T000000Z.42.err",
             "state/sessions/sub/" + twin.rsplit("/", 1)[1],
-            "state/sessions/drive/" + twin.rsplit("/", 1)[1]]
+            "state/sessions/other/" + twin.rsplit("/", 1)[1]]
         twin_let_through = [x for x in twin_strangers if claude_live_written(x)]
         check("cw10d a `.stderr` beside a session stream is skipped when its stem "
               "is a stream's `<task>.<role>.<stamp>.<pid>`, and a `.stderr` with no "
@@ -3844,7 +3877,18 @@ def _claude_watch_cases(check):
                  "DRIVE_DIRNAME")]
         fixed = [(hooks_cfg, "STANDING_SIGHTINGS_FILE"),
                  (hooks_cfg, "STANDING_SIGHTINGS_LOCK")]
-        unread = [(rel, name) for rel, name in wanted + keys + dirs + fixed
+        drive = "plugins/audit/scripts/governance/drive-phase.py"
+        # Directories the drive joins under `sessions/`, and the one it joins
+        # under the state directory itself.
+        session_dirs = [(drive, "HANDOUTS_DIRNAME"), (drive, "SCRATCH_DIRNAME")]
+        state_dirs = [(drive, "RECEIPTS_DIR")]
+        clock = "plugins/audit/scripts/governance/_step_clock.py"
+        step_log = [(clock, "LOG_DIR"), (clock, "LOG_SUFFIX")]
+        agents = ("plugins/audit/scripts/governance/run-agent-session.py",
+                  "AGENTS_SUFFIX")
+        unread = [(rel, name) for rel, name in
+                  wanted + keys + dirs + fixed + session_dirs + state_dirs
+                  + step_log + [agents]
                   if not isinstance(constant(rel, name), str)]
         derived = []
         if sidecar is not None and not unread:
@@ -3856,7 +3900,13 @@ def _claude_watch_cases(check):
                        + ["state/%s/x.json" % (constant(rel, name),)
                           for rel, name in dirs]
                        + ["state/" + constant(rel, name)
-                          for rel, name in fixed])
+                          for rel, name in fixed]
+                       + ["state/sessions/%s/x.json" % (constant(rel, name),)
+                          for rel, name in session_dirs]
+                       + ["state/%s/x.started" % (constant(rel, name),)
+                          for rel, name in state_dirs]
+                       + ["state/%s/P1%s" % tuple(constant(rel, name)
+                                                  for rel, name in step_log)])
         # The session stream's name is formatted inline by `_stream_path`, so
         # the function itself is asked for one rather than a constant read.
         try:
@@ -3865,7 +3915,10 @@ def _claude_watch_cases(check):
             box = os.path.abspath(snap_box)
             derived.append("state/" + os.path.relpath(
                 ras._stream_path(box, "P1.1", "writer"), box).replace("\\", "/"))
-            derived.append(derived[-1][:-len(".jsonl")] + ".stderr")
+            stem = derived[-1][:-len(".jsonl")]
+            derived.append(stem + ".stderr")
+            if not unread:
+                derived.append(stem + constant(*agents))
         except Exception as exc:  # noqa: BLE001 - an unread writer is a red, named
             unread.append(("run-agent-session.py", "_stream_path: %s" % (exc,)))
         not_skipped = [x for x in derived if not claude_live_written(x)]

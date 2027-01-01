@@ -340,6 +340,77 @@ def sweep_failures(text):
     return named
 
 
+# --- what a red sweep row says about the work -------------------------------
+# A sweep row is red for two different kinds of reason. Most name a check: a
+# suite that failed a case, crashed, printed no contract or leaked a file.
+# Some name none - they are facts about the run: the hang detector killed the
+# suite, the sweep's deadline refused to start it, it could not be started at
+# all, or the checkout's own `.claude/` changed while no single suite's window
+# held the moment (the row the sweep files under its `CLAUDE_ROW`). Inside a
+# staged suite the same fact is a block that `DID NOT REPORT`: the harness
+# says that block's cases never ran, which is not a case failing.
+#
+# Mirrored from `tools/sweep-selftests.py` (`CLAUDE_ROW`, `TIMEOUT_WHY`,
+# `DEADLINE_WHY`, `UNSTARTED_WHY`) and `tests/_harness.py`'s replay, because a
+# shipped module may not import either; `test_run_test_gate`'s `unm` cases
+# format the sweep's own constants and read the harness's replay line, so a
+# respelling on either side reddens them.
+SWEEP_CLAUDE_ROW = ".claude/ (the checkout's own)"
+DID_NOT_REPORT = " DID NOT REPORT"
+# Each whole, so a row whose reason goes on (`; and wrote into ...`) - a leak
+# the suite made while it hung - still names the suite.
+_SWEEP_NO_VERDICT_WHY = re.compile(
+    r"^(?:did not finish within \d+s"
+    r"|not started: the sweep's deadline of \d+s had passed"
+    r"|could not be started: [^;]*)$")
+
+
+def unreported_label(label):
+    """Whether a house case label is the harness's word that a staged
+    block's process ended without writing its cases."""
+    return label.endswith(DID_NOT_REPORT) or DID_NOT_REPORT + " " in label
+
+
+def sweep_row_names_check(path, why, block):
+    """Whether one red sweep row names a failing check: False for the
+    unattributed `.claude/` row, a reason that is only a kill, a refusal
+    or a failed start, and a suite whose reprinted `block` fails nothing
+    but blocks that did not report; True for every other row."""
+    if path == SWEEP_CLAUDE_ROW or _SWEEP_NO_VERDICT_WHY.match(why or ""):
+        return False
+    labels = _house_fail_labels(block or "")
+    return not (labels and all(unreported_label(lb) for lb in labels))
+
+
+def sweep_unmeasured(text):
+    """The rows of a red sweep when none of them names a failing check -
+    `[(path, why)]`, non-empty - else None: a sweep that is not red, whose
+    FAIL lines do not account for every red file (`sweep_failures`), or
+    that named at least one check."""
+    rows = sweep_failures(text)
+    if not rows:
+        return None
+    blocks = dict(_sweep_blocks(text))
+    if any(sweep_row_names_check(path, why, blocks.get(path))
+           for path, why in rows):
+        return None
+    return rows
+
+
+def house_unmeasured(text, cmd=None):
+    """The failing labels of one house suite's own run when every one is a
+    block that did not report - non-empty - else None: a run that is not a
+    house one (`read_tally`), or that failed a case."""
+    body = plain_text(text)
+    tally = read_tally(body, cmd)
+    if tally is None or tally["runner"] != HOUSE_RUNNER:
+        return None
+    labels = _house_fail_labels(body)
+    if labels and all(unreported_label(lb) for lb in labels):
+        return labels
+    return None
+
+
 def sweep_tally(text):
     """The tally of a sweep that graded every file it ran ok, else None.
 

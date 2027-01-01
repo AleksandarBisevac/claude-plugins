@@ -2064,6 +2064,64 @@ def sweep_usage_refusal(code, body, command):
             % (code, " (%r)" % (said[-1][:160],) if said else ""))
 
 
+# --- a red that names no failing check -----------------------------------------
+# A RED IS A VERDICT ON THE WORK ONLY WHEN IT NAMES WHAT FAILED: a failing case,
+# a suite that crashed or printed no contract, a leak. A sweep or house red that
+# names none of those reports the run: a suite the hang detector killed, a block
+# that did not report, the sweep's deadline, a runner that died before its
+# summary, a change in the checkout's `.claude/` no single suite can be blamed
+# for. Graded `failed`, such a red sent the drive's writer back over work
+# nothing had found wrong, and the writer re-ran the same sweep on the same
+# loaded machine for hours. So it is `could-not-run`, the class of "no verdict,
+# for a reason that is not known to be the work's", and the drive measures it
+# again rather than resuming anybody. A hang the work itself brought looks the
+# same as a starved machine here; it reaches a human as `gate-unmeasured` once
+# the drive's own run hangs too, never a writer unasked.
+#
+# Only for output of those two shapes. Any other command that exits non-zero is
+# still a red of that command, structured output or not: nothing says its red is
+# not a finding, and reading silence as "unmeasured" would excuse every linter.
+
+
+def unmeasured_red(exit_code, text, command=None):
+    """The basis for reading a non-zero sweep or house-suite step as
+    `could-not-run` because its red names no failing check, or None.
+
+    A sweep step: every red row is one `_runner_output.sweep_unmeasured`
+    reads as naming no check, or the sweep printed no summary at all. A house
+    suite's own run: every failing label is a block that did not report
+    (`_runner_output.house_unmeasured`). `command` is the step's."""
+    try:
+        code = int(exit_code)
+    except (TypeError, ValueError):
+        return None
+    body = _ro.plain_text(text or "")
+    if code == 0 or wrapper_words(command):
+        return None
+    words = _phases.gate_entry_commands(command) if command else []
+    sweep = len(words) == 1 and _suite_cmd._runs_sweep(words[0])
+    if sweep and _ro.sweep_summary(body) is None:
+        said = [ln.strip() for ln in body.splitlines() if ln.strip()]
+        return ("the project's sweep exited %d with no summary line - it ended "
+                "before it graded its files, so no check was named%s"
+                % (code, " (%r)" % (said[-1][:160],) if said else ""))
+    rows = _ro.sweep_unmeasured(body) if sweep else None
+    if rows:
+        return ("the sweep's red names no failing check - %s; each is a fact "
+                "about the run (a kill at a timeout, a refusal at the "
+                "deadline, a block that did not report, a change in the "
+                "checkout's .claude/ no one suite's window holds), not a "
+                "verdict on the work" % (_output.some_of(
+                    ["%s: %s" % (path, why) for path, why in rows],
+                    budget=SAMPLE_BUDGET),))
+    labels = None if sweep else _ro.house_unmeasured(body, _argv_of(command))
+    if labels:
+        return ("the suite's red names no failing case - every failing line "
+                "is a block that did not report: %s" % (_output.some_of(
+                    labels, budget=SAMPLE_BUDGET),))
+    return None
+
+
 def no_verdict_signature(exit_code, text, command=None):
     """The basis for reading a non-zero step as `could-not-run`, or None.
 
@@ -6200,6 +6258,14 @@ def observed_step(name, command, code, text, facts, duration_ms, sweep_keep=(),
         # step and on the row; the row keeps the output's last lines too, in
         # the `failing` tail below, since a step with no verdict names no case.
         said = no_verdict_signature(step["exit"], text, command)
+        if said:
+            step["outcome"] = CANNOT_RUN
+            step["outcomeBasis"] = said
+    if not step.get("outcome"):
+        # A sweep or house red that names no failing check. Asked apart from
+        # `no_verdict_signature`, whose guard is a report at the end of the
+        # run: a sweep prints one whether or not its red names anything.
+        said = unmeasured_red(step["exit"], text, command)
         if said:
             step["outcome"] = CANNOT_RUN
             step["outcomeBasis"] = said

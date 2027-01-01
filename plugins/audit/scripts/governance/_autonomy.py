@@ -139,6 +139,10 @@ HUMAN_ANSWERS = {
                        "twice in a row - a cause outside the work"),
     "phase-gate-cancelled": ("rerun", "the phase gate reached no verdict twice "
                              "in a row"),
+    "gate-unmeasured": ("rerun", "the gate's runs of this start reached no "
+                        "verdict on the work even when the drive measured "
+                        "it again - a cause outside the work, and going on "
+                        "over it is the owner's act, with a reason"),
     "proof-lost": ("rerun", "the red-first proof's children kept ending with "
                    "no outcome at one writer round and HEAD - a cause "
                    "outside the work"),

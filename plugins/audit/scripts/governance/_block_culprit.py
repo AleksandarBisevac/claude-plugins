@@ -84,9 +84,6 @@ import _evidence_io as _evio  # noqa: E402  (what a recorded row says of a commi
 import _wave  # noqa: E402  (same_suite: the one reading of two spellings of a suite path)
 
 RED, GREEN, ABSENT, ERROR = "red", "green", "absent", "error"
-# The words the harness's replay fails a block with when its process wrote no
-# cases (`_harness.replay_results`): the label leads them.
-_DID_NOT_REPORT = " DID NOT REPORT"
 # The phrase a recorded step's failing list carries when it was cut at its
 # bound (`_evidence_io.LIST_CUT`, `run-test-gate.failing_lines`).
 _CASES_CUT = "the rest are not carried"
@@ -143,11 +140,11 @@ def _failing_cases(steps):
                                 "can place" % (name, line[:120]))
                 continue
             label = label.strip()
-            if label.endswith(_DID_NOT_REPORT) or _DID_NOT_REPORT + " " in label:
+            if _ro.unreported_label(label):
                 unplaced.append("block %s of %s ended without reporting its "
                                 "cases - a crash, which no run at an older "
                                 "commit can pin on a task"
-                                % (label.split(_DID_NOT_REPORT, 1)[0].strip(),
+                                % (label.split(_ro.DID_NOT_REPORT, 1)[0].strip(),
                                    suite.strip()))
                 continue
             said = _ro.house_case_id(label) or label

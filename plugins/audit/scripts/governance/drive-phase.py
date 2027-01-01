@@ -819,6 +819,14 @@ STEPS = {
                  "outside the work stops the gate. rerun launches it once more "
                  "with the count started again; block stops the task with the "
                  "reason. Find what kills the run first.",)},
+    "decide-gate-unmeasured": {
+        "line": "decide gate-unmeasured %(task)s: the gate's %(why)s%(run)s",
+        "rule": ("No verdict on the work was reached, so no writer round is "
+                 "offered and no attempt is spent: the drive already measured "
+                 "the gate again itself. rerun measures it once more; block "
+                 "stops the task with the reason. Find what starves or kills "
+                 "the run first - the line names the timeouts and the machine "
+                 "its record holds.", GATE_OVERRIDE_RULE)},
     "decide-proof-lost": {
         "line": "decide proof-lost %(task)s: the red-first proof's child %(why)s",
         "rule": ("No outcome was written and no attempt or round is spent: "
@@ -4581,6 +4589,14 @@ def writer_preflight(ctx, task):
     return _stopped(ctx, "outside-edit", problem) if problem else None
 
 
+# The two directories the drive keeps under `sessions_dir`: its hand-outs (a
+# session's dispatch, prompt and record, a gate's launch mark) and each
+# session's scratch. Named once because the project's sweep leaves both out of
+# its watch on the checkout's `.claude/` by these names.
+HANDOUTS_DIRNAME = "drive"
+SCRATCH_DIRNAME = "scratch"
+
+
 def sessions_dir(ctx):
     """Where the runner keeps each session's stream, under `stateDir`."""
     return os.path.join(ctx["stateDir"], "sessions")
@@ -4591,7 +4607,7 @@ def session_record(ctx, task, seq, role="writer"):
     current start - one per dispatch, so a brief issued again or a resume never
     shares a file with the dispatch before it. A reviewer's carries its role,
     so it never shares one with a writer's of the same sequence."""
-    return os.path.join(sessions_dir(ctx), "drive", "%s.%s.%s%d.jsonl" % (
+    return os.path.join(sessions_dir(ctx), HANDOUTS_DIRNAME, "%s.%s.%s%d.jsonl" % (
         re.sub(r"[^A-Za-z0-9._-]", "_", task["id"]), start_key(task),
         "" if role == "writer" else role + ".", seq))
 
@@ -4666,7 +4682,7 @@ def writer_argv(ctx, task, writer, prompt, record, tree=None, resume=None,
     argv = ["python3", _loader.script_path(WRITER_RUNNER), "--role", role,
             "--task", task["id"],
             "--tree", member_project(ctx, tree) or ctx["project"],
-            "--scratch", os.path.join(sessions_dir(ctx), "scratch", task["id"]),
+            "--scratch", os.path.join(sessions_dir(ctx), SCRATCH_DIRNAME, task["id"]),
             "--state-dir", ctx["stateDir"], "--model", writer["model"],
             "--effort", writer["effort"], "--budget-usd", writer["budget"],
             "--prompt-file", prompt, "--record", record,
@@ -4777,7 +4793,7 @@ def reviewer_dispatch(ctx, phase, task, session, brief, tree=None,
             "has no input; nothing was dispatched" % (task["id"],),
             [("brief", brief), ("read", exc)]))
     seq = writer_state(ctx, task, REVIEWER_KEY)["seq"]
-    prompt = os.path.join(sessions_dir(ctx), "scratch", task["id"],
+    prompt = os.path.join(sessions_dir(ctx), SCRATCH_DIRNAME, task["id"],
                           "reviewer-%s.%d.prompt" % (start_key(task), seq))
     os.makedirs(os.path.dirname(prompt), exist_ok=True)
     parts = [brief_text.rstrip("\n")] + (
@@ -4931,7 +4947,7 @@ def dispatches_on_disk(ctx, task, role):
     stem = os.path.basename(session_record(ctx, task, 0, role))[:-len("0.jsonl")]
     shape = re.compile(r"^%s(\d+)(%s|\.jsonl)$" % (re.escape(stem),
                                                    re.escape(HANDOUT_SUFFIX)))
-    where = os.path.join(sessions_dir(ctx), "drive")
+    where = os.path.join(sessions_dir(ctx), HANDOUTS_DIRNAME)
     try:
         names = os.listdir(where)
     except FileNotFoundError:
@@ -6153,7 +6169,7 @@ def resume_writer(ctx, task, pending, tree=None):
 # `verdict_basis` before it is closed on (`stored_green`), so no stored verdict
 # outlives a change of what its gate resolves to or of the tree it was taken in.
 GATE_VERDICT_DECISIONS = ("gate-red", "gate-red-writer", "gate-red-base",
-                          "gate-red-base-unknown")
+                          "gate-red-base-unknown", "gate-unmeasured")
 
 
 def verdict_taken(ctx, text, tree=None):
@@ -6413,7 +6429,7 @@ BASE_SUFFIX = ".base.json"
 
 def base_file(ctx, task_id, start):
     """The base launch file of `task_id`'s start `start` (a `start_key`)."""
-    return os.path.join(sessions_dir(ctx), "drive", "%s.%s%s" % (
+    return os.path.join(sessions_dir(ctx), HANDOUTS_DIRNAME, "%s.%s%s" % (
         re.sub(r"[^A-Za-z0-9._-]", "_", str(task_id)), start, BASE_SUFFIX))
 
 
@@ -6433,11 +6449,11 @@ def base_entries(ctx, task_id):
     """`[(start, value)]` - every base launch file of `task_id`, by start."""
     stem = "%s." % (re.sub(r"[^A-Za-z0-9._-]", "_", str(task_id)),)
     try:
-        names = sorted(os.listdir(os.path.join(sessions_dir(ctx), "drive")))
+        names = sorted(os.listdir(os.path.join(sessions_dir(ctx), HANDOUTS_DIRNAME)))
     except FileNotFoundError:
         return []
     return [(name[len(stem):-len(BASE_SUFFIX)], _base_body(os.path.join(
-        sessions_dir(ctx), "drive", name)).get("value")) for name in names
+        sessions_dir(ctx), HANDOUTS_DIRNAME, name)).get("value")) for name in names
         if name.startswith(stem) and name.endswith(BASE_SUFFIX)]
 
 
@@ -8727,8 +8743,8 @@ def red_outdated(ctx, manifest, task_id, held):
 
 
 def stored_red(ctx, manifest, task):
-    """The red run `task`'s current start stands on - its newest run, red
-    (`held_run`) - while its basis holds (`verdict_basis`) and it is still the
+    """The red run `task`'s current start stands on - its newest run, red or
+    unmeasured (`held_run` of `HELD_RED`) - while its basis holds (`verdict_basis`) and it is still the
     verdict on the work (`red_outdated`), else None: a run that no longer
     answers the gate as it is now, or the tree it was measured in, or the work
     an edit has replaced, is said once and the gate is measured again - and so
@@ -8736,7 +8752,7 @@ def stored_red(ctx, manifest, task):
     stored green's does. A wave member's tree moved to another base since -
     advanced, or recut - is another tree, whatever its key: the red is not
     read, and nothing is asked."""
-    held = held_run(ctx, task, "failed")
+    held = held_run(ctx, task, HELD_RED)
     if held is None:
         return None
     if held.get(RED_BASE_FIELD) and member_base(ctx, task) \
@@ -8832,7 +8848,7 @@ def start_run(task):
 
 def held_run(ctx, task, status):
     """The verdict `task`'s current start holds of `status` (`passed` - its
-    green, `failed` - its red): its newest run (`start_run`) with no launch out
+    green, `HELD_RED` - its red, a word or a tuple of words): its newest run (`start_run`) with no launch out
     and not set aside by a `rerun` or a `spent` answer naming it, in the shape a
     shown verdict keeps (`verdict_taken`: run id, moment measured, the tree it
     ran in, the failing steps), beside the writer round it grades and, for a
@@ -8852,8 +8868,9 @@ def held_run(ctx, task, status):
         return None
     if not drive_measured(ctx, fresh, run["runId"]):
         return None
-    if run.get("status") != status and not (status == GATE_PASSED and run.get(
-            "status") == GATE_EMPTY):
+    wanted = (status,) if isinstance(status, str) else tuple(status)
+    if run.get("status") not in wanted and not (
+            GATE_PASSED in wanted and run.get("status") == GATE_EMPTY):
         return None
     asked = ctx.get(UNHELD) or {}
     if run["runId"] in _fr.start_marks(fresh, RERUN_MARK) \
@@ -10784,7 +10801,7 @@ def proof_lost_stop(ctx, task, tree=None):
     or `block` stops the task."""
     count, why = proof_lost(ctx, task, tree)
     if _decide.decide({"point": "no-verdict", "cancelled": count,
-                       "replaced": 0})["arm"] == "rerun":
+                       "replaced": 0, "unmeasured": 0})["arm"] == "rerun":
         return None
     return decision(ctx, "proof-lost", task,
                     "%s - %d lost in a row at this writer round and HEAD "
@@ -12979,7 +12996,7 @@ def filed_over_run(ctx, task, gate=True):
     # A red a human went on over stands where the green would (`gate_override`):
     # the filing names it, so the round it files is still graded by that run
     # and the gate is not measured again over the override.
-    red = held_run(ctx, task, "failed")
+    red = held_run(ctx, task, HELD_RED)
     if red is not None and gate_override(ctx, task, red["runId"]):
         return red["runId"], None
     if gate:
@@ -14283,8 +14300,9 @@ COMMIT_LANDED = "commitLanded"
 
 
 def gate_override_answer(ctx, task, pending, reason):
-    """Note a human's `override` of a red at base on `task`'s start
-    (`GATE_OVERRIDE`), bound to the run the decision stands on. None, or the
+    """Note a human's `override` of a red at base, or of a run that reached
+    no verdict, on `task`'s start (`GATE_OVERRIDE`), bound to the run the
+    decision stands on. None, or the
     stop a note that could not be made is. Nothing is measured, proved or
     committed here: the next step reads the run as overridden."""
     run_id = (pending.get("verdict") or {}).get("runId")
@@ -14292,7 +14310,7 @@ def gate_override_answer(ctx, task, pending, reason):
                                                 "reason": reason.strip()})
     if stop is not None:
         return stop
-    ctx["did"].append("%s: red gate run %s overridden on the human's reason "
+    ctx["did"].append("%s: gate run %s overridden on the human's reason "
                       "(%s); the proof, the review and the close follow" % (
                           task["id"], run_id, _clip(reason.strip(), 80)))
     return None
@@ -16727,6 +16745,85 @@ def advance(ctx, manifest, phase, task, tree=None):
     return close_task(ctx, phase, task, intent_basis=basis)
 
 
+# --- a gate run that measured nothing ---------------------------------------------
+# A RUN WHOSE STATUS IS ONE OF `UNMEASURED_STATUSES` SAYS NOTHING ABOUT THE WORK,
+# so no writer round is ever sent over it: a writer handed it has no failing case
+# to fix, and it re-ran the same sweep on the same loaded machine for hours. The
+# drive measures the gate again itself, afresh (`--no-reuse`), noting each run it
+# went past on the start (`UNMEASURED_GATE_MARK`); once `_decide.CANCELLED_BOUND`
+# of them stand on one start - the same bound a cancelled gate is asked at, read
+# through the same `no-verdict` point - it asks `gate-unmeasured`, whose answers
+# are a human's: `rerun` measures once more, `override` goes on over the run with
+# a reason, `block` stops the task. `_autonomy` never answers it.
+UNMEASURED_GATE_MARK = "gateUnmeasured"
+# What `settle_unmeasured` hands back for a run a human went on over: the gate
+# step goes on, as it does over an overridden red.
+UNMEASURED_OVER = object()
+
+
+def unmeasured_facts(row):
+    """The clause naming what a no-verdict `row` recorded about its run: the
+    basis of each step that reached no verdict, and the row's machine line
+    when it carries one - the timeouts and the load the record holds, and
+    nothing it does not."""
+    said = ["%s: %s" % (step.get("name"), step.get("outcomeBasis")
+                        or step.get("signalBasis") or step.get("outcome"))
+            for step in (row or {}).get("steps") or []
+            if isinstance(step, dict) and step.get("outcome")]
+    if (row or {}).get("machine"):
+        said.append("machine: %s" % (row["machine"],))
+    return _clip("; ".join(said) or "the run records no step that reached no "
+                 "verdict, only its status", 400)
+
+
+def settle_unmeasured(ctx, manifest, phase, task, tree, arm, measured):
+    """`(print, arm, measured)` once every gate run `measured` brought back
+    with no verdict is settled: the print is a decision, a launch, a stop or
+    `UNMEASURED_OVER` (gone on over on a human's reason), else None with the
+    `arm` and `(code, out, err)` of the run that stands - the one handed in,
+    when it reached a verdict, or the drive's own measurement taken again
+    over it, inline (`chosen_task_gate`)."""
+    while arm == "red":
+        code, out, err = measured
+        row = gate_row(ctx, out + err)
+        status = (row or {}).get("status")
+        if status not in UNMEASURED_STATUSES:
+            break
+        run_id = str(row.get("runId") or "")
+        reason = gate_override(ctx, task, run_id)
+        if reason is not None:
+            open_mark(ctx, task, False)
+            ctx["did"].append("gate %s unmeasured, run %s overridden (%s)" % (
+                task["id"], run_id, _clip(reason, 80)))
+            return UNMEASURED_OVER, arm, measured
+        passed = _fr.start_marks(plan_task(ctx, task), UNMEASURED_GATE_MARK)
+        count = len(set(passed) | {run_id})
+        facts = unmeasured_facts(row)
+        open_mark(ctx, task, False)
+        if _decide.decide({"point": "no-verdict", "cancelled": 0,
+                           "replaced": 0, "unmeasured": count})["arm"] != "rerun":
+            return decision(ctx, "gate-unmeasured", task,
+                            "run %s recorded %s, %d run(s) of this start with "
+                            "no verdict (asked at %d) - %s" % (
+                                run_id, status, count, CANCELLED_BOUND, facts),
+                            extra={"verdict": verdict_taken(ctx, out + err,
+                                                            tree)}), arm, measured
+        stop = note_mark(ctx, task, UNMEASURED_GATE_MARK, run_id)
+        if stop is not None:
+            return stop, arm, measured
+        warn(ctx, "gate %s unmeasured: run %s recorded %s - %s; measured again "
+                  "by the drive (%d of %d), no writer round"
+                  % (task["id"], run_id, status, facts, count, CANCELLED_BOUND))
+        measure_fresh(ctx, task)
+        said, again = chosen_task_gate(ctx, phase, task, tree, manifest)
+        if said is not None:
+            return said, arm, measured
+        measured = again
+        queue_row(ctx, task, gate_row_read(ctx, again[1] + again[2]))
+        arm = _decide.decide({"point": "gate", "code": again[0]})["arm"]
+    return None, arm, measured
+
+
 def block_given_here(ctx, task):
     """The decision this `next`'s answer was given to when that answer is
     `block`, not yet met, and the decision is a red gate's
@@ -16783,6 +16880,10 @@ def gate_step(ctx, manifest, phase, task, tree=None):
     # reads through to it), queued once per run whatever reads it again.
     queue_row(ctx, task, gate_row_read(ctx, out + err))
     arm = _decide.decide({"point": "gate", "code": code})["arm"]
+    said, arm, (code, out, err) = settle_unmeasured(
+        ctx, manifest, phase, task, tree, arm, (code, out, err))
+    if said is not None:
+        return None if said is UNMEASURED_OVER else said
     if arm == "red" and rerun_along(ctx, task, out + err, tree):
         # Measured now, never read as green: the red stood on a run the
         # sibling's rerun says to take again.
@@ -16800,6 +16901,11 @@ def gate_step(ctx, manifest, phase, task, tree=None):
             code, out, err = again
             queue_row(ctx, task, gate_row_read(ctx, out + err))
             arm = _decide.decide({"point": "gate", "code": code})["arm"]
+    # Asked again over whatever the two re-measurements above brought back.
+    said, arm, (code, out, err) = settle_unmeasured(
+        ctx, manifest, phase, task, tree, arm, (code, out, err))
+    if said is not None:
+        return None if said is UNMEASURED_OVER else said
     if arm == "red":
         run_id = verdict_taken(ctx, out + err, tree).get("runId")
         reason = gate_override(ctx, task, run_id)
@@ -16880,7 +16986,7 @@ def launch_path(ctx, task=None):
     else:
         name = "%s.%s%s" % (re.sub(r"[^A-Za-z0-9._-]", "_", task["id"]),
                             start_key(task), LAUNCH_SUFFIX)
-    return os.path.join(sessions_dir(ctx), "drive", name)
+    return os.path.join(sessions_dir(ctx), HANDOUTS_DIRNAME, name)
 
 
 def launch_run_path(ctx, task=None):
@@ -16951,6 +17057,17 @@ GATE_REPEATABLE = _evio.MEASURED_STATUSES
 GATE_PASSED = _evio.RUN_PASSED
 GATE_EMPTY = "empty-gate"
 GATE_CANCELLED = "cancelled"
+# THE STATUSES OF A RUN THAT REACHED NO VERDICT ON THE WORK - a step stopped at
+# its bound, or one that could not run, a sweep red that names no failing check
+# among them - as `_status_facts.NO_VERDICT_EVIDENCE` holds `run-test-gate.py`'s
+# words, less `cancelled`, which a launch mark counts on a path of its own
+# (`cancelled_gate`). Such a run is never a writer round: the drive measures the
+# gate again (`settle_unmeasured`), and past the bound it asks `gate-unmeasured`.
+UNMEASURED_STATUSES = tuple(sorted(_status_facts.NO_VERDICT_EVIDENCE
+                                   - {GATE_CANCELLED}))
+# A start's red, for `held_run`: a run that failed, or one that measured
+# nothing - either stands until the gate is measured again or a human answers.
+HELD_RED = ("failed",) + UNMEASURED_STATUSES
 # A gate's launch mark counts the cancelled runs of that gate in a row before
 # it; a mark built with no count (a first launch, or one after a verdict, which
 # spends the mark) starts at zero. How many in a row one gate takes before the
@@ -17666,7 +17783,7 @@ def replaced_gate(ctx, task, launched, replacement, relaunch):
     counts = ("%d replaced and %d cancelled in a row, asked at %d of either"
               % (replaced, cancelled, CANCELLED_BOUND))
     if _decide.decide({"point": "no-verdict", "cancelled": cancelled,
-                       "replaced": replaced})["arm"] == "rerun":
+                       "replaced": replaced, "unmeasured": 0})["arm"] == "rerun":
         warn(ctx, "gate of %s: %s (%s) - launched again"
              % (subject, said, counts))
         return relaunch(cancelled, replaced)
@@ -17969,7 +18086,7 @@ def cancelled_gate(ctx, task, launched, run_id, relaunch):
     count = int((launched or {}).get(CANCELLED_BEFORE) or 0) + 1
     subject = task["id"] if task else "the phase"
     if _decide.decide({"point": "no-verdict", "cancelled": count,
-                       "replaced": 0})["arm"] == "rerun":
+                       "replaced": 0, "unmeasured": 0})["arm"] == "rerun":
         warn(ctx, "gate of %s: run %s was cancelled before a verdict (%d in a "
                   "row, asked at %d); launched again"
                   % (subject, run_id, count, CANCELLED_BOUND))
@@ -22236,6 +22353,16 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
         ctx["did"].append("red-first proof of %s to be launched once more"
                           % (task["id"],))
         return None
+    if pending["decision"] == "gate-unmeasured" and answer == "rerun":
+        # The run the human went past counts with the drive's own, so the next
+        # ask names every run of the start that measured nothing; the rerun
+        # itself is the plain one below.
+        run_id = (pending.get("verdict") or {}).get("runId")
+        if run_id and run_id not in _fr.start_marks(plan_task(ctx, task),
+                                                    UNMEASURED_GATE_MARK):
+            stop = note_mark(ctx, task, UNMEASURED_GATE_MARK, run_id)
+            if stop is not None:
+                return stop
     if pending["decision"] in _decide.GATE_OVERRIDE_DECISIONS \
             and answer == "override":
         return gate_override_answer(ctx, task, pending, reason)
@@ -22843,7 +22970,7 @@ def phase_review_session_dispatch(ctx, phase, head, session, parts,
                 held.pop(field, None)
             keep_writer(ctx, node, key, held)
         seq = held["seq"]
-        prompt = os.path.join(sessions_dir(ctx), "scratch", phase["id"],
+        prompt = os.path.join(sessions_dir(ctx), SCRATCH_DIRNAME, phase["id"],
                               "review-%s%s.%d.prompt" % (
                                   head[:12], "" if part is None
                                   else ".slice%dof%d" % part, seq))
@@ -24255,7 +24382,7 @@ def validation_dispatch(ctx, phase, head, candidates):
     node = validation_node(phase, head)
     ids = [f["id"] for f in candidates]
     seq = writer_state(ctx, node, VALIDATE_KEY)["seq"]
-    prompt = os.path.join(sessions_dir(ctx), "scratch", phase["id"],
+    prompt = os.path.join(sessions_dir(ctx), SCRATCH_DIRNAME, phase["id"],
                           "validate-%s.%d.prompt" % (head[:12], seq))
     lines = [VALIDATE_HEAD % {"phase": phase["id"], "head": head[:12]}, "",
              "phase base: %s" % (phase.get("baseRef")

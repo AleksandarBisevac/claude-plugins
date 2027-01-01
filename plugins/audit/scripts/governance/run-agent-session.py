@@ -328,6 +328,10 @@ WRITER_SESSION_ENV = "AUDIT_WRITER_SESSION"
 # A mirror of `_config.SESSION_SUBJECT_ENV`, pinned equal by a case.
 SESSION_SUBJECT_ENV = "AUDIT_SESSION_SUBJECT"
 REVIEWER = "audit-reviewer"
+# What a reviewer session's agent definition is named, after its stream's stem;
+# the project's sweep leaves a file of this shape out of its watch on the
+# checkout's `.claude/` by this suffix.
+AGENTS_SUFFIX = ".agents.json"
 # The effort levels `claude --help` lists (2.1.305, read 2026-10-21).
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
@@ -1218,7 +1222,7 @@ def _prepare(args, stream, loaded=()):
             return {"agents_file": None, "skills_file": None, "tmpdir": None,
                     "refusing": None, "sandbox": None,
                     "problem": "%s has no frontmatter to build --agents from" % source}
-        agents_file = stream[:-len(".jsonl")] + ".agents.json"
+        agents_file = stream[:-len(".jsonl")] + AGENTS_SUFFIX
         _io("write the agents file", agents_file, _write_json, agents_file, definition)
     tmpdir = _io("create the session TMPDIR under", parent_tmp, tempfile.mkdtemp,
                  prefix="session-%s-" % args.role, dir=parent_tmp)

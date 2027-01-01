@@ -262,7 +262,16 @@ verb writes and refuses, and what the run commands leave behind, is
         a row (`drive-phase.py`), it stops as
         `gate-cancelled` (`phase-gate-cancelled` for the phase's gate), an `ask`
         that stays open until answered: `rerun` launches it once more, `block`
-        (`decline` for the phase) stops it with the reason. A launch no readable
+        (`decline` for the phase) stops it with the reason. A run recorded as
+        `timed-out` or `could-not-run` - a sweep red that names no failing
+        check among them: a kill at a timeout, a block that did not report, a
+        change in the checkout's `.claude/` no one suite can be blamed for -
+        reached no verdict on the work, so no writer round is sent over it: the
+        drive measures the gate again itself, naming the timeouts and machine
+        line the record holds, and once `CANCELLED_BOUND` such runs stand on one
+        start it asks `gate-unmeasured`, whose answers are a human's - `rerun`,
+        `override` with a reason, `block` (`settle_unmeasured` in
+        `drive-phase.py`). A launch no readable
         run carries while its subject's own record cannot be read is waited on
         with that record named, only to its gate steps times the gate runner's
         step timeout plus the foreground bound, then asked the same way

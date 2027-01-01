@@ -5497,15 +5497,41 @@ def _attribute_verb_cases(check, M, project, row, ctx_of):
 
 
 # The words a recorded run's `status` takes that hold no verdict a repeat may
-# copy - `run-test-gate.py`'s own, spelled here from its vocabulary.
-_GS_STATUSES = (("gs1", "no-checks"), ("gs2", "timed-out"),
-                ("gs3", "could-not-run"), ("gs4", "gate-mutated"))
+# copy but do answer for the work - `run-test-gate.py`'s own, spelled here
+# from its vocabulary - and a plain red naming its failing case, the twin of
+# the no-verdict rows below.
+_GS_STATUSES = (("gs1", "no-checks"), ("gs4", "gate-mutated"),
+                ("gs5", "failed"))
+# ...and the words of a run that reached no verdict on the work, which the
+# drive measures again and never sends a writer over.
+_GU_STATUSES = (("gun1", "timed-out"), ("gun2", "could-not-run"))
+
+
+def _gs_row(M, root, mpath, run_id, status, steps):
+    """Record `run_id` of `status` for P1.1 as the launched run would: its
+    ledger row, the record beside it carrying the launch's token, and the
+    receipt naming the run, which is what makes it a run the drive measured
+    on later calls too."""
+    project, config = _evio.project_config_for(mpath, root)
+    row = {"runId": run_id, "ts": _now_stamp(), "scope": "task",
+           "taskId": "P1.1", "phaseId": PHASE, "status": status,
+           "steps": steps, "machine": "4 other gate runs shared the machine"}
+    _evio.append_row(project, row, writer="gs-rows", config=config)
+    token = _lt_mark(M, root).get("launch")
+    _put_phase_record(mpath, _evio.run_record(row, launch=token),
+                      task_id="P1.1")
+    receipt = M.receipt_path(_drive_ctx(root, mpath), token)
+    os.makedirs(os.path.dirname(receipt), exist_ok=True)
+    with open(receipt, "w", encoding="utf-8") as fh:
+        fh.write("%s:sha256-%s\n" % (run_id, "0" * 32))
 
 
 def _gate_status_cases(check):
-    """A background gate whose row records a status no repeat may copy is
-    decided from that row as it stands - a red naming the status - and never
-    measured again inside next."""
+    """A background gate whose row records a status that answers for the work
+    is decided from that row as it stands - a red naming the status - and
+    never measured again inside next; a row that reached no verdict on the
+    work is measured again by the drive, once, and then asked as
+    `gate-unmeasured` - never a writer round either time."""
     M, why = _load("drive_phase_gate_status", real_gate_choice=True)
     if M is None:
         check("gs1 the driver loads", False, why)
@@ -5513,25 +5539,99 @@ def _gate_status_cases(check):
     for label, status in _GS_STATUSES:
         root, mpath, calls = _bg_writer_exited(M, "gs-%s" % (label,), ("true",))
         code, first = _signal_raw(M, root, mpath)
-        project, config = _evio.project_config_for(mpath, root)
-        gs_row = {
-            "runId": "gs-run-%s" % (label,), "ts": "2026-11-05T12:00:00Z",
-            "scope": "task", "taskId": "P1.1", "phaseId": PHASE,
-            "status": status, "steps": [{"name": "true", "exit": 0}]}
-        _evio.append_row(project, gs_row, writer="gs-rows", config=config)
-        # ...with the record the launched run writes beside its row, carrying
-        # the token the drive's launch handed it.
-        _put_phase_record(mpath, _evio.run_record(
-            gs_row, launch=_lt_mark(M, root).get("launch")), task_id="P1.1")
+        failed = status == "failed"
+        _gs_row(M, root, mpath, "gs-run-%s" % (label,), status, [
+            {"name": "true", "exit": 1 if failed else 0,
+             "failing": ["tests/test_x.py: FAIL ab1 the case broke"]
+             if failed else []}])
         code, line = _signal_raw(M, root, mpath)
         _c, block = _explain_of(M, root, mpath, "P1.1")
         check("%s a background gate whose row records %s is decided from that "
-              "row: the red decision names the status and the run, and no gate "
-              "is measured inside next: %r"
-              % (label, status, (first, code, line, block, calls),),
+              "row: the red decision names the status and the run%s, and no "
+              "gate is measured inside next: %r"
+              % (label, status, " and goes to the writer session with its "
+                 "failing case - the twin of gun1-gun2" if failed else "",
+                 (first, code, line, block, calls),),
               _signal_head(first) == ("dispatch", "P1.1") and code == 0
-              and "gate-red" in line and status in line + block
-              and "gs-run-%s" % (label,) in line + block and not calls)
+              and "gate-red" in line and "gs-run-%s" % (label,) in line + block
+              and (("gate-red-writer" in line
+                    and "ab1" in str(_computed(M).get("failing"))) if failed
+                   else status in line + block)
+              and not calls)
+    for label, status in _GU_STATUSES:
+        root, mpath, calls = _bg_writer_exited(M, "gu-%s" % (label,), ("true",))
+        _signal_raw(M, root, mpath)
+        first_launch = _lt_mark(M, root).get("launch")
+        step = {"name": "python3 tools/sweep-selftests.py", "exit": 1,
+                "outcome": status, "outcomeBasis": "the sweep's red names no "
+                "failing check - tests/test_x.py: did not finish within 300s"}
+        _gs_row(M, root, mpath, "gu-run-%s-1" % (label,), status, [step])
+        code, line = _signal_raw(M, root, mpath)
+        _c, block = _explain_of(M, root, mpath, "P1.1")
+        again = _run_argv(block) or []
+        relaunch = _lt_mark(M, root).get("launch")
+        check("%s a background gate whose row records %s is MEASURED AGAIN BY "
+              "THE DRIVE, with no writer round and no decision: the next step "
+              "is a fresh gate launch (--no-reuse, a new token), and its "
+              "did-line names the run, the timeout its record holds and the "
+              "machine line: %r" % (label, status, (code, line, block, calls),),
+              code == 0 and _signal_head(line) == ("dispatch", "P1.1")
+              and "gate-red" not in line + block and "resume" not in line
+              and "no writer round" in block
+              and "did not finish within 300s" in block
+              and "4 other gate runs shared the machine" in block
+              and "--no-reuse" in again and relaunch not in (None, first_launch)
+              and not calls)
+        _gs_row(M, root, mpath, "gu-run-%s-2" % (label,), status, [step])
+        code2, line2 = _signal_raw(M, root, mpath)
+        pending = _computed(M)
+        check("%sb ...and when the drive's own run comes back with no verdict "
+              "too, it ASKS gate-unmeasured - an ask, never a writer round - "
+              "naming the run and the count, offering rerun, override and "
+              "block and no resume: %r" % (label, (code2, line2, pending),),
+              code2 == 0 and _signal_head(line2) == ("ask", "P1.1")
+              and "gate-unmeasured" in line2
+              and pending.get("decision") == "gate-unmeasured"
+              and "gu-run-%s-2" % (label,) in line2 + str(pending)
+              and "resume" not in line2
+              and list(M.DECISIONS["gate-unmeasured"][0])
+              == ["rerun", "override", "block"]
+              and not calls)
+        code3, line3 = _signal_raw(M, root, mpath, "--answer", "resume")
+        check("%sc THE WRITER BRIEF IS NEVER SENT OVER IT: `resume` answered "
+              "to gate-unmeasured is refused and dispatches no writer: %r"
+              % (label, (code3, line3),),
+              code3 != 0 and "run-agent-session" not in line3
+              and _signal_head(line3) != ("dispatch", "P1.1"))
+        if label != "gun1":
+            continue
+        asked = _lt_mark(M, root).get("launch")
+        code4, line4 = _signal_raw(M, root, mpath, "--answer", "rerun")
+        _c, block4 = _explain_of(M, root, mpath, "P1.1")
+        check("gun1d `rerun` answered to gate-unmeasured measures the gate once "
+              "more - a fresh launch under a new token, --no-reuse - and no "
+              "writer: %r" % ((code4, line4, block4[-300:]),),
+              code4 == 0 and _signal_head(line4) == ("dispatch", "P1.1")
+              and "--no-reuse" in (_run_argv(block4) or [])
+              and _lt_mark(M, root).get("launch") not in (None, asked)
+              and "run-agent-session" not in block4)
+        _gs_row(M, root, mpath, "gu-run-gun1-3", status, [step])
+        code5, line5 = _signal_raw(M, root, mpath)
+        code6, line6 = _signal_raw(M, root, mpath, "--answer", "override",
+                                   "--reason", "the machine was saturated")
+        _c, block6 = _explain_of(M, root, mpath, "P1.1")
+        check("gun1e a third no-verdict run asks gate-unmeasured again at once - "
+              "one measurement per answer - and `override` with a reason goes "
+              "on over that run: no gate is launched again and no writer is "
+              "resumed, the did-line naming the run overridden: %r"
+              % ((code5, line5, code6, line6, block6[-400:]),),
+              code5 == 0 and _signal_head(line5) == ("ask", "P1.1")
+              and "gate-unmeasured" in line5
+              and "3 run(s) of this start" in str(_computed(M).get("why"))
+              and code6 == 0 and "overridden" in line6 + block6
+              and "gu-run-gun1-3" in line6 + block6
+              and "run-test-gate.py" not in " ".join(_run_argv(block6) or [])
+              and "--role writer" not in block6)
 
 
 def _wave_rule_cases(check):
@@ -51834,6 +51934,8 @@ _HUMAN_CONTINUATIONS = {
     "gate-red": {"retry": "wait-writer", "rerun": "wait-gate"},
     "gate-red-base": {"rerun": "wait-gate", "override": "wait-reviewer-session"},
     "gate-cancelled": {"rerun": "wait-gate"},
+    "gate-unmeasured": {"rerun": "wait-gate",
+                        "override": "wait-reviewer-session"},
     "phase-gate-cancelled": {"rerun": "wait-gate", "decline": "stopped"},
     "proof-lost": {"rerun": "wait-proof"},
     "no-executor-return": {"resume": "wait-writer", "retry": "wait-writer"},

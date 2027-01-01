@@ -65,8 +65,10 @@ def _rows():
         (lambda: _status("no-such-status"), "stop-unknown"),
         (lambda: _status("blocked"), "stop-blocked"),
         (lambda: _arm("gate", code=1), "red"),
-        (lambda: _arm("no-verdict", cancelled=1, replaced=0), "rerun"),
-        (lambda: _arm("no-verdict", cancelled=2, replaced=0), "ask"),
+        (lambda: _arm("no-verdict", cancelled=1, replaced=0, unmeasured=0),
+         "rerun"),
+        (lambda: _arm("no-verdict", cancelled=2, replaced=0, unmeasured=0),
+         "ask"),
         (lambda: M.process_exit("judge"), 0),
         (lambda: _gap(no_json=True), "auto-resume"),
     ]
@@ -146,7 +148,8 @@ def _cases(check):
           gate == {0: "green", 1: "red", 2: "refused", 3: "refused",
                    -9: "refused"})
 
-    rows = dict(((c, r), _arm("no-verdict", cancelled=c, replaced=r))
+    rows = dict(((c, r), _arm("no-verdict", cancelled=c, replaced=r,
+                               unmeasured=0))
                 for c, r in ((1, 0), (0, 1), (1, 1), (2, 0), (0, 2), (2, 2)))
     check("dc7 a gate run that could not reach a verdict is run again; the same "
           "no-verdict twice in a row - cancelled or replaced - is not launched a "
@@ -154,6 +157,13 @@ def _cases(check):
           M.CANCELLED_BOUND == 2
           and rows == {(1, 0): "rerun", (0, 1): "rerun", (1, 1): "rerun",
                        (2, 0): "ask", (0, 2): "ask", (2, 2): "ask"})
+    unmeasured = dict((u, _arm("no-verdict", cancelled=0, replaced=0,
+                               unmeasured=u)) for u in (1, 2, 3))
+    check("dc7b a start's runs that reached no verdict on the work are counted "
+          "at the same bound: the first is measured again by the drive, the "
+          "second and every one after it is asked - never a third run unasked, "
+          "never a writer round: %r" % (unmeasured,),
+          unmeasured == {1: "rerun", 2: "ask", 3: "ask"})
 
     try:
         M.decide({"point": "no-such-point"})
@@ -243,9 +253,9 @@ def _cases(check):
           and set(M.WITHHELD_WHY) == {"override", "resume", "redispatch",
                                       "re-review", "no-change", "accept"})
 
-    # A red at base's `override` binds to the run it goes over: open while the
-    # record's verdict names one, withheld - with words of its own - when it
-    # names none, on both decisions that offer it.
+    # A red at base's `override`, and an unmeasured run's, binds to the run it
+    # goes over: open while the record's verdict names one, withheld - with
+    # words of its own - when it names none, on every decision that offers it.
     named = {"verdict": {"runId": "r-1"}}
     bound = [M.withheld(dict(named, decision=k))
              for k in M.GATE_OVERRIDE_DECISIONS]
@@ -254,11 +264,15 @@ def _cases(check):
                for v in ({}, {"runId": ""}, None)]
     said = M.withheld_why({"decision": "gate-red-base"}, "override")
     offered = [M.DECISIONS[k] for k in M.GATE_OVERRIDE_DECISIONS]
-    check("dc41 override of a red at base is offered and needs a reason on "
-          "both decisions, open while the verdict names its run and withheld, "
-          "saying why, when it names none: %r"
+    check("dc41 override of a red at base, and of a run that reached no "
+          "verdict, is offered and needs a reason on each decision offering "
+          "it, open while the verdict names its run and withheld, saying why, "
+          "when it names none: %r"
           % ((bound, unbound, said, offered),),
-          bound == [(), ()] and unbound == [("override",)] * 6
+          M.GATE_OVERRIDE_DECISIONS == ("gate-red-base",
+                                        "gate-red-base-unknown",
+                                        "gate-unmeasured")
+          and bound == [(), (), ()] and unbound == [("override",)] * 9
           and said == M.GATE_OVERRIDE_WHY
           and all("override" in o[0] and "override" in o[1] for o in offered))
 
