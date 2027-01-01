@@ -5222,11 +5222,15 @@ def standing_approval(rows, grant="high-risk", now=None, sightings=None):
     clock = time.time() if now is None else now
     standing = [r for r in rows
                 if journal.owner_row(r, (armed_action, revoked_action))]
+    # Which of the grant's own rows revoke it, asked of the one predicate that
+    # reads an owner-evidence action, rather than read off the action by hand.
+    revoking = set(id(r) for r in standing
+                   if journal.owner_row(r, revoked_action))
     moment = dict((id(r), journal.row_moment(r)) for r in standing)
     seen, chained_after = _first_seen_bounds(rows, standing, journal)
 
     def refused(r):
-        if r.get("action") != armed_action:
+        if id(r) in revoking:
             return _stamped_ahead(moment[id(r)], clock)
         first = (sightings or {}).get(str(r.get("hash") or ""))
         return (moment[id(r)] is None or moment[id(r)] > clock
@@ -5243,11 +5247,11 @@ def standing_approval(rows, grant="high-risk", now=None, sightings=None):
         return []
     last = sorted(journal.last_words(rows, words_of).get("standing", ()))
     said = [rows[i] for i in last]
-    revoked = [r for r in said if r.get("action") == revoked_action]
+    revoked = [r for r in said if id(r) in revoking]
     current = None if revoked or not said else said[-1]
     armed_at = moment[id(current)] if current is not None else None
     if armed_at is not None:
-        beaten = [r for r in standing if r.get("action") == revoked_action
+        beaten = [r for r in standing if id(r) in revoking
                   and r is not current
                   and id(current) not in chained_after[id(r)]
                   and moment[id(r)] is not None and moment[id(r)] >= armed_at]

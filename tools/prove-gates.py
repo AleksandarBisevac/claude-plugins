@@ -747,8 +747,29 @@ TABLE = (
  # check - the shape that let any writer's confirmation through - and `oe5` is
  # that reader, spelled two ways.
  ("owner_evidence_drift", L + "_deps.py", "replace",
-  "                if held and not asks:\n",
+  "                if held and not deciding:\n",
   "                if False:\n", DEP, "oe5"),
+ # The drive's own confirmation reader, broken the two ways a review found the
+ # lint blind to: `owner_row` asked as a bare statement with the row then
+ # counted by its action alone, and `owner_row` asked of a literal row that can
+ # never match, beside the same by-name filter. Either lets a row any writer
+ # appended confirm a high-risk commit, and `oe1` is the real tree's gate.
+ ("owner_evidence_drift", S + "governance/drive-phase.py", "replace",
+  "    if not _journal_io.owner_row(row, RISK_CONFIRMED):\n        return []\n",
+  "    _journal_io.owner_row(row, RISK_CONFIRMED)\n"
+  "    if row.get(\"action\") != RISK_CONFIRMED:\n        return []\n",
+  DEP, "oe1"),
+ ("owner_evidence_drift", S + "governance/drive-phase.py", "replace",
+  "    if not _journal_io.owner_row(row, RISK_CONFIRMED):\n        return []\n",
+  "    if not _journal_io.owner_row({}, RISK_CONFIRMED) \\\n"
+  "            and row.get(\"action\") != RISK_CONFIRMED:\n        return []\n",
+  DEP, "oe1"),
+ # ...and the standing grant's revoking rows told apart by the action read by
+ # hand against a name unpacked from the hooks' grant table at run time.
+ ("owner_evidence_drift", "plugins/audit/hooks/_config.py", "replace",
+  "    revoked = [r for r in said if id(r) in revoking]",
+  "    revoked = [r for r in said if r.get(\"action\") == revoked_action]",
+  DEP, "oe1"),
  # TWO CONSTRAINTS, and this row has now lost each of them once. The target must
  # be a file the rule APPLIES to (>= `_deps._NAV_MIN_LINES`) AND one carrying
  # EXACTLY the minimum non-selftest markers the rule allows (2), because `drop`
@@ -1698,6 +1719,17 @@ ALLOW = (
  ("owner_evidence_drift", L + "_deps.py", "replace",
   "                held = sorted(names & set(table))\n",
   "                held = sorted(names)\n", DEP, "oe8"),
+ # The test positions, narrowed: a predicate handed to `filter` as a lambda is
+ # a deciding call, and `oe12` holds one quiet.
+ ("owner_evidence_drift", L + "_deps.py", "replace",
+  "    if isinstance(par, ast.Lambda):\n        return par.body is cur\n",
+  "", DEP, "oe12"),
+ # ...and a table row unpacked by name, flattened: the position holding an
+ # action the table does not hold - a grant's use row - would be read as owner
+ # evidence, and `oe12` compares that position by hand.
+ ("owner_evidence_drift", L + "_deps.py", "replace",
+  "            _bind_shape(elt, part, local)\n",
+  "            _bind_shape(elt, (\"set\", _flat(shape)), local)\n", DEP, "oe12"),
  # The step-pointer scan's own exemption rows, ignored: a released changelog
  # entry naming the step its release changed would be convicted for a
  # renumbering that came after it, and `sp4` holds that entry quiet.

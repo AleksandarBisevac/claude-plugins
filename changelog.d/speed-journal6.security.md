@@ -8,8 +8,14 @@
   run inside a runner-started session and now writes its row as the owner kind, and the drive
   honours a confirmation only when it carries that writer and kind, so one written into the
   file under another writer covers nothing. A confirmation row recorded before this release
-  lacks the owner kind and covers nothing either: answer again with `--confirm-high-risk`.
-  A lint, `_deps.owner_evidence_drift`, holds every reader of such a row to the table.
+  lacks the owner kind and covers nothing either; the drive's high-risk stop now says when one
+  exists for the task and names `record-risk-confirmation.py <manifest> --reaffirm`, the
+  owner's one command that lists those rows and re-affirms each task one still covers. A merge
+  refusing such a row held only by the other branch says to record it again on this branch.
+  A lint, `_deps.owner_evidence_drift`, holds every reader of such a row to the table and to
+  an `owner_row` call whose answer decides.
   **Residual:** a same-user process outside a runner-started session, or one that strips the
-  runner's session marks, can still name the writer itself, and a row written into the file by
-  hand is refused by nothing at write time (`SECURITY.md`, *Owner evidence has one writer*).
+  runner's session marks, can still name the writer itself; a `claude -p` child a model starts
+  outside the runner carries no mark, so its prompt hook can arm a grant; and a row written into
+  the file by hand is refused by nothing at write time (`SECURITY.md`, *Owner evidence has one
+  writer*).

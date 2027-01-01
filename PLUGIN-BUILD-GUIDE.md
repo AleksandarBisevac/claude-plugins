@@ -1966,7 +1966,12 @@ alone. The task-execution steps moving out of `reference/orchestrator.md` into
 function asking `owner_row` must be a reader some row names, for actions the table holds; a
 function comparing a row's action against a table action must ask `owner_row`; no function outside
 `_journal_io` compares an actor's kind with the owner word by hand; and every row names readers
-that are defined and ask it (`oe1`-`oe8` in `tests/test__deps.py`). It cannot decide which rows are
+that are defined and ask it. The ask must decide: a call outside a test position (an `if`/`while`
+test, a comprehension condition, a lambda body, a boolean operand of one, a return, or a name
+assigned and then tested), or one asked of a literal row, is a finding, and so is a row's action
+compared with a name bound from owner-evidence actions - a table key, or the position of a table
+row unpacked at run time that holds one - outside `owner_row` (`oe1`-`oe12` in
+`tests/test__deps.py`). It cannot decide which rows are
 the owner's decision - a new reader trusting an action off the table by name reads like any
 bookkeeping reader of the trail - and its docstring's *WHAT IT CANNOT SEE* says so; the append's
 refusal of kind `owner` off the table is the other half.
@@ -8633,6 +8638,11 @@ inside a runner-started session - `_journal_io.owner_only_refusal`), 2 usage —
 with no open high-risk task. The row is owner evidence (`_journal_io.OWNER_EVIDENCE`): written as
 actor kind `owner` under this command's via, refused by the journal to every other writer, and
 read by the drive (`confirmed_in_advance`) only through `_journal_io.owner_row`.
+`record-risk-confirmation.py <manifest> [<phaseId>] --reaffirm` is the owner's command for the rows
+written before owner evidence carried its kind, which no reader honours: it lists each
+(`_journal_io.kindless_owner_row`) and writes one owner row per task a row still covers - open,
+high-risk, not re-opened or confirmed since - in the row's own words, naming it under `parent`.
+The drive's high-risk stop names this command when such a row exists for the task it stops on.
 
 **The gap it closes, and it is a reported one.** Step 4a stops and asks a human before a
 `risk: "high"` task's commit, always. An operator running the pipeline unattended has nobody to

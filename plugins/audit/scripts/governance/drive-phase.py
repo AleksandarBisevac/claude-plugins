@@ -1288,7 +1288,6 @@ RISK_CONFIRMED = "risk.confirmed"
 RISK_COVERED = "%s: high-risk commits confirmed in advance for "
 # The journal row `audit-task.py reopen` writes; `hr3` drives the real verb.
 TASK_REOPEN = "task.reopen"
-TRUNCATED = " [truncated]"
 # The verdict sign-off records, and the word a phase's review status carries
 # once it is recorded.
 SIGNED_OFF = ("passed", "skipped")
@@ -16360,6 +16359,9 @@ def advance(ctx, manifest, phase, task, tree=None):
         "inAdvance": lambda: task["id"] in confirmed_in_advance(ctx, phase["id"]),
         "standing": lambda: standing_use(ctx, phase, task, tree)})
     if turn == "decision":
+        kindless = kindless_in_advance(ctx, phase["id"])
+        if task["id"] in kindless:
+            ctx["did"].append(kindless_line(ctx, kindless))
         return decision(ctx, "high-risk", task, "")
     if turn == "skip-empty":
         ctx["did"].append(risk_skip_line(task, said))
@@ -17724,19 +17726,45 @@ def confirmed_in_advance(ctx, phase_id):
     have no recorded order, and the confirmation then does not cover the task
     - the gate asks again, where reading either order as the fact could
     commit a re-opened task unasked."""
+    return set(tid for tid, words in advance_words(ctx, phase_id).items()
+               if words == set([RISK_CONFIRMED]))
+
+
+def kindless_in_advance(ctx, phase_id):
+    """[taskId, ...] a confirmation row of this phase names that carries its
+    writer's via but not the owner kind (`_journal_io.kindless_owner_row`) -
+    written before owner evidence carried its kind - and that is the last word
+    on the task, read as `confirmed_in_advance` reads an honoured one. Such a
+    row covers nothing; this is what lets the high-risk stop say it exists."""
+    return sorted(tid for tid, words in advance_words(ctx, phase_id).items()
+                  if words == set([KINDLESS_CONFIRMED]))
+
+
+# The word a confirmation row recorded before owner evidence carried its kind
+# says about a task, beside RISK_CONFIRMED for an honoured one.
+KINDLESS_CONFIRMED = "kindless"
+
+
+def advance_words(ctx, phase_id):
+    """`{taskId: set(word)}` - the last words the trail says about each task
+    of `phase_id` (`_journal_io.last_words`): RISK_CONFIRMED for an owner's
+    confirmation, KINDLESS_CONFIRMED for one recorded before the owner kind,
+    TASK_REOPEN for a re-open. A journal that cannot be read says nothing."""
     try:
         rows = _journal_io.read_all(ctx["project"])
     except Exception:                                          # noqa: BLE001
-        return set()
+        return {}
     head = RISK_COVERED % (phase_id,)
 
     def words_of(row):
         if row.get("action") == TASK_REOPEN:
             return [(str((row.get("details") or {}).get("taskId")), TASK_REOPEN)]
-        return [(tid, RISK_CONFIRMED) for tid in _confirmed_ids(row, phase_id, head)]
+        return ([(tid, RISK_CONFIRMED)
+                 for tid in _confirmed_ids(row, phase_id, head)]
+                + [(tid, KINDLESS_CONFIRMED)
+                   for tid in _kindless_ids(row, phase_id, head)])
 
-    return set(tid for tid, words in _journal_io.last_words(rows, words_of).items()
-               if words == set([RISK_CONFIRMED]))
+    return _journal_io.last_words(rows, words_of)
 
 
 def _confirmed_ids(row, phase_id, head):
@@ -17745,16 +17773,46 @@ def _confirmed_ids(row, phase_id, head):
     a row its one writer appended counts (`_journal_io.owner_row`): the answer
     is the owner's, and a row another writer put there under that action is
     not."""
-    summary = str(row.get("summary") or "")
-    if not _journal_io.owner_row(row, RISK_CONFIRMED) \
-            or str(row.get("target")) != phase_id \
-            or not summary.startswith(head):
+    if not _journal_io.owner_row(row, RISK_CONFIRMED):
         return []
-    ids = summary[len(head):]
-    clipped = ids.endswith(TRUNCATED)
-    ids = [i.strip() for i in ids[:-len(TRUNCATED)].split(",")] if clipped \
-        else [i.strip() for i in ids.split(",")]
-    return [i for i in (ids[:-1] if clipped else ids) if i]
+    return _covered_ids(row, phase_id, head)
+
+
+def _kindless_ids(row, phase_id, head):
+    """The task ids a `risk.confirmed` row of `phase_id` recorded before owner
+    evidence carried its kind names (`_journal_io.kindless_owner_row`), `[]`
+    for any other row."""
+    if not _journal_io.kindless_owner_row(row, RISK_CONFIRMED):
+        return []
+    return _covered_ids(row, phase_id, head)
+
+
+def _covered_ids(row, phase_id, head):
+    """The ids a confirmation row's summary names after `head`, when the row
+    is about `phase_id`; a clipped summary's last id is left out."""
+    summary = str(row.get("summary") or "")
+    if str(row.get("target")) != phase_id or not summary.startswith(head):
+        return []
+    return _journal_io.summary_items(summary[len(head):])
+
+
+# The owner's command that re-affirms confirmations recorded before owner
+# evidence carried its kind, named by the high-risk stop.
+REAFFIRM_SCRIPT = "record-risk-confirmation.py"
+REAFFIRM_FLAG = "--reaffirm"
+
+
+def kindless_line(ctx, ids):
+    """The did-line of a high-risk stop over a task a kindless confirmation
+    names: which tasks one exists for, that it is not honoured, and the owner
+    command - whole, runnable from any directory - that re-affirms it."""
+    command = " ".join(shlex.quote(word) for word in [
+        "python3", _loader.script_path(REAFFIRM_SCRIPT),
+        os.path.abspath(ctx["manifest"]), REAFFIRM_FLAG,
+        "--project", os.path.abspath(ctx["project"])])
+    return ("a confirmation recorded before owner evidence carried its kind "
+            "exists for %s and is not honoured; re-affirm with %s"
+            % (", ".join(ids), command))
 
 
 def standing_use(ctx, phase, task, tree=None):

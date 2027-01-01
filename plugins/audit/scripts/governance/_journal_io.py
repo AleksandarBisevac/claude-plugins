@@ -823,7 +823,8 @@ def owner_only_refusal(what, env=None):
 OWNER_ACTOR_KIND = "owner"
 OWNER_EVIDENCE = {
     "risk.confirmed": ("record-risk-confirmation",
-                       ("drive-phase._confirmed_ids",)),
+                       ("drive-phase._confirmed_ids",
+                        "record-risk-confirmation._owner_ids")),
     "risk.standing.armed": ("owner-prompt", ("_config.standing_approval",
                                              "_config.standing_sightings")),
     "risk.standing.revoked": ("owner-prompt", ("_config.standing_approval",)),
@@ -892,22 +893,53 @@ def generic_writer_refusal(action, via, kind=None):
     return None
 
 
+def _table_writer_actor(row, actions):
+    """The actor of `row` when it is a row of one of `actions` (a name or
+    several) that OWNER_EVIDENCE holds, appended under that action's writer's
+    via; else None. The kind is not read here."""
+    if not isinstance(row, dict):
+        return None
+    wanted = (actions,) if isinstance(actions, str) else tuple(actions or ())
+    action = row.get("action")
+    if action not in wanted:
+        return None
+    writer = OWNER_EVIDENCE.get(action, (None,))[0]
+    actor = row.get("actor") if isinstance(row.get("actor"), dict) else {}
+    return actor if writer is not None and actor.get("via") == writer else None
+
+
 def owner_row(row, actions):
     """True when `row` is an owner-evidence row of one of `actions` (a name or
     several) written by that action's writer: its action is in
     OWNER_EVIDENCE and among `actions`, its `actor.via` the table's writer and
     its `actor.kind` OWNER_ACTOR_KIND. A row any other writer appended - or one
     naming an action the table does not hold - is not the owner's."""
-    if not isinstance(row, dict):
-        return False
-    wanted = (actions,) if isinstance(actions, str) else tuple(actions or ())
-    action = row.get("action")
-    if action not in wanted:
-        return False
-    writer = OWNER_EVIDENCE.get(action, (None,))[0]
-    actor = row.get("actor") if isinstance(row.get("actor"), dict) else {}
-    return (writer is not None and actor.get("via") == writer
-            and actor.get("kind") == OWNER_ACTOR_KIND)
+    actor = _table_writer_actor(row, actions)
+    return actor is not None and actor.get("kind") == OWNER_ACTOR_KIND
+
+
+def kindless_owner_row(row, actions):
+    """True when `row` is what `owner_row` accepts for `actions` in every field
+    but its actor kind: the table's writer's via under another kind. Such a row
+    was written before owner evidence carried its kind - the owner's command
+    then took the kind the process derived - and nothing can tell it from one
+    another writer planted under that via, so it is never honoured as the
+    owner's answer. A reader uses it only to say that one exists and which
+    owner command re-affirms it."""
+    actor = _table_writer_actor(row, actions)
+    return actor is not None and actor.get("kind") != OWNER_ACTOR_KIND
+
+
+def summary_items(text):
+    """The comma-separated items of `text`, the tail of a row's summary, with
+    blanks dropped. A summary clipped by the bound ends with
+    SUMMARY_TRUNCATED, and its last item may be cut, so that one is left out
+    rather than read as a whole item."""
+    text = text if isinstance(text, str) else ""
+    clipped = text.endswith(SUMMARY_TRUNCATED)
+    items = [i.strip() for i in (text[:-len(SUMMARY_TRUNCATED)] if clipped
+                                 else text).split(",")]
+    return [i for i in (items[:-1] if clipped else items) if i]
 
 
 def actor_kind(claimed, env=None):

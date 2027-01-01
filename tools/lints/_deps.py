@@ -4421,6 +4421,216 @@ def _owner_units(tree):
     return units
 
 
+def _module_literals(tree):
+    """{NAME: value node} for every module-level single-name assignment."""
+    return dict((node.targets[0].id, node.value) for node in tree.body
+                if isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name))
+
+
+def _flat(shape):
+    """Every string a shape (`_literal_shape`) holds, as one frozenset."""
+    if shape is None:
+        return frozenset()
+    if shape[0] == "set":
+        return shape[1]
+    if shape[0] == "dict":
+        return shape[1] | _flat(shape[2])
+    return frozenset().union(*[_flat(part) for part in shape[1]]) \
+        if shape[1] else frozenset()
+
+
+def _merged_shape(shapes):
+    """One shape for a value that may be any of `shapes`: position by position
+    when every one is a tuple of one length, else every string they hold."""
+    shapes = [sh for sh in shapes if sh is not None]
+    if not shapes:
+        return None
+    if all(sh[0] == "tuple" for sh in shapes) \
+            and len(set(len(sh[1]) for sh in shapes)) == 1:
+        return ("tuple", [_merged_shape([sh[1][i] for sh in shapes])
+                          for i in range(len(shapes[0][1]))])
+    return ("set", frozenset().union(*[_flat(sh) for sh in shapes]))
+
+
+def _literal_shape(node, mod, modules, depth=0):
+    """The shape of a literal: `("set", strings)` for a string or a name of
+    strings, `("tuple", [shape, ...])` for a tuple or list, `("dict", keys,
+    value shape)` for a dict; None when it cannot be read. A module-level name
+    is read through to its literal, in this module or an imported one."""
+    if depth > 6 or node is None:
+        return None
+    if isinstance(node, ast.Dict):
+        keys = _strings_of(ast.Tuple(elts=[k for k in node.keys if k is not None],
+                                     ctx=ast.Load()),
+                           mod["consts"], mod["aliases"], modules)
+        return ("dict", keys or frozenset(), _merged_shape(
+            [_literal_shape(v, mod, modules, depth + 1) for v in node.values]))
+    if isinstance(node, (ast.Tuple, ast.List)):
+        return ("tuple", [_literal_shape(e, mod, modules, depth + 1)
+                          for e in node.elts])
+    if isinstance(node, ast.Name) and node.id in mod["literals"] \
+            and node.id not in mod["consts"]:
+        return _literal_shape(mod["literals"][node.id], mod, modules, depth + 1)
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+        held = modules.get(mod["aliases"].get(node.value.id, ""))
+        if held and node.attr in held["literals"] \
+                and node.attr not in held["consts"]:
+            return _literal_shape(held["literals"][node.attr], held, modules,
+                                  depth + 1)
+    got = _strings_of(node, mod["consts"], mod["aliases"], modules)
+    return ("set", got) if got is not None else None
+
+
+def _value_shape(node, mod, modules, local):
+    """The shape of the value `node` evaluates to inside a function: a
+    subscript or `.get` of a table yields one of its values, a name bound
+    earlier in the function yields its shape."""
+    if isinstance(node, ast.Name) and node.id in local:
+        return local[node.id]
+    if isinstance(node, ast.Subscript):
+        table = _value_shape(node.value, mod, modules, local)
+        return table[2] if table and table[0] == "dict" else None
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
+            and node.func.attr == "get":
+        table = _value_shape(node.func.value, mod, modules, local)
+        return table[2] if table and table[0] == "dict" else None
+    return _literal_shape(node, mod, modules)
+
+
+def _iterated_shape(node, mod, modules, local):
+    """The shape of each item iterating `node` yields: a dict's keys, its
+    `.values()`, its `.items()` as `(key, value)`, a tuple's elements."""
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
+            and node.func.attr in ("items", "values", "keys") and not node.args:
+        table = _value_shape(node.func.value, mod, modules, local)
+        if not table or table[0] != "dict":
+            return None
+        return {"keys": ("set", table[1]), "values": table[2],
+                "items": ("tuple", [("set", table[1]), table[2]])}[node.func.attr]
+    table = _value_shape(node, mod, modules, local)
+    if table and table[0] == "dict":
+        return ("set", table[1])
+    if table and table[0] == "tuple":
+        return _merged_shape(table[1])
+    return table
+
+
+def _bind_shape(target, shape, local):
+    """Bind the names of an assignment or loop `target` to their shapes."""
+    if shape is None:
+        return
+    if isinstance(target, ast.Name):
+        local[target.id] = shape
+    elif isinstance(target, (ast.Tuple, ast.List)) and shape[0] == "tuple" \
+            and len(shape[1]) == len(target.elts):
+        for elt, part in zip(target.elts, shape[1]):
+            _bind_shape(elt, part, local)
+
+
+def _table_bound_names(fn, mod, modules, actions):
+    """{name} bound inside `fn` - nested defs included, since a closure reads
+    them - to a value that can be an owner-evidence action of `actions`: a
+    table's key, a value unpacked from a table's row, a constant."""
+    local = {}
+    for node in ast.walk(fn):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            _bind_shape(node.targets[0],
+                        _value_shape(node.value, mod, modules, local), local)
+        elif isinstance(node, (ast.For, ast.comprehension)):
+            _bind_shape(node.target,
+                        _iterated_shape(node.iter, mod, modules, local), local)
+    return set(name for name, shape in local.items()
+               if shape[0] != "dict" and _flat(shape) & actions)
+
+
+def _parents(tree):
+    """{id(node): parent} over the whole of `tree`."""
+    return dict((id(child), parent) for parent in ast.walk(tree)
+                for child in ast.iter_child_nodes(parent))
+
+
+def _in_test(node, parents):
+    """Whether the value of `node` decides: it is - through any `and`, `or`
+    and `not` around it - an if, while or assert test, a conditional
+    expression's test, a comprehension's condition, the body of a lambda (a
+    filter's predicate), a returned value, or the element of a generator
+    `any`/`all` is asked of."""
+    cur, par = node, parents.get(id(node))
+    while isinstance(par, ast.BoolOp) or (isinstance(par, ast.UnaryOp)
+                                          and isinstance(par.op, ast.Not)):
+        cur, par = par, parents.get(id(par))
+    if isinstance(par, (ast.If, ast.While, ast.IfExp, ast.Assert)):
+        return par.test is cur
+    if isinstance(par, ast.comprehension):
+        return any(cond is cur for cond in par.ifs)
+    if isinstance(par, ast.Lambda):
+        return par.body is cur
+    if isinstance(par, ast.Return):
+        return True
+    if isinstance(par, ast.GeneratorExp) and par.elt is cur:
+        call = parents.get(id(par))
+        return isinstance(call, ast.Call) and _call_name(call) in ("any", "all") \
+            and _in_test(call, parents)
+    return False
+
+
+def _ask_fault(call, own, parents):
+    """Why an `owner_row` call decides nothing, or None when it decides: its
+    row is a literal, its result is discarded, or it is neither in a test
+    position nor assigned to a name one is read in (`_in_test`)."""
+    if call.args and isinstance(call.args[0], ast.Dict):
+        return "asks %s of a literal row, which is no row of the trail" % (
+            OWNER_PREDICATE,)
+    if _in_test(call, parents):
+        return None
+    par = parents.get(id(call))
+    if isinstance(par, ast.Expr):
+        return "asks %s and discards the answer" % (OWNER_PREDICATE,)
+    if isinstance(par, ast.Assign) and len(par.targets) == 1 \
+            and isinstance(par.targets[0], ast.Name):
+        name = par.targets[0].id
+        if any(isinstance(n, ast.Name) and n.id == name
+               and isinstance(n.ctx, ast.Load) and _in_test(n, parents)
+               for n in own):
+            return None
+    return "asks %s where its answer decides nothing" % (OWNER_PREDICATE,)
+
+
+def _outer_defs(tree):
+    """Every def no other def encloses - a method counts as one."""
+    out, stack = [], list(ast.iter_child_nodes(tree))
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            out.append(node)
+        else:
+            stack.extend(ast.iter_child_nodes(node))
+    return out
+
+
+def _action_compares(fn):
+    """[(Compare, {name})] for every comparison inside `fn` that reads a row's
+    action against one or more bare names - alone or in a literal tuple, list
+    or set."""
+    out = []
+    for node in ast.walk(fn):
+        if not isinstance(node, ast.Compare):
+            continue
+        sides = [node.left] + list(node.comparators)
+        if not any(_row_field_read(side, "action") for side in sides):
+            continue
+        names = set()
+        for side in sides:
+            parts = [side] if isinstance(side, ast.Name) else list(
+                side.elts) if isinstance(side, (ast.Tuple, ast.List, ast.Set)) \
+                else []
+            names.update(p.id for p in parts if isinstance(p, ast.Name))
+        if names:
+            out.append((node, names))
+    return out
+
+
 def owner_evidence_drift(script_dir=None, hooks_dir=None):
     """(file, what) for every reader of owner evidence the table does not hold,
     and every table row no reader honours.
@@ -4442,7 +4652,17 @@ def owner_evidence_drift(script_dir=None, hooks_dir=None):
       * no function outside `_journal_io` compares an actor's kind against the
         owner word by hand - `owner_row` is where that is read;
       * every row names a reader, every reader it names is defined once in the
-        scanned tree, and each asks `owner_row`.
+        scanned tree, and each asks `owner_row`;
+      * the ask decides: `owner_row` sits in a test (`_in_test`) or is assigned
+        to a name read in one, so a call whose answer is discarded, or one
+        asked of a literal row, is a finding - and only such a call counts as
+        asking for the rule above about comparing a table action;
+      * a row's action compared by hand with a name bound inside the function
+        from owner-evidence actions - a table's key, or the position of a table
+        row unpacked at run time that holds one (`_table_bound_names`) - is a
+        finding anywhere but `owner_row` itself: the one place an
+        owner-evidence action is told apart is the predicate that reads its
+        writer too.
 
     WHAT IT CANNOT SEE. Which rows are the owner's decision is a judgement, and
     this lint holds that judgement once it is made - a table row, or a call to
@@ -4454,7 +4674,8 @@ def owner_evidence_drift(script_dir=None, hooks_dir=None):
     honest readers. The append is the other half: it refuses the owner kind on
     any action outside the table, so a row no table entry names can never say
     the owner wrote it. A comparison against a name the scan cannot resolve - a
-    parameter, a value unpacked at run time - is not read either.
+    parameter, a value unpacked from anything but a literal table of the
+    scanned tree, a table reached through a dynamic load - is not read either.
 
     A tree whose table cannot be read is reported as blind, not clean.
     """
@@ -4477,7 +4698,8 @@ def owner_evidence_drift(script_dir=None, hooks_dir=None):
             continue
         modules[base] = {"named": named, "tree": tree,
                          "consts": _module_strings(tree),
-                         "aliases": _import_aliases(tree)}
+                         "aliases": _import_aliases(tree),
+                         "literals": _module_literals(tree)}
     home = modules.get(OWNER_TABLE_MODULE)
     table, why = (_owner_table(home["tree"]) if home
                   else (None, "no %s.py is in the scanned tree"
@@ -4494,14 +4716,23 @@ def owner_evidence_drift(script_dir=None, hooks_dir=None):
     asking = set()
     for base in sorted(modules):
         mod = modules[base]
+        parents = None
         for fn, own in _owner_units(mod["tree"]):
             where = "%s.%s" % (base, fn)
-            asks, compared, kinds = [], [], []
+            asks, compared, kinds, deciding = [], [], [], []
             for node in own:
                 if isinstance(node, ast.Call) and _call_name(node) == OWNER_PREDICATE:
                     asks.append((node.lineno, _strings_of(
                         node.args[1], mod["consts"], mod["aliases"], modules)
                         if len(node.args) > 1 else None))
+                    parents = parents or _parents(mod["tree"])
+                    fault = _ask_fault(node, own, parents)
+                    if fault is None:
+                        deciding.append(node.lineno)
+                    else:
+                        out.append((mod["named"], "line %d: %s %s, so no row "
+                                    "is held to its writer by it"
+                                    % (node.lineno, where, fault)))
                 if not isinstance(node, ast.Compare):
                     continue
                 sides = [node.left] + list(node.comparators)
@@ -4528,7 +4759,7 @@ def owner_evidence_drift(script_dir=None, hooks_dir=None):
                                        OWNER_TABLE_NAME)))
             for line, names in compared:
                 held = sorted(names & set(table))
-                if held and not asks:
+                if held and not deciding:
                     out.append((mod["named"], "line %d: %s reads owner-evidence "
                                 "action %s by name without asking %s, so a row any "
                                 "writer appended would count"
@@ -4539,6 +4770,23 @@ def owner_evidence_drift(script_dir=None, hooks_dir=None):
                                 "with %r by hand - %s is where the owner's writer "
                                 "is read" % (line, where, _OWNER_KIND_WORD,
                                              OWNER_PREDICATE)))
+    for base in sorted(modules):
+        mod = modules[base]
+        for fn in _outer_defs(mod["tree"]):
+            if base == OWNER_TABLE_MODULE and fn.name == OWNER_PREDICATE:
+                continue
+            compares = _action_compares(fn)
+            bound = _table_bound_names(fn, mod, modules, set(table)) \
+                if compares else set()
+            for node, names in compares:
+                names = sorted(names & bound)
+                if names:
+                    out.append((mod["named"], "line %d: %s.%s compares a row's "
+                                "action with %s, bound from owner-evidence "
+                                "actions, outside %s - ask %s of the row "
+                                "instead, so its writer is read"
+                                % (node.lineno, base, fn.name, ", ".join(names),
+                                   OWNER_PREDICATE, OWNER_PREDICATE)))
     for name in sorted(readers):
         if name not in asking:
             base, _dot, fn = name.partition(".")

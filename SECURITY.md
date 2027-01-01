@@ -1826,7 +1826,8 @@ per session (`detect-plan-skip`) and blocks `/audit` at preflight.
    **Owner evidence has one writer.** A journal row some reader honours as the owner's
    own decision is owner evidence, and `_journal_io.OWNER_EVIDENCE` is the whole list:
    the high-risk confirmation (`risk.confirmed`, written by `record-risk-confirmation.py`,
-   read by the drive's `confirmed_in_advance`), the standing grants' arm and revoke rows
+   read by the drive's `confirmed_in_advance` and by that command's own `--reaffirm`), the
+   standing grants' arm and revoke rows
    and the typed stop word (`owner.prompt`), all written by the prompt hook and read by
    `hooks/_config`'s standing and stop readers. Each row maps its action to its one
    writer's `actor.via`. The journal's append, which every plugin writer goes through,
@@ -1842,6 +1843,23 @@ per session (`detect-plan-skip`) and blocks `/audit` at preflight.
    holds the readers to the table from the code: a function asking `owner_row` is a reader
    a row names, a function comparing a row's action against a table action asks it, no
    other function compares an actor's kind with the owner word, and every row has a reader.
+   The ask has to be what decides: `owner_row` sits in a test - an `if` or `while`, a
+   comprehension's condition, a filter's lambda, an operand of `and`/`or`/`not` around
+   one, a returned value, or a name assigned and then tested - so a call whose answer is
+   discarded, or one asked of a literal row, is a finding; and a row's action compared by
+   hand with a name bound from owner-evidence actions - a table's key, or the position of
+   a table row unpacked at run time that holds one - is a finding anywhere but `owner_row`.
+
+   **Confirmations recorded before owner evidence carried its kind cover nothing.** Those
+   rows carry the writer's via with the kind the process derived (`session` in the owner's
+   main session), and nothing in them tells them from a row another writer planted under
+   that via, so no reader honours them. The drive's high-risk stop says when one exists
+   for the task it stops on (`_journal_io.kindless_owner_row`) and names the owner's
+   command: `record-risk-confirmation.py <manifest> --reaffirm` lists every such row and,
+   run by the owner outside a runner-started session, writes one owner row per task a row
+   still covers - open, high-risk, not re-opened or confirmed since - carrying the row's
+   words and naming it. A merge refusing an owner-evidence row only the other side holds
+   says the same: the owner records the answer again on this branch, through its writer.
 
    What this does not hold. **The via and the kind are words the writer supplies**, so the
    refusal stops a plugin path other than the writer's, not a process that names the
@@ -1858,7 +1876,20 @@ per session (`detect-plan-skip`) and blocks `/audit` at preflight.
    name alone is not something the lint can tell from the trail's bookkeeping readers -
    the append's refusal of kind `owner` off the table means such a row can never claim the
    owner wrote it, and the writer session's write boundary, tracked as its own work, is
-   what closes the same-user residual.
+   what closes the same-user residual. Two instances of that residual are named here
+   because they need no forging at all, and neither is closed:
+
+   - **A `claude -p` child a model starts itself**, rather than through the runner, from a
+     session that carries no mark - the main session's own model included - carries neither
+     the writer-session marker nor the session subject. Its `UserPromptSubmit` hook reads
+     the prompt that model wrote as the owner's typed prompt, so a keyword in it arms a
+     standing grant, or records a stop word, as the owner's.
+   - **A writer that clears both marker variables** (`_journal_io.WRITER_SESSION_ENV` and
+     `_journal_io.SESSION_SUBJECT_ENV`) before running a command is, to every check here,
+     outside a runner-started session: the owner-only refusals and the append's read those
+     two variables and nothing else, and the prompt hook reads the marker alone
+     (`_config.writer_role`) beside a payload's agent id, so clearing the marker is enough
+     for a prompt hook it starts.
 4. **Test-file exemption.** Test files are exempt from plan-first so red-first
    TDD stays frictionless — the first act of a red-first fix is writing a test
    that fails, and a gate that blocks that blocks the discipline. Logic can

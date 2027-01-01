@@ -205,6 +205,35 @@ def _owner_only_refusal(action, via, kind=None):
     return _journal_io.generic_writer_refusal(action, via, kind)
 
 
+# What the owner does instead of a merge, for an owner-evidence row only the
+# other side holds, by the via of the row's one writer
+# (`_journal_io.OWNER_EVIDENCE`). No merge brings such a row through - whoever
+# supplies a side could have composed it - so the owner gives the answer again
+# on this branch, through that writer.
+OWNER_REMEDIES = {
+    "record-risk-confirmation": (
+        "the owner records it again on this branch from the main session: "
+        "`record-risk-confirmation.py <manifest> <phase> --confirm-high-risk "
+        "\"<their words>\"`; `record-risk-confirmation.py <manifest> "
+        "--reaffirm` re-affirms a confirmation this branch already holds from "
+        "before owner evidence carried its kind"),
+    "owner-prompt": (
+        "the owner types it again in their own prompt on this branch - a "
+        "grant's keyword, or the word they answered a drive stop with"),
+}
+
+
+def owner_remedy(action):
+    """What the owner does to bring owner-evidence `action` onto this branch,
+    or None when the table holds no such action. A writer with no remedy of
+    its own is named, so the refusal still says where the answer comes from."""
+    via = _journal_io.OWNER_EVIDENCE.get(action, (None,))[0]
+    if via is None:
+        return None
+    return OWNER_REMEDIES.get(via) or (
+        "the owner gives it again on this branch, through %s" % (via,))
+
+
 def _owner_only_merge_faults(base, text, ours, theirs):
     """One refusal for each row a side of a merge carries that the target
     `text` does not hold and `_owner_only_refusal` reserves to an owner-evidence
@@ -213,7 +242,9 @@ def _owner_only_merge_faults(base, text, ours, theirs):
     the caller, so a row carried on both is still a row nobody showed its writer
     wrote. A row
     is compared whole, so a copy that differs in any field is a row of its own.
-    A row carried on both sides is refused once."""
+    A row carried on both sides is refused once. A refused owner-evidence row
+    says what the owner does instead (`owner_remedy`): nothing here brings it
+    through."""
     def whole(rows):
         return set(json.dumps(r, sort_keys=True) for r in rows
                    if isinstance(r, dict))
@@ -231,10 +262,13 @@ def _owner_only_merge_faults(base, text, ours, theirs):
                                       actor.get("kind"))
             if why:
                 refused.add(key)
+                remedy = owner_remedy(row.get("action"))
                 out.append("%s: the %s side carries row %s (%s), which the "
-                           "target does not hold, and %s"
+                           "target does not hold, and %s%s"
                            % (base, label, str(row.get("hash") or "")[:12],
-                              row.get("action"), why))
+                              row.get("action"), why,
+                              "; no merge brings it through - %s" % (remedy,)
+                              if remedy else ""))
     return out
 
 

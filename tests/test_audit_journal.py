@@ -1693,6 +1693,19 @@ def _cases(check):
               code == 1 and txt.count("REFUSED:") == 1
               and "risk.confirmed" in txt
               and open(rcfile, "rb").read() == rcbefore, txt)
+        check("om7 ...and the refusal says what the owner does instead: record "
+              "the confirmation again on this branch, or re-affirm one recorded "
+              "before the owner kind - named once, with no flag to bring the "
+              "row through",
+              txt.count("no merge brings it through - the owner records it "
+                        "again on this branch") == 1
+              and "--confirm-high-risk" in txt and "--reaffirm" in txt, txt)
+        oatxt = run(["merge", "--file", "j/" + oaname, "--ours", oaours,
+                     "--theirs", oatheirs], oa)[1]
+        check("om8 THE TWIN: an owner-prompt arming's refusal names the prompt, "
+              "not the confirmation command",
+              "types it again in their own prompt" in oatxt
+              and "--confirm-high-risk" not in oatxt, oatxt)
         code, txt = run(["append", "--action", " risk.standing.armed ",
                          "--via", "cli"], oa)
         check("om3 append refuses a padded owner-only action",

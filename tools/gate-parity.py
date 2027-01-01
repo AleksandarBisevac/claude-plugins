@@ -1820,6 +1820,9 @@ NOT_AN_EXEMPTION = {
                    "what the stamp is allowed to claim rather than excusing "
                    "anything from a rule",
     "PRESETS": "theme presets - a named palette per preset, not an excuse",
+    "OWNER_REMEDIES": "what the owner does instead of a merge for an owner-evidence "
+                      "row the other branch holds, printed in the refusal - an "
+                      "instruction per writer, not an excuse from any rule",
     "CACHE_KEYS": "the key expression each cache path of the browser install must "
                   "be stored under - a value a case requires, not an excuse",
     "_SYSDEPS_ENV": "the env the browser install's `sysdeps` step must read from "
