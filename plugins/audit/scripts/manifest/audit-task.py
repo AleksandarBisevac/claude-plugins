@@ -720,12 +720,6 @@ def _waived_paths(node):
     return _note_paths(node, "waives")
 
 
-def _reader_paths(node):
-    """The files a task declared to ANSWER a reading - `scope --files +` on a
-    task not yet started, naming a reader `start` demands - in order."""
-    return _note_paths(node, "reader")
-
-
 def _files_delta(raw):
     """`(mode, paths, refusal)` for `scope --files` as argparse handed it; `mode`
     is `"replace"`, `"add"` or `"remove"`.
@@ -3343,13 +3337,16 @@ def _task_suite_paths(add_paths, files, readers=()):
     was derived before.
 
     A SUITE DECLARED TO ANSWER A READING IS NOT ADDED (`readers`, the task's
-    `_reader_paths`): the task declares it because it reads a file the task
-    edits, not because the task edits it, so it is what else the change can
-    break - the affected selection's question, asked of the diff at the gate,
-    which runs it in the task's gate when it sits one import from the change
-    or the task edited it, and leaves it to the phase gate otherwise
-    (`_affected_tests.task_gate_split`). Added here, a reader ran whole in
-    every round of the task's gate however far it sat from the change."""
+    `_manifest_phases.reader_paths`): the task declares it because it reads a
+    file the task edits, not because the task edits it, so it is what else
+    the change can break - the affected selection's question, asked of the
+    diff at the gate, which runs it in the task's gate when it sits one
+    import from the change or the task edited it, and leaves it to the phase
+    gate otherwise (`_affected_tests.task_gate_split`). One no arm selects
+    is owed to the phase gate on the run's record, or joins the run when the
+    run defers nothing (`_affected_tests.answer_readers`). Added here, a
+    reader ran whole in every round of the task's gate however far it sat
+    from the change."""
     paths = _gate_derive._once(add_paths)
     skip = set(_vocab._strip_line_suffix(r) for r in readers or ())
     suites = [p for p in (files or []) if _phases.slot_takes(p, False)]
@@ -3370,7 +3367,8 @@ def _declared_clause(declared, left=()):
             ", ".join(declared),)
     if left:
         words += ("; the suite(s) it declares to answer a reading (%s) are "
-                  "left to the affected selection at the gate"
+                  "left to the affected selection at the gate, which runs "
+                  "each or owes it to the phase gate"
                   % (", ".join(left),))
     return words
 
@@ -3415,8 +3413,8 @@ def _ordinary_task_gate(shape, owner, wide, build, add_paths, files, mode,
     `_task_gate` so a `--failing-from` call that cannot narrow anything falls
     through to EXACTLY this, with the reason it fell through said beside it
     rather than the phase's own gate handed back unexplained. `readers` are
-    the task's `_reader_paths`, which the `tests.add` arm does not point its
-    gate at (`_task_suite_paths`).
+    the task's `_manifest_phases.reader_paths`, which the `tests.add` arm
+    does not point its gate at (`_task_suite_paths`).
     """
     if shape is None:
         return wide, ("the phase's testGate, wide -- no sibling task in %s "
@@ -5026,7 +5024,8 @@ def _locked_add(args, project, config, mpath, title, out):
         task.setdefault("notes", []).extend(removals)
     task.setdefault("notes", []).extend(
         _declared_reader_notes(project, config, mpath, task))
-    _gate_past_readers(task, phase, assembled, project)
+    gate_basis = _gate_past_readers(task, phase, assembled, project,
+                                    gate_basis)
     if args.bug:
         # RECIPROCAL, in this one write: the validator refuses a task naming a
         # bug whose taskId does not name the task back.
@@ -6822,9 +6821,9 @@ def _held_dirt_refusal(tid, held, git_root):
 #
 # What the task EDITS bounds the question, and the task's own record says it:
 # a `files` entry's `:<range>` suffix is the region of that file it edits; a file
-# declared to answer a reading (`_reader_paths`), in whichever spelling, is not
-# asked for its own readers; a delete or rename `--introduces` recorded (`_removed_paths`) owes the
-# file's importers. A file the task NAMES as an edit - a `tests.add` path, or a
+# declared to answer a reading (`_manifest_phases.reader_paths`), in whichever
+# spelling, is not asked for its own readers; a delete or rename `--introduces`
+# recorded (`_removed_paths`) owes the file's importers. A file the task NAMES as an edit - a `tests.add` path, or a
 # path or basename its title or description says - is an edit whole, whatever
 # else its record says.
 def _entry_spans(entry):
@@ -6903,7 +6902,7 @@ def _owed_now(project, config, mpath, node):
     regions = dict((spec, spans) for spec, spans in ranged.items()
                    if spec not in bare)
     regions.update((spec, None) for spec in named if spec in bare)
-    readers = [s for s in (spec_of(p) for p in _reader_paths(node))
+    readers = [s for s in (spec_of(p) for p in _phases.reader_paths(node))
                if s and s not in named]
     removed = [s for s in (spec_of(p) for p in _removed_paths(node)) if s]
     waived = [s for s in (spec_of(p) for p in _waived_paths(node)) if s]
@@ -7043,12 +7042,12 @@ def _declared_reader_notes(project, config, mpath, task):
     if not _start_asks_readers(task):
         return []
     return _reader_notes(_answered_readers(project, config, mpath, task, []),
-                         _utc_stamp.utc_stamp(), _reader_paths(task))
+                         _utc_stamp.utc_stamp(), _phases.reader_paths(task))
 
 
 def _reader_notes(answered, stamp, held=()):
     """One dated note per reader a `+` answered that `held` does not hold yet;
-    `start` reads them back through `_reader_paths`."""
+    `start` reads them back through `_manifest_phases.reader_paths`."""
     notes, seen = [], set(held)
     for row in answered:
         if row["entry"] in seen:
@@ -11780,7 +11779,8 @@ def _batch_build_tasks(doc, ids, keys, phase, first, assembled, project, mpath,
             task.setdefault("notes", []).append(_tool_note(text))
         task.setdefault("notes", []).extend(
             _declared_reader_notes(project, config, mpath, task))
-        _gate_past_readers(task, phase, assembled, project)
+        # A batch prints no task's gate sentence, so only the write is kept.
+        _gate_past_readers(task, phase, assembled, project, gate_basis)
         if args.skills_absent and not getattr(cli_args, "no_skill_proposal", False):
             if inventory is None:
                 inventory = _skill_inventory(project)[0]
@@ -12095,10 +12095,20 @@ def _rederive_gate(tid, node, tests, phase, assembled, project, answered=()):
     this call records (`_answered_readers`) whose notes are not on `node`
     yet: their suites are readers as much as the ones `node` already records
     (`_task_suite_paths`)."""
+    return _derived_gate_onto(tid, node, tests, phase, assembled, project,
+                              answered)[0]
+
+
+def _derived_gate_onto(tid, node, tests, phase, assembled, project,
+                       answered=()):
+    """`(changes, sentence)` - `_rederive_gate`'s journal-shaped changes, and
+    the sentence the derivation said its gate with, which a caller printing
+    the gate prints beside it."""
     add_paths = _tests_add_paths(tests.get("add") or [])[0]
     wide, meta, build, shape, owner = _task_gate_setup(phase, assembled)
-    readers = _reader_paths(node) + [row["entry"] for row in answered or ()]
-    gate, _sentence, basis = _ordinary_task_gate(
+    readers = _phases.reader_paths(node) + [row["entry"]
+                                            for row in answered or ()]
+    gate, sentence, basis = _ordinary_task_gate(
         shape, owner, wide, build, add_paths, list(node.get("files") or []),
         tests.get("mode"), meta, phase, project, bool(node.get("fixes")),
         readers=readers)
@@ -12108,21 +12118,24 @@ def _rederive_gate(tid, node, tests, phase, assembled, project, answered=()):
             changes.append({"id": tid, "field": "tests." + field,
                             "from": tests.get(field), "to": now})
         tests[field] = now
-    return changes
+    return changes, sentence
 
 
-def _gate_past_readers(task, phase, assembled, project):
-    """`task`'s gate derived again once `add` has recorded its reader notes
+def _gate_past_readers(task, phase, assembled, project, sentence):
+    """The sentence `add` prints beside `task`'s gate, once the gate is
+    derived again after `add` has recorded its reader notes
     (`_declared_reader_notes`), which are read only after the task is built:
     the derivation leaves a reader suite out (`_task_suite_paths`), and a
-    gate derived before the notes existed would still point at one. A gate
-    the derivation did not write - typed, cleared, a fix task's - and a task
-    with no reader are left as they are."""
+    gate derived before the notes existed would still point at one - and
+    `sentence`, the one said of that earlier gate, would still name it. A
+    gate the derivation did not write - typed, cleared, a fix task's - and a
+    task with no reader are left as they are, and `sentence` comes back."""
     tests = task.get("tests")
-    if not isinstance(tests, dict) or not _reader_paths(task) \
+    if not isinstance(tests, dict) or not _phases.reader_paths(task) \
             or not _gate_follows_scope(task, tests):
-        return
-    _rederive_gate(task.get("id"), task, tests, phase, assembled, project)
+        return sentence
+    return _derived_gate_onto(task.get("id"), task, tests, phase, assembled,
+                              project)[1]
 
 
 # The derivation's words for the arms that end in its FALLBACK rather than in a
@@ -12844,8 +12857,8 @@ def _locked_scope(args, project, config, mpath, tid, out):
     # renames `--introduces` named. Each is append-only, as the waivers are.
     stamp = _utc_stamp.utc_stamp()
     for field, key, fresh_notes in (
-            ("readers", "reader", _reader_notes(answered, stamp,
-                                                _reader_paths(node))),
+            ("readers", _phases.READER_NOTE_KEY, _reader_notes(answered, stamp,
+                                                _phases.reader_paths(node))),
             ("removes", "removes", _removal_notes(intent, stamp,
                                                  _removed_paths(node)))):
         if fresh_notes:
@@ -13829,9 +13842,9 @@ def _locked_phase_scope(args, project, config, mpath, out):
                 _tool_note(why, stamp, waives=path) for path, why in fresh]
             changes.append({"id": tid, "field": "waivers", "from": was_waived,
                             "to": was_waived + [path for path, _w in fresh]})
-        notes = _reader_notes(answered, stamp, _reader_paths(task))
+        notes = _reader_notes(answered, stamp, _phases.reader_paths(task))
         if notes:
-            was_held = _note_paths(task, "reader")
+            was_held = _phases.reader_paths(task)
             task["notes"] = list(task.get("notes") or []) + notes
             changes.append({"id": tid, "field": "readers", "from": was_held,
                             "to": was_held + [n["reader"] for n in notes]})

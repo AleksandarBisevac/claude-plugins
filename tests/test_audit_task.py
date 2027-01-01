@@ -25944,6 +25944,15 @@ def _dependant_dispatch_cases(check):
               and (added.get("tests") or {}).get("gate")
               == ["runner tests/test_alpha.py"]
               and (added.get("tests") or {}).get("gateBasis") == "tests.add")
+        gate_line = [ln for ln in txt.splitlines()
+                     if ln.startswith("  gate: runner tests/test_alpha.py")]
+        check("rg3 ...and the gate line `add` prints carries the sentence said "
+              "of that gate - the reader left to the affected selection - "
+              "never the one said before the reader notes, which named it as "
+              "a suite the gate runs: %r" % (gate_line,),
+              len(gate_line) == 1
+              and "answer a reading (tests/test_a.py)" in gate_line[0]
+              and "its files declare (tests/test_a.py" not in gate_line[0])
         code, txt = said(["add", "Tighten alpha again", "--phase", "P2",
                           "--project-dir", proj, "--tests-mode", "tdd",
                           "--tests-add", "tests/test_alpha2.py: alpha again",

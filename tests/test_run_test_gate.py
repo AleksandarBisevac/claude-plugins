@@ -12485,6 +12485,11 @@ def _deferred_cases(check):
              reach + "import pkg.engine\nassert pkg.engine.X != 3\n"),
             ("tests/test_other.py", "pass\n"), ("tests/test_own.py", "pass\n"),
             ("tests/test_far.py", "pass\n"), ("tests/_support.py", "Y = 1\n"),
+            # Reads the engine by path, through no import: no arm selects it.
+            ("tests/test_lint.py",
+             "import ast\n\n\ndef parsed():\n"
+             "    return ast.parse(open('pkg/engine.py').read())\n\n\n"
+             "parsed()\n"),
             ("assets/logo.svg", "<svg/>\n")):
         with open(os.path.join(root, rel), "w") as fh:
             fh.write(body)
@@ -12644,6 +12649,56 @@ def _deferred_cases(check):
           and names == [own + " + affected/walk: tests/test_other.py"]
           and any("tests/test_other.py (edited by this task" in ln
                   for ln in lines))
+
+    # A SUITE DECLARED TO ANSWER A READING THAT NO ARM SELECTS - it parses the
+    # engine by path, which no import and no listing here reaches - is left
+    # out of the derived gate, so the run owes it to the phase gate by name,
+    # and sign-off refuses while no run has run it.
+    lint = "tests/test_lint.py"
+    reader_note = {"at": "2027-01-01T00:00:00Z", "reader": lint,
+                   "reads": "pkg/engine.py",
+                   "text": "declared to answer a reading"}
+    shard_tasks(lambda tasks: tasks.append({
+        "id": "P1.6", "title": "tdd, declares a reader",
+        "status": "in_progress",
+        "files": ["pkg/engine.py", "tests/test_own.py", lint],
+        "notes": [reader_note], "tests": dict(tdd)}))
+    try:
+        code, lines, row, names = run("P1.6")
+        owed = M._affected.deferred_owed(
+            [M._mio.load_manifest(mpath)["phases"][0]])
+        refused = M._affected.deferred_signoff_refusal(
+            owed, plan["meta"], phase, "", None)
+    finally:
+        shard_tasks(lambda tasks: tasks.pop())
+    check("rdr1 a reader suite no arm selects is listed under the run's "
+          "deferred, owed to the phase gate by the task, and sign-off backed "
+          "by no run refuses naming it: exit=%r steps=%r deferred=%r by=%r "
+          "refused=%r"
+          % (code, names, row.get("deferred"), owed["by"].get(lint), refused),
+          code == M.E_OK and names == [own]
+          and lint in (row.get("deferred") or [])
+          and owed["by"].get(lint) == ["P1.6"]
+          and refused is not None and lint in refused)
+    # ...AND ONE THE SELECTION PICKS runs in the task's own gate and is owed
+    # nothing more: a task whose gate defers nothing runs the python arm's
+    # pick, a declared reader among them, and its record lists none.
+    core = "tests/test_core.py"
+    shard_tasks(lambda tasks: tasks.append({
+        "id": "P1.7", "title": "regression, declares a picked reader",
+        "status": "in_progress",
+        "files": ["pkg/engine.py", "tests/test_own.py", core],
+        "notes": [dict(reader_note, reader=core)],
+        "tests": {"mode": "regression", "gate": [own]}}))
+    try:
+        code, lines, row, names = run("P1.7")
+    finally:
+        shard_tasks(lambda tasks: tasks.pop())
+    check("rdr2 ...while a reader the affected selection picked runs in the "
+          "task's gate and is not listed as owed: exit=%r steps=%r "
+          "deferred=%r" % (code, names, row.get("deferred")),
+          code == M.E_FAIL and names == [joined]
+          and not row.get("deferred"))
 
     # A WIDENING IS THE SELECTION PICKING EVERY SUITE. A deferring task whose
     # change is test support defers the widening; a suite taskGateAlways names

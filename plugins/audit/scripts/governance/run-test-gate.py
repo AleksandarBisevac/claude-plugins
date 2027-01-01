@@ -3861,7 +3861,9 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
     picked (`_affected_tests.keep_named`), and so is every suite the task's
     diff changed that an arm selected and its own entries do not run - a
     suite it declared to answer a reading among them, which its derived gate
-    does not name. A
+    does not name. A reader nothing here runs and no arm deferred is owed to
+    the phase gate on the run's record, or joins this run when the run
+    defers nothing (`_affected_tests.answer_readers`). A
     widening that is not deferred runs the phase's gate in place of the
     selection."""
     meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
@@ -3916,6 +3918,10 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
         steps, info = _affected.keep_named(steps, info, always, required,
                                            phase, meta, tree, names,
                                            edited=edited)
+        steps, info = _affected.answer_readers(
+            steps, info, _phases.reader_suites(task), phase, meta, tree, names,
+            defer=bool(defers) and _affected.defers_everything(
+                phase_steps, phase, meta))
         return steps, [], info
     wide, _left = split_not_commands(
         _resolved([e for e in phase_entries if e not in names], build,

@@ -10159,12 +10159,17 @@ names each one left out and why (`_routed_clause`). When no runner runs any of t
 the phase's wide one, with that said. The `files` arms route the suites they keep through the
 same function (`_point_routed`), so a task naming no case gets the same per-runner gate. The
 `tests.add` arm adds the suites the task's `files` declare (`_task_suite_paths`) but not one
-declared only to answer a reading (`_reader_paths`): the task declares it because it reads an
-edited file, so it is the affected selection's at the gate - run there when it sits one import
-from the change or the task edited it, owed to the phase gate otherwise. `add` records its reader
-notes after building the task, so it derives the gate again once they are written
-(`_gate_past_readers`), and `scope --files +` hands the readers it is recording to the
-re-derivation (`_rederive_gate`); `rg1` and `rg2` in `tests/test_audit_task.py` hold both. Before anything is written, `add`, the bulk `add
+declared only to answer a reading (`_manifest_phases.reader_paths`): the task declares it because
+it reads an edited file, so it is the affected selection's at the gate - run there when it sits
+one import from the change or the task edited it, owed to the phase gate otherwise. A reader no
+arm selects - one reaching the edited file by path, which no import reaches - is still answered:
+`_affected_tests.answer_readers` lists it under the run's `deferred` when the run leaves its
+selection to the phase gate, so sign-off asks for it, and joins it to the run when the run defers
+nothing (`afr1`-`afr5`, and `rdr1`/`rdr2` in `tests/test_run_test_gate.py`). `add` records its
+reader notes after building the task, so it derives the gate again once they are written
+(`_gate_past_readers`) and prints the sentence said of that gate, and `scope --files +` hands the
+readers it is recording to the re-derivation (`_rederive_gate`); `rg1`-`rg3` in
+`tests/test_audit_task.py` hold them. Before anything is written, `add`, the bulk `add
 --from-file` and `scope` - a declared `--gate`/`--gate-set`/`--gate-add` and a re-derived gate
 alike - ask `_gate_runs_refusal` of the entries they are about to write. It hands
 `_manifest_phases.gate_entry_shape_problem` the project's sweep roots, which turns on two more

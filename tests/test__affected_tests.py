@@ -1961,8 +1961,102 @@ def _stale_selection_cases(check):
         shutil.rmtree(root, ignore_errors=True)
 
 
+def _whole_run_cases(check):
+    """`afw`: a suite an entry of the task's own gate runs only in part is not
+    a suite that entry runs - `keep_named` still adds it whole - while one an
+    entry runs whole, over its own path or a list holding it, joins no second
+    step (`run_whole`, `left_to_run`)."""
+    pytest = "python3 -m pytest"
+    meta = {"buildCommands": {},
+            "phaseGate": {"derived": {"spelling": pytest + " {paths}"}}}
+    phase = {"id": "P1", "tasks": []}
+    info = {"suites": [], "widen": None, "lines": []}
+
+    def named(entry, spelling_meta=meta):
+        steps, out = M.keep_named([], dict(info), (), ["tests/test_x.py"],
+                                  phase, spelling_meta, ".", [entry])
+        return [c for _n, c in steps], out.get("taskGateRequired")
+    sweep = "python3 tools/sweep.py"
+    sweep_meta = {"buildCommands": {},
+                  "phaseGate": {"derived": {"spelling": sweep + " {paths}"}}}
+    part = [named(pytest + " tests/test_x.py::test_one"),
+            named(pytest + " tests/test_x.py -k one"),
+            named(sweep + " tests/test_x.py --block b1", sweep_meta)]
+    check("afw1 a required suite the task's own entry runs only in part - a "
+          "node id, `-k`, a sweep's `--block` - is added as a whole-suite "
+          "step of its own: %r" % (part,),
+          part == [([pytest + " tests/test_x.py"], ["tests/test_x.py"]),
+                   ([pytest + " tests/test_x.py"], ["tests/test_x.py"]),
+                   ([sweep + " tests/test_x.py"], ["tests/test_x.py"])])
+    whole = [named(pytest + " tests/test_x.py"),
+             named(pytest + " tests/test_a.py tests/test_x.py"),
+             named(sweep + " tests/test_x.py", sweep_meta)]
+    check("afw2 ...while one an entry runs whole - over its own path, or a "
+          "list holding it - joins no second step: %r" % (whole,),
+          whole == [([], None), ([], None), ([], None)])
+    # The program a sweep is run as is not one of the paths it is handed: an
+    # entry sweeping another suite does not run the sweep's own cases.
+    walked = M.run_whole(["tools/sweep.py"], phase, sweep_meta, ".",
+                         [sweep + " tests/test_own.py"])
+    check("afw3 an entry handing the sweep another suite does not run the "
+          "sweep's own file whole: %r" % (walked,), walked == set())
+
+
+def _reader_owed_cases(check):
+    """`afr`: `answer_readers` owes a reader suite nothing in the run answers
+    to the phase gate when the run defers its selection, joins it to the run
+    when it does not, and leaves one the selection kept, one already
+    deferred and one the task's entry runs whole as it was."""
+    sweep = "python3 tools/sweep.py"
+    meta = {"buildCommands": {},
+            "phaseGate": {"derived": {"spelling": sweep + " {paths}"}}}
+    phase = {"id": "P1", "tasks": []}
+    own = [sweep + " tests/test_foo.py"]
+    lint = "tests/test_lint_foo.py"
+
+    def empty():
+        return {"suites": [], "widen": None, "lines": []}
+
+    def ask(info, defer=True, entries=own, on_meta=meta):
+        return M.answer_readers([], info, [lint], phase, on_meta, ".",
+                                entries, defer)
+    steps, bare = ask(empty())
+    check("afr1 a reader suite no arm selected and the task's entry does not "
+          "run is listed under deferred when the run defers its selection, "
+          "with a line naming it, and joins no step: %r" % ((steps, bare),),
+          steps == [] and bare.get(_evidence_io.DEFERRED_KEY) == [lint]
+          and any(lint in ln and "deferred" in ln
+                  for ln in bare.get("lines") or []))
+    _steps, held = ask(dict(empty(), deferred=["tests/test_b.py"]))
+    check("afr2 ...beside what the run already deferred, kept first: %r"
+          % (held.get(_evidence_io.DEFERRED_KEY),),
+          held.get(_evidence_io.DEFERRED_KEY) == ["tests/test_b.py", lint])
+    kept = dict(empty(), suites=[{"path": lint, "arm": "python", "basis": "b"}])
+    deferred = dict(empty(), deferred=[lint])
+    ran = [ask(kept), ask(deferred), ask(empty(), entries=[sweep + " " + lint]),
+           ask(empty(), defer=False, entries=[sweep + " " + lint])]
+    check("afr3 ...while a reader the selection kept, one already deferred, "
+          "and one the task's entry runs whole come back as handed in: %r"
+          % (ran,),
+          ran == [([], kept), ([], deferred), ([], empty()), ([], empty())])
+    joined, info = ask(empty(), defer=False)
+    check("afr4 a run that defers nothing runs the reader as a step of its "
+          "own and owes none: %r" % ((joined, info),),
+          joined == [("affected/walk: " + lint, sweep + " " + lint)]
+          and [s.get("path") for s in info.get("suites")] == [lint]
+          and _evidence_io.DEFERRED_KEY not in info)
+    steps, none = ask(empty(), defer=False, on_meta={})
+    check("afr5 with no spelling to run it under, the reader is owed rather "
+          "than read as run, and the line says why: %r" % ((steps, none),),
+          steps == [] and none.get(_evidence_io.DEFERRED_KEY) == [lint]
+          and any("no path-scoped spelling" in ln
+                  for ln in none.get("lines") or []))
+
+
 def _selftest():
     def body(check):
+        _whole_run_cases(check)
+        _reader_owed_cases(check)
         _cases(check)
         _deferred_cases(check)
         _near_cases(check)

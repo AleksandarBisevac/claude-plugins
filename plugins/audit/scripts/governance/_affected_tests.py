@@ -1322,10 +1322,13 @@ def left_to_run(steps, suites, task_entries, build):
     A DECLARED ENTRY WHOSE COMMAND IS A STEP'S OWN COMMAND WITH ITS SUITE PATHS
     TAKEN OUT is that runner called unscoped, which runs every suite the step
     would: a spelling of `<runner> {paths}` beside a key whose command is
-    `<runner>` alone. Adding the step would run those suites a second time.
-    Compared word for word, so the same runner with an option, or scoped to a
-    path, is not that entry and the step stays. A command that does not split
-    is never read as covered.
+    `<runner>` alone. So is the same call over a list of paths holding every
+    one the step carries - the step's own command, or a wider one - which runs
+    each of those suites whole. Adding the step would run those suites a second
+    time. Compared word for word, so the same runner with an option, a
+    selector on a path (`tests/a.py::one`, `-k one`, `--block b1`), or scoped
+    to paths that leave one of the step's out, is not that entry and the step
+    stays. A command that does not split is never read as covered.
 
     THE PREMISE IS THE RUNNER'S: called with no path it runs every suite it
     would run when one is named. A runner configured to skip a path it still
@@ -1361,14 +1364,65 @@ def _declared_calls(task_entries, build):
     return declared
 
 
+def _is_path_word(word):
+    """Whether a shell word is a path and nothing else - no selector, no
+    option - the reading `spelled_paths` gives the words of a path list."""
+    return _phases.shell_word_path(word) == word and not word.startswith("-")
+
+
+def _path_args(words):
+    """`(rest, paths)` - a command's shell words with the paths it hands its
+    program taken out, and those paths: every path word (`_is_path_word`)
+    but a first one the words in front of it make the program, as
+    `gate_runs` reads a `python3 tools/sweep.py <suites>`."""
+    at = [i for i, w in enumerate(words) if _is_path_word(w)]
+    if at and _phases._runs_first_path_as_program(words[:at[0]]):
+        at = at[1:]
+    held = set(at)
+    return (tuple(w for i, w in enumerate(words) if i not in held),
+            set(words[i] for i in at))
+
+
 def _unscoped_entry(command, paths, declared):
-    """`(entry, inside)` - the declared entry whose command is `command` with
-    `paths` taken out, word for word, and the paths `command` carried. The
-    entry is None when no declared entry is that call."""
+    """`(entry, inside)` - the declared entry that runs whole every suite of
+    `paths` that `command` carries (`left_to_run`): `command` with those paths
+    taken out, word for word - the runner called unscoped - or the same call
+    over paths holding every path `command` hands its program, both read
+    with those paths taken out (`_path_args`). `inside` is the paths `command`
+    carried. The entry is None when no declared entry is that call."""
     words = _words(command)
     inside = set(w for w in (words or []) if w in paths)
     bare = tuple(w for w in words if w not in paths) if words else None
-    return (declared.get(bare) if inside and bare else None), inside
+    if not inside or not bare:
+        return None, inside
+    if bare in declared:
+        return declared[bare], inside
+    rest, handed = _path_args(words)
+    for held, entry in declared.items():
+        own, named = _path_args(list(held))
+        if named and (inside | handed) <= named and own == rest:
+            return entry, inside
+    return None, inside
+
+
+def run_whole(paths, phase, meta, project, task_entries):
+    """The paths of `paths` an entry of `task_entries` runs whole: each
+    spelled alone (`entries_for`), every step that runs it left out by
+    `left_to_run` - the same call unscoped, or over paths holding it. Asked a
+    suite at a time, since one step over several is kept whole when an entry
+    runs only some of them. None of them when there is no spelling to ask."""
+    build = meta.get("buildCommands") if isinstance(meta, dict) else None
+    build = build if isinstance(build, dict) else {}
+    out = set()
+    for path in paths or []:
+        suite = [{"path": path, "arm": "walk"}]
+        steps, why = entries_for(suite, phase, meta, project)
+        if why or not steps:
+            continue
+        kept, _left, _said = left_to_run(steps, suite, task_entries, build)
+        if not kept:
+            out.add(path)
+    return out
 
 
 def steps_for(info, phase, meta, project, task_entries, lister=None):
@@ -1569,15 +1623,19 @@ def keep_named(steps, info, always, required, phase, meta, tree, names,
     against the task's own entries (`_affected_tests.left_to_run`) as any
     selected suite; their paths are carried under `taskGateRequired`, and a
     line names them. A suite already running is not added twice - one the
-    selection kept, or one the task's own entries `names` run (`gate_runs`):
-    a second step would run it again in the same gate. No
+    selection kept, or one an entry of the task's own `names` runs whole
+    (`run_whole`: the same call unscoped, or over paths holding it). An
+    entry running only part of it - a node id, `-k`, a sweep's `--block` -
+    does not: the step is added, or the rest of the suite would go unrun. No
     spelling: a line says the named suites cannot run here, and `steps`
     stand. Nothing to add: both come back as handed in."""
     named = list(required) + list(edited)
     if info.get("deferredWiden") is not None:
         named += list(always)
     running = set(s.get("path") for s in info.get("suites") or []
-                  if isinstance(s, dict)) | set(gate_runs(names))
+                  if isinstance(s, dict))
+    running |= run_whole([p for p in set(named) if p not in running], phase,
+                         meta, tree, names)
     want = [p for p in sorted(set(named)) if p not in running]
     if not want:
         return steps, info
@@ -1608,6 +1666,64 @@ def keep_named(steps, info, always, required, phase, meta, tree, names,
         info, suites=[s for s in info.get("suites") or []
                       if isinstance(s, dict)] + left,
         taskGateRequired=want, lines=lines + said)
+
+
+def answer_readers(steps, info, readers, phase, meta, tree, names, defer):
+    """`(steps, info)` with every suite of `readers` that nothing in this run
+    answers either owed to the phase gate or joined to this run, and a line
+    naming them.
+
+    `readers` are the suites the task declares to answer a reading
+    (`_manifest_phases.reader_suites`), which its derived gate leaves out:
+    the affected selection is what runs one. But the selection reads imports
+    and recorded listings, and a reader reaching the edited file by path -
+    parsing it, reading its text (`_impact.owed`) - is one no import reaches
+    and, with no listing reading path references, no arm selects. Left at
+    that, it runs in neither gate and nothing owes it. So a reader is
+    answered only when the selection kept it here, already deferred it, or
+    an entry of `names` runs it whole (`run_whole`).
+
+    The rest go where a selected suite would. With `defer` - the run leaves
+    its selection to the phase gate (`defers_everything`) - each is added to
+    what the run defers (`deferred`'s `_evidence_io.DEFERRED_KEY`): the phase
+    gate's run runs it (`signoff_steps`), and sign-off refuses while none
+    has (`deferred_signoff_refusal`). Without it each joins this run as a
+    step of its own, spelled and checked against `names` as a selected suite
+    is (`entries_for`, `left_to_run`). With no spelling to run one under,
+    it is owed all the same, so sign-off still names it. Nothing left:
+    `(steps, info)` as handed in."""
+    held = list(info.get(_evidence_io.DEFERRED_KEY) or [])
+    answered = set(held) | set(s.get("path") for s in info.get("suites") or []
+                               if isinstance(s, dict))
+    left = [p for p in readers or [] if p not in answered]
+    whole = run_whole(left, phase, meta, tree, names)
+    left = [p for p in left if p not in whole]
+    if not left:
+        return steps, info
+    lines = list(info.get("lines") or [])
+    suites = [{"path": p, "arm": "walk",
+               "basis": "declared by this task to answer a reading"}
+              for p in left]
+    more, why = ([], None) if defer else entries_for(suites, phase, meta, tree)
+    if defer or why:
+        lines.append(
+            "affected: %d suite(s) this task declares to answer a reading are "
+            "run by neither its gate nor any arm of the selection, so its "
+            "record lists them under deferred, owed to the phase gate, and "
+            "sign-off asks for a run of them%s: %s"
+            % (len(left), " - %s" % (why,) if why else "", ", ".join(left)))
+        return steps, dict(info, lines=lines,
+                           **{_evidence_io.DEFERRED_KEY: held + left})
+    build = meta.get("buildCommands") if isinstance(meta, dict) else None
+    more, kept, said = left_to_run(
+        more, suites, names, build if isinstance(build, dict) else {})
+    lines.append("affected: %d suite(s) this task declares to answer a reading "
+                 "are run by neither its gate nor any arm of the selection, "
+                 "and this run does not leave its selection to the phase gate, "
+                 "so they join it: %s" % (len(left), ", ".join(left)))
+    return list(steps) + more, dict(
+        info, suites=[s for s in info.get("suites") or []
+                      if isinstance(s, dict)] + kept, lines=lines + said)
 
 
 def defer_to_signoff(steps, info, phase_steps, phase, meta, far=None):
