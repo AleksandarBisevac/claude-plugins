@@ -263,19 +263,23 @@ verb writes and refuses, and what the run commands leave behind, is
         `gate-cancelled` (`phase-gate-cancelled` for the phase's gate), an `ask`
         that stays open until answered: `rerun` launches it once more, `block`
         (`decline` for the phase) stops it with the reason. A run recorded as
-        `timed-out` or `could-not-run` reached no verdict, so no writer round
-        is sent over it: the drive measures the gate again itself, naming the
+        `could-not-run` reached no verdict, so no writer round is sent over
+        it, and neither is a `timed-out` one with a step that names a failing
+        check: the drive measures the gate again itself, naming the
         timeouts and machine line the record holds, and once `CANCELLED_BOUND`
         such runs stand on one start it asks `gate-unmeasured`, whose answers
         are a human's - `rerun`, `override` with a reason, `block`
         (`settle_unmeasured` in `drive-phase.py`). A red that names no failing
         check - a block that did not report, a suite killed at its timeout, a
         change in the checkout's `.claude/` no suite is named for, a crash out
-        of the project's code before the sweep's summary - is a red whose cause
-        is open: the work makes each of those, and so does the machine. The
-        drive measures it once more; green is noted as a flake and the task
+        of the project's code before the sweep's summary, a step the gate
+        stopped at its own timeout - is a red whose cause is open: the work
+        makes each of those, and so does the machine. The drive measures it
+        once more, once per writer round; green is noted as a flake and the task
         goes on; the same shape again is compared with the base - green there
-        sends the writer with those rows as its failure, red there too (or a
+        sends the writer with those rows as its failure (a timed-out step by
+        its name and its seconds), red there too - stopped there too, for a
+        timed-out step - (or a
         base nobody can know) asks `gate-unmeasured` with what each run showed
         (`settle_unattributed`, `unattributed_decision`). A launch no readable
         run carries while its subject's own record cannot be read is waited on

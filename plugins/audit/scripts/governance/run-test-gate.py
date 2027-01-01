@@ -211,7 +211,7 @@ E_UNRECORDED = 3
 # return on its own, so reading a category out of the number would let a child
 # claim a category by exiting with it. The category comes from what the WRAPPER
 # observed and travels beside the code.
-TIMED_OUT = "timed-out"
+TIMED_OUT = _ev.STEP_TIMED_OUT
 # ...and `could-not-run` IS THE CLASS "this step produced no verdict, for a
 # reason that is not the work's", which is WIDER than the sentence the schema
 # used to carry for it ("the runner never started -- no interpreter, an
@@ -876,6 +876,27 @@ def _charge_words(step, base_steps, per_suite=None):
     return at_base, introduced, unknown, no_check
 
 
+def _timed_out_at_base(step, base_steps):
+    """`(at_base, introduced, unknown)` for a step the task's run stopped at
+    the gate's timeout, against the base run's steps: the same step stopped
+    there too is at base - the base shows the same shape - and one the base
+    ran green is the task's own; a base step that finished red is another
+    failure than a hang, so not comparable, and none of its name is none."""
+    name = str(step.get("name"))
+    same = _ev.timed_out_base_step(base_steps, step)
+    if same is None:
+        return [], [], ["%s (%s)" % (name, _unmatched_base_why(
+            [st for st in base_steps or [] if isinstance(st, dict)
+             and st.get("name") == step.get("name")]))]
+    if _ev.step_timed_out(same):
+        return [name], [], []
+    if same.get("exit") == 0:
+        return [], [name], []
+    return [], [], ["%s (the task's run stopped it at the gate's timeout; the "
+                    "base run finished it red, which is another failure than "
+                    "a step that does not finish)" % (name,)]
+
+
 def base_red(steps, head, task_id, rows):
     """`{"run", "head", "task", "atBase", "introduced", "unknown", "verdict",
     "basis"}` - this run's red steps read against the newest run recorded at
@@ -901,8 +922,7 @@ def base_red(steps, head, task_id, rows):
     is read at base, introduced or not comparable itself. A row keeps the
     reading's fixed keys (`_evidence_io._base_red`), so not this one: what a
     row says of such a suite is that it charges it to nobody."""
-    red = [st for st in steps or [] if isinstance(st, dict)
-           and _ev._counts_as_failed(st)]
+    red = [st for st in steps or [] if _ev.base_asked(st)]
     if not red:
         return None
     out = {"run": None, "head": head, "task": None, "atBase": [],
@@ -916,7 +936,8 @@ def base_red(steps, head, task_id, rows):
     base = _ev.base_row_for(red, head, task_id, rows)
     base_steps = [st for st in (base or {}).get("steps") or []
                   if isinstance(st, dict)]
-    per_suite = [_per_suite_base(step, head, task_id, rows, base_steps)
+    per_suite = [None if _ev.step_timed_out(step)
+                 else _per_suite_base(step, head, task_id, rows, base_steps)
                  for step in red]
     used = [r for answers in per_suite if answers
             for r, _st in answers.values()]
@@ -935,6 +956,8 @@ def base_red(steps, head, task_id, rows):
             unknown = ["%s (no run at base %s on a clean tree holds it)"
                        % (step.get("name"), head)]
             at, mine, bare = [], [], []
+        elif _ev.step_timed_out(step):
+            (at, mine, unknown), bare = _timed_out_at_base(step, base_steps), []
         else:
             at, mine, unknown, bare = _charge_words(
                 step, base_steps, None if answers is None else dict(
@@ -996,6 +1019,17 @@ def _base_runs_read(base, used):
     for run in ([base] if base is not None else []) + list(used):
         by_id[str(run.get("runId"))] = run
     return _ev.oldest_first(list(by_id.values()))
+
+
+def base_read_due(res):
+    """Whether a task run's result `res` is read against its base: it
+    measured (a repeated verdict carries its source run's reading) and a step
+    failed or was stopped at the gate's timeout - only the base tells a hang
+    the work caused from one it did not (`_evidence_io.base_asked`)."""
+    if res.get(_ev.VERDICT_SOURCE) == _ev.REUSED:
+        return False
+    return bool(res.get("failed")) or any(
+        _ev.step_timed_out(st) for st in res.get("steps") or [])
 
 
 def base_reading(res, task_id, read_rows):
@@ -8004,7 +8038,7 @@ def base_commands(row, manifest, phase_id, tree):
     nothing can run again."""
     commands, published, left = [], [], []
     for step in row.get("steps") or []:
-        if not _ev._counts_as_failed(step):
+        if not _ev.base_asked(step):
             continue
         name = str(step.get("name"))
         if isinstance(step.get("command"), str) and step["command"].strip():
@@ -9982,8 +10016,7 @@ def _answer(args, out):
     # A TASK RUN'S RED, READ AGAINST ITS BASE - measured runs only: a repeated
     # verdict already carries the reading its source run made. Advisory, so a
     # ledger that will not read is said in the basis rather than raised.
-    if args.task is not None and res.get("failed") \
-            and res.get(_ev.VERDICT_SOURCE) != _ev.REUSED:
+    if args.task is not None and base_read_due(res):
         found = base_reading(res, args.task,
                              lambda: _ev.read_rows(
                                  project, manifest_path=args.manifest)["rows"])

@@ -5503,8 +5503,13 @@ def _attribute_verb_cases(check, M, project, row, ctx_of):
 _GS_STATUSES = (("gs1", "no-checks"), ("gs4", "gate-mutated"),
                 ("gs5", "failed"))
 # ...and the words of a run that reached no verdict on the work, which the
-# drive measures again and never sends a writer over.
+# drive measures again and never sends a writer over. The `timed-out` run also
+# holds a step that could not run, which no base answers: a timed-out run
+# whose every red step names no failing check is settled by a rerun and the
+# base instead (the `gna` cases).
 _GU_STATUSES = (("gun1", "timed-out"), ("gun2", "could-not-run"))
+_GU_UNSTARTED = {"name": "npm test", "exit": 127, "outcome": "could-not-run",
+                 "outcomeBasis": "could not run: npm was not found"}
 
 
 def _gs_row(M, root, mpath, run_id, status, steps, extra=None):
@@ -5566,7 +5571,8 @@ def _gate_status_cases(check):
         step = {"name": "python3 tools/sweep-selftests.py", "exit": 1,
                 "outcome": status, "outcomeBasis": "the sweep's red names no "
                 "failing check - tests/test_x.py: did not finish within 300s"}
-        _gs_row(M, root, mpath, "gu-run-%s-1" % (label,), status, [step])
+        steps = [step] + ([_GU_UNSTARTED] if status == "timed-out" else [])
+        _gs_row(M, root, mpath, "gu-run-%s-1" % (label,), status, steps)
         code, line = _signal_raw(M, root, mpath)
         _c, block = _explain_of(M, root, mpath, "P1.1")
         again = _run_argv(block) or []
@@ -5583,7 +5589,7 @@ def _gate_status_cases(check):
               and "4 other gate runs shared the machine" in block
               and "--no-reuse" in again and relaunch not in (None, first_launch)
               and not calls)
-        _gs_row(M, root, mpath, "gu-run-%s-2" % (label,), status, [step])
+        _gs_row(M, root, mpath, "gu-run-%s-2" % (label,), status, steps)
         code2, line2 = _signal_raw(M, root, mpath)
         pending = _computed(M)
         check("%sb ...and when the drive's own run comes back with no verdict "
@@ -5616,7 +5622,7 @@ def _gate_status_cases(check):
               and "--no-reuse" in (_run_argv(block4) or [])
               and _lt_mark(M, root).get("launch") not in (None, asked)
               and "run-agent-session" not in block4)
-        _gs_row(M, root, mpath, "gu-run-gun1-3", status, [step])
+        _gs_row(M, root, mpath, "gu-run-gun1-3", status, steps)
         code5, line5 = _signal_raw(M, root, mpath)
         code6, line6 = _signal_raw(M, root, mpath, "--answer", "override",
                                    "--reason", "the machine was saturated")
@@ -5648,14 +5654,35 @@ _GNA_SHAPES = (
      "it"),
     ("crash", "the project's sweep exited 1 with no summary line, after a "
      "traceback out of the project's own code at plugins/_broken.py:2 - "
-     "SyntaxError: invalid syntax"))
+     "SyntaxError: invalid syntax"),
+    # ...and a step the gate itself stopped at its own timeout, which the
+    # runner records as no verdict: `None` stands for it.
+    ("gate-timeout", None))
+# What a writer is handed for a step the gate stopped at its timeout.
+_GNA_TIMEOUT_SAID = "stopped at the gate's timeout of 300s"
 
 
 def _gna_step(basis):
-    """A red step whose red names no failing check, carrying `basis`."""
+    """A red step whose red names no failing check, carrying `basis` - or,
+    with `basis` None, a step the gate stopped at its timeout."""
+    if basis is None:
+        return {"name": "python3 tests/test_probe.py --selftest", "exit": 124,
+                "outcome": "timed-out", "timeoutSeconds": 300,
+                "outcomeBasis": "killed at the gate's step timeout"}
     return {"name": "python3 tests/test_probe.py --selftest", "exit": 1,
             "failing": [], "failingBasis": "no failing case readable from "
             "step probe", _evio.UNATTRIBUTED_KEY: basis}
+
+
+def _gna_status(basis):
+    """The run status the runner records over `_gna_step(basis)`."""
+    return "timed-out" if basis is None else "failed"
+
+
+def _gna_named(basis):
+    """What a writer's failing lines say of `_gna_step(basis)`."""
+    return "no failing check named: %s" % (
+        _GNA_TIMEOUT_SAID if basis is None else basis[:60],)
 
 
 def _gna_reading(verdict):
@@ -5675,7 +5702,7 @@ def _gna_first(M, prefix, basis):
     root, mpath, calls = _bg_writer_exited(M, prefix, ("true",))
     _signal_raw(M, root, mpath)
     token = _lt_mark(M, root).get("launch")
-    _gs_row(M, root, mpath, "%s-red-1" % (prefix,), "failed",
+    _gs_row(M, root, mpath, "%s-red-1" % (prefix,), _gna_status(basis),
             [_gna_step(basis)])
     code, line = _signal_raw(M, root, mpath)
     _c, block = _explain_of(M, root, mpath, "P1.1")
@@ -5765,7 +5792,7 @@ def _gate_unattributed_cases(check):
               and "--no-reuse" in again
               and _lt_mark(M, root).get("launch") not in (None, first)
               and not calls)
-        _gs_row(M, root, mpath, "%s-red-2" % (prefix,), "failed",
+        _gs_row(M, root, mpath, "%s-red-2" % (prefix,), _gna_status(basis),
                 [_gna_step(basis)], _gna_reading("introduced"))
         code2, line2 = _signal_raw(M, root, mpath)
         pending = _computed(M)
@@ -5777,7 +5804,7 @@ def _gate_unattributed_cases(check):
               % (label, (code2, line2, pending.get("decision"), failing),),
               code2 == 0 and "gate-red-writer" in line2
               and pending.get("decision") == "gate-red-writer"
-              and "no failing check named: %s" % (basis[:60],) in failing
+              and _gna_named(basis) in failing
               and "gate-unmeasured" not in line2)
     root, mpath, calls, _said, _first = _gna_first(M, "gna-twin",
                                                    _GNA_SHAPES[0][1])
@@ -5810,6 +5837,78 @@ def _gate_unattributed_cases(check):
           and "flake: run gna-flake-red-1" in line + block
           and "b-block DID NOT REPORT" in line + block
           and "--role writer" not in block)
+    root, mpath, calls, _said, _first = _gna_first(M, "gna-tw", None)
+    _gs_row(M, root, mpath, "gna-tw-red-2", "timed-out", [_gna_step(None)],
+            _gna_reading("base-only"))
+    code, line = _signal_raw(M, root, mpath)
+    pending = _computed(M)
+    check("gna6 THE TWIN of a step the gate stopped at its timeout: stopped "
+          "at base too, it is asked as gate-unmeasured naming the step's "
+          "timeout and the base - no writer, and no count of runs: %r"
+          % ((code, line, pending.get("decision"), pending.get("why")),),
+          code == 0 and _signal_head(line) == ("ask", "P1.1")
+          and pending.get("decision") == "gate-unmeasured"
+          and _GNA_TIMEOUT_SAID in str(pending.get("why"))
+          and "Both readings stand" in str(pending.get("why"))
+          and "gate-red-writer" not in line)
+    _gna_round_case(check, M)
+
+
+def _gna_round_case(check, M):
+    """`settle_unattributed` over a red naming no failing check whose start
+    already had one measured again: measured once more when the writer's
+    claim is another round's than the one that measurement was taken beside,
+    and not when it is the same round - the allowance is per writer round.
+    Its helpers are replaced for the call, so the rule is read alone."""
+    red = {"runId": "r-2", "status": "failed", "steps": [_gna_step(
+        _GNA_SHAPES[0][1])]}
+    marks = [{"run": "r-1", "claim": {"round": 1, "at": "t1"}}]
+
+    def settle(claim):
+        calls, noted = [], []
+
+        class _Marks(object):
+            @staticmethod
+            def start_marks(task, kind):
+                return list(marks) if kind == M.UNATTRIBUTED_MARK else []
+
+        def measure(ctx, phase, task, tree=None, manifest=None):
+            calls.append(1)
+            return None, (0, "green\n", "")
+        patches = {
+            "gate_row": lambda ctx, text: red,
+            "plan_task": lambda ctx, task: task,
+            "round_claim": lambda task: claim,
+            "note_mark": lambda ctx, task, kind, value=None: noted.append(
+                (kind, value)),
+            "warn": lambda ctx, text: None,
+            "measure_fresh": lambda ctx, task: None,
+            "chosen_task_gate": measure,
+            "queue_row": lambda ctx, task, got: None,
+            "gate_row_read": lambda ctx, text: (None, None),
+            "_fr": _Marks,
+        }
+        held = dict((k, getattr(M, k)) for k in patches)
+        try:
+            for name, value in patches.items():
+                setattr(M, name, value)
+            got = M.settle_unattributed({"did": []}, {}, {}, {"id": "P1.1"},
+                                        None, "red", (1, "red\n", ""))
+        finally:
+            for name, value in held.items():
+                setattr(M, name, value)
+        return got, calls, noted
+    new_round = settle({"round": 2, "at": "t2"})
+    same_round = settle({"round": 1, "at": "t1"})
+    check("gna7 a new writer round resets the allowance: a red naming no "
+          "failing check after another round was filed is measured once more, "
+          "its mark naming the new claim; the same round's red is not - the "
+          "base decides it: %r" % ((new_round, same_round),),
+          len(new_round[1]) == 1 and new_round[0][1] == "green"
+          and new_round[2] == [(M.UNATTRIBUTED_MARK, {
+              "run": "r-2", "claim": {"round": 2, "at": "t2"}})]
+          and same_round[1] == [] and same_round[2] == []
+          and same_round[0] == (None, "red", (1, "red\n", "")))
 
 
 def _wave_rule_cases(check):
