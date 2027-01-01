@@ -131,7 +131,10 @@ after the measurement and is refused. "Measured under the gate" is the row's
 steps, their dropped count, and its `gateDigest` of what each entry resolves to.
 `--override-verdict <reason>` commits anyway and leaves a journal row naming the
 run it went over and the reason; it is refused while the journal is off, because
-an override recorded nowhere is a gate quietly removed.
+an override recorded nowhere is a gate quietly removed. `drive-phase.py` reads
+that row as the override of the run it names, so a drive over a red at base
+committed this way goes on rather than asking the red again; the drive's own way
+past that red is its `override` answer, which commits nothing.
 
 WHY IT DOES NOT WRITE `task.commit`. The SHA is only knowable after the commit
 this makes, and the shard is inside that commit - so writing it here would need a
@@ -323,9 +326,9 @@ IGNORED_HINT = "ignored; -f is yours to decide"
 # output finds the sentence it printed here.
 INDEX_RESTORED = _scoped_commit.INDEX_RESTORED
 
-# The trail's word for a commit made over a verdict that would have refused it.
-# Local for `ACTION_TASK_COMMITTED`'s reason: nothing outside this file reads it.
-ACTION_VERDICT_OVERRIDDEN = "audit.task.verdict-overridden"
+# The trail's word for a commit made over a verdict that would have refused it;
+# the drive reads it too, as the override of the run the row names.
+ACTION_VERDICT_OVERRIDDEN = _invariants.ACTION_VERDICT_OVERRIDDEN
 
 # The one status a commit is bound to without an override, and the status
 # `run-test-gate.py --record` writes for a gate that declares no command (its

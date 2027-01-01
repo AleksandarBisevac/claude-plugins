@@ -7142,18 +7142,27 @@ the step left for `next`, and a `dispatch` whose instruction is only `run:` comm
 child of its own process group from an argv (`auto_argv`), never a shell, with every gate one of
 those children rather than an inline call (`gate_in_background` reads `ctx["auto"]`). A wave is
 read by its members rather than by the one `dispatch-wave` step it is printed as (`wave_said` keeps
-each member's step, `auto_member_runs` judges them): anything but a dispatch with a `run:` command
-ends needs-model and starts nothing. A step whose transition owes a board echo ends needs-model
+each member's step and its launch evidence, `auto_member_runs` and `member_unlaunched` judge
+them): anything but a dispatch with a `run:` command or a wait on a hand-out nobody launched ends
+needs-model and starts nothing. A step whose transition owes a board echo ends needs-model
 before anything further runs, carrying the echo (`auto_needs_model`); a warning a step said
 (`warn`, `did_or_warn`: a cancelled gate, a refused note, cannot-tell) reaches the final text under
 its first line, inside `EXPLAIN_BYTES` (`auto_final_text`). Because the hook prints nothing on
 needs-model, what that answer owes is also kept in `.auto-owed.json` beside the explain file
 (`auto_leave_owed`) for the next `next`, which prints it and removes it (`settle_auto_owed`). A
 wait on a child it ran to exit is a named stop, a wait on a command it never started is the
-model's unless its session's launch evidence reads `not started`, which it launches itself - the
+model's unless its launch evidence reads `not started` (`member_unlaunched`), which it launches
+itself, once. Every wait on a `run:` line carries that evidence as the signal's `launch` field -
+`signal_of` refuses to build one without it, so a new wait cannot silently fall back to the
+model - read by its own reader: a session's (`session_launch`), a base's (`base_launch`), a gate's
+off the start `run-test-gate.py` writes beside its receipt (`gate_started`, `STARTED_SUFFIX`), and
+a proof's or a tracing's off the pid its run noted. The launch is compared with the runs so far - the
 two compared with `--share-cores` left out of both (`auto_command_key`), because a
 wait prints a gate launched beside a proof again without it - and a command it has already run `AUTO_REPEAT_BOUND` times with no progress is a named
-stop; a child's non-zero exit goes to stderr and back through `next`, and a child with no exit
+stop. A `done` carrying `moved` - the tree `make-tree` made or `go-there` named - is no end: the
+loop points its own `--project-dir` and `--manifest` at the tree (`auto_move`), goes on there,
+opens its output with `AUTO_MOVED`, and leaves that line for the checkout it came from
+(`auto_owe_move`); a tree named twice ends as `auto-no-progress`. A child's non-zero exit goes to stderr and back through `next`, and a child with no exit
 code is said to be not reaped. SIGTERM, SIGINT and SIGHUP are only flagged (`auto_arm`), the
 child's group torn down and the task left in progress for `next` to resume. The exit answers are
 `auto --help`'s; stdout is what `--explain` prints on `done` and a stop, and the step's signal
@@ -7479,8 +7488,15 @@ bound, the mark and the sweep, `bq1` and `bq4` the background run and its kill, 
 `bq7` a run read alive once and dead after, and `bz6` a red's follower recipe held while the drive
 waits on its base. When the reading taken
 again is `base-only` the decision is `gate-red-base`, which sends no writer session and offers
-`block` and `rerun` - the owner's commit over the red is `commit-task-work.py --override-verdict`,
-their own act. `bm1`-`bm4` drive it. A fix task is the exception: a task filed as
+`block`, `rerun` and `override` - the owner's going on over the red, which needs `--reason`, is
+never the drive's (`_autonomy.HUMAN_ANSWERS`), and is withheld while the red names no run
+(`_decide.withheld`). It commits nothing: `gate_override_answer` notes `{runId, reason}` on the
+start (`GATE_OVERRIDE`), `gate_override` reads it back for that run alone - or the
+`_invariants.ACTION_VERDICT_OVERRIDDEN` row a `commit-task-work.py --override-verdict` commit over
+the same run left, a withdrawn commit's row excepted - and the gate step, the filing and the close
+read the overridden red as the gate's answer, so the drive goes to the proof, the reviewer and a
+close whose commit carries the reason. `bm1`-`bm4` drive the decision and `gov1`-`gov7` the
+override. A fix task is the exception: a task filed as
 the fix of a finding (`fixed_findings` - its `fixes`, or a finding's `fixTask`) exists to turn a
 base-red case green, so when a finding it fixes
 names a failing case - a path of the finding's `file` that the base reading holds red or a red
@@ -7509,8 +7525,8 @@ a description quoting a path outside the records beside a reported record path, 
 records' red. A base nobody can know - the run left no reading, failed, or
 was killed, or its reading names no base run (`base_behind`) - is
 `gate-red-base-unknown`, which sends no writer session either and offers `rerun`, `measure-base`
-(the start's mark dropped, so the base is measured again) and `block`, names the owner's
-`commit-task-work.py --override-verdict` route as `gate-red-base` does, and offers `resume` and
+(the start's mark dropped, so the base is measured again) and `block`, offers the owner's
+`override` as `gate-red-base` does, and offers `resume` and
 `retry` for a base that can never be measured, which its rule says are never recommended. Its
 signal is `ask`, as `gate-red-base`'s is (`SIGNAL_VERBS`): two of its options spend a writer
 round or an attempt on a red nothing blames on the task, so every pipeline command puts it to the

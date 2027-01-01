@@ -25,10 +25,18 @@ asks.
 `dispatch` whose whole instruction is a `run:` command, as a headless writer's session is, runs as
 a child process of its own, `auto` reads the signal `next` would have printed instead of a model reading it, and it ends with a distinct
 exit answer on `done`, on a stop, and on a step that needs a model - `auto --help` prints them.
-A `judge`, `ask`, `review`, an Agent dispatch or a wait on a command it never started is left
-exactly as `next` left it, so `next` continues from that step. A wave runs only when every member
-is a dispatch with a `run:` command; a member that waits or owes a browser recipe leaves the whole
-wave, started by nothing, to the model. A step that closed a task or a phase linked to a board ends
+A wait on a hand-out the drive dispatched - a session, a gate, a base measurement, a red-first
+proof, a tracing - whose launch evidence reads not started (the signal's `launch` field, which
+`next --signal --json` prints for every wait on a `run:` line) is launched by `auto` once, as a
+dispatch is; a gate's evidence is the start its run writes beside its receipt. A `judge`, `ask`,
+`review`, an Agent dispatch, or a wait whose evidence says the run started, cannot tell, or was not
+observed is left exactly as `next` left it, so `next` continues from that step. A wave runs only
+when every member is a dispatch with a `run:` command or a wait on a hand-out nobody launched; a
+member that waits on anything else or owes a browser recipe leaves the whole wave, started by
+nothing, to the model. A `done` that names a checkout to move to - the phase tree the drive made on
+`make-tree`, or the one `go-there` names - is no end: `auto` goes on in that tree, its output opens
+with `moved: the drive goes on in <tree>; run next from there`, and the same tree named twice is a
+stop. A step that closed a task or a phase linked to a board ends
 on the same answer, before anything further runs, since only a model can make the update: the echo
 and any warning from the steps before it are the answer's own text and are kept for the `next`
 that follows, which prints them once. SIGTERM, SIGINT or SIGHUP ends a running child's whole

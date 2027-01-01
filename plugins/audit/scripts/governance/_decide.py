@@ -67,8 +67,13 @@ DECISIONS = {
     # round left: `resume` sends the failing lines to that session.
     "gate-red-writer": (("resume", "retry", "rerun", "block"), ("block",)),
     # A red gate whose base commit fails every case it fails: no session can
-    # fix it, so none is offered; the owner's commit over it is their own act.
-    "gate-red-base": (("block", "rerun"), ("block",)),
+    # fix it, so none is offered. `override` goes on over the red on the
+    # human's reason: the drive goes the task's ordinary way on - whatever
+    # proof it owes, its reviewer, its close - and the close's commit carries
+    # the reason as its override (`gate_override`); nothing is committed by
+    # the answer itself. `_autonomy` never takes it: no row of `DRIVE_ANSWERS`
+    # names it.
+    "gate-red-base": (("block", "rerun", "override"), ("block", "override")),
     # A red gate whose base could not be known - the base run left no reading,
     # or one naming no base run: no session is sent unasked, since nothing
     # says the task introduced it. `measure-base` drops the start's base mark
@@ -76,12 +81,13 @@ DECISIONS = {
     # base that can never be measured, offered and never recommended - both
     # refused while the start's base mark says the base can still be measured
     # (`base_refusal`) - and `resume` is refused where the red carries no
-    # writer session. Its signal
+    # writer session. `override` goes on over the red on the human's
+    # reason, as it does for `gate-red-base`. Its signal
     # is `ask` (`SIGNAL_VERBS`): two of its options spend a writer round or an
     # attempt on a red nothing blames on the task, so the pipeline commands put
     # it to the human; nothing here checks who answers.
     "gate-red-base-unknown": (("rerun", "measure-base", "block", "resume",
-                               "retry"), ("block",)),
+                               "retry", "override"), ("block", "override")),
     # A task's gate whose runs came back cancelled `CANCELLED_BOUND` times in a
     # row (`cancelled_gate`), or were replaced by another run's record that many
     # times (`replaced_gate`): `rerun` launches it once more with the counts
@@ -496,12 +502,25 @@ REFUSED_RESUME_WHY = ("the reviewer session it names stated no findings, so a "
                       "in its place")
 
 
+# The `override` of a red at base is withheld for a cause of its own: it binds
+# to the run it goes over, and a decision naming no run has none to bind to.
+GATE_OVERRIDE_WHY = ("the decision names no recorded gate run, and an "
+                     "override goes over the one run it names: rerun "
+                     "measures the gate so one is recorded")
+# The decisions whose `override` goes on over a red gate run at base.
+GATE_OVERRIDE_DECISIONS = ("gate-red-base", "gate-red-base-unknown")
+
+
 def withheld_why(pending, answer):
     """The words `answer` is refused with for the withheld answer of `pending`:
     `WITHHELD_WHY`'s, except a refused reviewer return's `resume`
-    (`REFUSED_RESUME_WHY`)."""
+    (`REFUSED_RESUME_WHY`) and a red at base's `override`
+    (`GATE_OVERRIDE_WHY`)."""
     if (pending or {}).get("decision") == "commit-refused":
         return commit_refusal_why(pending, answer)
+    if (pending or {}).get("decision") in GATE_OVERRIDE_DECISIONS \
+            and answer == "override":
+        return GATE_OVERRIDE_WHY
     if (pending or {}).get("decision") == "reviewer-return-refused" \
             and answer == "resume":
         return REFUSED_RESUME_WHY
@@ -524,7 +543,9 @@ def withheld(pending):
     `reviewer-return-refused`, `re-review` when the session stated findings
     (`statedFindings`) and `resume` when it did not; of a
     `phase-return-unread`, `redispatch` unless the record says its `scope` is
-    the phase `review` and `statedFindings` is false; of a `no-change`,
+    the phase `review` and `statedFindings` is false; of a red at base
+    (`GATE_OVERRIDE_DECISIONS`), `override` when the record's `verdict` names
+    no run; of a `no-change`,
     `no-change` when the record names the bugs the task fixes (`bugs`); of a
     `clauses-uncovered-writer`, `accept` unless the record names the clauses
     it may waive (`WAIVABLE_KEY`). A record that does
@@ -547,6 +568,10 @@ def withheld(pending):
                      if a not in open_now)
     if decision == "review-high":
         return () if pending.get("resumable") else ("resume",)
+    if decision in GATE_OVERRIDE_DECISIONS:
+        verdict = pending.get("verdict")
+        return () if isinstance(verdict, dict) and verdict.get("runId") \
+            else ("override",)
     # A reviewer session that stated findings is never replaced by a fresh one
     # while its return is unresolved: the fresh session is handed nothing of
     # it, so the findings would be lost with no decision naming them.

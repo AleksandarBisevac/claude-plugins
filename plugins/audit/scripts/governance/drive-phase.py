@@ -656,6 +656,14 @@ WRITER_RULE = "Run --explain's run: line in background Bash; next when done."
 SESSION_BUDGET_RULE = ("The session is its own process under its own --budget-usd, "
                        "set by executor.writerBudgetUsd; it is not drawn from this "
                        "session's budget, so launch the run: line as printed.")
+# What a red at base's `override` does, in every rule that offers it: the
+# answer itself commits nothing, so the red-first proof still runs against the
+# task's base, and the reason reaches the commit and the close as their
+# override (`gate_override`).
+GATE_OVERRIDE_RULE = ("override, with --reason, goes on over this run: the "
+                      "task goes its ordinary way on - whatever proof it "
+                      "owes, its reviewer, its close - and the close's "
+                      "commit carries the reason as its override.")
 STEPS = {
     "dispatch-writer": {
         "line": "dispatch run-agent-session.py --role writer --task %(task)s "
@@ -788,16 +796,14 @@ STEPS = {
                 "case red at base too (%(why)s)%(run)s",
         "rule": ("No writer session is sent: the base commit fails the same "
                  "cases. block stops the task with the reason; rerun measures "
-                 "the gate again; the owner may commit over it with "
-                 "commit-task-work.py --override-verdict and a reason.",)},
+                 "the gate again; %s" % (GATE_OVERRIDE_RULE,),)},
     "decide-gate-red-base-unknown": {
         "line": "decide gate-red-base-unknown %(task)s: recorded gate red, and "
                 "whether its base is red too is not knowable (%(why)s)%(run)s",
         "rule": ("No writer session is sent and no round is spent: nothing says "
                  "the task introduced the red. measure-base measures the base "
                  "again; rerun measures the gate again; block stops the task "
-                 "with the reason; the owner may commit over it with "
-                 "commit-task-work.py --override-verdict and a reason.",
+                 "with the reason; %s" % (GATE_OVERRIDE_RULE,),
                  "resume (the recorded writer session, a round spent) and retry "
                  "(a fresh start, an attempt spent) are the way past a base "
                  "that can never be measured, and are never recommended: "
@@ -2579,7 +2585,7 @@ def did_or_warn(ctx, refused, text):
 
 def signal_of(step, subject, basis, nxt, prompts=(), subjects=(), runs=(),
               members=(), notes=(), halts=(), shows=(), decision=None,
-              launch=None):
+              launch=None, moved=None):
     """The fields of one signal line: the step (its verb is `SIGNAL_VERBS`'),
     what it is about, the basis, the one command to run next, the prompts a
     dispatch sends, the commands it runs instead (a writer session's), every
@@ -2591,18 +2597,26 @@ def signal_of(step, subject, basis, nxt, prompts=(), subjects=(), runs=(),
     runs the plain print carries as `run:` lines of its own (`render`), which
     `--explain` prints from `runs` and so does not repeat; the field is there
     only when one is named. `decision` is a decision step's record as data
-    (`decision_record`), there only for a decision. `launch` is a session
-    wait's launch evidence as `session_launch` read it (`LAUNCH_STARTED` and
-    its siblings), there only for such a wait: `auto` starts the `run:` line
-    of a wait read `not-started` itself (`auto_answer`).
+    (`decision_record`), there only for a decision. `launch` is a wait's
+    launch evidence as its reader read it (`LAUNCH_STARTED` and its
+    siblings): `auto` starts the `run:` line of a wait read `not-started`
+    itself (`auto_answer`). `moved` is the checkout a `done-chain-next` sends
+    the drive on in (`MOVED_FIELD`), which `auto` continues the drive in.
 
     WHAT A STEP OWES IS ALWAYS DATA. A step whose verb asks for an answer
     carries its record, and a dispatch or a wait carries the `run:` lines or
     prompts it owes, unless `_decide.owed_kind` names the one thing it owes
     instead; a step that carries neither is a ValueError here, which the drive
-    turns into a defect stop, never a print a caller cannot act on."""
+    turns into a defect stop, never a print a caller cannot act on. So is a
+    wait on a `run:` line that carries no launch evidence: a hand-out nobody
+    launched would then read as one somebody may be running, and the loop
+    that could start it would stop and ask instead."""
     _decide.owed_kind(step, decision is not None, runs, prompts,
                       [m.get("step") for m in members])
+    if _decide.verb_of(step) == "wait" and runs and launch not in LAUNCH_STATES:
+        raise ValueError("step %s waits on a run: line and carries no launch "
+                         "evidence (%r), so nothing can tell a hand-out nobody "
+                         "launched from one that runs" % (step, launch))
     fields = {"step": step, "subject": subject, "basis": basis, "next": nxt,
               "prompts": list(prompts), "subjects": list(subjects),
               "runs": list(runs), "members": list(members),
@@ -2611,11 +2625,19 @@ def signal_of(step, subject, basis, nxt, prompts=(), subjects=(), runs=(),
         fields["decision"] = decision
     if launch is not None:
         fields["launch"] = launch
+    if moved is not None:
+        fields[MOVED_FIELD] = moved
     if halts:
         fields["halts"] = list(halts)
     if shows:
         fields["shows"] = list(shows)
     return fields
+
+
+# The field a `done-chain-next` signal names the checkout in that the drive
+# goes on from - the phase tree `make-tree` made, or the worktree `go-there`
+# names - as data, so no caller reads the path out of the words.
+MOVED_FIELD = "moved"
 
 
 def drive_target(ctx):
@@ -3020,12 +3042,19 @@ def wave_said(ctx, members):
                   prompts=[p for m in members for p in m["signal"]["prompts"]],
                   subjects=ids,
                   runs=[r for m in members for r in m["signal"].get("runs") or []],
-                  members=[{"step": m["signal"].get("step"),
-                            "runs": list(m["signal"].get("runs") or []),
-                            "prompts": list(m["signal"].get("prompts") or [])}
-                           for m in members],
+                  members=[wave_member_fields(m["signal"]) for m in members],
                   notes=[n for i, n in enumerate(notes) if n not in notes[:i]])),
                 **{DEFERS_TO_EXPLAIN: not fits})
+
+
+def wave_member_fields(fields):
+    """What `auto` reads of one wave member (`auto_answer`): its step, its
+    `run:` lines and prompts, and - a wait's - the launch evidence it read."""
+    out = {"step": fields.get("step"), "runs": list(fields.get("runs") or []),
+           "prompts": list(fields.get("prompts") or [])}
+    if fields.get("launch") is not None:
+        out["launch"] = fields["launch"]
+    return out
 
 
 def follow_said(ctx, task_id, recipes, tree):
@@ -3716,8 +3745,7 @@ RECORDS_RED_STEP = {
              "recorded, which no writer edits, and the base commit's code is "
              "not shown red. Settle the records the failing lines name, or the "
              "check that reads them, and rerun measures the gate again; block "
-             "stops the task with the reason; the owner may commit over it "
-             "with commit-task-work.py --override-verdict and a reason.",)}
+             "stops the task with the reason; %s" % (GATE_OVERRIDE_RULE,),)}
 
 
 def render_decision(ctx, pending):
@@ -5081,6 +5109,8 @@ def wait_said(ctx, task_id, record, argv, step="wait-writer", at=None):
 # cannot say whether one began.
 LAUNCH_STARTED, LAUNCH_NOT_STARTED, LAUNCH_UNKNOWN, LAUNCH_UNSEEN = (
     "started", "not-started", "cannot-tell", "unobserved")
+LAUNCH_STATES = (LAUNCH_STARTED, LAUNCH_NOT_STARTED, LAUNCH_UNKNOWN,
+                 LAUNCH_UNSEEN)
 
 
 def launch_words(target, state, why):
@@ -7671,7 +7701,7 @@ def base_wait_said(ctx, task_id, since, argv, held=None):
     return background_wait(
         "wait-base", task_id, lines[:1] + ["  %s" % (why,)] + lines[1:],
         "no base reading for %s since %s%s" % (task_id, since, waited),
-        nxt, argv, show=launch_unstarted(state))
+        nxt, argv, show=launch_unstarted(state), launch=state)
 
 
 def base_launch(held, since):
@@ -8419,6 +8449,12 @@ MEASURED_MARK = "measured"
 # rewrite after the run.
 RECEIPT_FLAG = "--receipt"
 RECEIPTS_DIR = "gate-receipts"
+# A BACKGROUND RUN'S OWN WORD THAT IT BEGAN: the gate writes `{"pid", "at"}`
+# beside its receipt path, under this suffix, before it measures anything, so
+# a wait can tell a launch nobody started from one that runs or ran. Mirrored
+# from `run-test-gate.py`'s `STARTED_SUFFIX`, since an entry point may not
+# import another.
+STARTED_SUFFIX = ".started"
 _RECORDED = re.compile(r"evidence: recorded ([^\s;]+)[\s;]*record "
                        r"(sha256-[0-9a-f]+)")
 SPENT_MARK = "spent"
@@ -10534,7 +10570,8 @@ def alone_wait_said(ctx, task_id, argv, since, pid=None):
         "wait-proof", task_id, lines[:1] + ["  %s" % (said,)] + lines[1:],
         "no outcome from the red-first proof of %s since %s" % (task_id, since),
         "wait for the proof to exit, then next %s --signal" % (drive_target(ctx),),
-        argv, show=pid is None)
+        argv, show=pid is None,
+        launch=LAUNCH_NOT_STARTED if pid is None else LAUNCH_STARTED)
 
 
 def prove_alone(ctx, manifest, phase, task, mark):
@@ -11659,7 +11696,7 @@ def beside_wait(ctx, task, mark):
         "no outcome from the proof beside the gate of %s since %s"
         % (task["id"], mark.get("started")),
         "wait for the proof to exit, then next %s --signal" % (drive_target(ctx),),
-        proof_argv(ctx, task, mark.get("launch")))
+        proof_argv(ctx, task, mark.get("launch")), launch=LAUNCH_STARTED)
 
 
 def spend_beside_gate(ctx, task):
@@ -12573,7 +12610,9 @@ def filed_over_run(ctx, task, gate=True):
     filed over (`_fr.FILED_OVER_FIELD`), `(None, None)` when it names none,
     `(None, why)` when the run it should name cannot be read.
 
-    At the green gate that is the green held for the start. A filing ahead of
+    At the green gate that is the green held for the start - or the red a
+    human overrode (`gate_override`), which the close goes on over. A filing
+    ahead of
     the gate (`gate` False) made while that gate's launch is still out - the
     proof child's (`review_after_proof`) - names the run carrying the launch's
     token, WHATEVER ITS STATUS: that run measured the very tree being filed,
@@ -12588,6 +12627,12 @@ def filed_over_run(ctx, task, gate=True):
     green = held_run(ctx, task, GATE_PASSED)
     if green is not None:
         return green["runId"], None
+    # A red a human went on over stands where the green would (`gate_override`):
+    # the filing names it, so the round it files is still graded by that run
+    # and the gate is not measured again over the override.
+    red = held_run(ctx, task, "failed")
+    if red is not None and gate_override(ctx, task, red["runId"]):
+        return red["runId"], None
     if gate:
         return None, None
     launched = read_launch(ctx, task)
@@ -12991,6 +13036,7 @@ def receipt_pairs(path):
         os.remove(path)
     except OSError:
         pass
+    drop_started(path)
     return ["%s:%s" % pair for pair in sorted(named.items())]
 
 
@@ -13024,6 +13070,7 @@ def launched_name(ctx, launched, run_id):
         os.remove(path)
     except OSError:
         pass
+    drop_started(path)
     return ["%s:%s" % (run_id, named[run_id])] if run_id in named else []
 
 
@@ -13871,10 +13918,92 @@ SET_ASIDE_DIR = "set-aside"
 
 
 COMMIT_OVERRIDE = "commitOverride"
+# A HUMAN'S OVERRIDE OF A RED AT BASE, noted on the start as `{"runId",
+# "reason"}` - the red run it goes over and the human's words - by the answer
+# to `gate-red-base` or `gate-red-base-unknown` (`gate_override_answer`). It
+# commits nothing: the gate step reads that run as passed over
+# (`gate_override`), so the drive goes its ordinary way - whatever proof the
+# task owes, its reviewer, its close - and the commit and the close carry the
+# reason as their `--override-verdict`. It binds the one run
+# it names: a later run of the gate, red again, is asked again.
+GATE_OVERRIDE = "gateOverride"
 # The SHA a `rerun` answered over a commit-refused carrying `landed` closes on:
 # the run that refused had already committed, so asking the commit again would
 # find nothing to commit.
 COMMIT_LANDED = "commitLanded"
+
+
+def gate_override_answer(ctx, task, pending, reason):
+    """Note a human's `override` of a red at base on `task`'s start
+    (`GATE_OVERRIDE`), bound to the run the decision stands on. None, or the
+    stop a note that could not be made is. Nothing is measured, proved or
+    committed here: the next step reads the run as overridden."""
+    run_id = (pending.get("verdict") or {}).get("runId")
+    stop = note_mark(ctx, task, GATE_OVERRIDE, {"runId": run_id,
+                                                "reason": reason.strip()})
+    if stop is not None:
+        return stop
+    ctx["did"].append("%s: red gate run %s overridden on the human's reason "
+                      "(%s); the proof, the review and the close follow" % (
+                          task["id"], run_id, _clip(reason.strip(), 80)))
+    return None
+
+
+def gate_override(ctx, task, run_id):
+    """The reason a human gave to go on over `task`'s red gate run `run_id`,
+    or None: the newest `GATE_OVERRIDE` noted on the start that names that
+    run, else a `commit-task-work.py --override-verdict` commit of the task
+    made over it, read off the journal row that commit leaves
+    (`journal_override`) - so the drive reads either record alike."""
+    if not run_id:
+        return None
+    for held in reversed(_fr.start_marks(plan_task(ctx, task), GATE_OVERRIDE)):
+        if isinstance(held, dict) and held.get("runId") == run_id \
+                and str(held.get("reason") or "").strip():
+            return str(held["reason"]).strip()
+    return journal_override(ctx, task["id"], run_id)
+
+
+def green_or_overridden(ctx, manifest, task):
+    """`stored_green`'s word for `task`'s start - or `STORED_HOLDS` when the
+    red run that stands for it (`stored_red`) is one a human went on over
+    (`gate_override`): the gate is settled either way, so no step measures it
+    again, nor launches it beside a reviewer, over a red already answered."""
+    word = stored_green(ctx, manifest, task, "gated")
+    if word == _evio.STORED_HOLDS:
+        return word
+    red = stored_red(ctx, manifest, task)
+    if red is not None and gate_override(ctx, task, red.get("runId")):
+        return _evio.STORED_HOLDS
+    return word
+
+
+# The journal action an override commit of `commit-task-work.py` leaves.
+VERDICT_OVERRIDDEN_ACTION = _invariants.ACTION_VERDICT_OVERRIDDEN
+
+
+def journal_override(ctx, task_id, run_id):
+    """The reason of the newest journal row recording a commit of `task_id`
+    made over its gate run `run_id` (`VERDICT_OVERRIDDEN_ACTION`) whose commit
+    was not withdrawn after it (`_invariants.ACTION_COMMIT_WITHDRAWN`, by the
+    row's nonce), or None - a journal that does not read included."""
+    try:
+        rows = _journal_io.read_all(ctx["project"], ctx.get("config"))
+    except Exception:                                          # noqa: BLE001
+        return None
+    nonce_key = _invariants.NONCE_KEY
+    withdrawn = set((r.get("details") or {}).get(nonce_key) for r in rows
+                    if r.get("action") == _invariants.ACTION_COMMIT_WITHDRAWN)
+    found = None
+    for row in rows:
+        details = row.get("details") or {}
+        if row.get("action") == VERDICT_OVERRIDDEN_ACTION \
+                and details.get("taskId") == task_id \
+                and details.get("runId") == run_id \
+                and details.get(nonce_key) not in withdrawn \
+                and str(details.get("reason") or "").strip():
+            found = str(details["reason"]).strip()
+    return found
 
 
 def commit_args(ctx, task, override=None):
@@ -15799,6 +15928,12 @@ def close_task(ctx, phase, task, intent_basis=None):
         stop = note_mark(ctx, task, COMMIT_OVERRIDE, False)
         if stop is not None:
             return stop
+    else:
+        # A red at base the human went on over is the verdict this commit
+        # stands on, so the commit and the close carry that reason: the
+        # override binds the run, and stays the task's while the run does.
+        override = gate_override(ctx, task, (start_run(plan_task(ctx, task))
+                                             or {}).get("runId"))
     began, ctx[COMMIT_MS] = _utc_stamp(), []
     landed = _fr.start_mark(plan_task(ctx, task), COMMIT_LANDED)
     if own:
@@ -16186,7 +16321,7 @@ def advance(ctx, manifest, phase, task, tree=None):
     # and ended with no verdict is spent as stopped (`stop_gate_for_review`),
     # so the fix round is the one gated rather than this tree twice.
     turn, _none = _advance_plan("gate", {
-        "green": lambda: stored_green(ctx, manifest, task, "gated")})
+        "green": lambda: green_or_overridden(ctx, manifest, task)})
     if turn == "gate" and stop_gate_for_review(ctx, task, reviewer):
         turn = "stopped"
     if turn == "gate" and review_turn == "dispatch":
@@ -16342,8 +16477,17 @@ def gate_step(ctx, manifest, phase, task, tree=None):
             queue_row(ctx, task, gate_row_read(ctx, out + err))
             arm = _decide.decide({"point": "gate", "code": code})["arm"]
     if arm == "red":
-        return gate_red_decision(ctx, manifest, phase, task, out + err,
-                                 tree)
+        run_id = verdict_taken(ctx, out + err, tree).get("runId")
+        reason = gate_override(ctx, task, run_id)
+        if reason is None:
+            return gate_red_decision(ctx, manifest, phase, task, out + err,
+                                     tree)
+        # Gone on over on a human's reason: no decision is asked again, and
+        # the red stands on the record for the commit and the close to carry.
+        open_mark(ctx, task, False)
+        ctx["did"].append("gate %s red, run %s overridden (%s)" % (
+            task["id"], run_id, _clip(reason, 80)))
+        return None
     if arm == "refused":
         return relay_refusal(ctx, "run-test-gate.py", code, out + err)
     # The green is the run just recorded on the task (`held_run`), and a
@@ -16728,7 +16872,7 @@ def gate_wait_said(ctx, task_id, since, argv, unread=None, launched=None,
     state, why, nxt = launch_words(drive_target(ctx),
                                    *gate_launch(launched, since))
     if waiting is not None:
-        why = "started: its run is %s" % (waiting,)
+        state, why = LAUNCH_STARTED, "started: its run is %s" % (waiting,)
     lines = step_text("wait-gate", task=task_id, since=since)
     lines = lines[:1] + ["  %s" % (why,)] + lines[1:]
     basis = "no gate row for %s since %s" % (task_id, since)
@@ -16749,25 +16893,74 @@ def gate_wait_said(ctx, task_id, since, argv, unread=None, launched=None,
             "" if deadline is None else ", cut short at %s" % (
                 _utc_of(deadline),))
     return background_wait("wait-gate", task_id, lines, basis, nxt, argv,
-                           show=launch_unstarted(state))
+                           show=launch_unstarted(state), launch=state)
 
 
 def gate_launch(launched, since):
     """`(state, why)`: whether the gate run handed out at `since` was started,
-    read off the pid its launch mark `launched` holds (`GATE_RUN_PID`):
+    read off the pid its launch mark `launched` holds (`GATE_RUN_PID`), else
+    the one the run wrote beside its receipt as it began (`gate_started`):
     `started` while it runs, `cannot-tell` when it has ended with no row or
-    cannot be probed, and `unobserved` - never `not-started` - where the mark
-    holds none, since a run the main loop started leaves no pid to ask about."""
-    pid = (launched or {}).get(GATE_RUN_PID)
+    cannot be probed, `not-started` when the launch names a receipt and no
+    run wrote a start beside it, and `unobserved` when it names none, so
+    nothing a run leaves could say."""
+    launched = launched or {}
+    pid = launched.get(GATE_RUN_PID)
     if not isinstance(pid, int) or isinstance(pid, bool):
-        return LAUNCH_UNSEEN, (
-            "launch not observed: no pid of its run is recorded")
+        pid, problem = gate_started(launched.get("argv"))
+        if pid is None and problem is None:
+            return LAUNCH_UNSEEN, (
+                "launch not observed: no pid of its run is recorded")
+        if pid is None and problem == STARTED_ABSENT:
+            return LAUNCH_NOT_STARTED, (
+                "not started: no run wrote its start beside its receipt "
+                "since %s" % (since,))
+        if pid is None:
+            return LAUNCH_UNKNOWN, (
+                "cannot tell whether it started: %s" % (problem,))
     alive = _locks.pid_alive(pid)
     if alive is True:
         return LAUNCH_STARTED, "started (pid %d)" % (pid,)
     return LAUNCH_UNKNOWN, (
         "cannot tell whether it started: its run's pid %d %s, and no row" % (
             pid, "has ended" if alive is False else "could not be probed"))
+
+
+# What `gate_started` answers for a receipt beside which no start was written.
+STARTED_ABSENT = "absent"
+
+
+def gate_started(argv):
+    """`(pid, None)`: the pid a gate run launched with `argv` wrote beside its
+    receipt as it began (`STARTED_SUFFIX`); `(None, STARTED_ABSENT)` when no
+    such file exists - no run of the launch began; `(None, why)` when one is
+    there and does not read as a start, which says a run may have begun;
+    `(None, None)` when `argv` names no receipt, so no run of it writes one."""
+    words = list(argv or [])
+    if RECEIPT_FLAG not in words[:-1]:
+        return None, None
+    path = words[words.index(RECEIPT_FLAG) + 1] + STARTED_SUFFIX
+    if not os.path.lexists(path):
+        return None, STARTED_ABSENT
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            body = json.load(fh)
+    except (OSError, ValueError) as exc:
+        return None, "the start beside its receipt does not read (%s)" % (
+            exc.__class__.__name__,)
+    pid = body.get("pid") if isinstance(body, dict) else None
+    if not isinstance(pid, int) or isinstance(pid, bool):
+        return None, "the start beside its receipt names no pid"
+    return pid, None
+
+
+def drop_started(receipt):
+    """Remove the start a run wrote beside `receipt`, once its receipt is
+    read: the launch it spoke for is settled."""
+    try:
+        os.remove(receipt + STARTED_SUFFIX)
+    except OSError:
+        pass
 
 
 def background_dispatch(step, subject, argv, lines, basis, why=None,
@@ -16821,18 +17014,21 @@ def launch_unstarted(state):
     return state in (LAUNCH_UNSEEN, LAUNCH_NOT_STARTED)
 
 
-def background_wait(step, subject, lines, basis, nxt, argv, show=False):
+def background_wait(step, subject, lines, basis, nxt, argv, show=False,
+                    launch=None):
     """The wait on a gate step left to the background, with its command
     printed again as the `run:` line - the one `auto` ran, or the one a
     killed or never-started run is started with. Not always the same bytes: a
     gate launched beside a proof is printed again without `SHARE_CORES_FLAG`
     (`gate_wait_said`), and `auto` still reads it as the command it ran
     (`auto_command_key`). `show` puts the line in the plain print as well
-    (`signal_of`'s `shows`), for a launch nothing saw begin."""
+    (`signal_of`'s `shows`), for a launch nothing saw begin. `launch` is
+    the launch evidence the wait read (`LAUNCH_STARTED` and its siblings),
+    which `auto` reads to start a hand-out nobody launched."""
     command = " ".join(shlex.quote(word) for word in argv)
     return instruction("wait", lines, signal_of(
         step, subject, basis, nxt, runs=[command],
-        shows=[command] if show else []))
+        shows=[command] if show else [], launch=launch))
 
 
 # THE RUN A LAUNCH STARTED IS FOUND BY ITS TOKEN. The drive hands each
@@ -21485,8 +21681,9 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
     task = _mio.tasks_by_id(manifest).get(pending.get("task")) if pending.get("task") else None
     unpark(ctx, answer, reason)
     if task is not None and pending["decision"] in GATE_VERDICT_DECISIONS:
-        # Answered: what follows is measured, never read off the red again.
-        if answer != "rerun":
+        # Answered: what follows is measured, never read off the red again -
+        # but for an override, which stands on that very red run.
+        if answer not in ("rerun", "override"):
             stop = spend_run(ctx, task)
             if stop is not None:
                 return stop
@@ -21510,6 +21707,9 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
         ctx["did"].append("red-first proof of %s to be launched once more"
                           % (task["id"],))
         return None
+    if pending["decision"] in _decide.GATE_OVERRIDE_DECISIONS \
+            and answer == "override":
+        return gate_override_answer(ctx, task, pending, reason)
     if pending["decision"] in PHASE_DECISIONS:
         return apply_phase_answer(ctx, manifest, phase, pending, answer,
                                   reason, fixes)
@@ -24639,7 +24839,8 @@ def attribution_wait_said(ctx, run_id, since, argv, pid=None):
         + ["  %s" % (state,)],
         ("the tracing of run %s runs (pid %s)" % (run_id, pid) if pid else
          "no tracing of run %s started since %s" % (run_id, since)),
-        "next %s" % (ctx["phase"],), argv, show=not pid)
+        "next %s" % (ctx["phase"],), argv, show=not pid,
+        launch=LAUNCH_STARTED if pid else LAUNCH_NOT_STARTED)
 
 
 def attribution_step(ctx, plan, path, record):
@@ -25831,11 +26032,12 @@ def phase_tree_question(ctx, answer, reason):
             PHASE_TREE_CHAIN % chain], signal_of(
                 "done-chain-next", ctx["phase"], "the phase tree %s was made"
                 % (made["path"],), "cd %s && next %s" % (made["path"],
-                                                        drive_target(ctx))))
+                                                        drive_target(ctx)),
+                moved=made["path"]))
     if answer == "go-there" and "go-there" in options:
         return E_OK, instruction("done", [PHASE_TREE_CHAIN % chain], signal_of(
             "done-chain-next", ctx["phase"], why,
-            "cd %s && next %s" % (tree, drive_target(ctx))))
+            "cd %s && next %s" % (tree, drive_target(ctx)), moved=tree))
     lines = step_text("decide-%s" % (PHASE_TREE,), phase=ctx["phase"], why=why)
     if tree:
         lines.append(PHASE_TREE_CHAIN % chain)
@@ -27191,6 +27393,8 @@ def signal(ctx, code, said):
         said["decision"] = fields["decision"]
     if (fields or {}).get("launch") is not None:
         said["launch"] = fields["launch"]
+    if (fields or {}).get(MOVED_FIELD):
+        said[MOVED_FIELD] = fields[MOVED_FIELD]
     said["owed"] = _decide.owed_kind(
         step, "decision" in said, runs, prompts,
         [m.get("step") for m in said["members"]])
@@ -27566,7 +27770,7 @@ def auto_progress_mark(ctx, said):
 def auto_answer(said, ran, running=()):
     """What `auto` does with one step: `done` and `stop` end it; `run` executes
     the step's commands; `launch` executes the commands of a wait whose
-    session no evidence says began; `needs-model` ends it on a step somebody
+    hand-out no evidence says began; `needs-model` ends it on a step somebody
     must act on; `child-exited` ends it on a wait for a child it already ran
     to exit; `wait-pool` waits for one of the children still running
     (`running`, the keys `auto_command_key` gives them) to exit.
@@ -27574,8 +27778,11 @@ def auto_answer(said, ran, running=()):
     A wait on a command this run never started is `needs-model` - another
     session may be running it, and only a main loop that knows can say so -
     unless its launch evidence reads `not-started` (`said["launch"]`,
-    `session_launch`): a hand-out `next` wrote and nobody launched, as after a
-    human's answer, whose run: line `auto` starts as it starts a dispatch.
+    `member_unlaunched`): a hand-out `next` wrote and nobody launched, as
+    after a human's answer - a session's (`session_launch`), a gate's
+    (`gate_launch`), a base measurement's (`base_launch`), a red-first
+    proof's or a tracing's, each read off what its own run writes as it
+    begins - whose run: line `auto` starts as it starts a dispatch.
     Once only: a child it ran and saw exit is `child-exited` whatever the
     evidence says next, and the launch is counted under the same repeat
     bound as every run (`AUTO_REPEAT_BOUND`). A second launch of a session
@@ -27586,8 +27793,8 @@ def auto_answer(said, ran, running=()):
     lines with it, since half a wave is no step of the drive's. A wave is read
     by its members, because the one signal step `dispatch-wave` it is printed
     as says nothing about what each of them needs: a member that is a dispatch
-    of `run:` commands, or a wait on children this run keeps running, is the
-    loop's; a wave with no `members` recorded, or any other member, goes to
+    of `run:` commands, a wait on children this run keeps running, or a wait
+    on a hand-out nobody launched, is the loop's; a wave with no `members` recorded, or any other member, goes to
     the model."""
     verb = said["verb"]
     if verb in ("done", "stop"):
@@ -27597,7 +27804,7 @@ def auto_answer(said, ran, running=()):
             members = said.get("members") or []
             if not members or not all(
                     auto_member_runs(m) or member_running(m, running)
-                    for m in members):
+                    or member_unlaunched(m, ran) for m in members):
                 return "needs-model"
             return ("wait-pool" if all(member_running(m, running)
                                        for m in members) else "run")
@@ -27608,9 +27815,22 @@ def auto_answer(said, ran, running=()):
         started = {auto_command_key(command) for command in ran}
         if all(auto_command_key(r) in started for r in said["runs"]):
             return "child-exited"
-        if said.get("launch") == LAUNCH_NOT_STARTED and not said["prompts"]:
+        if member_unlaunched(said, ran):
             return "launch"
     return "needs-model"
+
+
+def member_unlaunched(member, ran):
+    """Whether a wait - a whole step, or one member of a wave - is on a
+    hand-out the drive dispatched that its launch evidence reads not started
+    (`LAUNCH_NOT_STARTED`), with `run:` lines, nothing a model sends, and
+    none of them a command this run already started (`ran`): launched by
+    `auto` once, as a dispatch is."""
+    started = {auto_command_key(command) for command in ran}
+    return (SIGNAL_VERBS.get(member.get("step")) == "wait"
+            and member.get("launch") == LAUNCH_NOT_STARTED
+            and bool(member.get("runs")) and not member.get("prompts")
+            and not any(auto_command_key(r) in started for r in member["runs"]))
 
 
 def member_running(member, running):
@@ -27888,7 +28108,7 @@ def auto_steps(args, out, interrupted):
 def auto_loop(args, out, interrupted, pool):
     """`auto_steps`' body over the children `pool` keeps running."""
     ran, seen, warned, polls = set(), {}, [], 0
-    again = None
+    again, moved, origin = None, [], None
     while True:
         ctx, _code, said = auto_next(args)
         warned += [w for w in said.get("warnings") or [] if w not in warned]
@@ -27911,7 +28131,24 @@ def auto_loop(args, out, interrupted, pool):
         if echo:
             # Whatever this step is, only a model can make the board update, and
             # a later step's call has no record of this one's transition to owe.
+            auto_owe_move(origin, moved)
             return auto_needs_model(ctx, out, said, echo, warned)
+        if answer == "done" and said.get(MOVED_FIELD):
+            # A done that moves the drive to another checkout of the same
+            # repository - the phase tree the drive just made - is no end:
+            # the work is still to be driven there, so the loop goes on in it.
+            tree = said[MOVED_FIELD]
+            if tree in moved:
+                return auto_end(ctx, out, said, "auto-no-progress", (
+                    "the drive sent the loop to %s a second time; %s" % (
+                        tree, again)), warned)
+            moved.append(tree)
+            origin = origin or ctx
+            auto_move(args, ctx, tree)
+            sys.stderr.write("%s auto: %s; the loop goes on in %s\n" % (
+                PREFIX, said["step"], tree))
+            out = auto_moved_out(out, tree)
+            continue
         if answer in ("done", "stop"):
             return auto_ended(ctx, out, said, warned,
                               AUTO_DONE if answer == "done" else AUTO_STOP)
@@ -27925,6 +28162,7 @@ def auto_loop(args, out, interrupted, pool):
                         interrupted[0], again)), warned)
             continue
         if answer == "needs-model":
+            auto_owe_move(origin, moved)
             return auto_needs_model(ctx, out, said, (), warned)
         if answer == "child-exited":
             return auto_end(ctx, out, said, "auto-child-exited", (
@@ -27971,6 +28209,39 @@ def auto_loop(args, out, interrupted, pool):
                 "the task stays in progress and %s" % (
                     interrupted[0], said["step"], said["subject"],
                     "" if confirmed else " (not confirmed)", again)), warned)
+
+
+# The line every ending of an `auto` that moved opens with, naming where the
+# drive now runs: a caller reads it to run its next `next` from there.
+AUTO_MOVED = "moved: the drive goes on in %s; run next from there"
+
+
+def auto_move(args, ctx, tree):
+    """Point `args` at the checkout `tree` - another worktree of the same
+    repository - so the next `auto_next` drives there: the project at the same
+    place under `tree` as it sits under this checkout's git root, and a
+    manifest named relative to it when it lies inside this project."""
+    args.project_dir = os.path.normpath(os.path.join(
+        tree, os.path.relpath(ctx["project"], ctx["gitRoot"])))
+    named = os.path.relpath(ctx["manifest"], ctx["project"])
+    if not named.startswith(os.pardir):
+        args.manifest = named
+
+
+def auto_moved_out(out, tree):
+    """`out` with `AUTO_MOVED` for `tree` printed above what it prints."""
+    def said(text):
+        out("%s\n%s" % (AUTO_MOVED % (tree,), text))
+    return said
+
+
+def auto_owe_move(origin, moved):
+    """Leave, for the `next` a model runs in the checkout this `auto` began
+    in (`origin`), a warning naming the checkout the drive moved to: a
+    needs-model ending's stdout does not reach the model under the hook, and
+    that checkout's own next asks which tree to go to."""
+    if origin is not None and moved:
+        auto_leave_owed(origin, (), [AUTO_MOVED % (moved[-1],)])
 
 
 def auto_pool_interrupted(ctx, out, said, pool, again, warned):
@@ -28047,7 +28318,7 @@ def build_parser():
                      help="with --signal, print the step as one JSON object: "
                           "the line, its verb, step and subject, its run: "
                           "commands, a decision's record, what the step owes "
-                          "(owed) and a session wait's launch evidence as data")
+                          "(owed) and a wait's launch evidence as data")
     nxt.add_argument("--outcome-exit", action="store_true",
                      help="exit with the code of the outcome the step ended on "
                           "(_decide.EXIT_CODES) rather than 0 for every step "
@@ -28062,10 +28333,14 @@ def build_parser():
                      "until a step needs one",
         description="Run every step of the drive that needs no judgement "
                     "itself - every dispatch whose whole instruction is a run: "
-                    "command, and the run: line of a session handed out that "
-                    "no stream says began, each a child of this process in "
-                    "its own group - "
-                    "and end on the first that needs somebody. Exit %d: done, "
+                    "command, and the run: line of a hand-out - a session, a "
+                    "gate, a base measurement, a proof, a tracing - whose own "
+                    "evidence says it never began, each a child of this "
+                    "process in its own group - "
+                    "and end on the first that needs somebody. A phase tree "
+                    "the drive makes is no end: the loop goes on in it, and "
+                    "every ending after that opens with a line naming it. "
+                    "Exit %d: done, "
                     "stdout the text --explain prints. Exit %d: stop, stdout "
                     "its text - SIGTERM, SIGINT or SIGHUP ends a running child's "
                     "group and answers this, the task left in progress. Exit "

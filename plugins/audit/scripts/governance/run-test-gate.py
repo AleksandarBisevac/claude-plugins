@@ -8735,6 +8735,30 @@ def write_receipt(args, run_id, digest, out=print):
         out("  receipt:  NOT written - %s" % (exc,))
 
 
+# The file a run given `--receipt` writes beside that path as it begins,
+# `{"pid", "at"}`: the drive's wait reads it to tell a launch nobody started
+# from one that runs or ran (`drive-phase.py`'s `gate_started`, which mirrors
+# the suffix, since an entry point may not import another).
+STARTED_SUFFIX = ".started"
+
+
+def write_started(args):
+    """Write this run's start beside `--receipt`'s path when one was given,
+    before anything is measured. One that could not be written is said on
+    stderr, which keeps `--json`'s stdout whole, and goes past: the drive
+    then reads the launch as not started."""
+    path = getattr(args, "receipt", None)
+    if not path:
+        return
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        _mio.atomic_write_text(path + STARTED_SUFFIX, json.dumps(
+            {"pid": os.getpid(), "at": time.strftime(
+                "%Y-%m-%dT%H:%M:%SZ", time.gmtime())}) + "\n")
+    except Exception as exc:                                   # noqa: BLE001
+        sys.stderr.write("[run-test-gate] started: NOT written - %s\n" % (exc,))
+
+
 def unnamed_reuse_line(candidate, refused, named=None):
     """The line a run that measured prints when a recorded row matched its
     identity but `_evidence_io.reuse_refusal` refused it (`refused`); a digest
@@ -9104,6 +9128,7 @@ def main(argv, out=print):
         return E_ASK if exc.code else E_OK
     if args.refusal_only:
         return refusal_only(args, out)
+    write_started(args)
     with unattended_mark(marks_unattended(args)):
         return _answer(args, out)
 
