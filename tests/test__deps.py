@@ -5547,6 +5547,204 @@ def _step_pointer_cases(check):
           _sp_real == [])
 
 
+# The owner-evidence fixture: a table module, a reader that asks the predicate,
+# a bookkeeping reader of an action the table does not hold, and an empty hooks
+# directory. Each case below adds one file or swaps the table.
+_OE_TABLE = ('OWNER_EVIDENCE = {\n'
+             '    "risk.confirmed": ("rrc", ("reader.confirmed",)),\n'
+             '}\n')
+_OE_JOURNAL = ('CONFIRMED = "risk.confirmed"\n%s\n\n'
+               'def owner_row(row, actions):\n'
+               '    actor = row.get("actor") or {}\n'
+               '    return actor.get("kind") == "owner"\n')
+_OE_READER = ('import _journal_io\n\nRISK = "risk.confirmed"\n\n\n'
+              'def confirmed(rows):\n'
+              '    return [r for r in rows if _journal_io.owner_row(r, RISK)]\n\n\n'
+              'def reopened(rows):\n'
+              '    return [r for r in rows if r.get("action") == "task.reopen"]\n')
+
+
+def _oe_run(table=_OE_TABLE, extra=()):
+    """`owner_evidence_drift` over a fixture tree holding the table module,
+    the reader and `extra` `(name, source)` files; returns the findings as
+    text, one per line."""
+    root = _ck_tree((("_journal_io.py", _OE_JOURNAL % (table,)),
+                     ("reader.py", _OE_READER)) + tuple(extra))
+    hooks = os.path.join(root, "no-hooks-here")
+    try:
+        return "\n".join("%s: %s" % pair
+                         for pair in M.owner_evidence_drift(root, hooks))
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def _owner_evidence_cases(check):
+    """Every reader of owner evidence is held to `_journal_io.OWNER_EVIDENCE`,
+    and every row of it to a reader that checks the writer."""
+    real = M.owner_evidence_drift()
+    import _journal_io as _oe_jio
+    check("oe1 THE GATE: every reader of owner evidence in the real tree is a "
+          "row's reader and asks owner_row, and every row's readers are "
+          "defined and ask it - over a table that holds rows: %r" % (real,),
+          real == [] and len(_oe_jio.OWNER_EVIDENCE) > 1)
+    clean = _oe_run()
+    check("oe2 THE TWIN: a fixture whose one reader asks owner_row for its "
+          "row's action, beside a bookkeeping reader and the table module's "
+          "own kind check, is quiet: %r" % (clean,), clean == "")
+    new = _oe_run(extra=(("bypass.py", (
+        "import _journal_io\n\n\ndef armed(rows):\n"
+        "    return [r for r in rows\n"
+        "            if _journal_io.owner_row(r, \"release.bypass\")]\n")),))
+    check("oe3 a new reader of a new kind of owner evidence, added with no "
+          "table row, is named twice - as a reader no row lists and for the "
+          "action the table does not hold: %r" % (new,),
+          new.count("bypass.armed asks owner_row and no OWNER_EVIDENCE row "
+                    "names it") == 1
+          and new.count("for 'release.bypass', which OWNER_EVIDENCE does not "
+                        "hold") == 1 and new.count("\n") == 1)
+    orphan = _oe_run(table=(
+        'OWNER_EVIDENCE = {\n'
+        '    "risk.confirmed": ("rrc", ("reader.confirmed",)),\n'
+        '    "owner.prompt": ("hook", ()),\n'
+        '    "risk.standing.armed": ("hook", ("reader.gone",)),\n'
+        '    "review.diverges.armed": ("hook", ("reader.reopened",)),\n'
+        '}\n'))
+    check("oe4 a row with no reader, a row naming a reader the tree does not "
+          "define, and a row naming a reader that does not ask owner_row are "
+          "each named: %r" % (orphan,),
+          "row 'owner.prompt' names no reader" in orphan
+          and "names reader reader.gone, which the scanned tree does not "
+              "define" in orphan
+          and "names reader reader.reopened, which does not ask owner_row"
+              in orphan and orphan.count("\n") == 2)
+    bare = _oe_run(extra=(("bare.py", (
+        "import _journal_io\n\nRISK = \"risk.confirmed\"\n\n\n"
+        "def by_name(rows):\n"
+        "    return [r for r in rows if r.get(\"action\") == RISK]\n\n\n"
+        "def by_module(rows):\n"
+        "    return [r for r in rows\n"
+        "            if str(r.get(\"action\") or \"\") in "
+        "(_journal_io.CONFIRMED,)]\n")),))
+    check("oe5 a reader that counts a table action by name without asking "
+          "owner_row is named - the action spelled by this module's own "
+          "constant and by the table module's: %r" % (bare,),
+          bare.count("reads owner-evidence action risk.confirmed by name "
+                     "without asking owner_row") == 2
+          and "bare.by_name" in bare and "bare.by_module" in bare)
+    hand = _oe_run(extra=(("hand.py", (
+        "def owner_said(row):\n"
+        "    return (row.get(\"actor\") or {}).get(\"kind\") == \"owner\"\n")),))
+    check("oe6 a function outside the table module comparing an actor's kind "
+          "with the owner word by hand is named, once: %r" % (hand,),
+          hand.count("hand.owner_said compares an actor kind with 'owner' by "
+                     "hand") == 1 and hand.count("\n") == 0)
+    blind = _oe_run(table="OTHER = {}\n")
+    check("oe7 a tree whose table module defines no table is reported blind, "
+          "not clean: %r" % (blind,),
+          "defines no OWNER_EVIDENCE - this rule is blind, not clean" in blind)
+    book = _oe_run(extra=(("book.py", (
+        "TASK_REOPEN = \"task.reopen\"\n\n\n"
+        "def reopens(rows):\n"
+        "    return [r for r in rows if r.get(\"action\") == TASK_REOPEN]\n")),))
+    check("oe8 THE TWIN of oe5: a reader counting an action the table does "
+          "not hold, by name and without owner_row - the trail's bookkeeping - "
+          "is quiet: %r" % (book,), book == "")
+    _owner_decides_cases(check)
+
+
+# A reader whose `owner_row` call is not what decides: the call's answer
+# thrown away beside a by-name filter, and a call asked of a literal row that
+# can never match, beside the same filter. The table holds the fixture's own
+# reader and two named here, one of which no file defines.
+_OE_BARE = ("import _journal_io\n\nRISK = \"risk.confirmed\"\n\n\n"
+            "def confirmed(rows):\n"
+            "    out = []\n"
+            "    for row in rows:\n"
+            "        _journal_io.owner_row(row, RISK)\n"
+            "        if row.get(\"action\") != RISK:\n"
+            "            continue\n"
+            "        out.append(row)\n"
+            "    return out\n")
+_OE_DEAD = ("import _journal_io\n\nRISK = \"risk.confirmed\"\n\n\n"
+            "def confirmed(rows):\n"
+            "    return [r for r in rows\n"
+            "            if _journal_io.owner_row({}, RISK)\n"
+            "            or r.get(\"action\") == RISK]\n")
+# A grant table spelled by the reader itself, unpacked at run time: the
+# second position names the table's action, the third an action it does not.
+_OE_UNPACKED = ("import _journal_io\n\n"
+                "GRANTS = {\"g\": (\"#arm\", \"risk.confirmed\", \"risk.used\")}\n\n\n"
+                "def confirmed(rows, grant):\n"
+                "    _kw, armed_action, used_action = GRANTS[grant]\n"
+                "    held = [r for r in rows\n"
+                "            if _journal_io.owner_row(r, armed_action)]\n"
+                "    uses = [r for r in rows if r.get(\"action\") == used_action]\n"
+                "    return ([r for r in held if r.get(\"action\") == armed_action],\n"
+                "            uses)\n")
+# Every shape a deciding call takes, and the unpacked name of a position the
+# table does not hold compared by hand: all quiet.
+_OE_DECIDING = ("import _journal_io\n\nRISK = \"risk.confirmed\"\n"
+                "GRANTS = {\"g\": (\"#arm\", \"risk.confirmed\", \"risk.used\")}\n\n\n"
+                "def confirmed(rows, grant):\n"
+                "    _kw, armed_action, used_action = GRANTS[grant]\n"
+                "    uses = [r for r in rows if r.get(\"action\") == used_action]\n"
+                "    kept = list(filter(\n"
+                "        lambda r: _journal_io.owner_row(r, RISK), rows))\n"
+                "    if not any(_journal_io.owner_row(r, armed_action)\n"
+                "               for r in rows):\n"
+                "        return [], kept, uses\n"
+                "    out = []\n"
+                "    for row in rows:\n"
+                "        ok = _journal_io.owner_row(row, RISK)\n"
+                "        if not ok:\n"
+                "            continue\n"
+                "        out.append(row)\n"
+                "    return out, kept, uses\n\n\n"
+                "def one(row):\n"
+                "    return _journal_io.owner_row(row, RISK)\n")
+_OE_TABLE_TWO = ('OWNER_EVIDENCE = {\n'
+                 '    "risk.confirmed": ("rrc", ("reader.confirmed", '
+                 '"probe.confirmed", "probe.one")),\n'
+                 '}\n')
+
+
+def _owner_decides_cases(check):
+    """`owner_row`'s answer has to be what decides: a call whose answer is
+    discarded, or asked of a literal row, holds nothing, and an action read by
+    hand against a name bound from owner-evidence actions skips the writer."""
+    bare = _oe_run(table=_OE_TABLE_TWO, extra=(("probe.py", _OE_BARE),))
+    check("oe9 a reader that asks owner_row as a bare statement and then "
+          "filters by the action alone is named for the discarded answer and "
+          "for the by-name read, once each: %r" % (bare,),
+          bare.count("probe.confirmed asks owner_row and discards the "
+                     "answer") == 1
+          and bare.count("probe.confirmed reads owner-evidence action "
+                         "risk.confirmed by name without asking owner_row") == 1
+          and "names reader probe.one, which the scanned tree does not "
+              "define" in bare and bare.count("\n") == 2)
+    dead = _oe_run(table=_OE_TABLE_TWO, extra=(("probe.py", _OE_DEAD),))
+    check("oe10 a reader whose owner_row call is asked of a literal row, beside "
+          "a by-name filter, is named for the literal row and the by-name read, "
+          "once each: %r" % (dead,),
+          dead.count("probe.confirmed asks owner_row of a literal row") == 1
+          and dead.count("probe.confirmed reads owner-evidence action "
+                         "risk.confirmed by name without asking owner_row") == 1
+          and dead.count("\n") == 2)
+    unpacked = _oe_run(table=_OE_TABLE_TWO,
+                       extra=(("probe.py", _OE_UNPACKED),))
+    check("oe11 an action compared by hand with a name unpacked at run time "
+          "from a table position holding an owner-evidence action is named, "
+          "and the position holding another action is not: %r" % (unpacked,),
+          unpacked.count("probe.confirmed compares a row's action with "
+                         "armed_action, bound from owner-evidence actions") == 1
+          and "used_action" not in unpacked and unpacked.count("\n") == 1)
+    quiet = _oe_run(table=_OE_TABLE_TWO, extra=(("probe.py", _OE_DECIDING),))
+    check("oe12 THE TWIN of oe9-oe11: owner_row in a filter's lambda, an any() "
+          "over a generator, a name assigned and then tested, a returned "
+          "predicate, and a non-owner table position compared by hand, are "
+          "quiet: %r" % (quiet,), quiet == "")
+
+
 STAGES = (
     ("dg-graph", "_layer_graph_cases"),
     ("dg-guide", "_guide_cases"),
@@ -5561,6 +5759,7 @@ STAGES = (
     ("dg-plan-writer", "_plan_writer_cases"),
     ("dg-git-path-base", "_git_path_base_cases"),
     ("dg-step-pointer", "_step_pointer_cases"),
+    ("dg-owner-evidence", "_owner_evidence_cases"),
 )
 
 

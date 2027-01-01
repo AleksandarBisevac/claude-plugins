@@ -8962,17 +8962,19 @@ def _diverges_grant_cases(check):
         return said, ctx["did"]
 
     def row(action, via, reason):
-        _journal_io.append(root, {"action": action, "summary": action,
-                                  "details": {"reason": reason},
-                                  "actor": {"via": via, "kind": "owner"}})
+        return _journal_io.append(root, {"action": action, "summary": action,
+                                         "details": {"reason": reason},
+                                         "actor": {"via": via, "kind": "owner"}})
     try:
         never, _did = owed()
-        row("review.diverges.armed", "cli", words)
+        landed = row("review.diverges.armed", "cli", words)
         forged, _did2 = owed()
-        check("dg1 THE TWIN: with no grant, and with an armed row the journal's "
-              "command line wrote rather than the owner's prompt, the diverges "
-              "stop asks: %r" % ((never, forged),),
+        check("dg1 THE TWIN: with no grant the diverges stop asks, and an armed "
+              "row under the command line's via rather than the owner's prompt "
+              "is refused by the journal and arms nothing: %r"
+              % ((never, landed, forged),),
               never is not None and "review-answer" in str(never)
+              and landed is False
               and forged is not None and "review-answer" in str(forged))
         row("review.diverges.armed", "owner-prompt", words)
         said, did = owed()
@@ -13251,9 +13253,12 @@ def _same_moment_cases(check, M):
     again, which costs a question, where the other reading commits unasked."""
     tick, tick_after = "2026-10-30T19:07:52Z", "2026-10-30T19:07:53Z"
 
-    def confirm(ts, tid="P1.1"):
+    def confirm(ts, tid="P1.1", actor=None):
         return {"ts": ts, "action": M.RISK_CONFIRMED, "target": PHASE,
-                "summary": (M.RISK_COVERED % (PHASE,)) + tid}
+                "summary": (M.RISK_COVERED % (PHASE,)) + tid,
+                "actor": actor if actor is not None else {
+                    "via": M._journal_io.OWNER_EVIDENCE[M.RISK_CONFIRMED][0],
+                    "kind": M._journal_io.OWNER_ACTOR_KIND}}
 
     def reopen(ts, tid="P1.1"):
         return {"ts": ts, "action": M.TASK_REOPEN, "target": tid,
@@ -13297,6 +13302,47 @@ def _same_moment_cases(check, M):
                                                 reopen(tick)]})
     check("hr9 and inside one file a reopen appended after a same-second "
           "confirmation cancels it: %r" % (got,), got == [])
+    # A confirmation is the owner's answer, so only a row its one writer
+    # appended counts: a row planted in the file under another via, or
+    # without the owner kind, covers nothing.
+    planted = [covered({"2026-10.hand.jsonl": [confirm(tick, actor=actor)]})
+               for actor in ({"via": "cli", "kind": "owner"},
+                             {"via": "record-risk-confirmation",
+                              "kind": "session"},
+                             {})]
+    check("hr15 a confirmation row written into the journal by hand - under "
+          "the command line's via, as the session kind, or with no actor - "
+          "covers no task: %r" % (planted,), planted == [[], [], []])
+    got = covered({"2026-10.hand.jsonl": [confirm(tick, actor={
+        "via": "record-risk-confirmation", "kind": "owner"})]})
+    check("hr16 THE TWIN of hr15: the same row carrying its writer's via and "
+          "the owner kind covers its task: %r" % (got,), got == ["P1.1"])
+    # A row under the writer's via whose kind is not the owner's was written
+    # before owner evidence carried its kind: it covers nothing, and the drive
+    # can say that it exists.
+    def kindless(by_file):
+        root = _journal_only_project(by_file)
+        try:
+            ctx = {"project": root}
+            return (sorted(M.confirmed_in_advance(ctx, PHASE)),
+                    M.kindless_in_advance(ctx, PHASE))
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+    old_kind = {"via": "record-risk-confirmation", "kind": "session"}
+    got = kindless({"2026-10.hand.jsonl": [confirm(tick, actor=old_kind)]})
+    check("hr17 a confirmation under its writer's via with the session kind "
+          "covers nothing and is named as one recorded before the owner kind: "
+          "%r" % (got,), got == ([], ["P1.1"]))
+    got = [kindless({"2026-10.hand.jsonl": [
+        confirm(tick, actor=old_kind), confirm(tick_after)]}),
+           kindless({"2026-10.hand.jsonl": [confirm(tick, actor={
+               "via": "cli", "kind": "session"})]}),
+           kindless({"2026-10.hand.jsonl": [confirm(tick, actor=old_kind),
+                                            reopen(tick_after)]})]
+    check("hr18 THE TWIN of hr17: an owner row after it covers the task and "
+          "names nothing, a row under another via is not named, and a re-open "
+          "after it names nothing: %r" % (got,),
+          got == [(["P1.1"], []), ([], []), ([], [])])
     _same_moment_handback_cases(check, M, tick, tick_after)
 
 
@@ -24072,6 +24118,7 @@ def _e2e_signoff_cases(check):
     _e2e_lost_accept(check, M)
     _e2e_boot(check, M)
     _e2e_risk(check, M)
+    _e2e_kindless_risk(check, M)
     _e2e_late_return(check, M)
     _e2e_reviewed_fix(check, M)
 
@@ -24404,6 +24451,51 @@ def _e2e_risk(check, M):
           run["steps"][-1] == ("decide", "high-risk", None)
           and "decide high-risk P1.2" in last
           and tasks_of(mpath).get("P1.2", {}).get("status") == "in_progress")
+
+
+def _e2e_kindless_risk(check, M):
+    """A confirmation recorded before owner evidence carried its kind covers
+    nothing, and the high-risk stop says it exists and names the owner's
+    command that re-affirms it; that command run, the drive commits the task
+    as confirmed in advance."""
+    import _journal_io
+    root, mpath = _repo("risk-kindless", task_ids=TASKS[:1])
+
+    def risky(plan):
+        plan["phases"][0]["tasks"][0]["risk"] = "high"
+    _commit_plan(root, mpath, risky, "P1.1 is high risk")
+    jdir = _journal_io.journal_dir(root)
+    if not os.path.isdir(jdir):
+        os.makedirs(jdir)
+    _write_lf(os.path.join(jdir, "2026-12.kindless.jsonl"), json.dumps({
+        "ts": "2026-12-01T10:00:00Z", "action": M.RISK_CONFIRMED,
+        "target": PHASE, "summary": (M.RISK_COVERED % (PHASE,)) + "P1.1",
+        "details": {"phaseId": PHASE, "reason": "yes, commit P1.1 unattended"},
+        "actor": {"via": M.REAFFIRM_SCRIPT[:-len(".py")], "kind": "session"},
+        "hash": "ab" * 32}) + "\n")
+    run = drive(M, root, mpath, answer=None)
+    text = "\n".join(t for _c, t in run["prints"])
+    said = ("a confirmation recorded before owner evidence carried its kind "
+            "exists for P1.1 and is not honoured; re-affirm with python3 ")
+    check("hk1 a confirmation with the session kind does not cover its task: "
+          "the drive stops at the high-risk decision and says the row exists, "
+          "naming the owner's re-affirm command whole: %r" % (text[-900:],),
+          run["steps"][-1] == ("decide", "high-risk", None)
+          and text.count(said) == 1
+          and "record-risk-confirmation.py" in text.split(said)[1].split("\n")[0]
+          and " --reaffirm --project " in text.split(said)[1].split("\n")[0]
+          and tasks_of(mpath).get("P1.1", {}).get("status") == "in_progress")
+    code, out = _verb(root, "record-risk-confirmation.py",
+                      [mpath, "--reaffirm", "--project", root])
+    run = drive(M, root, mpath, answer=None)
+    text = "\n".join(t for _c, t in run["prints"])
+    check("hk2 the owner's --reaffirm writes the owner row, and the next drive "
+          "commits the task as confirmed in advance, naming no old row: %r"
+          % ((code, out[-300:], text[-600:]),),
+          code == 0 and "re-affirmed: P1.1" in out
+          and tasks_of(mpath).get("P1.1", {}).get("status") == "done"
+          and "high-risk P1.1 confirmed in advance" in text
+          and said not in text)
 
 
 def _e2e_late_return(check, M):

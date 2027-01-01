@@ -5037,9 +5037,11 @@ BYPASS_TTL_SECONDS = 30 * 60
 # session is given - is text the model could have written.
 #
 # THE RECORD IS THE JOURNAL, never a state-directory slot: a slot is a file any
-# write can make, and nothing here reads one. The rows the reader honours carry
-# `actor.via` STANDING_VIA, which the prompt hook writes. What this does NOT
-# hold: `audit-journal.py append --via` can spell that word, and a same-user
+# write can make, and nothing here reads one. The arming and revoking rows are
+# owner evidence (`_journal_io.OWNER_EVIDENCE`): the reader honours one only
+# when `_journal_io.owner_row` finds the prompt hook's via STANDING_VIA and kind
+# `owner` on it, and the journal's append refuses such a row to every other
+# writer and inside a runner-started session. What this does NOT hold: a same-user
 # process can write any file the hook can. Edit-tool writes into the journal are
 # refused by `guard-edits.py`, and a forged row stays in a chain that is
 # committed and attributed - but no check here tells it from the hook's own.
@@ -5137,15 +5139,6 @@ def standing_entry(act, words, session_id, agent, grant="high-risk"):
 STANDING_SKEW_SECONDS = 300
 
 
-def _owner_written(row):
-    """Whether `row` carries the actor the prompt hook writes: kind `owner` and
-    via STANDING_VIA. `audit-journal.py append` refuses that via, so the
-    sanctioned CLI cannot produce one; a raw file write by the same user can,
-    and SECURITY.md states that boundary."""
-    actor = row.get("actor") if isinstance(row.get("actor"), dict) else {}
-    return actor.get("via") == STANDING_VIA and actor.get("kind") == "owner"
-
-
 def _stamped_ahead(moment, now):
     """Whether the epoch `moment` (`_journal_io.row_moment`) is later than
     `now` plus STANDING_SKEW_SECONDS. A row naming no moment is not ahead."""
@@ -5227,13 +5220,17 @@ def standing_approval(rows, grant="high-risk", now=None, sightings=None):
         STANDING_GRANTS[grant])
 
     clock = time.time() if now is None else now
-    standing = [r for r in rows if _owner_written(r)
-                and r.get("action") in (armed_action, revoked_action)]
+    standing = [r for r in rows
+                if journal.owner_row(r, (armed_action, revoked_action))]
+    # Which of the grant's own rows revoke it, asked of the one predicate that
+    # reads an owner-evidence action, rather than read off the action by hand.
+    revoking = set(id(r) for r in standing
+                   if journal.owner_row(r, revoked_action))
     moment = dict((id(r), journal.row_moment(r)) for r in standing)
     seen, chained_after = _first_seen_bounds(rows, standing, journal)
 
     def refused(r):
-        if r.get("action") != armed_action:
+        if id(r) in revoking:
             return _stamped_ahead(moment[id(r)], clock)
         first = (sightings or {}).get(str(r.get("hash") or ""))
         return (moment[id(r)] is None or moment[id(r)] > clock
@@ -5250,11 +5247,11 @@ def standing_approval(rows, grant="high-risk", now=None, sightings=None):
         return []
     last = sorted(journal.last_words(rows, words_of).get("standing", ()))
     said = [rows[i] for i in last]
-    revoked = [r for r in said if r.get("action") == revoked_action]
+    revoked = [r for r in said if id(r) in revoking]
     current = None if revoked or not said else said[-1]
     armed_at = moment[id(current)] if current is not None else None
     if armed_at is not None:
-        beaten = [r for r in standing if r.get("action") == revoked_action
+        beaten = [r for r in standing if id(r) in revoking
                   and r is not current
                   and id(current) not in chained_after[id(r)]
                   and moment[id(r)] is not None and moment[id(r)] >= armed_at]
@@ -5541,10 +5538,14 @@ def standing_sightings(project, config, rows, now, write=True):
     if problem is not None:
         return None, "the first-seen record %s could not be read: %s" % (
             path, problem)
-    arming = set(entry[2] for entry in STANDING_GRANTS.values())
+    journal = journal_lib()
+    if journal is None:
+        return None, ("the journal reader (_journal_io.py) could not be loaded, "
+                      "so no arming row can be told from a forged one")
+    arming = tuple(entry[2] for entry in STANDING_GRANTS.values())
     new = sorted(set(str(r.get("hash")) for r in rows
                      if isinstance(r, dict) and r.get("hash")
-                     and _owner_written(r) and r.get("action") in arming)
+                     and journal.owner_row(r, arming))
                  - set(record))
     if not new or not write:
         return record, None
@@ -5688,8 +5689,9 @@ def standing_approval_across(project, config=None, grant="high-risk",
 #
 # NEVER THE PROMPT TEXT: unlike an approval, the word is the whole of what is
 # answered for, and the rest of a prompt is whatever else the owner said.
-# Forgeable the way the standing rows are: a same-user process can append a
-# row carrying STANDING_VIA.
+# Owner evidence like the standing rows, held to the same writer by
+# `_journal_io.owner_row`, and forgeable the same way: a same-user process can
+# write a row carrying STANDING_VIA into the file by hand.
 OWNER_PROMPT_ACTION = "owner.prompt"
 DRIVE_STOP_ACTION = "drive.stop"
 OWNER_PROMPT_NONE = ("no owner prompt named this word for this stop, so the "
@@ -5789,12 +5791,12 @@ def owner_prompt_row(rows, phase_id, stop, word):
     drive.stop row (`stop_row`) - or None when no such row is there, or the
     stop has no row to be named by."""
     named = stop_row(rows, phase_id, stop)
-    if not named:
+    journal = journal_lib()
+    if not named or journal is None:
         return None
     found = None
     for row in rows or ():
-        if not (isinstance(row, dict) and _owner_written(row)
-                and row.get("action") == OWNER_PROMPT_ACTION):
+        if not journal.owner_row(row, OWNER_PROMPT_ACTION):
             continue
         d = _details_of(row)
         if (str(d.get("phaseId")) == str(phase_id) and d.get("parent") == named

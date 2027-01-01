@@ -60,6 +60,27 @@ it lets through, naming the task and its scope digest. A task this command cover
 is answered here first; the standing approval is read only for a task it does not
 cover, and this command's covered set is not widened or narrowed by it.
 
+ONLY THE OWNER'S SESSION WRITES IT. The row is owner evidence
+(`_journal_io.OWNER_EVIDENCE`): this command refuses to run inside a runner-started
+writer or reviewer session (`_journal_io.owner_only_refusal`, exit 1), writes the row
+as actor kind `owner` under its own via, and `_journal_io`'s append refuses the action
+from every other writer - `audit-journal.py append` included. The drive reads a row
+only when it carries that via and kind (`_journal_io.owner_row`).
+
+CONFIRMATIONS RECORDED BEFORE THE OWNER KIND. A row this command wrote before
+owner evidence carried its kind took the kind the process derived - `session` in
+the owner's main session - and `owner_row` refuses it: nothing in that row tells
+it from one another writer planted under this via, so it is never honoured.
+`--reaffirm` is the owner's one command for them: it lists every such row
+(`_journal_io.kindless_owner_row`) with its phase, ids, time and words, refuses
+inside a runner-started session as the ordinary path does, and writes one owner
+row per task a row names that is still covered by it - the row is the trail's
+last word on the task, as the drive reads it, and the task is still open and
+high-risk in that phase (`covered_tasks`) - carrying the row's own words and
+naming the row it re-affirms. A done or cancelled task, a re-opened one and one
+an owner row already covers get no row. The drive's high-risk stop names this
+command when it meets such a row.
+
 THE WORDS GO IN UNCHANGED -- `reference/manifest-conventions.md` -> *The operator's
 words go in unchanged*, the same rule `/audit:phase cancel --reason` follows, and for
 the same reason: the chain guarantees whatever sentence it is handed, so a paraphrase
@@ -72,13 +93,17 @@ Usage:
   record-risk-confirmation.py <manifestPath> <phaseId>
                               --confirm-high-risk "<the operator's own words>"
                               [--project DIR] [--json]
+  record-risk-confirmation.py <manifestPath> [<phaseId>] --reaffirm
+                              [--project DIR] [--json]
 
 Exit codes:
   0  recorded -- the row landed, and the covered ids are in the output
-  1  NOT recorded: the journal is disabled, or the append did not land. The run has no
-     pre-given answer and must ask per task
+  1  NOT recorded: the journal is disabled, the append did not land, or the command
+     ran inside a runner-started session. The run has no pre-given answer and must
+     ask per task
   2  usage: the manifest will not load, no such phase, blank words, or the phase has no
-     open high-risk task for an answer to be about
+     open high-risk task for an answer to be about; with --reaffirm, no row recorded
+     before the owner kind covers an open high-risk task any more
 
 This module carries no `--selftest` of its own; its cases live in
 `tests/test_record_risk_confirmation.py`.
@@ -122,6 +147,20 @@ E_OK, E_FAIL, E_USAGE = 0, 1, 2
 # trail is read by people asking "who authorised this commit", and a row borrowed from
 # another verb answers a different question under a familiar word.
 ACTION_RISK_CONFIRMED = "risk.confirmed"
+# The writer the owner-evidence table names for that action; `_journal_io`
+# refuses the action under any other via.
+RISK_VIA = "record-risk-confirmation"
+
+# The journal row `audit-task.py reopen` writes: a re-open after a confirmation
+# takes the task back out of it, and `--reaffirm` reads it as the drive does.
+TASK_REOPEN = "task.reopen"
+# The summary head the drive reads the covered ids after; `record` writes it.
+COVERED_HEAD = "%s: high-risk commits confirmed in advance for "
+# A re-affirmation's details: `mode` says it is one, and `parent` names the row
+# it re-affirms by hash prefix - both keys the journal's bound keeps.
+REAFFIRM_MODE = "reaffirm"
+REAFFIRMS_KEY = "parent"
+REF_CHARS = 12
 
 # The one spelling of the risk level this gate is about. `task.risk` is
 # `low|med|high|null` in the schema, so the comparison is against this and never
@@ -178,7 +217,7 @@ def nothing_to_confirm(phase_id):
 
 
 # --- the row --------------------------------------------------------------------
-def record(project, phase_id, covered, words, config=None):
+def record(project, phase_id, covered, words, config=None, reaffirms=None):
     """The path the row landed in, or False. FAIL-LOUD, and the opposite of
     `close-phase.record_row`'s contract on purpose.
 
@@ -194,6 +233,9 @@ def record(project, phase_id, covered, words, config=None):
     rewriting the operator, and a marked clip leaves the reader knowing there is more
     rather than believing they have all of it.
 
+    `reaffirms` is the hash prefix of a row recorded before the owner kind that
+    this row re-affirms (`--reaffirm`); it goes in the details beside the words.
+
     THE ENTRY IS BUILT AT THE CALL SITE, which is every journal writer's shape here
     (`close-phase.record_row` is the nearest one) and not a style choice. Returning it
     from a helper makes this the one statically resolvable producer of `_normalise`'s
@@ -204,14 +246,144 @@ def record(project, phase_id, covered, words, config=None):
     which is the stronger read anyway: it is what a reader of the trail will find.
     """
     config = _journal_io.load_config(project) if config is None else config
+    details = {"phaseId": str(phase_id), "reason": words}
+    if reaffirms:
+        details.update({"mode": REAFFIRM_MODE, REAFFIRMS_KEY: reaffirms})
     return _journal_io.append_from_cli(project, {
         "action": ACTION_RISK_CONFIRMED,
-        "actor": {"via": "record-risk-confirmation"},
+        "actor": {"via": RISK_VIA, "kind": _journal_io.OWNER_ACTOR_KIND},
         "target": str(phase_id),
-        "summary": "%s: high-risk commits confirmed in advance for %s"
-                   % (phase_id, ", ".join(covered)),
-        "details": {"phaseId": str(phase_id), "reason": words},
+        "summary": (COVERED_HEAD % (phase_id,)) + ", ".join(covered),
+        "details": details,
     }, config=config)
+
+
+# --- re-affirming rows recorded before the owner kind ---------------------------
+def kindless_rows(rows):
+    """[{row, phaseId, ids, ts, reason, ref}] for every `risk.confirmed` row this
+    command wrote before owner evidence carried its kind
+    (`_journal_io.kindless_owner_row`), in the trail's order."""
+    out = []
+    for row in rows:
+        if not _journal_io.kindless_owner_row(row, ACTION_RISK_CONFIRMED):
+            continue
+        phase_id = str(row.get("target") or "")
+        head = COVERED_HEAD % (phase_id,)
+        summary = str(row.get("summary") or "")
+        ids = (_journal_io.summary_items(summary[len(head):])
+               if summary.startswith(head) else [])
+        details = row.get("details") if isinstance(row.get("details"), dict) \
+            else {}
+        out.append({"row": row, "phaseId": phase_id, "ids": ids,
+                    "ts": row.get("ts"), "reason": details.get("reason"),
+                    "ref": str(row.get("hash") or "")[:REF_CHARS]})
+    return out
+
+
+def _owner_ids(row, phase_id):
+    """The task ids an owner's `risk.confirmed` row of `phase_id` names
+    (`_journal_io.owner_row`), `[]` for any other row: a task one covers needs
+    no re-affirmation."""
+    head = COVERED_HEAD % (phase_id,)
+    summary = str(row.get("summary") or "")
+    if not _journal_io.owner_row(row, ACTION_RISK_CONFIRMED) \
+            or str(row.get("target")) != phase_id \
+            or not summary.startswith(head):
+        return []
+    return _journal_io.summary_items(summary[len(head):])
+
+
+def still_kindless(rows, phase_id, found):
+    """{taskId} of `phase_id` whose last word on the trail is a kindless row of
+    `found` - read as the drive reads an honoured confirmation: an owner row or
+    a re-open after it, or beside it in the same second from another writer,
+    takes the task out (`_journal_io.last_words`)."""
+    mine = set(id(f["row"]) for f in found if f["phaseId"] == phase_id)
+
+    def words_of(row):
+        if row.get("action") == TASK_REOPEN:
+            return [(str((row.get("details") or {}).get("taskId")), TASK_REOPEN)]
+        if id(row) in mine:
+            return [(tid, "kindless") for f in found if f["row"] is row
+                    for tid in f["ids"]]
+        return [(tid, "owner") for tid in _owner_ids(row, phase_id)]
+
+    return set(tid for tid, words in _journal_io.last_words(rows, words_of).items()
+               if words == set(["kindless"]))
+
+
+def reaffirm(args, mpath, manifest, out):
+    """`--reaffirm`: list every row recorded before the owner kind and write one
+    owner row per task still covered by one of them. Exit 0 when at least one
+    row was written and every one landed, 1 when an append failed or the
+    journal cannot be read, 2 when there is nothing to re-affirm."""
+    project = _project_of(args, mpath)
+    config = _journal_io.load_config(project)
+    if not _journal_io.enabled(config):
+        out("[risk-confirmation] journal.enabled is false for %s, so a "
+            "re-affirmation would leave no record - refused." % (project,))
+        return E_FAIL
+    rows, problems = _journal_io.read_all_reporting(project, config=config)
+    if problems:
+        out("[risk-confirmation] the journal could not be read whole (%s), so "
+            "what is still covered cannot be told. Nothing was written."
+            % ("; ".join(str(p) for p in problems),))
+        return E_FAIL
+    found = kindless_rows(rows)
+    if args.phase:
+        found = [f for f in found if f["phaseId"] == args.phase]
+    answer = {"listed": [dict((k, v) for k, v in f.items() if k != "row")
+                         for f in found],
+              "reaffirmed": [], "skipped": [], "action": ACTION_RISK_CONFIRMED}
+    def line(text):
+        if not args.as_json:
+            out(text)
+
+    line("[risk-confirmation] confirmations recorded before owner evidence "
+         "carried its kind: %d" % (len(found),))
+    for f in found:
+        line("  %s %s: %s - %s (row %s)" % (f["ts"], f["phaseId"],
+                                            ", ".join(f["ids"]) or "(no id)",
+                                            f["reason"], f["ref"]))
+    failed = False
+    for phase_id in sorted(set(f["phaseId"] for f in found)):
+        pending = still_kindless(rows, phase_id, found)
+        open_high = set(covered_tasks(manifest, phase_id))
+        done = set()
+        for f in [f for f in found if f["phaseId"] == phase_id]:
+            for tid in f["ids"]:
+                if tid in done:
+                    continue
+                done.add(tid)
+                why = (None if tid in pending and tid in open_high
+                       else "no longer open and high-risk in %s" % (phase_id,)
+                       if tid in pending
+                       else "an owner row or a re-open came after this row")
+                if why is not None:
+                    answer["skipped"].append({"task": tid, "why": why})
+                    line("  not re-affirmed: %s - %s" % (tid, why))
+                    continue
+                path = record(project, phase_id, [tid], f["reason"] or "",
+                              config=config, reaffirms=f["ref"])
+                if not path:
+                    failed = True
+                    answer["skipped"].append({"task": tid,
+                                              "why": "the append did not land"})
+                    line("  NOT re-affirmed: %s - the append did not land" % (tid,))
+                    continue
+                answer["reaffirmed"].append({"task": tid, "phaseId": phase_id,
+                                             "reaffirms": f["ref"], "row": path})
+                line("  re-affirmed: %s as the owner's confirmation (row %s "
+                     "re-affirmed, written to %s)" % (tid, f["ref"], path))
+    if args.as_json:
+        out(json.dumps(answer, indent=2, sort_keys=True))
+    if failed:
+        return E_FAIL
+    if not answer["reaffirmed"]:
+        line("[risk-confirmation] nothing was re-affirmed: no row recorded "
+             "before the owner kind still covers an open high-risk task.")
+        return E_USAGE
+    return E_OK
 
 
 # --- the command ----------------------------------------------------------------
@@ -221,9 +393,15 @@ def _parser():
         description="Record a human's confirmation of a phase's high-risk commits, "
                     "given before the run, bounded to the task ids it can cover.")
     p.add_argument("manifest", help="path to the audit manifest (index or single file)")
-    p.add_argument("phase", help="the phase the answer is about")
-    p.add_argument("--confirm-high-risk", dest="words", required=True,
+    p.add_argument("phase", nargs="?", default=None,
+                   help="the phase the answer is about (with --reaffirm: "
+                        "only that phase's rows)")
+    p.add_argument("--confirm-high-risk", dest="words", default=None,
                    help="the operator's OWN words, passed through unchanged")
+    p.add_argument("--reaffirm", dest="reaffirm", action="store_true",
+                   help="list the confirmations recorded before owner evidence "
+                        "carried its kind and re-affirm, as the owner, every "
+                        "task one still covers")
     p.add_argument("--project", dest="project", default=None,
                    help="the directory holding .claude/ and the journal "
                         "(default: derived from the manifest path)")
@@ -256,9 +434,39 @@ def render(answer, out=print):
 def main(argv, out=print):
     parser = _parser()
     try:
-        args = parser.parse_args(argv)
+        args = parser.parse_intermixed_args(argv)
     except SystemExit as exc:
         return E_USAGE if exc.code else E_OK
+
+    refused = _journal_io.owner_only_refusal(
+        "--reaffirm" if args.reaffirm else "--confirm-high-risk")
+    if refused:
+        out("[risk-confirmation] %s. Nothing was recorded." % (refused,))
+        return E_FAIL
+
+    if args.reaffirm:
+        if args.words is not None:
+            out("[risk-confirmation] --reaffirm re-affirms rows already "
+                "recorded, in their own words; --confirm-high-risk records a new "
+                "answer. Give one. Nothing was written.")
+            return E_USAGE
+        mpath = os.path.abspath(args.manifest)
+        try:
+            manifest = _mio.load_manifest(mpath)
+        except Exception as exc:
+            out("[risk-confirmation] cannot read/parse %s: %s" % (mpath, exc))
+            return E_USAGE
+        if args.phase:
+            args.phase, perr = _mio.resolve_phase_id(manifest, args.phase)
+            if args.phase is None:
+                out("[risk-confirmation] %s" % (perr,))
+                return E_USAGE
+        return reaffirm(args, mpath, manifest, out)
+
+    if args.phase is None or args.words is None:
+        out("[risk-confirmation] a phase and --confirm-high-risk \"<words>\" are "
+            "required (or --reaffirm). Nothing was written.")
+        return E_USAGE
 
     words = args.words if isinstance(args.words, str) else ""
     if not words.strip():

@@ -247,6 +247,103 @@ def _cases(check):
               code == 1 and "would leave no record" in out,
               "%r %r" % (code, out[:130]))
 
+        # --- the owner's answer, and only the owner's -------------------------
+        check("o1 the row is owner evidence by the table's own reading: its "
+              "writer's via and the owner kind, so the drive's reader honours it",
+              _journal_io.owner_row(rows(d)[0], M.ACTION_RISK_CONFIRMED)
+              and (rows(d)[0].get("actor") or {}).get("via") == M.RISK_VIA
+              == _journal_io.OWNER_EVIDENCE[M.ACTION_RISK_CONFIRMED][0],
+              repr(rows(d)[0].get("actor")))
+        refused = {}
+        for name in (_journal_io.WRITER_SESSION_ENV,
+                     _journal_io.SESSION_SUBJECT_ENV):
+            d9, mp9 = project()
+            held = os.environ.get(name)
+            os.environ[name] = "P1.1"
+            try:
+                refused[name] = run([mp9, "P1", "--confirm-high-risk", WORDS])
+            finally:
+                if held is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = held
+            refused[name] = refused[name] + (rows(d9),)
+        check("o2 inside a runner-started session - told by the writer marker or "
+              "by the session subject alone - the command refuses with exit 1, "
+              "says it is the owner's answer, and writes no row: %r" % (refused,),
+              len(refused) == 2
+              and all(code == 1 and "owner's answer" in out and got == []
+                      for code, out, got in refused.values()))
+
+        # --- re-affirming rows recorded before the owner kind ------------------
+        dk, mpk = project()
+        planted = _plant_kindless(dk, ["P1.1", "P1.2"])
+        code, out = run([mpk, "--reaffirm"])
+        owner = [r for r in rows(dk)
+                 if _journal_io.owner_row(r, M.ACTION_RISK_CONFIRMED)]
+        check("ra1 --reaffirm lists the row recorded before the owner kind - its "
+              "phase, ids, time and words - and writes ONE owner row, for the "
+              "open high-risk task it names: %r" % ((code, out, owner),),
+              code == 0 and "P1: P1.1, P1.2" in out and planted["ts"] in out
+              and "yes, ship it" in out
+              and [r.get("summary") for r in owner]
+              == [(M.COVERED_HEAD % ("P1",)) + "P1.1"])
+        check("ra2 ...and the row it writes carries the old row's words "
+              "unchanged and names the row it re-affirms: %r"
+              % ([r.get("details") for r in owner],),
+              len(owner) == 1 and owner[0]["details"].get("reason")
+              == "yes, ship it"
+              and owner[0]["details"].get("mode") == M.REAFFIRM_MODE
+              and owner[0]["details"].get(M.REAFFIRMS_KEY)
+              == planted["hash"][:M.REF_CHARS])
+        check("ra3 ...and P1.2, which the old row names but which is done, is "
+              "NOT re-affirmed, and the output says why: %r" % (out,),
+              "not re-affirmed: P1.2 - no longer open and high-risk" in out
+              and not any("P1.2" in str(r.get("summary")) for r in owner))
+        again_code, again = run([mpk, "--reaffirm"])
+        check("ra4 a second --reaffirm writes nothing: the owner row is now the "
+              "last word on P1.1, so exit 2 and no new row: %r" % (again,),
+              again_code == 2 and "nothing was re-affirmed" in again
+              and len([r for r in rows(dk) if _journal_io.owner_row(
+                  r, M.ACTION_RISK_CONFIRMED)]) == 1)
+        dr, mpr = project()
+        _plant_kindless(dr, ["P1.1"], extra=({
+            "ts": "2026-12-02T10:00:00Z", "action": M.TASK_REOPEN,
+            "target": "P1.1", "details": {"taskId": "P1.1"}},))
+        code, out = run([mpr, "--reaffirm"])
+        check("ra5 a task re-opened after the old row is not re-affirmed: the "
+              "re-open took it out of that answer, as the drive reads it: %r"
+              % ((code, out),),
+              code == 2 and "not re-affirmed: P1.1" in out
+              and not [r for r in rows(dr) if _journal_io.owner_row(
+                  r, M.ACTION_RISK_CONFIRMED)])
+        ds, mps = project()
+        _plant_kindless(ds, ["P1.1"])
+        held = os.environ.get(_journal_io.WRITER_SESSION_ENV)
+        os.environ[_journal_io.WRITER_SESSION_ENV] = "P1.1"
+        try:
+            code, out = run([mps, "--reaffirm"])
+        finally:
+            if held is None:
+                os.environ.pop(_journal_io.WRITER_SESSION_ENV, None)
+            else:
+                os.environ[_journal_io.WRITER_SESSION_ENV] = held
+        check("ra6 --reaffirm inside a runner-started session is refused with "
+              "exit 1 and writes no row: %r" % ((code, out),),
+              code == 1 and "owner's answer" in out
+              and not [r for r in rows(ds) if _journal_io.owner_row(
+                  r, M.ACTION_RISK_CONFIRMED)])
+        dn, mpn = project()
+        code, out = run([mpn, "--reaffirm"])
+        check("ra7 THE TWIN: a journal holding no such row re-affirms nothing, "
+              "exit 2, no row: %r" % ((code, out),),
+              code == 2 and rows(dn) == [])
+        code, out = run([mpn])
+        check("ra8 a phase and words are still required without --reaffirm, and "
+              "--reaffirm with words is refused: %r" % ((code, out),),
+              code == 2 and run([mpn, "--reaffirm", "--confirm-high-risk",
+                                 WORDS])[0] == 2 and rows(dn) == [])
+
         # --- output ------------------------------------------------------------
         d8, mp8 = project()
         code, out = run([mp8, "P1", "--confirm-high-risk", WORDS])
@@ -264,6 +361,27 @@ def _cases(check):
               .get("row", "").endswith(".jsonl"), "")
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+
+def _plant_kindless(proj, ids, phase="P1", ts="2026-12-01T10:00:00Z",
+                    reason="yes, ship it", extra=()):
+    """A `risk.confirmed` row under this command's via with the kind the
+    process derived, as the command wrote it before owner evidence carried its
+    kind - written into its own journal file, since the append now refuses
+    it - followed by `extra` rows in the same file."""
+    jdir = _journal_io.journal_dir(proj)
+    if not os.path.isdir(jdir):
+        os.makedirs(jdir)
+    row = {"ts": ts, "action": M.ACTION_RISK_CONFIRMED, "target": phase,
+           "summary": (M.COVERED_HEAD % (phase,)) + ", ".join(ids),
+           "details": {"phaseId": phase, "reason": reason},
+           "actor": {"via": M.RISK_VIA, "kind": "session"},
+           "hash": "0123456789abcdef" * 4}
+    with open(os.path.join(jdir, "2026-12.kindless.jsonl"), "w",
+              encoding="utf-8", newline="\n") as fh:
+        for r in (row,) + tuple(extra):
+            fh.write(json.dumps(r) + "\n")
+    return row
 
 
 def _selftest():

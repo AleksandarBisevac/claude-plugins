@@ -64,7 +64,6 @@ This module carries no `--selftest` of its own any more; its cases live in
 import argparse
 import json
 import os
-import re
 import sys
 import time
 
@@ -195,53 +194,57 @@ _git_anchor_finding = _journal_io._git_anchor_finding
 
 
 # --- commands -----------------------------------------------------------------
-def _owner_only_spelling(value):
-    """`value` as the owner-only check compares it: every space removed and the
-    case folded, so `" risk.standing.armed"` is `risk.standing.armed`."""
-    return re.sub(r"\s+", "", value if isinstance(value, str) else "").lower()
+def _owner_only_refusal(action, via, kind=None):
+    """None when this command may write a row with `action`, `via` and actor
+    `kind`, else why not. Any session can run it and it composes a row from
+    its caller's words, so it writes no owner-evidence row
+    (`_journal_io.generic_writer_refusal` over `_journal_io.OWNER_EVIDENCE`):
+    each of those has one writer, and this command is none of them. Every verb
+    here that writes a row it did not compose asks this one predicate -
+    `append` of its arguments, `merge` of every row only one side holds."""
+    return _journal_io.generic_writer_refusal(action, via, kind)
 
 
-def _owner_only_refusal(action, via):
-    """None when `append` may write a row with `action` and `via`, else why not.
+# What the owner does instead of a merge, for an owner-evidence row only the
+# other side holds, by the via of the row's one writer
+# (`_journal_io.OWNER_EVIDENCE`). No merge brings such a row through - whoever
+# supplies a side could have composed it - so the owner gives the answer again
+# on this branch, through that writer.
+OWNER_REMEDIES = {
+    "record-risk-confirmation": (
+        "the owner records it again on this branch from the main session: "
+        "`record-risk-confirmation.py <manifest> <phase> --confirm-high-risk "
+        "\"<their words>\"`; `record-risk-confirmation.py <manifest> "
+        "--reaffirm` re-affirms a confirmation this branch already holds from "
+        "before owner evidence carried its kind"),
+    "owner-prompt": (
+        "the owner types it again in their own prompt on this branch - a "
+        "grant's keyword, or the word they answered a drive stop with"),
+}
 
-    The standing grants arm only on a row the prompt hook writes: via
-    `STANDING_VIA` and a STANDING_GRANTS armed or revoked action. Any session
-    can run this command, so it writes neither; the hook's own path does not
-    go through it. Every verb here that writes a row it did not compose asks
-    this one predicate - `append` of its arguments, `merge` of every row only
-    one side holds. Both names are compared through `_owner_only_spelling`, so
-    a padded or recased spelling is the name. The names are read off
-    `hooks/_config.py`, and when that cannot be loaded the row is refused
-    rather than judged blind."""
-    import _loader
-    try:
-        hooks = _loader.load_hooks_config()
-        grants = hooks.STANDING_GRANTS
-        owner_via = hooks.STANDING_VIA
-    except Exception as exc:                                   # noqa: BLE001
-        return ("hooks/_config.py could not be loaded to name the owner-only "
-                "rows (%s: %s)" % (type(exc).__name__, exc))
-    reserved = set()
-    for _arm, _revoke, armed, revoked, _used, _name in grants.values():
-        reserved.update((_owner_only_spelling(armed),
-                         _owner_only_spelling(revoked)))
-    if _owner_only_spelling(via) == _owner_only_spelling(owner_via):
-        return ("via %r is written only by the prompt hook, from the owner's "
-                "own prompt" % (owner_via,))
-    if _owner_only_spelling(action) in reserved:
-        return ("%r arms or revokes a standing grant, which only the prompt "
-                "hook writes, from the owner's own prompt" % (action,))
-    return None
+
+def owner_remedy(action):
+    """What the owner does to bring owner-evidence `action` onto this branch,
+    or None when the table holds no such action. A writer with no remedy of
+    its own is named, so the refusal still says where the answer comes from."""
+    via = _journal_io.OWNER_EVIDENCE.get(action, (None,))[0]
+    if via is None:
+        return None
+    return OWNER_REMEDIES.get(via) or (
+        "the owner gives it again on this branch, through %s" % (via,))
 
 
 def _owner_only_merge_faults(base, text, ours, theirs):
     """One refusal for each row a side of a merge carries that the target
-    `text` does not hold and `_owner_only_refusal` reserves to the prompt hook:
-    such a row was composed by whoever supplied the side, not by the hook. Only
-    the target counts as holding a row - both sides are supplied by the caller,
-    so a row carried on both is still a row nobody showed the hook wrote. A row
+    `text` does not hold and `_owner_only_refusal` reserves to an owner-evidence
+    writer: such a row was composed by whoever supplied the side, not by that
+    writer. Only the target counts as holding a row - both sides are supplied by
+    the caller, so a row carried on both is still a row nobody showed its writer
+    wrote. A row
     is compared whole, so a copy that differs in any field is a row of its own.
-    A row carried on both sides is refused once."""
+    A row carried on both sides is refused once. A refused owner-evidence row
+    says what the owner does instead (`owner_remedy`): nothing here brings it
+    through."""
     def whole(rows):
         return set(json.dumps(r, sort_keys=True) for r in rows
                    if isinstance(r, dict))
@@ -255,13 +258,17 @@ def _owner_only_merge_faults(base, text, ours, theirs):
             if key in held or key in refused:
                 continue
             actor = row.get("actor") if isinstance(row.get("actor"), dict) else {}
-            why = _owner_only_refusal(row.get("action"), actor.get("via"))
+            why = _owner_only_refusal(row.get("action"), actor.get("via"),
+                                      actor.get("kind"))
             if why:
                 refused.add(key)
+                remedy = owner_remedy(row.get("action"))
                 out.append("%s: the %s side carries row %s (%s), which the "
-                           "target does not hold, and %s"
+                           "target does not hold, and %s%s"
                            % (base, label, str(row.get("hash") or "")[:12],
-                              row.get("action"), why))
+                              row.get("action"), why,
+                              "; no merge brings it through - %s" % (remedy,)
+                              if remedy else ""))
     return out
 
 

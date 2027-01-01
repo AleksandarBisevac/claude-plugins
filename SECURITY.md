@@ -1204,9 +1204,10 @@ point:
   prompt. The `drive.answer` row cites the owner row in its own `parent`, or
   carries `parent: null` and a `basis` saying no owner prompt named the word, so
   the answer came from the session. What this does not hold: the row is
-  forgeable the way the standing-approval rows are — `audit-journal.py append`
-  refuses its `owner-prompt` via, but a same-user process can still write its
-  bytes into a journal file directly — a word typed for another
+  forgeable the way the standing-approval rows are — the journal refuses it to
+  every writer but the prompt hook (*Owner evidence has one writer*, below),
+  but a same-user process can still write its bytes into a journal file
+  directly — a word typed for another
   reason (`carry` in a sentence) is recorded as named, and a stop whose
   `drive.stop` row was never appended cannot be cited at all.
 - **An answer the drive took itself says so.** Under `executor.autonomy` (on unless set
@@ -1243,12 +1244,14 @@ point:
     says the grant was NOT armed or NOT revoked, and why. The residual: a same-user process
     writing raw bytes into the main worktree's or the drive's own tree's journal is not
     stopped here; the writer-session sandbox is what closes that.
-  - **Which rows.** Only rows whose actor is kind `owner` and via `owner-prompt`. Every
-    `audit-journal.py` verb that writes a row it did not compose refuses one carrying that via
-    or an arm/revoke action, through one predicate that compares the spelling with spaces and
-    case folded: `append` of its arguments, and `merge` of any row a side carries that the
-    target does not already hold — a row both sides carry included, since both are the
-    caller's. The prompt hook writes them through the journal library directly.
+  - **Which rows.** Only rows whose actor is kind `owner` and via `owner-prompt`
+    (`_journal_io.owner_row`). They are owner evidence, and *Owner evidence has one writer*,
+    below, says who may write one: every `audit-journal.py` verb that writes a row it did not
+    compose refuses that via, an arm/revoke action and the owner kind, through one predicate
+    that compares the spelling with spaces and case folded: `append` of its arguments, and
+    `merge` of any row a side carries that the target does not already hold — a row both sides
+    carry included, since both are the caller's. The prompt hook writes them through the
+    journal library directly.
   - **Which order.** An arming is not read when its `ts` names no moment, when it is stamped
     past the reading clock, or when it is stamped more than `_config.STANDING_SKEW_SECONDS`
     past a row chained after it in its own file — it was ahead of the clock when first seen,
@@ -1264,7 +1267,8 @@ point:
   A diverges answered this way writes a `review.diverges.used` row naming the task and the
   arming row, and closes none of the review's findings: they stay open for sign-off triage,
   where a med or high one gets a fix task. What this does not hold: the grants hold against
-  the `audit-journal.py` verbs, which refuse an owner-prompt row, and against a writer session
+  the `audit-journal.py` verbs and every other plugin writer, which the journal refuses an
+  owner-prompt row, and against a writer session
   that carries the runner's writer-session marker, for which the prompt hook answers nothing.
   They do not hold against the same user. Any same-user process — today including an
   unsandboxed writer session — can run the shipped prompt hook itself with the writer-session
@@ -1815,9 +1819,77 @@ per session (`detect-plan-skip`) and blocks `/audit` at preflight.
    sets, either non-blank (`_journal_io.owner_only_refusal`). The drive reads an
    override of a red gate only from its own recorded answer on the task's start, never
    from a journal row: `audit-journal.py append` writes a row under any action its
-   caller names, so a row shows that something wrote it, not that the owner did. The
-   residual is the one above: a session that strips both marks from its environment is
-   refused by nothing here.
+   caller names outside the owner-evidence table, so such a row shows that something
+   wrote it, not that the owner did. The residual is the one above: a session that
+   strips both marks from its environment is refused by nothing here.
+
+   **Owner evidence has one writer.** A journal row some reader honours as the owner's
+   own decision is owner evidence, and `_journal_io.OWNER_EVIDENCE` is the whole list:
+   the high-risk confirmation (`risk.confirmed`, written by `record-risk-confirmation.py`,
+   read by the drive's `confirmed_in_advance` and by that command's own `--reaffirm`), the
+   standing grants' arm and revoke rows
+   and the typed stop word (`owner.prompt`), all written by the prompt hook and read by
+   `hooks/_config`'s standing and stop readers. Each row maps its action to its one
+   writer's `actor.via`. The journal's append, which every plugin writer goes through,
+   refuses such an action under any other via or without actor kind `owner`, and from
+   inside a runner-started session (the marker or the subject, as above); it refuses
+   kind `owner` on an action the table does not hold, and a table writer's via on any
+   other action. `audit-journal.py append` and `merge` refuse every table action, every
+   table via and the owner kind outright, since neither is the writer of any of them, and
+   `record-risk-confirmation.py` itself refuses to run inside a runner-started session. A
+   reader honours a row only through `_journal_io.owner_row`, which holds it to the
+   table's writer and the owner kind, so a row another plugin writer appended - or one
+   written into the file with another via - is not the owner's. `_deps.owner_evidence_drift`
+   holds the readers to the table from the code: a function asking `owner_row` is a reader
+   a row names, a function comparing a row's action against a table action asks it, no
+   other function compares an actor's kind with the owner word, and every row has a reader.
+   The ask has to be what decides: `owner_row` sits in a test - an `if` or `while`, a
+   comprehension's condition, a filter's lambda, an operand of `and`/`or`/`not` around
+   one, a returned value, or a name assigned and then tested - so a call whose answer is
+   discarded, or one asked of a literal row, is a finding; and a row's action compared by
+   hand with a name bound from owner-evidence actions - a table's key, or the position of
+   a table row unpacked at run time that holds one - is a finding anywhere but `owner_row`.
+
+   **Confirmations recorded before owner evidence carried its kind cover nothing.** Those
+   rows carry the writer's via with the kind the process derived (`session` in the owner's
+   main session), and nothing in them tells them from a row another writer planted under
+   that via, so no reader honours them. The drive's high-risk stop says when one exists
+   for the task it stops on (`_journal_io.kindless_owner_row`) and names the owner's
+   command: `record-risk-confirmation.py <manifest> --reaffirm` lists every such row and,
+   run by the owner outside a runner-started session, writes one owner row per task a row
+   still covers - open, high-risk, not re-opened or confirmed since - carrying the row's
+   words and naming it. A merge refusing an owner-evidence row only the other side holds
+   says the same: the owner records the answer again on this branch, through its writer.
+
+   What this does not hold. **The via and the kind are words the writer supplies**, so the
+   refusal stops a plugin path other than the writer's, not a process that names the
+   writer's via itself: a same-user process outside a runner-started session - the owner's,
+   or a session that stripped both marks from its environment - can call the journal
+   library, or run `record-risk-confirmation.py` or the prompt hook, and write a row every
+   reader honours. **A row written into a journal file by hand** is refused by nothing at
+   write time; `guard-edits.py` refuses an Edit-tool write there, and `guard-bash-writes`
+   reports a shell write it cannot attribute to a plugin script. **The hash chain proves
+   order and integrity, not authorship**: it shows a row was not edited after the next one
+   chained to it and, once committed, that the file is the one verified; a row forged with
+   the right via, kind and links verifies like the writer's own. **Which rows are owner
+   evidence is a judgement**: a future reader that trusts an action off the table by its
+   name alone is not something the lint can tell from the trail's bookkeeping readers -
+   the append's refusal of kind `owner` off the table means such a row can never claim the
+   owner wrote it, and the writer session's write boundary, tracked as its own work, is
+   what closes the same-user residual. Two instances of that residual are named here
+   because they need no forging at all, and neither is closed:
+
+   - **A `claude -p` child a model starts itself**, rather than through the runner, from a
+     session that carries no mark - the main session's own model included - carries neither
+     the writer-session marker nor the session subject. Its `UserPromptSubmit` hook reads
+     the prompt that model wrote as the owner's typed prompt, so a keyword in it arms a
+     standing grant, or records a stop word, as the owner's.
+   - **A writer that clears both marker variables** (`_journal_io.WRITER_SESSION_ENV` and
+     `_journal_io.SESSION_SUBJECT_ENV`) before running a command is, to every check here,
+     outside a runner-started session: the owner-only refusals and the append's read those
+     two variables and nothing else, and the prompt hook reads the marker alone
+     (`_config.writer_role`) beside a payload's agent id, so clearing the marker is enough
+     for a prompt hook it starts.
 4. **Test-file exemption.** Test files are exempt from plan-first so red-first
    TDD stays frictionless — the first act of a red-first fix is writing a test
    that fails, and a gate that blocks that blocks the discipline. Logic can
