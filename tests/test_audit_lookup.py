@@ -4822,6 +4822,97 @@ def _comment_rule_cases(check):
           and "is a med finding" in ask and "file:line" in ask)
 
 
+def _entry_point_cases(check):
+    """The class a fix that holds only inside its test's environment belongs
+    to: every driven writer prompt is told to run the change through its real
+    entry point from another context and never to lean on a chdir, a patch or
+    a stub, the plain baseline is told nothing, and the per-task reviewer brief
+    asks the same class under its own section, which the reviewer's own rules
+    permit it to run."""
+    rule = list(getattr(M, "ENTRY_POINT_RULE", None) or ())
+    counts = {}
+    for mode in ("tdd", "regression", "gate-only"):
+        man = _wp_manifest(add=("tests/test_refund.py: sums exactly",))
+        man["phases"][0]["tasks"][0]["tests"].update(mode=mode)
+        phase = man["phases"][0]
+        counts[(mode, "driven")] = _shape_counts(_driven(man), rule)
+        counts[(mode, "plain")] = _shape_counts(
+            M.compose_writer_prompt(man, phase, phase["tasks"][0]), rule)
+    words = " ".join(rule)
+    check("ep1 every driven writer prompt, in tdd, regression and gate-only "
+          "mode, holds each ENTRY_POINT_RULE line exactly once and the plain "
+          "baseline none; the rule names the entry point, another working "
+          "directory, the project given by flag, and the chdir, patch and stub "
+          "a test must not lean on: rule=%r counts=%r" % (rule, counts),
+          len(rule) == 2
+          and all(w in words for w in ("entry point", "another working directory",
+                                       "the project given by flag",
+                                       "a path with a space", "chdirs",
+                                       "patches the function under change",
+                                       "stubs the module it tests"))
+          and all(c == ([1] if k[1] == "driven" else [0]) * len(rule)
+                  for k, c in counts.items()))
+    # The rule is paid on every driven writer start, so its bytes are held
+    # small: the driven prompt grows by the rule's lines and the one line
+    # break that joins them to the prompt, no more (an emptied rule still
+    # leaves its blank separator, so that line is in both).
+    man = _wp_manifest(add=("tests/test_refund.py: sums exactly",))
+    grown = len("\n".join(_driven(man)).encode("utf-8"))
+    saved = getattr(M, "ENTRY_POINT_RULE", ())
+    try:
+        M.ENTRY_POINT_RULE = ()
+        base = len("\n".join(_driven(man)).encode("utf-8"))
+    finally:
+        M.ENTRY_POINT_RULE = saved
+    rule_bytes = len("\n".join(rule).encode("utf-8"))
+    check("ep2 the driven prompt grows by the rule's own bytes and one line "
+          "break, and the rule stays under 400 bytes: grown=%r base=%r rule=%r"
+          % (grown, base, rule_bytes),
+          bool(rule) and grown - base == rule_bytes + 1 and rule_bytes < 400)
+
+    lines_ = list(getattr(M, "ENTRY_POINT_REVIEW_LINES", None) or ())
+    title = "## %s" % (getattr(M, "ENTRY_POINT_REVIEW_TITLE",
+                               "no ENTRY_POINT_REVIEW_TITLE"),)
+    edge = "## %s" % (M.EDGE_PROBE_TITLE,)
+    root = _harness.fixture_root("audit-lookup-ep-")
+    proj, mpath = _di_project(root, "ep", man, _DI_FILES)
+    rpath = os.path.join(proj, "docs", "audit", "evidence", "returns",
+                         "P1.1", "20260101T000000Z.executor.json")
+    os.makedirs(os.path.dirname(rpath))
+    with open(rpath, "w", encoding="utf-8", newline="") as fh:
+        fh.write(_BF_EXEC)
+    code, brief = _di_brief(proj, mpath, "reviewer")
+    blines = brief.split("\n")
+    section = _md_section(brief, title) or []
+    at = blines.index(title) if title in blines else -1
+    after = blines.index(edge) if edge in blines else -1
+    said = " ".join(" ".join(lines_).split())
+    check("ep3 the per-task reviewer brief carries the entry-point section "
+          "once, after the edge probe, holding every line: the real entry "
+          "point, a copy under a temp directory, the chdir, patched global and "
+          "stub it reads tests for, and a med finding: code=%r at=%r edge=%r "
+          "section=%r" % (code, at, after, section),
+          code == M.E_OK and len(lines_) == 2 and blines.count(title) == 1
+          and 0 <= after < at and section[:len(lines_)] == lines_
+          and all(w in said for w in ("real entry point", "temp directory",
+                                      "never the tree", "a chdir",
+                                      "a patched global", "a stub",
+                                      "med finding", "med when")))
+    check("ep4 THE QUIET TWINS: the writer prompt carries no reviewer line and "
+          "the reviewer brief carries no writer rule line: %r"
+          % ((_shape_counts(_driven(man), lines_),
+              [blines.count(r) for r in rule]),),
+          bool(lines_) and _shape_counts(_driven(man), lines_) == [0] * len(lines_)
+          and [blines.count(r) for r in rule] == [0] * len(rule))
+    with open(_REVIEWER_MD, "r", encoding="utf-8") as fh:
+        may = " ".join(" ".join(_md_section(
+            fh.read(), "## What you may run, and what you must not") or []).split())
+    check("ep5 the reviewer's own rules permit the runs its brief asks for and "
+          "still refuse a write to the tree, so the section is not an "
+          "instruction the rules forbid: %r" % (may,),
+          "runs your brief asks for" in may and "a write to the tree" in may)
+
+
 def _selftest():
     def body(check):
         # Each block staged, so one that raises still lets the other run.
@@ -4835,6 +4926,7 @@ def _selftest():
         _harness.stage(check, "rv-block", _review_shape_cases)
         _harness.stage(check, "rh-block", _requirement_home_cases)
         _harness.stage(check, "cr-block", _comment_rule_cases)
+        _harness.stage(check, "ep-block", _entry_point_cases)
         _harness.stage(check, "al-block", _cases)
         _harness.stage(check, "sl-block", _success_line_cases)
         _harness.stage(check, "bf-block", _brief_cases)

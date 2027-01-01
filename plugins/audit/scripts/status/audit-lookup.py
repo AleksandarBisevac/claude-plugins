@@ -1359,6 +1359,21 @@ COMMENT_RULE = (
 DEFECT_TITLE = "A defect you find that this task does not fix"
 
 
+# Told to every driven writer, whatever its tests mode. A fix that resolved a
+# path against the working directory instead of the project passed its own
+# test, which chdir'ed into the fixture first, and failed from anywhere else;
+# the writer and its reviewer both missed it while a plain session ran the
+# verb from elsewhere and caught it. The reviewer is asked the same class in
+# `ENTRY_POINT_REVIEW_LINES`.
+ENTRY_POINT_RULE = (
+    "Run the change end to end through the entry point its user or caller "
+    "runs (the verb, CLI or hook), from a context your tests did not set up: "
+    "another working directory, the project given by flag, a path with a "
+    "space.",
+    "- no test may pass only because it chdirs into its fixture, patches the "
+    "function under change, or stubs the module it tests.")
+
+
 def defect_lines(plugin=None):
     """How a driven writer files a defect it finds and is not fixing: the
     `bug-add` command of the plugin at `plugin` (this copy when None, the root
@@ -1417,8 +1432,8 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     declared files the plan gate widens at the edit, and how to ask for any
     other rather than edit it.
 
-    `defect_lines` follows the comment rule under `DEFECT_TITLE`, in the
-    driven prompt only.
+    `ENTRY_POINT_RULE` follows the comment rule and `defect_lines` follows
+    it under `DEFECT_TITLE`, both in the driven prompt only.
 
     `test_shape_lines` follows the Tests to add list, in the driven prompt only
     and for the same reason; so does `CEILING_LINE`, right after the declared
@@ -1529,6 +1544,7 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     shape = test_shape_lines(task) if driven else []
     lines += [""] + shape if shape else []
     lines += [""] + list(COMMENT_RULE) if driven else []
+    lines += [""] + list(ENTRY_POINT_RULE) if driven else []
     lines += ["", "%s:" % (DEFECT_TITLE,)] + defect_lines() if driven else []
     pre_command, pre_problem = pre_gate_reading(manifest)
     if pre_command is not None:
@@ -2185,6 +2201,27 @@ EDGE_PROBE_LINES = (
     "missing.")
 
 
+# The per-task reviewer's run of the change from outside its tests, a section
+# of its own after the edge probe. A reviewer that checked every clause against
+# the diff and probed the changed function passed a fix that held only inside
+# its test's chdir; the writer is told the same class in `ENTRY_POINT_RULE`.
+# The runs it asks for are the ones `agents/audit-reviewer.md` permits as
+# "runs your brief asks for", so each is bounded to a copy outside the tree.
+ENTRY_POINT_REVIEW_TITLE = "Outside the test's environment"
+ENTRY_POINT_REVIEW_LINES = (
+    "For each behaviour the diff changes, run it through its real entry point "
+    "(the verb, CLI or hook a user or caller runs) from a context the tests "
+    "did not set up - another working directory, the project given by flag, "
+    "a path with a space - against a copy under a temp directory, never the "
+    "tree. A fix that does not hold there is a med finding quoting the command "
+    "and what it printed.",
+    "Read each new or changed test for environment masking: a chdir into its "
+    "fixture, a patched global or function the production path does not "
+    "have, a stub replacing the code under change. Each is a finding with its "
+    "file:line - med when the behaviour does not hold without it, low "
+    "otherwise.")
+
+
 def _filed_gaps(task, filed):
     """The tests.add gaps a filed return carries: the drive's own reading
     (`testsAddGaps`, written at `submit` against the labels the suite printed)
@@ -2687,6 +2724,7 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session,
     lines += _section(TASK_NAMES_TITLE, _task_names_lines(task, plain, new))
     lines += _section("The intent question", CLAUSE_QUOTING_LINES)
     lines += _section(EDGE_PROBE_TITLE, EDGE_PROBE_LINES)
+    lines += _section(ENTRY_POINT_REVIEW_TITLE, ENTRY_POINT_REVIEW_LINES)
     lines += unchanged_review_lines(ctx, manifest, phase, task, tree)
     # A reviewer launched beside the gate (`beside_gate`) is shown no earlier
     # run, so its ledger row is not read at all.

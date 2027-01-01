@@ -4193,6 +4193,30 @@ cycle through its own input. The reviewer's model and budget are unchanged, and
 `compose_phase_brief` does not add the section. `rh3` in `tests/test_audit_lookup.py` pins it in
 the task reviewer's brief and `rh4` that the writer prompt holds none of it.
 
+One class gets a rule on both sides: a fix that holds only inside its test's environment. A fix
+resolved a path against the working directory instead of the project, its own test `chdir`ed into
+the fixture first and passed, and from anywhere else the fixed path was still refused - the writer
+and the per-task reviewer both missed it while a plain session, which ran the verb from elsewhere,
+caught it. The driven writer prompt carries `ENTRY_POINT_RULE` right after the comment rule, in
+every tests mode: run the change end to end through the entry point its user or caller runs (the
+verb, CLI or hook) from a context the tests did not set up - another working directory, the
+project given by flag, a path with a space - and no test may pass only because it chdirs into its
+fixture, patches the function under change or stubs the module it tests. The plain composition
+carries none of it, so the measured baseline keeps its bytes. After the edge probe the task
+reviewer's brief carries `ENTRY_POINT_REVIEW_LINES` under `ENTRY_POINT_REVIEW_TITLE`, once: run
+each changed behaviour through its real entry point from such a context, against a copy under a
+temp directory and never the tree, a fix that does not hold there being a `med` finding quoting
+the command and what it printed; and read each new or changed test for environment masking - a
+chdir into its fixture, a patched global or function the production path does not have, a stub
+replacing the code under change - `med` when the behaviour does not hold without it. The
+reviewer's own rules (`agents/audit-reviewer.md`, *What you may run*) permit "runs your brief asks
+for" and refuse a write to the tree, so the section is not an instruction the rules forbid. Both
+halves are prose: nothing checks that the writer ran its change from elsewhere or that a reviewer
+ran anything - the per-task reviewer, where `review.taskReviewRisk` dispatches one, is the only
+second reader of the writer's half. `ep1`-`ep5` in `tests/test_audit_lookup.py`
+pin the rule in every driven mode and none in the plain, the prompt's growth to the rule's own
+bytes, the section's place in the brief, the quiet twins and the agent's permission.
+
 The task reviewer's brief opens, after the desired outcome and ahead of the intent question and
 every provenance section, with `Names the task text spells`: `named_split` takes the backticked
 identifiers and paths of the task's text (a span holding whitespace is not one) and splits them
