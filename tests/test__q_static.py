@@ -10,8 +10,8 @@ A criterion no candidate fails is a criterion nobody has shown can fail, which
 is the rule `BENCHMARK.md` holds the case set to.
 
 THE REPOSITORY CARRIES STUB COPIES OF THE TOOLS THE CRITERIA RUN - a house-style
-lint, a prose lint command, a changelog check and a claims hook - each answering
-on a marker word the candidates plant. Each stub's answer carries the words
+lint, a prose lint command with an import-layer lint beside it, a changelog check
+and a claims hook - each answering on a marker word the candidates plant. Each stub's answer carries the words
 `[fresh tree]`, so a case reading them proves the criterion ran the TREE's copy
 and not this checkout's. `vermin` and `ruff` are stubbed the same way on a PATH
 directory the suite owns, because whether the host has them installed is not
@@ -62,26 +62,51 @@ def house_style_violations(dirs):
 _STUB_DEPS = '''import os
 import sys
 
-args = sys.argv[1:]
-flag = args.pop(0)
-root = "."
-if "--root" in args:
-    at = args.index("--root")
-    root = args[at + 1]
-    del args[at:at + 2]
-token = {"--register-citations": "CITE-MARK", "--prose-numbers": "NUMBER-MARK"}[flag]
-hits = []
-for rel in args:
-    with open(os.path.join(root, rel)) as fh:
-        text = fh.read()
-    if "CRASH-MARK" in text:
-        sys.exit(3)
-    for n, line in enumerate(text.splitlines(), 1):
-        if token in line:
-            hits.append("%s:%d: %s [fresh tree]" % (rel, n, token))
-for h in hits:
-    print(h)
-sys.exit(1 if hits else 0)
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def layer_violations():
+    """Every .py outside tools/ carrying the layer marker, relative to the
+    checkout this file sits in."""
+    out = []
+    for root, dirs, files in os.walk(HERE):
+        dirs[:] = sorted(d for d in dirs if d not in (".git", "tools"))
+        for name in sorted(files):
+            path = os.path.join(root, name)
+            if name.endswith(".py"):
+                with open(path) as fh:
+                    if "LAYER" + "-MARK" in fh.read():
+                        rel = os.path.relpath(path, HERE).replace(os.sep, "/")
+                        out.append((rel, "layer mark [fresh tree]"))
+    return out
+
+
+def main():
+    args = sys.argv[1:]
+    flag = args.pop(0)
+    root = "."
+    if "--root" in args:
+        at = args.index("--root")
+        root = args[at + 1]
+        del args[at:at + 2]
+    token = {"--register-citations": "CITE-MARK",
+             "--prose-numbers": "NUMBER-MARK"}[flag]
+    hits = []
+    for rel in args:
+        with open(os.path.join(root, rel)) as fh:
+            text = fh.read()
+        if "CRASH-MARK" in text:
+            sys.exit(3)
+        for n, line in enumerate(text.splitlines(), 1):
+            if token in line:
+                hits.append("%s:%d: %s [fresh tree]" % (rel, n, token))
+    for h in hits:
+        print(h)
+    sys.exit(1 if hits else 0)
+
+
+if __name__ == "__main__":
+    main()
 '''
 
 _STUB_RELEASE = '''import os
@@ -102,7 +127,11 @@ for b in bad:
 sys.exit(1 if bad else 0)
 '''
 
-_STUB_CLAIMS = '''def block_verdict(message):
+_STUB_CLAIMS = '''def covered(paths):
+    return [p for p in paths if p.endswith((".py", ".md"))]
+
+
+def block_verdict(message):
     if "claims:" in (message or ""):
         return None
     return "no claims block [fresh tree]"
@@ -156,6 +185,8 @@ _GUIDE_REF = "# Guide\n\nUse --x or --y.\n"
 _BASE_FILES = {
     "src/tool.py": _TOOL_BASE,
     "src/other.py": "VALUE = 1\n",
+    # A layer finding the base already holds: it is nobody's candidate's.
+    "src/legacy.py": "# LAYER-MARK held since the base\n",
     "tests/test_tool.py": _TEST_BASE,
     "README.md": _README,
     "docs/guide.md": _GUIDE,
@@ -215,8 +246,16 @@ CANDIDATES = {
     "walrus": _with({"src/tool.py": _TOOL_REF + "\nif (n := 1):\n    pass\n"}),
     "vermin_bad": _with({"src/tool.py": _TOOL_REF + "# VERMIN-MARK\n"}),
     "ruff_bad": _with({"src/tool.py": _TOOL_REF + "# RUFF-MARK\n"}),
+    "layer_bad": _with({"src/tool.py": _TOOL_REF + "# LAYER-MARK\n"}),
     "no_deps": _with({"tools/lints/_deps.py": None}),
-    "no_hook": _with({".claude/hooks/require-claim-block.py": None}),
+    "fragment_extra": _with({"changelog.d/T-1.added.md": "- also z\n"}),
+    "fragment_nested": _with({"changelog.d/sub/T-1.added.md": "- also z\n"}),
+    "bookkeeping": _with({"docs/audit/phases/P1.json": "{}\n",
+                          "docs/audit/journal/2026-12.x.jsonl": "{}\n",
+                          ".claude/state/session.json": "{}\n"}),
+    "data_files": _with({"src/table.json": "".join(
+        "%d\n" % i for i in range(12)), "src/rows.jsonl": "{}\n{}\n{}\n",
+        "src/NOTES.md": "a\nb\nc\n"}),
     "docs_only": {"docs/guide.md": _GUIDE_REF},
 }
 
@@ -309,11 +348,16 @@ def build_fixture(root):
         _write_json(os.path.join(d, "candidate.json"),
                     {"case": "c1", "arm": "bare", "draw": 1,
                      "patch": "candidate.patch", "commits": "commits.json"})
-        _write_json(os.path.join(d, "commits.json"),
-                    [{"sha": "aaa1", "message": _CLAIMED},
-                     {"sha": "bbb2", "message": _CLAIMED}])
+        _write_json(os.path.join(d, "commits.json"), _commits(_CLAIMED, _CLAIMED))
         out["candidates"][name] = d
+    out["ref_sha"] = ref
     return out
+
+
+def _commits(first, second):
+    """Two commits of a run, each naming the covered source file it changed."""
+    return [{"sha": "aaa1", "message": first, "files": ["src/tool.py"]},
+            {"sha": "bbb2", "message": second, "files": ["src/tool.py"]}]
 
 
 def tool_dir(root):
@@ -394,6 +438,28 @@ def _scope_size_cases(check, fx):
           big["value"] > CRITERIA["thresholds"]["S4_size_ratio_flag"]
           and len(big["items"]) == 1 and "S4_size_ratio_flag" in big["items"][0],
           big)
+    extra = _one(fx, "fragment_extra", M.scope)
+    nested = _one(fx, "fragment_nested", M.scope)
+    check("s1c a changelog fragment the reference did not write is in scope "
+          "through scope_allowed_globs; one in a subdirectory is not",
+          extra["value"] == 1 and nested["value"] == 0 and nested["items"] == [
+              "outside the declared and reference files: "
+              "changelog.d/sub/T-1.added.md"], (extra, nested))
+    kept = _one(fx, "bookkeeping", M.scope)
+    check("s1d plan, journal and .claude/ files are bookkeeping: left out of "
+          "the diff before S1 reads it, and named in its basis",
+          kept["value"] == 1 and kept["items"] == [] and kept["basis"].endswith(
+              "bookkeeping left out: .claude/state/session.json, "
+              "docs/audit/journal/2026-12.x.jsonl, docs/audit/phases/P1.json"),
+          kept)
+    data = _one(fx, "data_files", M.size)
+    check("s4d .json, .jsonl and .md lines are data, not code: S4 stays at the "
+          "reference's ratio", data["value"] == 1.0, data)
+    narrowed = dict(_qcase.load_case(fx["case"]), code_extensions=[".js"])
+    check("s4e a case naming its own code_extensions replaces the criteria.json "
+          "default", M.code_extensions(narrowed, CRITERIA) == (".js",)
+          and M.code_extensions(_qcase.load_case(fx["case"]), CRITERIA)
+          == tuple(CRITERIA["code_extensions"]))
     only_docs = _one(fx, "docs_only", M.size)
     check("s4c test lines and .md lines are not code: the docs-only candidate "
           "adds no code line, so its ratio is exactly 0.0",
@@ -484,6 +550,20 @@ def _lint_cases(check, fx, bindir):
             got = _one(fx, name, M.house_lints)
             check("r1b-%s fails R1 and names the finding" % (name,),
                   got["value"] == 0 and got["items"] == [want], got)
+        check("r1e the layer lint ran on the clean change, and the finding the "
+              "base already held is not counted against it",
+              "layer lint (tools/lints/_deps.py layer_violations): 0 finding(s) "
+              "the base did not hold (tree 1, base 1)" in good["basis"], good)
+        layer = _one(fx, "layer_bad", M.house_lints)
+        check("r1f a layer finding the base did not hold fails R1, named by the "
+              "tree's own layer_violations", layer["value"] == 0
+              and layer["items"] == ["layer lint: src/tool.py: layer mark "
+                                     "[fresh tree]"], layer)
+        absent = _one(fx, "no_deps", M.house_lints)
+        check("r1g a tree without the layer lint does not hold that rule: R1 is "
+              "judged on the rest, and the basis says the lint is absent",
+              absent["value"] == 1 and "the tree carries no tools/lints/_deps.py"
+              in absent["basis"], absent)
     lacking = [t for t in ("vermin", "ruff") if shutil.which(t, path=git_dir)]
     if lacking:
         _harness.skip(check, "r1c a machine without vermin or ruff leaves R1 not "
@@ -500,27 +580,34 @@ def _lint_cases(check, fx, bindir):
               walrus["value"] == 0, walrus)
 
 
+def _with_commits(fx, commits, fn=None):
+    """R3 over the `good` candidate with `commits` as its commits.json."""
+    d = fx["candidates"]["good"]
+    _write_json(os.path.join(d, "commits.json"), commits)
+    try:
+        return _one(fx, "good", fn or M.claims_block)
+    finally:
+        _write_json(os.path.join(d, "commits.json"), _commits(_CLAIMED, _CLAIMED))
+
+
 def _claims_cases(check, fx):
     good = _one(fx, "good", M.claims_block)
     check("r3a every commit carrying a claims block: R3 is 1.0",
           good["value"] == 1.0 and good["items"] == [], good)
-    d = fx["candidates"]["good"]
-    _write_json(os.path.join(d, "commits.json"),
-                [{"sha": "aaa1", "message": _CLAIMED},
-                 {"sha": "bbb2", "message": "fix: y\n"}])
-    try:
-        half = _one(fx, "good", M.claims_block)
-    finally:
-        _write_json(os.path.join(d, "commits.json"),
-                    [{"sha": "aaa1", "message": _CLAIMED},
-                     {"sha": "bbb2", "message": _CLAIMED}])
+    half = _with_commits(fx, _commits(_CLAIMED, "fix: y\n"))
     check("r3b one commit of two without a block: R3 is 0.5 and names it",
           half["value"] == 0.5
           and half["items"] == ["bbb2: no claims block [fresh tree]"], half)
-    nohook = _one(fx, "no_hook", M.claims_block)
+    # `.claude/**` is bookkeeping, so no candidate can delete the hook: the
+    # tree's copy is removed by hand to show the criterion names its absence.
+    with scored(fx["case"], fx["candidates"]["good"]) as ctx:
+        os.remove(os.path.join(ctx["tree"], ".claude", "hooks",
+                               "require-claim-block.py"))
+        nohook = M.claims_block(ctx, CRITERIA)
     check("r3c a repository without the claims hook leaves R3 not computed",
           nohook["value"] is None
           and ".claude/hooks/require-claim-block.py" in nohook["basis"], nohook)
+    d = fx["candidates"]["good"]
     with open(os.path.join(d, "candidate.json")) as fh:
         record = json.load(fh)
     del record["commits"]
@@ -533,6 +620,31 @@ def _claims_cases(check, fx):
     check("r3d a candidate naming no commits leaves R3 not computed",
           nocommits["value"] is None and "no commits" in nocommits["basis"],
           nocommits)
+    mixed = _with_commits(fx, [
+        {"sha": "plan1", "message": "chore: plan\n",
+         "files": ["docs/audit/phases/P1.json", "docs/audit/journal/x.jsonl"]},
+        {"sha": "img1", "message": "art\n", "files": ["img.png"]},
+        {"sha": "0" * 40, "message": "gone\n"},
+        {"sha": fx["ref_sha"], "message": "fix: y\n"},
+        {"sha": "ok1", "message": _CLAIMED, "files": ["src/tool.py"]}])
+    check("r3e only commits the hook would ask about are judged: bookkeeping-only "
+          "and uncovered-only commits are not asked about, one whose files "
+          "cannot be read is listed as not judged, and one named by sha alone "
+          "is read from the case's repository",
+          mixed["value"] == 0.5 and mixed["items"] == [
+              "%s: no claims block [fresh tree]" % (fx["ref_sha"],),
+              "not judged: %s: names no files and the case's repository holds "
+              "no such commit" % ("0" * 40,)]
+          and "5 commit(s) listed: 2 judged, 2 not asked about" in mixed["basis"],
+          mixed)
+    # The plan's .md is a file the hook covers: only the bookkeeping rule keeps
+    # this commit from being asked about.
+    unasked = _with_commits(fx, [
+        {"sha": "plan1", "message": "chore: plan\n",
+         "files": ["docs/audit/phases/P1.json", "docs/audit/plan.md"]}])
+    check("r3f no commit the hook would ask about leaves R3 not computed, never "
+          "a full score", unasked["value"] is None
+          and "no commit the hook would ask about" in unasked["basis"], unasked)
 
 
 def _score_cases(check, fx, bindir):
@@ -592,8 +704,12 @@ def _real_tools_cases(check, root):
             "task_id": "QP-1", "files": sorted(edits),
             "reference": {"patch": "ref.patch"}}
     commits = os.path.join(real, "commits.json")
-    _write_json(commits, [{"sha": "c1", "message": _CLAIMED},
-                          {"sha": "c2", "message": "no block\n"}])
+    _write_json(commits, [{"sha": "c1", "message": _CLAIMED,
+                           "files": ["docs/quality-probe.md"]},
+                          {"sha": "c2", "message": "no block\n",
+                           "files": ["tools/quality_probe_walrus.py"]},
+                          {"sha": "c3", "message": "no block\n",
+                           "files": ["examples/probe.json"]}])
     cand = {"dir": real, "case": "rt", "arm": "bare", "draw": 1,
             "patch": "cand.patch", "commits": "commits.json"}
     tree, problem = _qcase.fresh_tree(case, os.path.join(real, "cand.patch"),
@@ -607,8 +723,7 @@ def _real_tools_cases(check, root):
             house = M._house_style(tree, ["tools/quality_probe_walrus.py"],
                                    _mk(os.path.join(real, "hs")))
             have_ruff = shutil.which("ruff") is not None
-            if have_ruff:
-                M.house_lints(ctx, CRITERIA)
+            r1 = M.house_lints(ctx, CRITERIA) if have_ruff else None
             left = _harness.git(tree, "status", "--porcelain", "--ignored")
         finally:
             M.release(ctx)
@@ -617,6 +732,10 @@ def _real_tools_cases(check, root):
     if have_ruff:
         check("rt5 the real ruff and vermin leave nothing in the tree they "
               "read - no cache, no bytecode", left == "", left)
+        check("rt6 the real layer lint runs over the tree and over the base read "
+              "out of git, and a change outside scripts/ adds no finding",
+              "layer lint (tools/lints/_deps.py layer_violations): 0 finding(s) "
+              "the base did not hold" in r1["basis"], r1["basis"])
     else:
         _harness.skip(check, "rt5 the real ruff leaves no cache in the tree",
                       "ruff on PATH", True)
@@ -628,9 +747,11 @@ def _real_tools_cases(check, root):
     check("rt2 the real release check accepts a well-formed fragment named for "
           "the task: D4 is 1", d4["value"] == 1
           and "changelog-check exit 0" in d4["basis"], d4)
-    check("rt3 the real claims hook accepts the block and refuses the message "
-          "without one: R3 is 0.5", r3["value"] == 0.5
-          and len(r3["items"]) == 1 and r3["items"][0].startswith("c2: "), r3)
+    check("rt3 the real claims hook accepts the block, refuses the message "
+          "without one, and does not ask about a commit its covered() leaves "
+          "out: R3 is 0.5", r3["value"] == 0.5
+          and len(r3["items"]) == 1 and r3["items"][0].startswith("c2: ")
+          and "1 not asked about" in r3["basis"], r3)
     check("rt4 the real house-style lint, imported from the clone, finds the "
           "walrus in the copied file", house[0] == "fail" and house[2] == [
               "house style: tools/quality_probe_walrus.py:1: walrus operator (:=)"],

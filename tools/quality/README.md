@@ -26,20 +26,21 @@ candidate give byte-identical output.
   "repo": "repo",                       // path to a git repository holding base and reference
   "base": "<sha>",
   "task": "task.md",                     // the task text both arms were given
-  "files": ["src/mod.py", "tests/test_mod.py"],   // the files the task declares
+  "files": ["src/<module>", "tests/<its test>"],   // the files the task declares
   "reference": {"commit": "<sha>"},      // or {"patch": "reference.patch"}
-  "hidden": {"files": [{"src": "hidden/test_hidden.py", "dest": "tests/test_hidden.py"}],
-             "command": "python3 tests/test_hidden.py"},
-  "probes": [{"id": "p1", "command": "python3 src/mod.py --x 3",
+  "hidden": {"files": [{"src": "hidden/<hidden test>", "dest": "tests/<hidden test>"}],
+             "command": "python3 tests/<hidden test>"},
+  "probes": [{"id": "p1", "command": "python3 src/<module> --x 3",
               "normalise": ["\\d{4}-\\d\\d-\\d\\dT\\S+"]}],
   "mutants": [{"id": "under", "kind": "under", "patch": "mutants/under.patch"},
               {"id": "over", "kind": "over", "patch": "mutants/over.patch"},
               {"id": "last-not-max", "kind": "variant", "patch": "mutants/last.patch",
                "equivalent": false}],
   "gate": "python3 tools/sweep-selftests.py",   // the project's full gate (C4)
-  "entry": {"command": "python3 src/mod.py --x 3", "fixture": "fixture/"},  // P1, optional
+  "entry": {"command": "python3 src/<module> --x 3", "fixture": "fixture/"},  // P1, optional
   "tests_command": "python3 {test}",     // how one test file is run; {test} is its path
-  "task_id": "T-12"                      // optional: the id a changelog.d/ fragment is named for
+  "task_id": "T-12",                     // optional: the id a changelog.d/ fragment is named for
+  "code_extensions": [".py", ".js"]      // optional: what S4 counts as source; default criteria.json's
 }
 ```
 
@@ -54,8 +55,8 @@ not apply as not run, never as killed.
   "case": "example-1",
   "arm": "plugin",                       // or "bare"
   "draw": 1,
-  "patch": "candidate.patch",            // git diff --binary base..HEAD of the run
-  "commits": "commits.json",             // [{"sha", "message"}] the run made, optional
+  "patch": "candidate.patch",            // the run's work against base, committed or not (below)
+  "commits": "commits.json",             // [{"sha", "message", "files"}] the run made, optional
   "final_message": "final.txt",          // the run's last message, optional
   "transcript": "transcript.jsonl",      // the session stream, optional
   "project_state": "state/"              // driven runs: a copy of docs/audit and .claude/state, optional
@@ -64,6 +65,44 @@ not apply as not run, never as killed.
 
 An optional key that is absent makes every criterion that needs it return value
 `null` with a basis naming the missing key.
+
+### Taking the patch
+
+The patch is everything the run changed against the base, **including work it
+never committed and files it never added** - a bare session often commits
+nothing, and a patch of its commits alone would score its work as no work.
+Take it in a copy of the run's checkout, so the run's own tree is never
+touched:
+
+```bash
+cp -R <run checkout> <copy>
+cd <copy> && git add -N . && git diff --binary <base> > candidate.patch
+```
+
+`git add -N` marks every untracked, non-ignored file as intent-to-add, so the
+diff against the base shows it as a new file. An empty patch is a valid
+candidate: it means the run changed nothing, and it is scored on the base.
+
+A `commits.json` entry may carry `"files"`, the paths the commit changed; R3
+reads them, else asks the case's repository for the commit by `sha`, and lists
+a commit it can do neither for as not judged.
+
+### Bookkeeping
+
+A driven run commits its own plan and journal and may write under `.claude/`;
+a bare session does neither, and neither is the work. `criteria.json`'s
+`bookkeeping_globs` names those paths. `_qcase.drop_bookkeeping` removes every
+file section matching one of them from every patch - the candidate's of both
+arms, the reference's, a mutant's - before `fresh_tree` applies it and before
+any module parses it (`_qcase.candidate_patch` and `reference_patch` return the
+filtered text), so no criterion can count those files for or against an arm. A
+patch of bookkeeping only changes nothing and is scored on the base, like an
+empty one. In a glob, `**` crosses directories and `*` stays within one.
+
+`scope_allowed_globs` names paths S1 holds in scope for every case (a
+`changelog.d/` fragment, which the repository asks of every task), and
+`code_extensions` the extensions S4 counts as source when the case names none:
+a test file is never code, and `.json`, `.jsonl` and `.md` are data or prose.
 
 `project_state` holds the copies at their repo-relative paths:
 `state/docs/audit/...` and `state/.claude/state/...`. The K criteria read the
@@ -74,26 +113,40 @@ one phase the commits' `Audit-Task` trailers name, else the plan's one
 ## Output
 
 `python3 tools/quality/quality.py score <case dir> <candidate dir>` prints one JSON
-object: the case and candidate ids, the scorer's own digest, and a list of
-metrics, each `{"metric", "value", "kind", "basis", "items"}`.
+object: the case and candidate ids, the scorer's own digest, the bookkeeping
+paths left out of the patch (`bookkeeping_left_out`), and a list of metrics,
+each `{"metric", "value", "kind", "basis", "items"}`. The digest covers every
+`.py` of this directory, `criteria.json`, and every `.py` under this checkout's
+`plugins/audit/scripts`, which the trail module imports.
 
 `python3 tools/quality/quality.py compare <score.json> ...` pairs plugin and bare
 scores by case and draw and prints the per-criterion differences, their interval
-clustered by case, and the minimum detectable difference.
+clustered by case, the minimum detectable difference, and per arm the pass^k
+figure of a gate or share (`pass_k`: the share of cases where every draw meets
+the criterion, with `k` the draws). It refuses, exit 2, scores whose scorer
+digests differ, naming each. A case any record scores C2 at 0 is listed under
+`not_admitted` and left out of every row; C2 is not a compared row. The
+hard-gate rows (C4, S1) are compared over every other paired case whose trees
+built, and `hard_gate_failures` counts per arm the cases where that arm failed
+one, naming them; only the other rows leave those cases out.
 
 `python3 tools/quality/quality.py control <control.json>` scores every control
 case's reference and known-bad candidates and fails when any score differs from
 the recorded one. The file is a JSON list of
-`{"case": <case dir>, "candidate": <candidate dir>, "expected": {<criterion>: <value>}}`,
-paths relative to the file; the command exits 1 and prints one `DIFFERS` line per
-criterion whose value moved or is no longer reported.
+`{"case": <case dir>, "candidate": <candidate dir>, "expected": {<criterion>: <value>},
+"band": {<criterion>: <tolerance>}}`, paths relative to the file, `band` optional;
+the command exits 1 and prints one `DIFFERS` line per criterion whose value moved
+or is no longer reported. A criterion with a band moved only when its value lies
+more than the tolerance from the recorded one - the noise band `BENCHMARK.md`'s
+regression check reads, taken from the spread between the case's recorded draws.
 
 `score` writes `"tree": "ok"`, or the reason the fresh tree could not be built
 (`apply-failed: ...`), in which case every criterion is reported as not computed.
+A patch that changes nothing is `"ok"`: the tree is the base.
 The tree's path never reaches the output: it reads as `<tree>`, and its
 scratch directory as `<scratch>`.
-`compare` leaves out of every criterion a case where either arm's tree did not
-build or a hard gate is 0; `quality.py`'s docstring states the interval and the
+`compare` leaves out of every criterion but the hard gates a case where either
+arm's tree did not build or a hard gate is 0; `quality.py`'s docstring states the interval and the
 minimum detectable difference it prints, with the formula.
 
 ## Adding a scorer module
@@ -156,7 +209,9 @@ replacing the tree's own absolute path with `<tree>` and then each of the probe'
 
 ## Synthetic cases
 
-`tests/quality_cases/` holds small cases built so that every mechanical criterion
-has a candidate that passes it and one that fails it. They are what the suites in
-`tests/` run, and they are the scorer's own canaries: a criterion that no synthetic
-candidate fails is a criterion nobody has shown can fail.
+The suites in `tests/` (`test__qcase.py`, `test__q_*.py`, `test_quality.py`)
+build their synthetic cases at run time, in scratch directories: small
+repositories and candidates made so that every mechanical criterion has a
+candidate that passes it and one that fails it. No case is committed. They are
+the scorer's own canaries: a criterion that no synthetic candidate fails is a
+criterion nobody has shown can fail.

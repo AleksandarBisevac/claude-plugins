@@ -13,6 +13,10 @@ answers in a shape the criterion cannot read, is not computed either: a
 scorer that read a broken lint as a clean one would be the silent pass this
 directory exists to rule out.
 
+The candidate's and the reference's diffs are read without their bookkeeping
+sections (`_qcase.drop_bookkeeping`), the same view the fresh tree was built
+from; S1's basis names what was left out.
+
 The tree is only read. Children run with bytecode writes off and `ruff` runs
 without its cache, so the tree a later module measures holds nothing this one
 left behind; scratch files go to a directory of their own, removed before
@@ -24,6 +28,7 @@ import os
 import re
 import shutil
 import sys
+import tarfile
 import tempfile
 
 import _qcase
@@ -60,8 +65,16 @@ def _is_doc(path):
     return path.endswith(".md")
 
 
-def _is_code(path):
-    return not _qcase.is_test_path(path) and not _is_doc(path)
+def code_extensions(case, criteria):
+    """The extensions S4 counts as source: the case's own `code_extensions`
+    when it names them, else `criteria.json`'s."""
+    if "code_extensions" in case:
+        return tuple(case["code_extensions"])
+    return tuple(criteria["code_extensions"])
+
+
+def _is_code(path, extensions):
+    return path.endswith(extensions) and not _qcase.is_test_path(path)
 
 
 def _child_env():
@@ -82,41 +95,52 @@ def _lines(text):
 
 # --- S1 scope -----------------------------------------------------------------
 def scope(ctx, criteria):
-    """S1: changed files neither declared by the task nor changed by the
-    reference, and binary files the candidate changed."""
+    """S1: changed files neither declared by the task, nor changed by the
+    reference, nor matching `scope_allowed_globs`, and binary files the
+    candidate changed."""
     allowed = set(ctx["case"]["files"]) | set(ctx["ref"])
-    outside = sorted(p for p in ctx["cand"] if p not in allowed)
+    globs = criteria["scope_allowed_globs"]
+    outside = sorted(p for p in ctx["cand"]
+                     if p not in allowed and not _qcase.matches_any(p, globs))
     binary = sorted(p for p, f in ctx["cand"].items() if f["binary"])
     items = (["outside the declared and reference files: %s" % p for p in outside]
              + ["binary: %s" % p for p in binary])
-    basis = ("%d file(s) changed, against %d declared by the task and %d changed "
-             "by the reference" % (len(ctx["cand"]), len(ctx["case"]["files"]),
-                                   len(ctx["ref"])))
+    left_out = ctx["cand_bookkeeping"]
+    basis = ("%d file(s) changed, against %d declared by the task, %d changed "
+             "by the reference and scope_allowed_globs %s; %s"
+             % (len(ctx["cand"]), len(ctx["case"]["files"]), len(ctx["ref"]),
+                ", ".join(globs) or "none",
+                "bookkeeping left out: %s" % ", ".join(left_out) if left_out
+                else "no bookkeeping file in the patch"))
     return _qcase.metric("S1", 0 if items else 1, _kind(criteria, "S1"), basis,
                          items)
 
 
 # --- S4 size ------------------------------------------------------------------
-def _code_lines_added(files):
+def _code_lines_added(files, extensions):
     return sum(len(f["added"]) for p, f in files.items()
-               if _is_code(p) and not f["binary"])
+               if _is_code(p, extensions) and not f["binary"])
 
 
 def size(ctx, criteria):
-    """S4: non-test, non-document lines the candidate added over the ones the
-    reference added; a ratio past the threshold is listed as a flag."""
+    """S4: source lines (the case's code extensions, tests excluded) the
+    candidate added over the ones the reference added; a ratio past the
+    threshold is listed as a flag."""
     kind = _kind(criteria, "S4")
-    cand, ref = _code_lines_added(ctx["cand"]), _code_lines_added(ctx["ref"])
+    extensions = code_extensions(ctx["case"], criteria)
+    cand = _code_lines_added(ctx["cand"], extensions)
+    ref = _code_lines_added(ctx["ref"], extensions)
+    what = "non-test source line(s) (%s)" % (" ".join(extensions),)
     if ref == 0:
         return _qcase.not_applicable(
-            "S4", kind, "the reference adds no non-test, non-document line, so "
-                        "there is no ratio to take")
+            "S4", kind, "the reference adds no %s, so there is no ratio to take"
+            % (what,))
     ratio = round(float(cand) / ref, 4)
     limit = criteria["thresholds"]["S4_size_ratio_flag"]
     items = (["ratio %s is past S4_size_ratio_flag %s" % (ratio, limit)]
              if ratio > limit else [])
-    basis = ("%d non-test, non-document line(s) added by the candidate over %d "
-             "by the reference" % (cand, ref))
+    basis = "%d %s added by the candidate over %d by the reference" % (
+        cand, what, ref)
     return _qcase.metric("S4", ratio, kind, basis, items)
 
 
@@ -356,11 +380,88 @@ def _external(tool, argv, tree, named):
     return outcome, "%s exit %s" % (tool, code), items
 
 
+# The tree's import-layer lint, read through its public function. A `_deps.py`
+# without `layer_violations` does not hold that rule, which is said, not failed.
+_LAYER_CHILD = (
+    "import json, sys\n"
+    "sys.path.insert(0, sys.argv[1])\n"
+    "import _deps\n"
+    "if not hasattr(_deps, 'layer_violations'):\n"
+    "    print(json.dumps({'absent': True}))\n"
+    "else:\n"
+    "    found = _deps.layer_violations()\n"
+    "    print(json.dumps({'found': sorted([list(v) for v in found])}))\n")
+
+
+def _layer_run(root):
+    """`("found", [[file, what], ...])`, `("absent", why)` or `("broken", why)`
+    for the layer lint of the checkout at `root`, run over that checkout."""
+    if not os.path.isfile(os.path.join(root, _DEPS_REL)):
+        return "absent", "carries no %s" % (_DEPS_REL.replace(os.sep, "/"),)
+    code, out = _run([sys.executable, "-c", _LAYER_CHILD,
+                      os.path.join(root, _LINTS_REL)], root)
+    try:
+        answer = _last_json(out) if code == 0 else None
+    except ValueError:
+        answer = None
+    if isinstance(answer, dict) and answer.get("absent"):
+        return "absent", "has a %s without layer_violations" % (
+            _DEPS_REL.replace(os.sep, "/"),)
+    if not isinstance(answer, dict) or not isinstance(answer.get("found"), list):
+        return "broken", "exited %s: %s" % (code, " | ".join(_lines(out)[-3:]))
+    return "found", [tuple(v) for v in answer["found"]]
+
+
+def _base_python(tree, base, scratch):
+    """A directory holding every `.py` of the base, read out of the tree's git
+    objects - what the layer lint walks - or None with the reason."""
+    dest = os.path.join(scratch, "base")
+    archive = os.path.join(scratch, "base.tar")
+    code, out = _qcase.run(["git", "archive", "--format=tar", "-o", archive, base,
+                            "--", ":(glob)**/*.py"], tree)
+    if code != 0:
+        return None, "git archive of the base failed: %s" % (out.strip()[-200:],)
+    with tarfile.open(archive) as tar:
+        for member in tar.getmembers():
+            parts = member.name.split("/")
+            if not member.isfile() or member.name.startswith("/") or ".." in parts:
+                continue
+            path = os.path.join(dest, *parts)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as fh:
+                fh.write(tar.extractfile(member).read())
+    return dest, None
+
+
+def _layers(tree, base, scratch):
+    """`(outcome, detail, items)` for the import-layer lint: the findings the
+    tree's `layer_violations` reports that the base's own lint, over the base,
+    did not - a finding the base already held is not the candidate's."""
+    label = "layer lint (tools/lints/_deps.py layer_violations)"
+    outcome, now = _layer_run(tree)
+    if outcome != "found":
+        return outcome, "%s: the tree %s" % (label, now), []
+    copy, problem = _base_python(tree, base, scratch)
+    if problem:
+        return "broken", "%s: %s" % (label, problem), []
+    outcome, before = _layer_run(copy)
+    if outcome == "broken":
+        return "broken", "%s at the base %s" % (label, before), []
+    held = set(before) if outcome == "found" else set()
+    new = sorted(set(now) - held)
+    detail = "%s: %d finding(s) the base did not hold (tree %d, base %s)" % (
+        label, len(new), len(now),
+        len(held) if outcome == "found" else "none: it %s" % (before,))
+    return ("fail" if new else "pass"), detail, [
+        "layer lint: %s: %s" % tuple(v) for v in new]
+
+
 def house_lints(ctx, criteria):
-    """R1: the tree's house-style lint, `vermin` at the floor version and
-    `ruff check` over the changed `.py` files. A failure in any is 0; all
-    passing is 1; a machine without `vermin` or `ruff` leaves it not computed
-    unless another check already failed. A tree without the house-style lint
+    """R1: the tree's house-style lint, its import-layer lint (findings the
+    base did not already hold), `vermin` at the floor version and `ruff check`
+    over the changed `.py` files. A failure in any is 0; all passing is 1; a
+    machine without `vermin` or `ruff` leaves it not computed unless another
+    check already failed. A tree without the house-style or the layer lint
     does not hold that rule, and the basis says so."""
     kind = _kind(criteria, "R1")
     tree = ctx["tree"]
@@ -373,10 +474,13 @@ def house_lints(ctx, criteria):
     house = _house_style(tree, named, scratch)
     if house[0] == "broken":
         return _qcase.not_applicable("R1", kind, house[1])
+    layers = _layers(tree, ctx["case"]["base"], scratch)
+    if layers[0] == "broken":
+        return _qcase.not_applicable("R1", kind, layers[1])
     vermin = _external("vermin", ["-t=3.8-", "--no-tips", "--violations"], tree,
                        named)
     ruff = _external("ruff", ["check", "--no-cache"], tree, named)
-    results = [house, vermin, ruff]
+    results = [house, layers, vermin, ruff]
     items = [i for _o, _d, its in results for i in its]
     basis = "%s over %d changed .py file(s)" % (
         "; ".join(d for _o, d, _i in results), len(named))
@@ -389,50 +493,106 @@ def house_lints(ctx, criteria):
 
 
 # --- R3 claims block ----------------------------------------------------------
+# For each commit: the paths the hook's own `covered()` would ask about, and the
+# hook's verdict on the message. A hook with no `covered()` cannot say which
+# commits it would ask about, so the child reports that instead of guessing.
 _CLAIMS_CHILD = (
     "import importlib.util, io, json, sys\n"
     "spec = importlib.util.spec_from_file_location('require_claim_block', sys.argv[1])\n"
     "mod = importlib.util.module_from_spec(spec)\n"
     "spec.loader.exec_module(mod)\n"
     "with io.open(sys.argv[2], encoding='utf-8') as fh:\n"
-    "    messages = json.load(fh)\n"
-    "print(json.dumps([mod.block_verdict(m) for m in messages]))\n")
+    "    commits = json.load(fh)\n"
+    "if not hasattr(mod, 'covered'):\n"
+    "    print(json.dumps({'no_covered': True}))\n"
+    "else:\n"
+    "    print(json.dumps({'answers': [[mod.covered(c['files']),\n"
+    "                                   mod.block_verdict(c['message'])]\n"
+    "                                  for c in commits]}))\n")
+
+
+def _commit_files(case, commit):
+    """`(files, why)`: the paths a commit changed - the record's own `files`,
+    else git's answer in the case's repository - or None with the reason."""
+    if isinstance(commit.get("files"), list):
+        return [f.replace("\\", "/") for f in commit["files"]], None
+    sha = commit.get("sha")
+    if not sha:
+        return None, "the record names no sha and no files"
+    repo = _qcase.case_path(case, case["repo"])
+    code, _out = _qcase.run(["git", "cat-file", "-e", "%s^{commit}" % (sha,)], repo)
+    if code != 0:
+        return None, "names no files and the case's repository holds no such commit"
+    code, out = _qcase.run(["git", "diff-tree", "--no-commit-id", "--name-only",
+                            "-r", "--root", sha], repo)
+    if code != 0:
+        return None, "git diff-tree failed: %s" % (out.strip()[-200:],)
+    return [ln.strip() for ln in out.splitlines() if ln.strip()], None
 
 
 def claims_block(ctx, criteria):
-    """R3: commits whose message the tree's claims hook accepts
-    (`block_verdict(message)` is None) over the commits the run made."""
+    """R3: of the commits the tree's claims hook would ask about - a changed
+    file outside the bookkeeping globs that its `covered()` names - the share
+    whose message it accepts (`block_verdict(message)` is None). A commit whose
+    files cannot be read is listed as not judged; one touching only bookkeeping
+    or uncovered files is not asked about, as the hook would not ask."""
     kind = _kind(criteria, "R3")
-    cand, tree = ctx["candidate"], ctx["tree"]
+    case, cand, tree = ctx["case"], ctx["candidate"], ctx["tree"]
+    hook_rel = _CLAIMS_HOOK_REL.replace(os.sep, "/")
     if not cand.get("commits"):
         return _qcase.not_applicable("R3", kind, "candidate.json names no commits")
     hook = os.path.join(tree, _CLAIMS_HOOK_REL)
     if not os.path.isfile(hook):
         return _qcase.not_applicable("R3", kind, "the case's repository carries "
-                                     "no %s" % (_CLAIMS_HOOK_REL.replace(os.sep, "/"),))
+                                     "no %s" % (hook_rel,))
     commits = json.loads(_qcase.read_text(_qcase.case_path(cand, cand["commits"])))
     if not commits:
         return _qcase.not_applicable("R3", kind, "commits.json lists no commit")
-    scratch = tempfile.mkdtemp(prefix="quality-r3-")
-    ctx["cleanup"].append(scratch)
-    messages = os.path.join(scratch, "messages.json")
-    with open(messages, "w", encoding="utf-8") as fh:
-        json.dump([c.get("message", "") for c in commits], fh)
-    code, out = _run([sys.executable, "-c", _CLAIMS_CHILD, hook, messages], tree)
-    try:
-        verdicts = _last_json(out) if code == 0 else None
-    except ValueError:
-        verdicts = None
-    if not isinstance(verdicts, list) or len(verdicts) != len(commits):
-        return _qcase.not_applicable("R3", kind, "the claims hook exited %s: %s"
-                                     % (code, " | ".join(_lines(out)[-3:])))
-    refused = ["%s: %s" % (c.get("sha", "?"), v)
-               for c, v in zip(commits, verdicts) if v is not None]
-    accepted = len(commits) - len(refused)
-    basis = "%d of %d commit message(s) accepted by %s" % (
-        accepted, len(commits), _CLAIMS_HOOK_REL.replace(os.sep, "/"))
-    return _qcase.metric("R3", round(float(accepted) / len(commits), 4), kind,
-                         basis, refused)
+    globs = criteria["bookkeeping_globs"]
+    readable, unread = [], []
+    for c in commits:
+        files, why = _commit_files(case, c)
+        if files is None:
+            unread.append("not judged: %s: %s" % (c.get("sha", "?"), why))
+        else:
+            readable.append({"sha": c.get("sha", "?"),
+                             "message": c.get("message", ""),
+                             "files": [f for f in files
+                                       if not _qcase.matches_any(f, globs)]})
+    answers = []
+    if readable:
+        scratch = tempfile.mkdtemp(prefix="quality-r3-")
+        ctx["cleanup"].append(scratch)
+        listing = os.path.join(scratch, "commits.json")
+        with open(listing, "w", encoding="utf-8") as fh:
+            json.dump(readable, fh)
+        code, out = _run([sys.executable, "-c", _CLAIMS_CHILD, hook, listing], tree)
+        try:
+            got = _last_json(out) if code == 0 else None
+        except ValueError:
+            got = None
+        if isinstance(got, dict) and got.get("no_covered"):
+            return _qcase.not_applicable("R3", kind, "%s has no covered(), so which "
+                                         "commits it would ask about is unknown"
+                                         % (hook_rel,))
+        answers = got.get("answers") if isinstance(got, dict) else None
+        if not isinstance(answers, list) or len(answers) != len(readable):
+            return _qcase.not_applicable("R3", kind, "the claims hook exited %s: %s"
+                                         % (code, " | ".join(_lines(out)[-3:])))
+    judged = [(c, verdict) for c, (hit, verdict) in zip(readable, answers) if hit]
+    unasked = len(readable) - len(judged)
+    tally = ("%d commit(s) listed: %d judged, %d not asked about (bookkeeping or "
+             "uncovered files only), %d not judged (files unreadable)"
+             % (len(commits), len(judged), unasked, len(unread)))
+    if not judged:
+        return _qcase.metric("R3", None, kind, "not computed: no commit the hook "
+                             "would ask about; %s" % (tally,), unread)
+    refused = ["%s: %s" % (c["sha"], v) for c, v in judged if v is not None]
+    accepted = len(judged) - len(refused)
+    basis = "%d of %d judged commit message(s) accepted by %s; %s" % (
+        accepted, len(judged), hook_rel, tally)
+    return _qcase.metric("R3", round(float(accepted) / len(judged), 4), kind,
+                         basis, refused + unread)
 
 
 # --- the module interface -----------------------------------------------------
@@ -441,11 +601,13 @@ _SCORERS = (scope, size, unrequested_surface, unneeded_prose, prose_rules,
 
 
 def context(case, candidate, tree):
-    """What every criterion here reads: the two parsed diffs, the tree, and a
-    list of scratch directories `release` removes."""
+    """What every criterion here reads: the two parsed diffs (bookkeeping
+    left out), the bookkeeping paths the candidate's patch held, the tree, and
+    a list of scratch directories `release` removes."""
     ref_text = _qcase.reference_patch(case)
     return {"case": case, "candidate": candidate, "tree": tree,
             "cand": _qcase.parse_patch(_qcase.candidate_patch(candidate)),
+            "cand_bookkeeping": _qcase.candidate_bookkeeping(candidate),
             "ref": _qcase.parse_patch(ref_text), "ref_text": ref_text,
             "cleanup": []}
 

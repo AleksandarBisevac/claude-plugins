@@ -213,6 +213,114 @@ def _readonly_cases(check, root):
           not os.path.exists(scratch))
 
 
+def _bookkeeping_repo(root):
+    """`(repo, base, patch_bytes)`: a base holding one source file, and a patch
+    that changes it (with a line that is not UTF-8) and also writes a plan file,
+    a journal row and a session state file - the bookkeeping a driven run
+    commits beside its work."""
+    repo = os.path.join(root, "bk-repo")
+    os.makedirs(repo)
+    _harness.git(repo, "init", "-q")
+    _harness.git(repo, "config", "user.name", "fixture")
+    _harness.git(repo, "config", "user.email", "fixture@invalid")
+    _harness.git(repo, "config", "core.autocrlf", "false")
+    _write(os.path.join(repo, "src", "a.py"), b"A = 1\n")
+    _harness.git(repo, "add", "-A")
+    _harness.git(repo, "commit", "-q", "--no-verify", "-m", "base")
+    base = _harness.git(repo, "rev-parse", "HEAD").strip()
+    _write(os.path.join(repo, "src", "a.py"), b"A = 1\nB = '\xe9'\n")
+    _write(os.path.join(repo, "docs", "audit", "phases", "P1.json"), b"{}\n")
+    _write(os.path.join(repo, "docs", "audit", "journal", "x.jsonl"), b"{}\n")
+    _write(os.path.join(repo, ".claude", "state", "s.json"), b"{}\n")
+    _harness.git(repo, "add", "-A")
+    # Written to a file by git itself, so the patch keeps its bytes: the
+    # helper that runs git decodes what it prints.
+    out = os.path.join(root, "bk-raw.patch")
+    _harness.git(repo, "diff", "--cached", "--binary", "--output=" + out, base)
+    with open(out, "rb") as fh:
+        patch = fh.read()
+    _harness.git(repo, "reset", "-q", "--hard", base)
+    return repo, base, patch
+
+
+def _bookkeeping_cases(check, root):
+    globs = M.load_criteria()["bookkeeping_globs"]
+    check("q25 glob_match: `**` crosses directories, `*` stays in one, and a "
+          "glob is anchored at the repository root",
+          [M.glob_match(p, g) for p, g in (
+              ("docs/audit/journal/2026/x.jsonl", "docs/audit/**"),
+              (".claude/state/s.json", ".claude/**"),
+              ("changelog.d/T-1.fixed.md", "changelog.d/*.md"),
+              ("changelog.d/sub/T-1.fixed.md", "changelog.d/*.md"),
+              ("src/.claude/x.py", ".claude/**"),
+              ("docs/auditx/y.md", "docs/audit/**"))]
+          == [True, True, True, False, False, False])
+    repo, base, patch = _bookkeeping_repo(root)
+    kept, dropped = M.drop_bookkeeping(patch, globs)
+    check("q26 drop_bookkeeping removes every plan, journal and .claude/ section "
+          "and names each, keeping the work byte for byte",
+          dropped == [".claude/state/s.json", "docs/audit/journal/x.jsonl",
+                      "docs/audit/phases/P1.json"]
+          and sorted(M.parse_patch(kept.decode("latin-1"))) == ["src/a.py"]
+          and b"\xe9" in kept and isinstance(kept, bytes), (dropped, kept[:300]))
+    text = patch.decode("utf-8", "replace")
+    same, none = M.drop_bookkeeping(text, ["nothing/**"])
+    only, all_dropped = M.drop_bookkeeping(
+        M.drop_bookkeeping(text, ["src/**"])[0], globs)
+    check("q27 nothing matching returns the patch unchanged; a patch of "
+          "bookkeeping only is left empty, preamble and all",
+          same is text and none == [] and only == "" and len(all_dropped) == 3,
+          (none, only[:80], all_dropped))
+
+    case = {"dir": root, "repo": repo, "base": base}
+    mixed = os.path.join(root, "mixed.patch")
+    _write(mixed, patch)
+    tree, problem = M.fresh_tree(case, mixed)
+    try:
+        with open(os.path.join(tree, "src", "a.py"), "rb") as fh:
+            body = fh.read()
+        plan = os.path.exists(os.path.join(tree, "docs", "audit"))
+        state = os.path.exists(os.path.join(tree, ".claude"))
+        status = _harness.git(tree, "status", "--porcelain")
+        beside = sorted(os.listdir(os.path.dirname(tree)))
+    finally:
+        M.remove_tree(tree)
+    check("q28 the fresh tree holds the work and none of the bookkeeping, the "
+          "non-UTF-8 line intact; the filtered patch sits beside the tree",
+          problem is None and body == b"A = 1\nB = '\xe9'\n" and not plan
+          and not state and status == ""
+          and beside == ["patch-without-bookkeeping", "tree"],
+          (problem, body, plan, state, status, beside))
+
+    for label, data in (("empty", b""), ("bookkeeping only",
+                                         M.drop_bookkeeping(patch, ["src/**"])[0])):
+        path = os.path.join(root, "nothing.patch")
+        _write(path, data)
+        tree, problem = M.fresh_tree(case, path)
+        # Read without raising: a tree that failed to build has no HEAD~1, and
+        # the check below is what must say so.
+        try:
+            parent = M.run(["git", "rev-parse", "HEAD~1"], tree)[1].strip()
+            message = M.run(["git", "log", "-1", "--format=%s"], tree)[1].strip()
+            changed = M.run(["git", "diff", "--name-only", base, "HEAD"], tree)[1]
+        finally:
+            M.remove_tree(tree)
+        check("q29 %s: the patch changes nothing, so the tree is the base with "
+              "the empty candidate commit on top - never apply-failed" % (label,),
+              problem is None and parent == base and message == "candidate"
+              and changed == "", (problem, parent, message, changed))
+
+    cand_dir = os.path.join(root, "bk-cand")
+    _write(os.path.join(cand_dir, "candidate.patch"), patch)
+    cand = {"dir": cand_dir, "patch": "candidate.patch"}
+    check("q30 candidate_patch is the filtered text the tree was built from, "
+          "and candidate_bookkeeping names what it left out",
+          sorted(M.parse_patch(M.candidate_patch(cand))) == ["src/a.py"]
+          and M.candidate_bookkeeping(cand) == dropped,
+          (sorted(M.parse_patch(M.candidate_patch(cand))),
+           M.candidate_bookkeeping(cand)))
+
+
 def _cases(check):
     root = _harness.fixture_root("q-case-")
     repo, base, patch = _repo(root)
@@ -224,6 +332,7 @@ def _cases(check):
                    lambda c: _reference_cases(c, root, repo, base, patch))
     _harness.stage(check, "q17 metrics", _metric_cases)
     _harness.stage(check, "q24 read-only", lambda c: _readonly_cases(c, root))
+    _harness.stage(check, "q25 bookkeeping", lambda c: _bookkeeping_cases(c, root))
 
 
 def _selftest():

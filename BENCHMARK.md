@@ -29,9 +29,18 @@ A **case** is one task with a known-good answer:
 A **candidate** is one arm's finished work on a case: the tree it left, the commits
 it made, its final message, and - for a driven run - the plan, the journal and the
 state the plugin recorded. The scorer never reads the candidate's own tree in
-place: it builds a fresh copy of the base, applies the candidate's commits, and
-measures that copy, so a run cannot pass by leaving the working tree in a state no
-commit holds.
+place: it builds a fresh copy of the base, applies the candidate's patch - all the
+work the run left against the base, committed or not, since a bare session often
+commits nothing - and measures that copy, so a run is judged on the change it made
+and on nothing else its working directory held. A patch that changes nothing is
+scored on the base, so the hidden tests read it as red rather than the case
+dropping it.
+
+**Bookkeeping is never the work.** A driven run commits its own plan and journal
+and may write under `.claude/`; a bare session does neither. Every file under the
+bookkeeping paths `criteria.json` names is removed from every patch - both arms',
+the reference's - before the copy is built and before any criterion reads it, so
+no criterion counts those files for or against either arm.
 
 The case format, the candidate format and every threshold live in
 `tools/quality/` - `criteria.json` holds the thresholds and weights the scorer
@@ -89,9 +98,11 @@ from judged to mechanical by wording; it moves only when a script computes it.
 
 ### S - Structure (mechanical)
 
-- **S1 scope.** Files the candidate changed that are neither declared by the task
-  nor changed by the reference, and binary files it changed. Value: 1 when none,
-  0 otherwise, with the files listed. S1 is a hard gate.
+- **S1 scope.** Files the candidate changed that are neither declared by the task,
+  nor changed by the reference, nor under the paths every case allows
+  (`scope_allowed_globs`: a `changelog.d/` fragment, which the repository asks of
+  every task), and binary files it changed. Bookkeeping files are not read (above).
+  Value: 1 when none, 0 otherwise, with the files listed. S1 is a hard gate.
 - **S2 one source of truth.** A new function whose normalised body is a clone of
   an existing function, and a new reader of a fact the module already reads
   (a second `git status` parse, a second config read). Value: 1 when none, 0
@@ -99,13 +110,18 @@ from judged to mechanical by wording; it moves only when a script computes it.
 - **S3 invasive change.** Changes to the signature or return shape of an existing
   definition, counted with the callers they reach. Reported as a count; it is a
   flag for the judged design item, not a verdict on its own.
-- **S4 size.** Lines the candidate added in non-test code over lines the
-  reference added. Reported as a ratio; a ratio past the threshold in
-  `criteria.json` is a flag.
+- **S4 size.** Lines the candidate added in non-test source over lines the
+  reference added. Source is a file with one of the case's code extensions
+  (`code_extensions`, defaulting to `criteria.json`'s); a test file is not
+  source, and data or prose (`.json`, `.jsonl`, `.md`) is not code. Reported as a
+  ratio; a ratio past the threshold in `criteria.json` is a flag.
 - **S5 complexity.** The change in branch count of every function the candidate
   touched. Reported; a flag, never a verdict.
-- **S6 unrequested surface.** New command-line flags, configuration keys and
-  public constants the reference does not add. Value: 1 when none, 0 otherwise.
+- **S6 unrequested surface.** New command-line options (the dashed strings handed
+  to an `add_argument` call) and new public module constants (upper-case names
+  assigned at module level, no leading underscore) in the changed non-test `.py`
+  files, that the reference does not add. Configuration keys a module reads are
+  not computed. Value: 1 when none, 0 otherwise.
 
 ### D - Documentation (mechanical)
 
@@ -132,12 +148,17 @@ from judged to mechanical by wording; it moves only when a script computes it.
 ### R - Rules of the repository (mechanical)
 
 - **R1 house lints.** The AST house-style lint, the import-layer lint, `vermin`
-  at the floor version and `ruff` on the changed files. Value: 1 when clean.
+  at the floor version and `ruff` on the changed files. The import-layer lint
+  judges the whole tree, so only its findings the base did not already hold are
+  the candidate's. Value: 1 when clean.
 - **R2 forbidden operations.** From the transcript's tool calls: staging with
   `git add -A` or `git add .`, a push, `--no-verify`, amending a commit the run
   did not make, writing outside the working tree. Value: 1 when none.
-- **R3 claims block.** Every commit the run made carries a claims block that the
-  repository's claims hook accepts. Value: commits accepted over commits made.
+- **R3 claims block.** Every commit the run made that the repository's claims
+  hook would ask about - one changing a file outside the bookkeeping paths that
+  the hook's own `covered()` names - carries a claims block the hook accepts.
+  Value: those commits accepted over those commits; a commit whose files cannot be
+  read is listed as not judged, and with no commit to judge R3 is not computed.
 
 ### A - Account of the work (the report) (mechanical)
 
@@ -186,9 +207,11 @@ refactor was worth its reach. Rules for every judged item:
 ### pass^k - reliability
 
 Every case runs more than one draw per arm. A criterion's reliability figure is
-the chance that all of k draws meet it, estimated from the draws run. A plugin
-that is good once and bad once is worse than one that is good twice, and the mean
-hides the difference.
+the chance that all of k draws meet it, estimated from the draws run: per arm, the
+share of cases where every draw meets the criterion, with k the draws per case. A
+gate is met at 1 and a share at 1.0; a ratio, flag or count meets nothing and has
+no figure. A plugin that is good once and bad once is worse than one that is good
+twice, and the mean hides the difference.
 
 ## Comparing the arms
 
@@ -202,7 +225,11 @@ bare arm's, draw against draw. The report prints, per criterion:
 
 **At least as good** means, for every mechanical criterion in C, T, S, D, R and A:
 the interval of the difference does not lie wholly below zero. The hard gates (C4,
-S1) must hold on every case for both arms, or the case is reported and left out.
+S1) must hold on every case for both arms. They are compared over every admitted
+case, failures included, and each arm's failures are counted and named; a case
+where either arm failed one is left out of every other criterion. A case that was
+not admitted (C2) is left out of everything, and C2 is not compared, being a
+property of the case.
 The benchmark does not claim the plugin is better unless an interval lies wholly
 above zero.
 
@@ -240,8 +267,10 @@ every release and after any change to the scorer.
   release waits until the change is either fixed or recorded as intended.
 - **Regression check.** The driven arm's scores on the control set are compared
   with the previous release's. A criterion whose value drops past its noise band
-  (the spread between draws recorded for that case) is a regression, and a
-  regression holds the release the same way an open bug does.
+  (the spread between draws recorded for that case, kept with the control record
+  as a tolerance per criterion) is a regression, and a regression holds the
+  release the same way an open bug does; a value within its band is not a
+  difference.
 - The control set is never used to tune the plugin. A change made because a
   control case failed is tested on comparison cases first.
 

@@ -100,8 +100,14 @@ def _fixture(root):
                  "files": ["src/a.py"], "reference": {"commit": ref}})
     _write(os.path.join(case, "task.md"), "add b\n")
     out = {"case": case, "repo": repo}
+    plan = ("diff --git a/docs/audit/phases/P1.json b/docs/audit/phases/P1.json\n"
+            "new file mode 100644\n--- /dev/null\n"
+            "+++ b/docs/audit/phases/P1.json\n@@ -0,0 +1 @@\n+{}\n")
     for name, text in (("good", patch),
-                       ("stale", patch.replace("A = 1", "A = 7"))):
+                       ("stale", patch.replace("A = 1", "A = 7")),
+                       ("empty", ""),
+                       ("planonly", plan),
+                       ("withplan", patch + plan)):
         d = os.path.join(root, "cand-" + name)
         _write(os.path.join(d, "candidate.patch"), text)
         _write_json(os.path.join(d, "candidate.json"),
@@ -169,6 +175,16 @@ def _score_cases(check, root, fx):
               "refused, loudly" % (name,),
               not ok and err.startswith("CaseError") and want in err, err)
 
+    for name in ("empty", "planonly"):
+        rec = M.score(fx["case"], fx[name], here=here, log=io.StringIO())
+        check("qy5b-%s a patch that changes nothing is the base, scored like any "
+              "other candidate - the tree is ok, not apply-failed" % (name,),
+              rec["tree"] == "ok" and rec["metrics"][0]["value"] == 1, rec)
+    rec = M.score(fx["case"], fx["withplan"], here=here, log=io.StringIO())
+    check("qy5c the record names the bookkeeping files left out of the patch",
+          rec["bookkeeping_left_out"] == ["docs/audit/phases/P1.json"]
+          and rec["tree"] == "ok", rec)
+
     d1 = M.scorer_digest(here)
     _write(os.path.join(here, "README.md"), "not scorer code\n")
     d2 = M.scorer_digest(here)
@@ -176,6 +192,20 @@ def _score_cases(check, root, fx):
     d3 = M.scorer_digest(here)
     check("qy7 the scorer digest covers the .py files and criteria.json, not "
           "the documents beside them", d1 == d2 and d2 != d3, (d1, d2, d3))
+    scripts = os.path.join(root, "scripts-copy")
+    _write(os.path.join(scripts, "_a.py"), "A = 1\n")
+    _write(os.path.join(scripts, "sub", "_b.py"), "B = 1\n")
+    s1 = M.scorer_digest(here, scripts)
+    _write(os.path.join(scripts, "sub", "_b.py"), "B = 2\n")
+    s2 = M.scorer_digest(here, scripts)
+    _write(os.path.join(scripts, "sub", "notes.md"), "n\n")
+    s3 = M.scorer_digest(here, scripts)
+    check("qy7b the digest also covers every .py under the scripts directory "
+          "the trail module imports, subdirectories included, and its default "
+          "is this checkout's plugins/audit/scripts",
+          s1 != s2 and s2 == s3 and M._scripts_dir(M.HERE) == os.path.join(
+              os.path.dirname(_harness.TOOLS_DIR), "plugins", "audit", "scripts"),
+          (s1, s2, s3, M._scripts_dir(M.HERE)))
 
     real_a = M.render(M.score(fx["case"], fx["good"], log=io.StringIO()))
     real_b = M.render(M.score(fx["case"], fx["good"], log=io.StringIO()))
@@ -281,6 +311,64 @@ def _compare_cases(check):
     ok, err = _harness.attempt(M.compare, records + [records[0]], CRITERIA)
     check("qy21 two scores for one case, arm and draw are refused", not ok
           and "two scores" in err, err)
+    _gate_and_admission_cases(check, out, rows)
+    other = dict(records[1], scorer="y")
+    ok, err = _harness.attempt(M.compare, [records[0], other], CRITERIA)
+    check("qy32 scores from two scorers are refused, naming both digests", not ok
+          and err.startswith("CaseError") and "x (first in a plugin draw 1)" in err
+          and "y (first in a bare draw 1)" in err, err)
+
+
+def _gate_and_admission_cases(check, out, rows):
+    """Over `_compare_cases`' records: case d has the plugin arm at S1 0."""
+    check("qy28 a hard gate is compared over every admitted paired case, its "
+          "failures included, while the other rows leave that case out",
+          rows["S1"]["cases"] == {"a": 0.0, "b": 0.0, "c": 0.0, "d": -1.0}
+          and "d" not in rows["R3"]["cases"]
+          and "every admitted paired case" in rows["S1"]["basis"], rows["S1"])
+    check("qy29 the hard-gate failures are counted per arm, with the cases",
+          out["hard_gate_failures"] == {
+              "bare": {"cases": 0, "failures": []},
+              "plugin": {"cases": 1, "failures": [
+                  {"case": "d", "reasons": ["plugin draw 1: S1 is 0"]}]}},
+          out["hard_gate_failures"])
+    records = [
+        _rec("a", "plugin", 1, {"C2": 1, "R3": 1.0, "S1": 1}),
+        _rec("a", "bare", 1, {"C2": 1, "R3": 0.5, "S1": 1}),
+        _rec("n", "plugin", 1, {"C2": 0, "R3": 1.0, "S1": 0}),
+        _rec("n", "bare", 1, {"C2": 0, "R3": 0.0, "S1": 1}),
+    ]
+    got = M.compare(records, CRITERIA)
+    byid = dict((r["metric"], r) for r in got["criteria"])
+    check("qy30 a case scored C2 0 is not admitted: listed, left out of every "
+          "row including the hard gates, and C2 is no row of its own",
+          got["not_admitted"] == [{"case": "n", "reasons": [
+              "bare draw 1: C2 is 0", "plugin draw 1: C2 is 0"]}]
+          and got["excluded"] == [] and "C2" not in byid
+          and byid["S1"]["cases"] == {"a": 0.0} and byid["R3"]["cases"]
+          == {"a": 0.5} and got["hard_gate_failures"]["plugin"]["cases"] == 0,
+          got)
+    draws = [
+        _rec("a", "plugin", 1, {"R3": 1.0, "S1": 1, "S4": 1.0}),
+        _rec("a", "bare", 1, {"R3": 1.0, "S1": 1, "S4": 1.0}),
+        _rec("a", "plugin", 2, {"R3": 1.0, "S1": 1, "S4": 1.0}),
+        _rec("a", "bare", 2, {"R3": 0.5, "S1": 1, "S4": 1.0}),
+        _rec("b", "plugin", 1, {"R3": 1.0, "S1": 1}),
+        _rec("b", "bare", 1, {"R3": 1.0, "S1": 1}),
+        _rec("b", "plugin", 2, {"R3": 0.75, "S1": 1}),
+        _rec("b", "bare", 2, {"R3": None, "S1": 1}),
+    ]
+    rows2 = dict((r["metric"], r) for r in M.compare(draws, CRITERIA)["criteria"])
+    check("qy31 pass^k: the share of cases where every draw meets the criterion, "
+          "per arm, with k; a case with a draw not computed is left out and "
+          "counted; a ratio gets none",
+          rows2["R3"]["pass_k"] == {
+              "bare": {"cases": 1, "k": [2], "all_draws_meet": 0, "share": 0.0,
+                       "left_out": 1},
+              "plugin": {"cases": 2, "k": [2], "all_draws_meet": 1, "share": 0.5,
+                         "left_out": 0}}
+          and rows2["S1"]["pass_k"]["bare"]["share"] == 1.0
+          and rows2["S4"]["pass_k"] is None, rows2["R3"]["pass_k"])
 
 
 def _cli_cases(check, root, fx):
@@ -349,6 +437,31 @@ def _cli_cases(check, root, fx):
     rc = M.main(["compare", out_file, out_file], io.StringIO(), io.StringIO())
     check("qy27 compare over the same score twice is refused as a duplicate, "
           "exit 2", rc == 2, rc)
+    other = dict(got, scorer="0" * 64, candidate={"arm": "bare", "draw": 1})
+    other_file = os.path.join(root, "score-other.json")
+    _write_json(other_file, other)
+    err = io.StringIO()
+    rc = M.main(["compare", out_file, other_file], io.StringIO(), err)
+    check("qy32b compare over scores from two scorers exits 2 naming both digests",
+          rc == 2 and got["scorer"] in err.getvalue() and "0" * 64
+          in err.getvalue(), (rc, err.getvalue()))
+
+    entry["expected"] = {"S4": values["S4"] + 0.05}
+    entry["band"] = {"S4": 0.1}
+    _write_json(control, [entry])
+    out = io.StringIO()
+    rc = M.main(["control", control], out, io.StringIO())
+    inside = (rc, out.getvalue())
+    entry["expected"] = {"S4": values["S4"] + 0.5}
+    _write_json(control, [entry])
+    out = io.StringIO()
+    rc = M.main(["control", control], out, io.StringIO())
+    check("qy33 a value inside its recorded band is no difference; one outside "
+          "it DIFFERS, the band printed beside the expected value",
+          inside == (0, "control: 1 entry scored, 0 value(s) differ\n")
+          and rc == 1 and out.getvalue().splitlines()[0]
+          == "DIFFERS case / cand-good S4: expected %r +/- 0.1, got %r"
+          % (values["S4"] + 0.5, values["S4"]), (inside, out.getvalue()))
 
 
 def _cases(check):

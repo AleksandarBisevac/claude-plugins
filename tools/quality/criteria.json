@@ -1,5 +1,19 @@
 {
   "about": "Every criterion BENCHMARK.md defines: its family, the kind of value it returns (_qcase.KINDS), and the thresholds the scorer reads. A threshold lives here and nowhere else; changing one is a change to BENCHMARK.md's contract and is made in the same commit as any scorer change it needs.",
+  "bookkeeping_about": "Paths a run writes for itself rather than as its work: a driven run commits its plan and journal under docs/audit/ and may write under .claude/, a bare session does neither. _qcase.drop_bookkeeping removes every file section matching one of these from every patch, for both arms, before any tree is built or any module parses it.",
+  "bookkeeping_globs": [
+    "docs/audit/**",
+    ".claude/**"
+  ],
+  "code_extensions": [
+    ".py",
+    ".js",
+    ".mjs",
+    ".sh",
+    ".css",
+    ".html"
+  ],
+  "code_extensions_about": "The source extensions S4 counts as code when case.json names none of its own; a test file is never code, and data or prose (.json, .jsonl, .md) is not code.",
   "compared_across_arms": [
     "C",
     "T",
@@ -211,6 +225,10 @@
     }
   ],
   "modules_about": "The scorer modules quality.py runs, in this order, each with the criteria it returns; the output lists metrics in the order of this table, so it is deterministic. A module whose file is absent is skipped and each of its criteria is reported as not computed.",
+  "scope_allowed_globs": [
+    "changelog.d/*.md"
+  ],
+  "scope_allowed_about": "Paths S1 holds in scope for every case beside the files the task declares and the reference changes: the repository rule asks each task for a changelog.d/ fragment, so writing one is never out of scope.",
   "thresholds": {
     "C1_hidden_timeout_s": 600,
     "C3_probe_timeout_s": 120,
