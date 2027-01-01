@@ -102,6 +102,7 @@ import contextlib
 import io
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -135,6 +136,7 @@ if _output.LINTS_DIR not in sys.path:
     sys.path.insert(0, _output.LINTS_DIR)
 
 import _deps  # noqa: E402  (the loader's module and call names the graph reads)
+import _gate_blocks  # noqa: E402  (import_call_name: the calls importing a module by a literal name)
 import _loader  # noqa: E402  (loads prove-gates.py, whose name is no identifier)
 import _output_lints  # noqa: E402  (which development modules have their cases in tests/)
 import _refs  # noqa: E402  (the surfaces and sweep documents it reads)
@@ -516,9 +518,15 @@ def _py_constants(tree):
     return strings
 
 
+# A string that can name a file: no whitespace, and an extension after its last
+# dot. What `_named_selection()` looks a fixture up by.
+FILE_LITERAL = re.compile(r"^\S*[^\s/]\.[A-Za-z0-9]+$")
+
+
 def _note_path(found, open_calls, path):
     """Record a path named inside a call: a module by its stem, against every call
-    open around it; a document by its repository-relative spelling."""
+    open around it; a document by its repository-relative spelling; and any other
+    file-shaped string (`FILE_LITERAL`) as spelled, for a fixture's readers."""
     if path is None or not open_calls:
         return
     if path.endswith(".py"):
@@ -528,6 +536,8 @@ def _note_path(found, open_calls, path):
             row[2].add(stem)
     elif path.endswith(DOC_EXT):
         found["docs"].add(path)
+    if not path.endswith(".py") and FILE_LITERAL.match(path):
+        found["named"].add(path)
 
 
 def _doc_command_stems(posix):
@@ -550,8 +560,13 @@ def _doc_command_stems(posix):
 def _scan(tree, consts):
     """Everything the graph reads from one file, in ONE walk of its tree.
 
-    `imports` holds the first component of every absolute import, read the way
-    `_deps._imported_sibling_names()` reads one; `in_call` every module stem a `.py`
+    `imports` holds the first component of every import, read the way
+    `_deps._imported_sibling_names()` reads one - a relative one by its module,
+    or by each name when it names none, since the name-space is flat; `loads`
+    the first component of every module an `importlib.import_module` or
+    `__import__` call names by a literal (`_gate_blocks.import_call_name`) - a
+    load at run time, read as a run as the loader's calls are, so a test runner
+    stops it (`TEST_RUNNERS`); `in_call` every module stem a `.py`
     literal or bound constant names inside a call - a path assembled from literal
     pieces (`_assembled`) read as the literal it spells; `docs` every document path
     named inside a call the same way; `calls` one row per call that
@@ -560,14 +575,16 @@ def _scan(tree, consts):
     parameter of the function it sits in and `spelled` that its value is spelled
     into text: an argument of `shlex.quote`, or an operand of a `%` format, reached
     through nothing but tuples, lists and dicts (`TEXT_RESOLVERS` says why that
-    matters); `fn_calls` the call names inside each function; `aliases` and
+    matters); `named` every other file-shaped string named inside a call the
+    same way (`_note_path`); `fn_calls` the call names inside each function; `aliases` and
     `from_names` how its imports are bound.
 
     One walk because the graph parses every `.py` the sweep can reach on every
     selection, and the first version, walking each tree once per question, spent
     more on the walks than on the parse."""
     found = {"imports": set(), "in_call": set(), "calls": [], "fn_calls": {},
-             "aliases": {}, "from_names": {}, "docs": set()}
+             "aliases": {}, "from_names": {}, "docs": set(), "named": set(),
+             "loads": set()}
     frames, open_calls = [], []
     # The third field says the node is a PIECE of a path being assembled - an
     # argument of a join, an operand of a `+` - and is read through the whole it
@@ -603,6 +620,9 @@ def _scan(tree, consts):
                     OS_WALK if (qualifier, name) == ("os", "walk") else name)
             open_calls.append([name, qualifier, set(), False, bool(node.args),
                                frames[-1][0] if frames else None, spelled])
+            dotted = _gate_blocks.import_call_name(node)
+            if dotted is not None:
+                found["loads"].add(dotted.lstrip(".").split(".")[0])
             if not piece and _is_path_join(node):
                 _note_path(found, open_calls, _assembled(node, consts))
         elif isinstance(node, ast.BinOp):
@@ -626,11 +646,17 @@ def _scan(tree, consts):
                 base = alias.name.split(".")[0]
                 found["imports"].add(base)
                 found["aliases"][alias.asname or base] = base
-        elif isinstance(node, ast.ImportFrom) and not node.level:
-            base = (node.module or "").split(".")[0]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            # Relative or not: the name-space is flat, so `from .m import y` is m.
+            base = node.module.split(".")[0]
             found["imports"].add(base)
             for alias in node.names:
                 found["from_names"][alias.asname or alias.name] = (base, alias.name)
+        elif isinstance(node, ast.ImportFrom):
+            # `from . import x`: each name it imports is a module.
+            for alias in node.names:
+                found["imports"].add(alias.name)
+                found["aliases"][alias.asname or alias.name] = alias.name
         pieces = isinstance(node, ast.BinOp) or (isinstance(node, ast.Call)
                                                  and _is_path_join(node))
         quoted = _spells(node, spelled) if isinstance(node, SPELL_NODES) else False
@@ -721,16 +747,17 @@ def _resolver_name(scan, name, qualifier):
 def _file_edges(rel, scan, known, wrappers, doc_stems=None):
     """`(imports, runs, unknown)` for one file.
 
-    `imports` is what it imports by bare name; `runs` what it loads, resolves or -
+    `imports` is what it imports by bare name; `runs` what it loads - through a
+    loader call or an import call naming the module (`loads`) - resolves or -
     for development code - names inside a call, plus what the commands of each
     document it names inside a call run (`doc_stems`, by document path); `unknown`
     is True when a resolver call's target is computed at runtime (a name read out of
     a document, say), which this graph cannot follow and so reads as every module
     under `scripts/`."""
     stem = _stem(rel)
-    runs = set()
+    runs = set(scan["loads"])
     if _is_dev(rel):
-        runs = set(scan["in_call"])
+        runs |= scan["in_call"]
         for doc in scan["docs"]:
             runs |= (doc_stems or {}).get(doc) or set()
     unknown = False
@@ -752,7 +779,9 @@ def _file_edges(rel, scan, known, wrappers, doc_stems=None):
 
 def reach_graph():
     """The graph `select()` reads: who imports and who runs each module, every
-    suite and tool that scans the tree, and the files nothing could parse.
+    suite and tool that scans the tree, the files nothing could parse, and
+    which development files name each file-shaped string inside a call
+    (`named_by`, by its basename: `[(as spelled, file)]`).
 
     Built once per selection and handed in, never cached in the module: a cache here
     is a second copy of the tree that stops agreeing with it."""
@@ -795,8 +824,14 @@ def reach_graph():
     home_stems = set(_stem(rel) for rel in homes)
     scanners = sorted(rel for rel, scan in scans.items()
                       if _is_runner(rel) and _scans_tree(scan, walks, home_stems))
+    # Development code only, as with `in_call`: the product's strings are text.
+    named_by = {}
+    for rel, scan in sorted(scans.items()):
+        for literal in sorted(scan["named"]) if _is_dev(rel) else ():
+            named_by.setdefault(posixpath.basename(literal), []).append(
+                (literal, rel))
     return {"imported_by": imported_by, "run_by": run_by, "scanners": scanners,
-            "broken": sorted(broken)}
+            "broken": sorted(broken), "named_by": named_by}
 
 
 # The files that run suites rather than being read by them: the sweep, the suites'
@@ -892,6 +927,26 @@ def _reached_selection(graph, rel):
         else:
             continue
         chains.setdefault(other, chain)
+    return suites, gates, chains
+
+
+def _named_selection(graph, posix):
+    """`(suites, tool gates, chains)` for a file under `tests/` that is no module:
+    every file naming it as a whole string inside a call (`_scan`'s `named`) - its
+    path, or its last segments - and whatever imports or runs that file, as
+    `_reached_selection()` reads it. A chain leads with the changed path and the
+    file naming it. Nothing naming it: nothing, for the caller to widen over."""
+    readers = sorted(set(
+        rel for literal, rel in graph["named_by"].get(posixpath.basename(posix), ())
+        if posix == literal or posix.endswith("/" + literal)))
+    suites, gates, chains = set(), [], {}
+    for reader in readers:
+        found, tool_gates, found_chains = _reached_selection(graph, reader)
+        suites.update(found)
+        gates.extend(tool_gates)
+        lead = [("changed", posix), ("named by", reader)]
+        for target, chain in sorted(found_chains.items()):
+            chains.setdefault(target, lead if target == reader else lead + chain[1:])
     return suites, gates, chains
 
 
@@ -1132,7 +1187,9 @@ def _select(paths, graph, scanners):
     full = False
     touched_py = False
     panel = report = artifacts = vitest = False
-    if graph is None and any(_repo_relative(p).endswith(".py") for p in paths):
+    if graph is None and any(_repo_relative(p).endswith(".py")
+                             or _repo_relative(p).startswith(TESTS + "/")
+                             for p in paths):
         graph = reach_graph()
 
     def note(target, chain):
@@ -1240,6 +1297,25 @@ def _select(paths, graph, scanners):
                 reach(posix)
                 reasons.append("%s - its own cases, plus every suite and tool that "
                                "imports or runs it" % (posix,))
+                continue
+            # A fixture: what names it inside a call, and whatever imports or
+            # runs that. Named by nothing, it is read through a path this graph
+            # cannot spell - a glob, a name read at runtime - so everything.
+            found, tool_gates, found_chains = _named_selection(graph, posix)
+            if not found and not tool_gates:
+                full = True
+                widen(posix, "a file under tests/ no call names")
+                reasons.append("%s - a file under tests/ that no suite, tool or "
+                               "hook names inside a call, so what reads it is "
+                               "unknown and the full set is selected" % (posix,))
+                continue
+            suites.update(found)
+            gates.extend(tool_gates)
+            for target, chain in sorted(found_chains.items()):
+                note(target, chain)
+            reasons.append("%s - a fixture: every suite and tool naming it inside a "
+                           "call, plus every one that imports or runs those"
+                           % (posix,))
             continue
         if posix.startswith("plugins/audit/scripts/ui/"):
             # Assembled surfaces: the part belongs to a page, not to a module.
@@ -2625,6 +2701,39 @@ def _cases(check):
           % (len(harness_listed & set(every_suite)), len(every_suite),
              sorted(set(every_suite) - harness_listed)[:5]),
           len(every_suite) > 50 and set(every_suite) <= harness_listed)
+
+    dyn_tree = ast.parse(
+        "import importlib\nfrom . import sib\nfrom .near import thing\n"
+        "importlib.import_module('dyn.part')\n__import__('dun')\n"
+        "importlib.import_module(computed)\n")
+    dyn_scan = _scan(dyn_tree, _py_constants(dyn_tree))
+    dyn = (dyn_scan["imports"], dyn_scan["loads"])
+    check("a22f a relative import - by its module, or by each name when it names "
+          "none - is an import, and a module `importlib.import_module` or "
+          "`__import__` names by a literal is a load, each read by its first "
+          "component; a name computed at runtime is not guessed: %r" % (dyn,),
+          dyn == (set(("importlib", "sib", "near")), set(("dyn", "dun"))))
+
+    # The fixture paths are assembled from a local, which the graph cannot spell:
+    # written whole, this file would name them inside a call and read as one more
+    # reader of each.
+    ext = ".txt"
+    fixture = "tests/fixtures/maestro/console-failed" + ext
+    opened = sel(fixture)
+    check("a22g a fixture selects the suite naming it inside a call - "
+          "test__runner_output.py hands `console-failed.txt` to the helper that "
+          "opens it - and does not widen: %r" % (opened,),
+          "test__runner_output.py" in opened["suites"] and not opened["full"]
+          and related_chains([fixture], graph).get(
+              "tests/test__runner_output.py", [None, None])[1]
+          == ("named by", "tests/test__runner_output.py"))
+    unnamed = sel("tests/fixtures/nothing-names-this" + ext)
+    tail = sel("tests/fixtures/maestro/failed" + ext)
+    check("a22h THE PAIR: a file under tests/ no call names widens to the full "
+          "set, and a string ending in its name without a separator before it "
+          "(`console-failed.txt` for `failed.txt`) does not name it - %r / %r"
+          % (unnamed["full"], tail["full"]),
+          unnamed["full"] is True and tail["full"] is True)
 
 
 def _selftest():

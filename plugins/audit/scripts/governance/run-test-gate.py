@@ -3447,7 +3447,8 @@ def _affected_facts(tree, meta, changed, seen=None):
 # read an answer the old code made.
 #
 # THE LIST IS THE MODULES THAT DECIDE, NOT EVERY MODULE IMPORTED. Beside the
-# selection's own three and this file: the one that reads what a runner
+# selection's own modules (`_gate_blocks.py` among them: the one reading of
+# what a module imports) and this file: the one that reads what a runner
 # collected (`_runner_collects.py`), the vocabulary the plan's meta and the
 # step names are read through (`_manifest_vocab.py`), the step-name grammar and
 # the recorder paths the identity leaves out (`_evidence_io.py`), and the hooks'
@@ -3458,8 +3459,8 @@ def _affected_facts(tree, meta, changed, seen=None):
 # leave the key untaken (`kept_key` returns None), so the keeping would be
 # off without a word - `scd2` asks every listed name to be a file.
 SELECTION_CODE = ("_affected_tests.py", "_gate_derive.py", "_manifest_phases.py",
-                  "_runner_collects.py", "_manifest_vocab.py", "_evidence_io.py",
-                  "run-test-gate.py")
+                  "_gate_blocks.py", "_runner_collects.py", "_manifest_vocab.py",
+                  "_evidence_io.py", "run-test-gate.py")
 SELECTION_HOOK_CODE = ("_config.py",)
 
 

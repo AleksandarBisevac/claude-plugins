@@ -312,8 +312,10 @@ def _cases(check):
                      exclude=["tests/own_test.sh"])]
     # The measured miss: a change to the suite harness turned the harness's own
     # run red, and the listing - which answered, naming its importers - did not
-    # name the harness itself.
-    harnessed = {"tests/_harness.py": "X = 1\n",
+    # name the harness itself. Its own run is its main guard: a helper with none
+    # is settled by its importers (`afi2`).
+    harnessed = {"tests/_harness.py": ("X = 1\n\n\nif __name__ == '__main__':\n"
+                                       "    raise SystemExit(0)\n"),
                  "tests/test_a.py": "import _harness\n"}
     helper = M.select(["tests/_harness.py"], _meta(listing={"related": LISTING}),
                       {"versionAnswer": "vitest/3.2.4", "pySources": harnessed,
@@ -2147,8 +2149,91 @@ def _reader_owed_cases(check):
                   for ln in none.get("lines") or []))
 
 
+def _named_support_cases(check):
+    """`afi`: a module imported through `importlib.import_module` or
+    `__import__` by a literal is reached; a changed test-support helper whose
+    importers reach a test, and a changed fixture a source names, select what
+    leans on them instead of widening, while one the arms cannot name still
+    widens."""
+    sources = {
+        "pkg/core.py": "X = 1\n",
+        "tests/test_dyn.py": ("import importlib\n"
+                              "M = importlib.import_module('pkg.core')\n"),
+        "tests/test_dunder.py": "M = __import__('core')\n",
+        "tests/test_computed.py": ("import importlib\n"
+                                   "core = 'pkg.other'\n"
+                                   "M = importlib.import_module(core)\n"),
+        "tests/test_near.py": ("import importlib\n"
+                               "M = importlib.import_module('pkg.coreish')\n"),
+    }
+    got = sorted(p for p, _a in _suites(M.select(["pkg/core.py"], {},
+                                                 {"pySources": sources})))
+    check("afi1 a module named by a literal to importlib.import_module or "
+          "__import__ is imported, and a computed name or another module's "
+          "literal imports nothing of it: %r" % (got,),
+          got == ["tests/test_dunder.py", "tests/test_dyn.py"])
+
+    support = {
+        "tests/_helper.py": "import os\n",
+        "tests/test_uses.py": "import _helper\n",
+        "tests/test_other.py": "import os\n",
+        "tests/_orphan.py": "import os\n",
+        "tests/_runs.py": ("import os\n\n\nif __name__ == '__main__':\n"
+                           "    raise SystemExit(0)\n"),
+        "tests/test_runs.py": "import _runs\n",
+        "tests/conftest.py": "import os\n",
+        "tests/test_conf.py": "import conftest\n",
+        "tests/test_opens.py": ("def load(name):\n    return open(name)\n\n\n"
+                                "DATA = load('data.json')\n"),
+        "tests/_fx.py": "PATH = 'fixtures/deep.json'\n",
+        "tests/test_fx.py": "import _fx\n",
+        "tests/test_elsewhere.py": "X = open('other/only.json')\n",
+        "tests/test_tail.py": "X = open('xata.json')\n",
+    }
+
+    def ask(paths, meta=None, facts=None):
+        res = M.select(paths, meta or {}, dict({"pySources": support},
+                                                **(facts or {})))
+        return sorted(p for p, _a in _suites(res)), res["widen"]
+    helper = ask(["tests/_helper.py"])
+    check("afi2 a changed test-support helper the suites import selects the "
+          "tests its importers reach and does not widen: %r" % (helper,),
+          helper == (["tests/test_uses.py"], None))
+    data = ask(["tests/fixtures/data.json"])
+    deep = ask(["tests/fixtures/deep.json"])
+    check("afi3 a changed fixture selects the test naming it in a string, and "
+          "the tests importing a module that names it, and does not widen: "
+          "%r / %r" % (data, deep),
+          data == (["tests/test_opens.py"], None)
+          and deep == (["tests/test_fx.py"], None))
+    listed = ask(["tests/_helper.py"],
+                 meta={"phaseGate": {"derived": {
+                     "listing": {"all": "runner --list-all"}}}},
+                 facts={"all": {"command": "runner --list-all", "exit": 0,
+                                "paths": ["tests/_helper.py"]}})
+    still = [ask([p]) for p in ("tests/conftest.py", "tests/_orphan.py",
+                                "tests/_runs.py",
+                                "tests/fixtures/none.json",
+                                "tests/fixtures/ata.json",
+                                "tests/fixtures/only.json")]
+    check("afi4 THE PAIR: a conftest.py, a helper no test reaches, a helper "
+          "that runs as a program or that the all-runners listing names (its "
+          "own cases), a fixture nothing names, one whose name only ends "
+          "another string's and one a string names under another directory "
+          "each still widen: "
+          "%r / %r" % (listed, still),
+          all(suites == [] and widen is not None
+              for suites, widen in [listed] + still))
+    gone = M.select(["tests/_helper.py"], {},
+                    {"pySources": support, "absent": ["tests/_helper.py"]})
+    check("afi5 ...and so does a helper the change deletes, whose importers "
+          "read it at HEAD: %r" % (gone["widen"],),
+          gone["widen"] is not None and "test support" in gone["widen"])
+
+
 def _selftest():
     def body(check):
+        _named_support_cases(check)
         _whole_run_cases(check)
         _reader_owed_cases(check)
         _exclusion_lint_cases(check)

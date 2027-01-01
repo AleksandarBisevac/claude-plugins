@@ -396,7 +396,41 @@ def _deleted_file_cases(check):
           got["blocks"] == ["a-block"], repr(got))
 
 
+def _import_cases(check):
+    """`imports_module` reads a dotted, a relative and a literal-named dynamic
+    import of a module as importing it, and nothing that only shares a word
+    with it; the cut relates a test-support module a suite imports that way."""
+    path = "tests/pkg/support.py"
+    reaching = ["import pkg.support\n", "from pkg.support import helper\n",
+                "from . import support\n",
+                "import importlib\nM = importlib.import_module('pkg.support')\n"]
+    got = [M.imports_module(M.reading(text), path) for text in reaching]
+    check("gi1 a dotted `import`, a dotted `from`, a relative `from . import` "
+          "and `importlib.import_module` with a literal each import the module "
+          "at %s: %r" % (path, got), got == [True] * len(reaching))
+    apart = ["import pkg.supporting\n", "from pkg import other\n",
+             "from .support_x import y\n", "import supportive\n",
+             "import importlib\nM = importlib.import_module(name)\n",
+             "import importlib\nM = importlib.import_module('other.pkg')\n"]
+    got = [M.imports_module(M.reading(text), path) for text in apart]
+    check("gi2 THE PAIR: a module sharing only a prefix or a package with it, "
+          "and a name computed at runtime, import nothing of it: %r" % (got,),
+          got == [False] * len(apart))
+    dotted = SUITE2.replace("import support\n", "import pkg.support as support\n")
+    helper = ("tests/pkg/support.py", SUPPORT,
+              _edit(SUPPORT, "return 1", "return 3"))
+    got = M.select_blocks("tests/test_mod.py", dotted, dotted,
+                          [("pkg/mod.py", MOD2, MOD2), helper],
+                          owners=["pkg/mod.py"])
+    check("gi3 a test-support module the suite imports by a dotted name is "
+          "related by its names, not set apart as imported by neither: %r"
+          % (got,),
+          got["blocks"] == ["e-block"] and "e-block (names helper)"
+          in got["lines"][0], repr(got))
+
+
 def _cases(check):
+    _import_cases(check)
     _changed_cases(check)
     _select_cases(check)
     _reach_cases(check)

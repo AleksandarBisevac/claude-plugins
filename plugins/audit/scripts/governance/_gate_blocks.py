@@ -56,8 +56,11 @@ whole over the final tree (`run-test-gate.staged_cuts` records it so).
 
 A LEAF. It imports `_output` and `_staged_cases` and nothing else, so the
 reader that rewrites a gate's commands (`run-test-gate.py`) and its cases can
-ask it without the selection's import graph. The pinned preamble is read from
-the lints directory as text, never imported.
+ask it without the selection's import graph. The reading of what a module
+imports (`imported_names`, `module_names`) lives here for that reason, and the
+selection's import graph (`_affected_tests._refs`) asks it, so a block cut and
+a suite selection relate a module through the same imports. The pinned
+preamble is read from the lints directory as text, never imported.
 
 Stdlib only, Python 3.8 compatible. The cases are in
 `tests/test__gate_blocks.py`.
@@ -175,6 +178,13 @@ def _is_main_guard(node):
             and isinstance(test.left, ast.Name) and test.left.id == "__name__"
             and isinstance(test.comparators[0], ast.Constant)
             and test.comparators[0].value == "__main__")
+
+
+def runs_as_program(tree):
+    """Whether a module's tree holds a top-level main guard (`_is_main_guard`):
+    code it runs only when started as a program, a run of its own no import of
+    it makes."""
+    return any(_is_main_guard(node) for node in tree.body)
 
 
 # Where the pinned path preamble is held: `PATH_PREAMBLE`, a triple-quoted
@@ -373,6 +383,121 @@ def test_blocks(text, head, now, rows):
     return [label for label, _fn in rows if label in hit], None
 
 
+# --- which modules a text imports -------------------------------------------------
+# THE ONE READING OF WHAT A MODULE IMPORTS, asked by the block cut here
+# (`imports_module`) and by the selection's import graph
+# (`_affected_tests._refs`), so a suite reaching a module through a dotted, a
+# relative or a literal-named dynamic import is related by both or by neither.
+# The calls that import a module named by their first argument: a literal there
+# is read as the import it performs.
+IMPORT_CALLS = ("import_module", "__import__")
+
+
+def module_names(path):
+    """Every dotted name `path` can be imported under: the whole path's and each
+    shorter suffix's. A project that puts several directories on `sys.path` and
+    imports by bare basename is read as correctly as one with packages, at the
+    price of selecting MORE when two files share a basename - the safe side."""
+    if not path.endswith(".py"):
+        return []
+    parts = path[:-3].split("/")
+    if parts[-1] == "__init__":
+        parts = parts[:-1]
+    return [".".join(parts[i:]) for i in range(len(parts))]
+
+
+def _prefixes(dotted):
+    parts = dotted.split(".")
+    return [".".join(parts[:i + 1]) for i in range(len(parts))]
+
+
+def _relative_base(path, level):
+    """The package parts a relative import `level` dots deep starts from, in
+    the module at `path`. With no path, none: the import is read by its own
+    names, which `module_names`' suffixes still match."""
+    if not path or not level:
+        return []
+    package = path.split("/")[:-1]
+    return package[:max(len(package) - level + 1, 0)]
+
+
+def import_call_name(call):
+    """The dotted module name a call importing by a literal (`IMPORT_CALLS`:
+    `importlib.import_module("a.b")`, `__import__("a.b")`) imports, its
+    leading dots kept for a relative one - or None for any other call, and
+    for a name computed at runtime, which is not guessed."""
+    func = call.func
+    name = getattr(func, "attr", None) or getattr(func, "id", None)
+    if name not in IMPORT_CALLS or not call.args:
+        return None
+    first = call.args[0]
+    if isinstance(first, ast.Constant) and isinstance(first.value, str) \
+            and first.value.strip("."):
+        return first.value
+    return None
+
+
+def _call_package(call):
+    """The literal `package` argument of an `import_module(name, package)`
+    call, as parts, or None."""
+    given = call.args[1] if len(call.args) > 1 else next(
+        (k.value for k in call.keywords if k.arg == "package"), None)
+    if isinstance(given, ast.Constant) and isinstance(given.value, str) \
+            and given.value:
+        return given.value.split(".")
+    return None
+
+
+def imported_names(tree, path=None):
+    """Every dotted module name `tree` imports, each with its parent packages
+    (importing one runs them): `import a.b`; `from a.b import c` - and
+    `a.b.c`, since `c` may be a module; a relative `from . import x` or
+    `from .m import y`, resolved against the package of `path` when it is
+    given; and a module an `IMPORT_CALLS` call names by a literal
+    (`import_call_name`), a relative one resolved against its literal
+    `package` argument or, without one, like a relative `from`."""
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                names.update(_prefixes(alias.name))
+        elif isinstance(node, ast.ImportFrom):
+            base = _relative_base(path, node.level)
+            stem = ".".join(base + ([node.module] if node.module else []))
+            if stem:
+                names.update(_prefixes(stem))
+            names.update("%s.%s" % (stem, a.name) if stem else a.name
+                         for a in node.names if a.name != "*")
+        elif isinstance(node, ast.Call):
+            dotted = import_call_name(node)
+            if dotted is None:
+                continue
+            level = len(dotted) - len(dotted.lstrip("."))
+            anchor = _call_package(node) if level else None
+            if anchor is not None:
+                base = anchor[:max(len(anchor) - level + 1, 0)]
+            else:
+                base = _relative_base(path, level)
+            names.update(_prefixes(".".join(base + [dotted.lstrip(".")])))
+    return names
+
+
+def imports_module(read, path):
+    """Whether a module `reading` imports the module at `path` - by any name
+    `module_names` gives it, through any import `imported_names` reads (a
+    dotted, a relative, or a literal-named `importlib.import_module`) - or
+    names its file in a string (a loader called with the file's name)."""
+    base = posixpath.basename(path)
+    stem = posixpath.splitext(base)[0]
+    if set(module_names(path)) & imported_names(read["tree"]):
+        return True
+    for node in ast.walk(read["tree"]):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) \
+                and node.value in (base, stem):
+            return True
+    return False
+
+
 # --- a changed name no block names, related through its callers -------------
 # A CHANGED NAME NO BLOCK NAMES IS WALKED UP TO ITS CALLERS (`reverse_reach`),
 # inside its own module and from a module the suite's own module imports into
@@ -433,25 +558,6 @@ def driver_names(text, read, rows):
         # in one is not code the driver runs.
         out |= mentions(node, strings=False)
     return out
-
-
-def imports_module(read, path):
-    """Whether a module `reading` imports the module at `path` by its stem -
-    `import x`, `import x as y`, `from x import ...` - or names its file in a
-    string (a loader called with the file's name)."""
-    base = posixpath.basename(path)
-    stem = posixpath.splitext(base)[0]
-    for node in ast.walk(read["tree"]):
-        if isinstance(node, ast.Import) and any(
-                a.name.split(".")[0] == stem for a in node.names):
-            return True
-        if isinstance(node, ast.ImportFrom) and node.module \
-                and node.module.split(".")[0] == stem:
-            return True
-        if isinstance(node, ast.Constant) and isinstance(node.value, str) \
-                and node.value in (base, stem):
-            return True
-    return False
 
 
 def reverse_reach(seeds, modules, named, driver):

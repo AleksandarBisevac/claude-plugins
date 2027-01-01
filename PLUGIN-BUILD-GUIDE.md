@@ -5444,7 +5444,10 @@ bootstrap lines never run a suite whole. The walk stops the cut rather than wide
 driver reads (`driver_names`) runs the suite whole, said, because every block runs past it. So
 does a changed name nothing relates to a block, an empty selection, a changed statement binding no
 name in a module HEAD holds, and a cut past `executor.taskGateBlockShare` of the suite's blocks. A changed module neither
-the suite nor an owner imports is said apart and selects nothing. `changed_names` compares the two
+the suite nor an owner imports is said apart and selects nothing. Whether one module imports
+another is `imports_module`, over the one reading of a module's imports both this cut and the
+selection's import graph ask (`imported_names`, `module_names`): a dotted `import a.b`, a dotted or
+relative `from`, and a module `importlib.import_module` or `__import__` names by a literal (`gi1`-`gi3`). `changed_names` compares the two
 copies' top-level statements by `ast.dump` without line numbers, so moved code names nothing. Nothing
 a cut leaves out is lost: the gate records a cut suite as owed to the phase gate
 (`run-test-gate.py`'s `owe_cuts`), which runs it whole over the final tree, and a block red there
@@ -5676,7 +5679,9 @@ path, which the drive's green did-line points at with the count
 recorded related listing (`meta.phaseGate.derived.listing.related`, under the same
 two version checks `_gate_derive` applies to it); a stdlib `ast` import graph from
 Python test files to the changed modules, reading packages, relative imports,
-bare-basename imports and a script handed to a call by its `.py` name; the tree
+bare-basename imports, a module `importlib.import_module` names by a literal
+(`_gate_blocks.imported_names`, the reading the block cut shares) and a script
+handed to a call by its `.py` name; the tree
 walks (`walk`), which for a changed suite select every runner whose cases walk a
 directory holding it; the e2e runner's changed listing (`listing.e2eChanged`);
 and, when the project has e2e specs and no recorded listing sees them, every spec.
@@ -5712,6 +5717,26 @@ the roots those lints default to) the runners of the lints whose subject is a wh
 such lints (`_derived_gates()` with `walks_the_tree()`) and which suite or tool proves each (its
 `TABLE` rows). Without them, a module edit that broke one of those lints passed its own task gate
 and stopped the next task's gate as red at base.
+
+A changed file under a test directory that no arm selected is test support and widens to the phase
+gate, unless an arm names what leans on it (`_support_arm`, `afi2`-`afi5`): a helper module the
+tests' importers reach - the python arm has selected them - and a fixture a Python source names as a
+whole string, its path or its last segments, which selects that test or the tests importing that
+source. A `conftest.py`, a deleted file, a helper that runs as a program or that `listing.all`
+names (its own cases), one no test reaches and a fixture no source names still widen. This
+repository's listing answers a fixture the same way (`_named_selection()`, `a22g`-`a22h`), and
+widens to the full set over one no call names.
+
+A suite that walks a directory to read every file in it, over a changed file that is not a suite -
+a context ceiling over `reference/*.md`, a lint over every script - is left to the phase gate by
+design, and no declared mapping is read for it. The walk reading cannot tell a walk that reads
+each file from one that only lists a directory, and the one that builds `sys.path` lists the whole
+scripts tree, so a derived reach over non-suites would run every suite that lists it on every
+script edit (`read_python`'s `walks`, asked of the tree's Python tests as runners, counts the runners per
+root). A task learns of the gap on its run: each declared file no suite of its gate reaches is
+named (`_manifest_phases.gate_reach_gaps`). This repository's listing widens to the full set over
+a path no rule recognises, and for a `.py` its reasons name the tree scanners left to the phase
+gate's sweep (`tools/affected.py --list-scanners`).
 
 The selection is PURE: every observation arrives in `facts`. The gathering that fills
 `facts` is this module's own section, `gather_facts()`, the one `run-test-gate.py` asks for
