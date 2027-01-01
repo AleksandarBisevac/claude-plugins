@@ -46,16 +46,27 @@ Usage:
   integrate-task.py <manifest> <taskId> [--project DIR] [--json]
                     [--undeclared widen|discard|block]
   integrate-task.py <manifest> <taskId> --refresh-records [--project DIR] [--json]
+  integrate-task.py <manifest> <taskId> --withdraw [--project DIR] [--json]
 
 `--refresh-records` writes into the TASK tree instead: it brings that tree's
 record paths - the same `record_paths` the integration leaves out - to the phase
 tree's committed records, so a member's checks read the plan the phase tree
 holds. Work paths are not touched, and the task tree's index is left at its base.
 
+`--withdraw` is the integration's inverse, for a task that left the wave after
+its bytes were placed - blocked, held or cancelled, whose work is then in the
+phase tree and in no commit. Each path it placed is put back to the phase tree's
+HEAD, the working tree only, once the task's own tree is found to hold that work,
+so the task resumes from its tree and nothing is lost (`withdraw`). A path
+another integration also placed, or one whose only copy is the phase tree's, is
+kept and named. `audit-task.py`'s block, hold, cancel and amend run it.
+
 Exit codes:
   0  integrated, or already integrated, or there was nothing to integrate
   1  refused: dirty | conflict | non-mergeable | undeclared (blocked) |
-     no-task-tree - the answer names the paths and the tasks
+     no-task-tree | in-progress - the answer names the paths and the tasks; a
+     `dirty` refusal names the task whose integrated work each path is and the
+     verb that takes it back out
   2  usage error - unknown task, bad option
   3  a DECISION is owed (undeclared paths): rerun with `--undeclared`
   4  it could not be asked - git would not answer. Not 0 and not a refusal
@@ -63,6 +74,7 @@ Exit codes:
 import argparse
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -280,6 +292,54 @@ def attribution(entries, task_id, base, path):
                   and path in (e.get("paths") or []))
 
 
+def stray_owners(entries, task_id, stray):
+    """`{task id: [path]}` - for each path of `stray`, every OTHER task whose
+    integration state still lists it, whatever base that integration read. A
+    member admitted at a later phase head reads against another base, so a
+    sibling's placed and uncommitted bytes are stray to it; this names whose
+    they are, which `attribution` cannot."""
+    owners = {}
+    for path in stray:
+        for tid, entry in sorted(entries.items()):
+            if tid != task_id and isinstance(entry, dict) \
+                    and path in (entry.get("paths") or []):
+                owners.setdefault(tid, []).append(path)
+    return owners
+
+
+def withdraw_command(task_id, manifest_path, project):
+    """The command that takes `task_id`'s integrated work back out of the
+    phase tree (`withdraw`), spelled to run as printed."""
+    return "python3 %s %s %s --project %s --withdraw" % (
+        shlex.quote(_loader.script_path("integrate-task.py")),
+        shlex.quote(os.path.abspath(manifest_path)), shlex.quote(str(task_id)),
+        shlex.quote(os.path.abspath(project)))
+
+
+def dirty_reason(stray, owners, manifest, manifest_path, project):
+    """The sentence a `dirty` refusal says: each owner's integrated, uncommitted
+    work with the verb that resolves it - its close, for a task still in
+    progress (blocking, holding or cancelling it withdraws too), else
+    `withdraw_command` - and the paths no integration accounts for."""
+    status = dict((str(t.get("id")), t.get("status"))
+                  for _p, t in _mio.iter_tasks(manifest))
+    parts = []
+    for owner in sorted(owners):
+        held = status.get(owner) or "not in this plan"
+        verb = ("its close commits it; blocking, holding or cancelling it takes "
+                "it back to its tree" if held == "in_progress" else
+                "`%s` takes it back to its tree" % (
+                    withdraw_command(owner, manifest_path, project),))
+        parts.append("%s's integrated, uncommitted work (%s; %s) - %s" % (
+            owner, held, ", ".join(owners[owner]), verb))
+    claimed = set(p for paths in owners.values() for p in paths)
+    loose = [p for p in stray if p not in claimed]
+    if loose:
+        parts.append("changes no integration accounts for: %s" % (", ".join(loose),))
+    return ("the phase tree holds changes that are neither record paths nor an "
+            "integration of this task's base: %s" % ("; ".join(parts),))
+
+
 # --- followers: an undeclared path its owner's recipe writes byte for byte --------
 def reproduced(tree, base, records):
     """`(followers, refused)` - the records whose recipe, run in a scratch copy
@@ -410,9 +470,11 @@ def _integrate(manifest, phase, task, manifest_path, project, git_root, undeclar
                    if not _invariants.is_record_path(p, records)
                    and p not in accounted)
     if stray:
-        return _refuse(answer, "dirty", stray, [task_id],
-                       "the phase tree holds changes that are neither record paths "
-                       "nor another integration's: %s" % (", ".join(stray),))
+        owners = stray_owners(entries, task_id, stray)
+        code, refused = _refuse(answer, "dirty", stray, [task_id] + sorted(owners),
+                                dirty_reason(stray, owners, manifest,
+                                             manifest_path, project))
+        return code, dict(refused, refused=dict(refused["refused"], owners=owners))
 
     moved = changed_since(git_root, base)
     clash = sorted(p for p in paths if p in moved
@@ -512,6 +574,132 @@ def _place(git_root, tree, path, content):
         shutil.copymode(source, target)
 
 
+# --- withdraw: an integration taken back out, for a task that left the wave -----
+# A member blocked, held or cancelled after its bytes were placed leaves them in
+# the phase tree and in no commit, and every later integration reads them as a
+# change nobody accounts for. The withdrawal puts each such path back to the
+# phase tree's HEAD, in the working tree only, as `_place` writes. It never
+# loses work: a path is put back only while the task's own tree holds the
+# change, and the state keeps what it kept with why.
+WITHDRAWN = "withdrawn"
+# The git modes a path put back to HEAD may hold: a file, an executable file,
+# a symbolic link. Anything else - a submodule - is kept and named.
+HEAD_MODES = (b"100644", b"100755", b"120000")
+
+
+def _head_entry(git_root, rel):
+    """`(mode, content)` of `rel` at the phase tree's HEAD - `(None, None)`
+    when HEAD holds no such path; a link's content is `("link", target)`, the
+    shape `_file_bytes` reads."""
+    out = _git_ok(git_root, ["ls-tree", "-z", "HEAD", "--", rel])
+    row = out.split(b"\0")[0]
+    if not row:
+        return None, None
+    mode = row.split(b" ", 1)[0]
+    if mode not in HEAD_MODES:
+        return mode, None
+    blob = _git_ok(git_root, ["cat-file", "blob", "HEAD:%s" % (rel,)])
+    if mode == b"120000":
+        return mode, ("link", blob.decode("utf-8", "surrogateescape"))
+    return mode, blob
+
+
+def _put_head(git_root, rel, mode, content):
+    """Write `rel` back to what HEAD holds, in the phase tree's working tree
+    (never its index): removed when HEAD holds none."""
+    target = os.path.join(git_root, rel)
+    if mode is None:
+        if os.path.lexists(target):
+            os.remove(target)
+        return
+    _place(git_root, git_root, rel, content)
+    if mode != b"120000":
+        os.chmod(target, 0o755 if mode == b"100755" else 0o644)
+
+
+def withdraw(manifest, phase, task, manifest_path, project, git_root):
+    """`(exitCode, answer)` - take `task`'s integrated, uncommitted work back
+    out of the phase tree, or say why not. Prints nothing.
+
+    Refused, before any byte is written, for a task in progress - its start
+    holds the integration and its close commits it - and for a task whose own
+    tree no marker names: the phase tree's copy would then be the only one.
+    Of the paths its state entry lists, one already at HEAD is `already`; one
+    another task's entry lists too is kept (its bytes may be merged with that
+    task's); one the task's tree holds unchanged from the tree's base is kept,
+    since the phase tree's copy is then the only one; every other is put back
+    to HEAD and named `withdrawn`. The entry is marked `withdrawn` and lists
+    only what was kept, so a later integration of the task runs afresh and a
+    later withdrawal retries the kept paths."""
+    task_id, phase_id = str(task.get("id")), str((phase or {}).get("id"))
+    answer = {"task": task_id, "phaseId": phase_id, "tree": None,
+              "withdrawn": [], "kept": {}, "already": [], "refused": None,
+              "error": None, "sentence": ""}
+    try:
+        return _withdraw(task, git_root, answer)
+    except (GitUnavailable, OSError) as exc:
+        return E_NO_BASIS, dict(answer, error=str(exc),
+                                sentence="could not be asked: %s" % (exc,))
+
+
+def _withdraw(task, git_root, answer):
+    task_id = answer["task"]
+    if task.get("status") == "in_progress":
+        return _refuse(answer, "in-progress", [], [task_id],
+                       "task %s is in progress: its start holds the integration "
+                       "and its close commits it - block, hold or cancel it, "
+                       "each of which withdraws" % (task_id,))
+    sfile = state_file(git_root)
+    entries = _load_state(sfile)
+    own = entries.get(task_id)
+    paths = sorted((own or {}).get("paths") or [])
+    if not paths:
+        return E_OK, dict(answer, sentence="nothing of task %s is integrated in "
+                                           "the phase tree; nothing to withdraw"
+                          % (task_id,))
+    marker, tree = task_tree(git_root, task_id)
+    if marker is None:
+        return _refuse(answer, "no-task-tree", paths, [task_id],
+                       "%s, so its integrated work is in the phase tree alone and "
+                       "is not withdrawn - it would be lost" % (tree,))
+    answer = dict(answer, tree=tree)
+    base = marker.get("base") or own.get("base")
+    plan, kept, already = {}, {}, []
+    for path in paths:
+        mode, content = _head_entry(git_root, path)
+        here = _file_bytes(git_root, path)
+        if here == content and (mode is not None or here is None):
+            already.append(path)
+            continue
+        sharers = [t for t, e in sorted(entries.items()) if t != task_id
+                   and isinstance(e, dict) and path in (e.get("paths") or [])]
+        if sharers:
+            kept[path] = ("%s also integrated it, so the phase tree's copy may "
+                          "hold that work too" % (", ".join(sharers),))
+        elif mode is not None and content is None:
+            kept[path] = "HEAD holds it as mode %s, which is not put back here" % (
+                mode.decode("ascii", "replace"),)
+        elif _file_bytes(tree, path) != here \
+                and _file_bytes(tree, path) == _base_bytes(tree, base, path):
+            kept[path] = ("%s's tree no longer holds this change, so the phase "
+                          "tree's copy is the only one" % (task_id,))
+        else:
+            plan[path] = (mode, content)
+    for path in sorted(plan):
+        _put_head(git_root, path, plan[path][0], plan[path][1])
+    entries[task_id] = dict(own, status=WITHDRAWN, paths=sorted(kept),
+                            withdrawn=sorted(set((own.get("withdrawn") or [])
+                                                 + list(plan))))
+    _save_state(sfile, entries)
+    return E_OK, dict(answer, withdrawn=sorted(plan), kept=kept, already=already,
+                      sentence="withdrew %d path(s) of task %s from the phase tree "
+                               "to HEAD; its work stays in its tree%s" % (
+                                   len(plan), task_id,
+                                   "; kept %d: %s" % (len(kept), "; ".join(
+                                       "%s (%s)" % pw for pw in sorted(kept.items())))
+                                   if kept else ""))
+
+
 # --- the command -----------------------------------------------------------------------
 # --- the member tree's records, brought to the phase tree's ----------------------
 def refresh_records(manifest, phase, task, manifest_path, project, git_root):
@@ -587,6 +775,9 @@ def build_parser():
                         dest="refresh_records",
                         help="bring the task tree's record paths to the phase "
                              "tree's committed records instead of integrating")
+    parser.add_argument("--withdraw", action="store_true",
+                        help="take a task's integrated, uncommitted work back "
+                             "out of the phase tree, its own tree holding it")
     parser.add_argument("--json", action="store_true", dest="as_json")
     return _claude_home.attach_usage_hint(parser)
 
@@ -601,9 +792,11 @@ def render(answer, out=print):
     if decision:
         out("  decide: %s -> rerun with --undeclared <%s>"
             % (", ".join(decision.get("paths") or []), "|".join(CHOICES)))
-    for key in ("discarded", "widened"):
+    for key in ("discarded", "widened", "withdrawn"):
         if answer.get(key):
             out("  %s: %s" % (key, ", ".join(answer[key])))
+    for path, why in sorted((answer.get("kept") or {}).items()):
+        out("  kept: %s - %s" % (path, why))
     for follower in answer.get("followers") or []:
         out("  follower: %s, written by `%s` (%s)" % (
             follower["path"], follower["recipe"], follower["owner"]))
@@ -631,9 +824,17 @@ def main(argv, out=print):
         return E_USAGE
     project = os.path.abspath(args.project)
     git_root = _invariants.git_root_for(manifest, project)
+    if sum(bool(x) for x in (args.refresh_records, args.withdraw,
+                             args.undeclared)) > 1:
+        sys.stderr.write("ERROR: --refresh-records, --withdraw and --undeclared "
+                         "each choose what this run does; give one\n")
+        return E_USAGE
     if args.refresh_records:
         code, answer = refresh_records(manifest, phase, task, args.manifest,
                                        project, git_root)
+    elif args.withdraw:
+        code, answer = withdraw(manifest, phase, task, args.manifest, project,
+                                git_root)
     else:
         code, answer = integrate(manifest, phase, task, args.manifest, project,
                                  git_root, undeclared=args.undeclared)

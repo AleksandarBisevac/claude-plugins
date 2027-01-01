@@ -12137,6 +12137,12 @@ _BB_BY_ID = ("looks up one run by the id the drive's state names "
 _BB_DRIVE_SITES = {
     "ledger_read": _BB_BY_ID,
     "base_red_why": _BB_BY_ID,
+    "phase_red_origins": "reads runs by the commit each measured "
+                         "(`_block_culprit.suite_readings`: a run whose tested "
+                         "tree was a landing's commit itself) to place where a "
+                         "suite's red began on the phase's line - never a "
+                         "subject's verdict (block bro of "
+                         "tests/test_drive_phase.py)",
     "gate_row_read": _BB_BY_ID + ", then the run it repeated (`measured_row`)",
     "red_status": _BB_BY_ID,
     "measure_launch": _BB_BY_ID + ", then the run it repeated",

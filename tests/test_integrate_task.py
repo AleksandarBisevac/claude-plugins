@@ -603,7 +603,252 @@ def _task_tree_bug_cases(check):
         _harness.remove_tree(world["root"])
 
 
+def _plan_status(world, tid, status):
+    """Set `tid`'s status in the world's manifest, on disk and in the dict the
+    integration is handed, as a verb's write would leave it."""
+    for task in world["manifest"]["phases"][0]["tasks"]:
+        if task["id"] == tid:
+            task["status"] = status
+    with open(world["manifest_path"], "w", encoding="utf-8") as fh:
+        json.dump(world["manifest"], fh, indent=2)
+
+
+def _admit(world, tid, files):
+    """Commit the phase tree's records and every path `files` names, as a
+    close and a record commit would, then cut `tid`'s tree at the new HEAD - a
+    member admitted after the wave opened, reading against another base."""
+    for rel, text in files.items():
+        _write(world["proj"], rel, text)
+    # The journal a verb wrote is a record too; this fixture's plan carries no
+    # config naming it, so it is committed by name.
+    records = ["audit-plan.json"] + (
+        ["journal"] if os.path.isdir(os.path.join(world["proj"], "journal")) else [])
+    _run(world["proj"], "add", "--", *(records + sorted(files)))
+    _run(world["proj"], "commit", "--allow-empty", "-qm", "records and a close")
+    head = _run(world["proj"], "rev-parse", "HEAD").strip()
+    code, answer = MW.do_task_add(world["proj"], world["manifest"], tid, head,
+                                  project=world["proj"],
+                                  path=os.path.join(world["root"], "wt-" + tid))
+    if code != 0:
+        raise RuntimeError("task-add %s: %r" % (tid, answer))
+    world["trees"][tid] = answer["path"]
+    return head
+
+
+def _withdraw(world, tid):
+    phase = world["manifest"]["phases"][0]
+    task = [t for t in phase["tasks"] if t["id"] == tid][0]
+    return M.withdraw(world["manifest"], phase, task, world["manifest_path"],
+                      world["proj"], world["proj"])
+
+
+def _journal_rows(proj):
+    """The journal rows of a world whose plan sits at the project's top."""
+    return M._journal_io.read_all(proj, {"manifestPath": "audit-plan.json"})
+
+
+def _withdraw_block_cases(check):
+    """A member blocked after its integration: `block` takes its bytes back out
+    of the phase tree, its tree keeps them, a sibling's integrated file is not
+    touched, and a member admitted at a later head integrates after it."""
+    world = _world("itq", {"P1.1": ["a.txt"], "P1.2": ["b.txt", "shared.txt"],
+                           "P1.3": ["shared.txt"], "P1.4": ["c.txt"]},
+                   {"a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n",
+                    "shared.txt": TEN}, trees=False)
+    try:
+        for tid in ("P1.1", "P1.2", "P1.3"):
+            code, answer = MW.do_task_add(world["proj"], world["manifest"], tid,
+                                          world["base"], project=world["proj"],
+                                          path=os.path.join(world["root"],
+                                                            "wt-" + tid))
+            world["trees"][tid] = answer["path"]
+        _write(world["trees"]["P1.1"], "a.txt", "a1\n")
+        _write(world["trees"]["P1.2"], "b.txt", "b2\n")
+        _write(world["trees"]["P1.2"], "shared.txt", _edit_line(TEN, 1, "two"))
+        _write(world["trees"]["P1.3"], "shared.txt", _edit_line(TEN, 9, "three"))
+        codes = [_integrate(world, t)[0] for t in ("P1.1", "P1.2", "P1.3")]
+        lines = []
+        blocked = AT.main(["block", "P1.1", "--reason", "re-gate red",
+                           "--project-dir", world["proj"],
+                           world["manifest_path"]], lines.append)
+        rows = [r for r in _journal_rows(world["proj"])
+                if r.get("action") == "task.block"]
+        moved = [c for r in rows for c in (r.get("details") or {}).get(
+            "changes") or [] if c.get("field") == "withdrawn"]
+        entry = M._load_state(M.state_file(world["proj"])).get("P1.1") or {}
+        check("iq1 blocking a member after its integration takes its bytes back "
+              "out of the phase tree to HEAD, keeps them in its own tree, says "
+              "so, and journals the path on the block row: %r" % (
+                  (codes, blocked, _read(world["proj"], "a.txt"), moved,
+                   entry.get("status"), lines[:3]),),
+              codes == [0, 0, 0] and blocked == 0
+              and _read(world["proj"], "a.txt") == "a\n"
+              and _read(world["trees"]["P1.1"], "a.txt") == "a1\n"
+              and [c.get("id") for c in moved] == ["a.txt"]
+              and entry.get("status") == M.WITHDRAWN and entry.get("paths") == []
+              and any("withdrew 1 path(s) of task P1.1" in ln for ln in lines))
+        # The allow twin: an over-firing withdrawal that put back every path
+        # the phase tree changed would take P1.2's and P1.3's work with it.
+        check("iq2 ...and the files the other integrated members changed are "
+              "not touched: %r" % ((_read(world["proj"], "b.txt"),),),
+              _read(world["proj"], "b.txt") == "b2\n"
+              and "two\n" in _read(world["proj"], "shared.txt")
+              and "three\n" in _read(world["proj"], "shared.txt"))
+        _plan_status(world, "P1.1", "blocked")
+        _admit(world, "P1.4", {"b.txt": "b2\n",
+                               "shared.txt": _read(world["proj"], "shared.txt")})
+        _write(world["trees"]["P1.4"], "c.txt", "c4\n")
+        code, answer = _integrate(world, "P1.4")
+        check("iq3 a member admitted at a later head integrates after the "
+              "blocked one - nothing of the blocked member's is left for it to "
+              "read as stray: %r %r" % (code, answer.get("refused")),
+              code == 0 and _read(world["proj"], "c.txt") == "c4\n")
+    finally:
+        _harness.remove_tree(world["root"])
+
+
+def _withdraw_kept_cases(check):
+    """What a withdrawal keeps, and when it refuses: a path another integration
+    placed too, a task in progress, a task with no tree, and a change its own
+    tree no longer holds."""
+    world = _world("itq2", {"P1.1": ["shared.txt", "a.txt"],
+                            "P1.2": ["shared.txt", "b.txt"]},
+                   {"shared.txt": TEN, "a.txt": "a\n", "b.txt": "b\n"})
+    try:
+        _write(world["trees"]["P1.1"], "shared.txt", _edit_line(TEN, 1, "one"))
+        _write(world["trees"]["P1.1"], "a.txt", "a1\n")
+        _write(world["trees"]["P1.2"], "shared.txt", _edit_line(TEN, 9, "two"))
+        _write(world["trees"]["P1.2"], "b.txt", "b2\n")
+        codes = [_integrate(world, t)[0] for t in ("P1.1", "P1.2")]
+        running = _withdraw(world, "P1.2")
+        check("iq4 a task still in progress is refused before anything is "
+              "written - its close commits its work: %r" % (
+                  (running[0], (running[1].get("refused") or {}).get("kind")),),
+              codes == [0, 0] and running[0] == M.E_REFUSED
+              and running[1]["refused"]["kind"] == "in-progress"
+              and _read(world["proj"], "b.txt") == "b2\n")
+        _plan_status(world, "P1.2", "blocked")
+        code, answer = _withdraw(world, "P1.2")
+        check("iq5 a path another member integrated too is kept and named, its "
+              "merged bytes untouched, while the task's own path goes back to "
+              "HEAD: %r" % ((code, answer.get("withdrawn"), answer.get("kept")),),
+              code == 0 and answer.get("withdrawn") == ["b.txt"]
+              and list(answer.get("kept") or {}) == ["shared.txt"]
+              and "P1.1 also integrated it" in answer["kept"]["shared.txt"]
+              and "one\n" in _read(world["proj"], "shared.txt")
+              and "two\n" in _read(world["proj"], "shared.txt")
+              and _read(world["proj"], "b.txt") == "b\n")
+        _plan_status(world, "P1.1", "blocked")
+        _write(world["trees"]["P1.1"], "a.txt", "a\n")
+        code, answer = _withdraw(world, "P1.1")
+        check("iq6 a change the task's own tree no longer holds is kept in the "
+              "phase tree, its only copy: %r" % ((code, answer.get("kept")),),
+              code == 0 and "a.txt" in (answer.get("kept") or {})
+              and _read(world["proj"], "a.txt") == "a1\n")
+        _run(world["proj"], "worktree", "remove", "--force",
+             world["trees"]["P1.1"])
+        code, answer = _withdraw(world, "P1.1")
+        check("iq7 with no tree marked for the task the withdrawal is refused and "
+              "the phase tree keeps the work: %r" % (
+                  (code, (answer.get("refused") or {}).get("kind")),),
+              code == M.E_REFUSED and answer["refused"]["kind"] == "no-task-tree"
+              and _read(world["proj"], "a.txt") == "a1\n")
+    finally:
+        _harness.remove_tree(world["root"])
+
+
+def _withdraw_verbs_cases(check):
+    """Cancel, hold and amend take a member out of the wave as block does, and
+    each takes the member's integrated work back out of the phase tree."""
+    world = _world("itq4", {"P1.1": ["a.txt"], "P1.2": ["b.txt"],
+                            "P1.3": ["c.txt"]},
+                   {"a.txt": "a\n", "b.txt": "b\n", "c.txt": "c\n"})
+    try:
+        _write(world["trees"]["P1.1"], "a.txt", "a1\n")
+        _write(world["trees"]["P1.2"], "b.txt", "b2\n")
+        _write(world["trees"]["P1.3"], "c.txt", "c3\n")
+        codes = [_integrate(world, t)[0] for t in ("P1.1", "P1.2", "P1.3")]
+        # `amend` validates what it writes, and this fixture's plan carries no
+        # fileIndex until the verb that derives it runs.
+        codes.append(AT.main(["reindex", "--project-dir", world["proj"],
+                              world["manifest_path"]], [].append))
+        said = {}
+        for verb, tid, extra in (("cancel", "P1.1", []), ("hold", "P1.2", []),
+                                 ("amend", "P1.3", ["--description", "again"])):
+            lines = []
+            code = AT.main([verb, tid, "--reason", "left the wave",
+                            "--project-dir", world["proj"], "--json"] + extra
+                           + [world["manifest_path"]], lines.append)
+            try:
+                got = json.loads("\n".join(ln for ln in lines
+                                           if not ln.startswith("WARNING")))
+            except ValueError:
+                got = {"unparsed": lines}
+            if code:
+                said[verb + "-said"] = lines[-4:]
+            said[verb] = (code, sorted((got.get("withdrawal") or {}).get(
+                tid, {}).get("withdrawn") or []))
+        check("iq10 cancel, hold and amend each withdraw the member's integrated "
+              "work, its tree keeping it, and say so in their answer: %r" % (said,),
+              codes == [0, 0, 0, 0] and said == {"cancel": (0, ["a.txt"]),
+                                              "hold": (0, ["b.txt"]),
+                                              "amend": (0, ["c.txt"])}
+              and _read(world["proj"], "a.txt") == "a\n"
+              and _read(world["proj"], "b.txt") == "b\n"
+              and _read(world["proj"], "c.txt") == "c\n"
+              and _read(world["trees"]["P1.3"], "c.txt") == "c3\n"
+              and _read(world["trees"]["P1.1"], "a.txt") == "a1\n"
+              and _read(world["trees"]["P1.2"], "b.txt") == "b2\n")
+    finally:
+        _harness.remove_tree(world["root"])
+
+
+def _dirty_owner_cases(check):
+    """A member admitted at a later head meets a sibling's integrated,
+    uncommitted bytes: the refusal names whose work it is and the verb that
+    takes it back out - the close for a task in progress, the withdrawal for
+    one that left the wave."""
+    world = _world("itq3", {"P1.1": ["a.txt"], "P1.2": ["c.txt"]},
+                   {"a.txt": "a\n", "c.txt": "c\n"}, trees=False)
+    try:
+        code, answer = MW.do_task_add(world["proj"], world["manifest"], "P1.1",
+                                      world["base"], project=world["proj"],
+                                      path=os.path.join(world["root"], "wt-P1.1"))
+        world["trees"]["P1.1"] = answer["path"]
+        _write(world["trees"]["P1.1"], "a.txt", "a1\n")
+        first = _integrate(world, "P1.1")[0]
+        _admit(world, "P1.2", {})
+        _write(world["trees"]["P1.2"], "c.txt", "c2\n")
+        _write(world["proj"], "loose.txt", "nobody's\n")
+        live = _integrate(world, "P1.2")
+        _plan_status(world, "P1.1", "blocked")
+        left = _integrate(world, "P1.2")
+        said = [(a[1].get("refused") or {}) for a in (live, left)]
+        check("iq8 the dirty refusal names the sibling whose integrated work each "
+              "path is, among its tasks: %r" % (said,),
+              first == 0 and all(r.get("kind") == "dirty"
+                                 and r.get("tasks") == ["P1.1", "P1.2"]
+                                 and r.get("owners") == {"P1.1": ["a.txt"]}
+                                 for r in said))
+        check("iq9 ...and the verb that resolves it: the close for a task in "
+              "progress, the withdrawal command for a blocked one - and a path no "
+              "integration placed is still said as such: %r" % (
+                  [r.get("reason") for r in said],),
+              "its close commits it" in said[0].get("reason", "")
+              and "--withdraw" not in said[0].get("reason", "")
+              and "P1.1 --project" in said[1].get("reason", "")
+              and "--withdraw` takes it back" in said[1].get("reason", "")
+              and all("changes no integration accounts for: loose.txt"
+                      in r.get("reason", "") for r in said))
+    finally:
+        _harness.remove_tree(world["root"])
+
+
 def _cases(check):
+    _harness.stage(check, "itq", _withdraw_block_cases)
+    _harness.stage(check, "itq2", _withdraw_kept_cases)
+    _harness.stage(check, "itq3", _dirty_owner_cases)
+    _harness.stage(check, "itq4", _withdraw_verbs_cases)
     _harness.stage(check, "itp", _topology_cases)
     _harness.stage(check, "itk", _record_set_cases)
     _harness.stage(check, "itc", _conflict_cases)

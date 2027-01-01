@@ -3158,11 +3158,19 @@ OTHER_WRITERS = (
      "a scratch copy of the task tree under `mkdtemp`, with each record put "
      "back to its base bytes so its recipe can be run again there; removed "
      "when the recipes have run, and never the tree the plan is read from"),
+    ("scripts/git/integrate-task.py", "_withdraw",
+     ("integrate-task._put_head", "integrate-task._save_state"),
+     "the phase tree's working-tree copies of the paths one task's integration "
+     "state entry lists, each put back to that tree's HEAD bytes through "
+     "`_place` (or removed where HEAD has none), and that entry in the "
+     "integration state file in its git directory; never the index, and never "
+     "a path another entry lists"),
     ("scripts/git/integrate-task.py", "main",
-     "integrate-task.integrate",
-     "the phase tree `git_root_for` names, handed to `integrate`: its git "
+     ("integrate-task.integrate", "integrate-task.withdraw"),
+     "the phase tree `git_root_for` names, handed to `integrate` - its git "
      "directory's integration state and its working tree's copies of a task's "
-     "changed files, record paths left out by `is_record_path`"),
+     "changed files, record paths left out by `is_record_path` - or to "
+     "`withdraw`, which puts one task's integrated paths back to HEAD"),
     ("scripts/git/_merge_bytes.py", "merge_bytes",
      "<write>",
      "the scratch files `git merge-file` merges a path's three sides in, "

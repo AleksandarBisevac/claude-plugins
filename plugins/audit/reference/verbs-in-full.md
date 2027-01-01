@@ -86,7 +86,10 @@ Execute exactly `<taskId>`, with status guards:
    attempts are spent is `audit-task.py unblock <id> --reason "<their words>"`'s, since `start`
    refuses it. `unblock` also takes a blocked task with attempts left back to `pending` without
    running it, and keeps its count; only a pending or running task with attempts left is refused
-   by it, since `start` still runs that.
+   by it, since `start` still runs that. A wave member blocked, held, cancelled or amended after
+   its work was integrated into the phase checkout has that uncommitted work taken back out of
+   the checkout (`integrate-task.py --withdraw`) and kept in its own tree, so the next member's
+   integration is not refused over it; the verb's journal row names each path moved or kept.
 3. `status == "in_progress"` → the drive resumes it at the step its last run stopped on: the
    driver keeps its state per phase, so no re-execution question is asked, and an agent that
    filed nothing becomes a named decision rather than a silent second dispatch.

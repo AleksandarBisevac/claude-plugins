@@ -29,6 +29,10 @@ FOUR READINGS, EACH SAID WHEN IT CANNOT ANSWER:
   already at the base, or green at every landing. Between the two it halves,
   and the answer is read twice - the culprit's landing red again, the one
   before it green again - so a flaky block names nobody.
+- which landing first holds a SUITE's red, read off runs already recorded
+  (`suite_readings`, `red_landing`): a task gate red at its base on a suite
+  an earlier task of the phase broke is not the environment's red, and the
+  ledger often already says where it turned - nothing is run for it.
 - running one block at one commit (`block_probe`): one detached worktree of
   the repository, moved from commit to commit, and the block run through the
   project's own sweep (`_runner_collects.SWEEP_SCRIPT`, `--blocks`) at that
@@ -76,6 +80,8 @@ import _runner_output as _ro  # noqa: E402  (house_case_id, the sweep's verdict)
 import _runner_collects as _collects  # noqa: E402  (SWEEP_SCRIPT: the project's own sweep)
 import _proc_group  # noqa: E402  (group_kwargs, stop_and_drain: a probe's sweep torn down whole)
 import _locks  # noqa: E402  (pid_alive: the one rule for whether a process still runs)
+import _evidence_io as _evio  # noqa: E402  (what a recorded row says of a commit: tested_tree_clean, same_head, BASE_RED_KEY)
+import _wave  # noqa: E402  (same_suite: the one reading of two spellings of a suite path)
 
 RED, GREEN, ABSENT, ERROR = "red", "green", "absent", "error"
 # The words the harness's replay fails a block with when its process wrote no
@@ -465,7 +471,20 @@ def block_probe(git_root, project_rel, block, interpreter,
 
 
 # --- the phase's landings, and the tracing of every red block -------------------
-def ordered_commits(git_root, base, tasks):
+def first_parent_line(git_root, base):
+    """`(line, None)` - the commits of the phase branch's first-parent line in
+    `base..HEAD`, oldest first - or `(None, why)` when git cannot list it."""
+    code, text = _git_out(git_root, ["rev-list", "--first-parent", "--reverse",
+                                     "%s..HEAD" % (base,)])
+    if code is None:
+        return None, "git rev-list could not be run"
+    if code != 0:
+        return None, ("git rev-list %s..HEAD failed, so the phase's landings "
+                      "cannot be ordered" % (str(base)[:12],))
+    return text.split(), None
+
+
+def ordered_commits(git_root, base, tasks, line=None):
     """`(commits, left)` - `[(task id, sha)]` of the tasks whose recorded commit
     landed in `base..HEAD`, in the order of the phase branch's first-parent
     line, each at its landing: its own commit when that is on the line, else
@@ -473,15 +492,12 @@ def ordered_commits(git_root, base, tasks):
     landing several tasks share comes back once, its ids a tuple. `left` is
     one line for each recorded commit not landed there (a reset took it out,
     it was already in the base, or git does not know it) - never traced, and
-    said. `(None, [why])` when git cannot list the line."""
-    code, text = _git_out(git_root, ["rev-list", "--first-parent", "--reverse",
-                                     "%s..HEAD" % (base,)])
-    if code is None:
-        return None, ["git rev-list could not be run"]
-    if code != 0:
-        return None, ["git rev-list %s..HEAD failed, so the phase's landings "
-                      "cannot be ordered" % (str(base)[:12],)]
-    line = text.split()
+    said. `(None, [why])` when git cannot list the line. `line` is
+    `first_parent_line`'s, for a caller that already read it."""
+    if line is None:
+        line, why = first_parent_line(git_root, base)
+        if line is None:
+            return None, [why]
     place = dict((sha, i) for i, sha in enumerate(line))
 
     def holds(sha, at):
@@ -512,6 +528,76 @@ def ordered_commits(git_root, base, tasks):
         landed.setdefault(at, []).append(task.get("id"))
     return [(ids[0] if len(ids) == 1 else tuple(ids), line[at])
             for at, ids in sorted(landed.items())], left
+
+
+# --- which landing first holds a suite's red, off the recorded runs ------------------
+def suite_readings(rows, suite):
+    """`[(commit, RED | GREEN)]` - what the recorded `rows` say of `suite` at a
+    commit itself. A row whose tested tree was its HEAD (`tested_tree_clean`)
+    says RED where a step names the suite failing and GREEN where a step that
+    exited 0 is known to have run it (`step_runs_suite`); a row's base reading
+    (`BASE_RED_KEY`) says RED at its `head` for a suite it holds `atBase` and
+    GREEN for one it holds `introduced` - red at the task, measured green at
+    that base. A task gate over uncommitted work says nothing of any commit."""
+    out = []
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        state = row.get("testedState") if isinstance(
+            row.get("testedState"), dict) else {}
+        if state.get("head") and _evio.tested_tree_clean(state):
+            for step in row.get("steps") or []:
+                if not isinstance(step, dict):
+                    continue
+                if any(_wave.same_suite(named, suite)
+                       for named in _evio.named_failing_suites([step])):
+                    out.append((str(state["head"]), RED))
+                elif step.get("exit") == 0 and _evio.step_runs_suite(step, suite):
+                    out.append((str(state["head"]), GREEN))
+        reading = row.get(_evio.BASE_RED_KEY)
+        if not isinstance(reading, dict) or not reading.get("head"):
+            continue
+        for key, verdict in (("atBase", RED), ("introduced", GREEN)):
+            if any(_wave.same_suite(str(named), suite)
+                   for named in reading.get(key) or []):
+                out.append((str(reading["head"]), verdict))
+    return out
+
+
+def red_landing(base, line, commits, readings):
+    """`(verdict, landings)` - where on the phase's first-parent `line` (past
+    `base`, the phase's fork point) a suite's red began, by `readings`
+    (`suite_readings`) at commits of that line; `commits` are
+    `ordered_commits`' landings.
+
+    `at-phase-base` when a reading holds it red at `base` itself: the red came
+    with the phase's fork point, and `landings` is empty. `introduced` when
+    the earliest red reading on the line follows a green one: `landings` are
+    the task landings after the last green and up to that red - one names the
+    task whose landing turned it red, several are the ones the readings do not
+    separate. `unknown` when no reading holds it red, none holds it green
+    before its first red, or no landing lies between them."""
+    def place(commit):
+        if _evio.same_head(commit, base):
+            return -1
+        for i, sha in enumerate(line or []):
+            if _evio.same_head(commit, sha):
+                return i
+        return None
+    placed = [(place(c), v) for c, v in readings or []]
+    reds = sorted(p for p, v in placed if p is not None and v == RED)
+    if not reds:
+        return "unknown", []
+    if reds[0] == -1:
+        return "at-phase-base", []
+    greens = [p for p, v in placed if p is not None and v == GREEN
+              and p < reds[0]]
+    if not greens:
+        return "unknown", []
+    low = max(greens)
+    landed = [(ids, sha) for ids, sha in commits or []
+              if place(sha) is not None and low < place(sha) <= reds[0]]
+    return ("introduced", landed) if landed else ("unknown", [])
 
 
 def trace(blocks, base, commits, make_probe):
