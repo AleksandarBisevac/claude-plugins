@@ -4133,20 +4133,37 @@ and places them only when `driven` is true, so the plain composition stays the m
 baseline's bytes.
 
 Right after the declared files, and before the dependants section, the driven writer prompt
-alone carries `CEILING_LINE`, once: the declared files are the most the task may change, not a
-list to change, a declared document is edited only when the behaviour it describes changes, and
-the writer's last message says, before its JSON object, which declared files were left untouched
-and why. A writer handed a list tends to edit every entry, and a document declared in case it
-needed a change was rewritten though its behaviour had not changed. The plain composition carries
-none of it. Nothing enforces the untouched-files statement; the reviewer reads it.
+alone carries `CEILING_LINE`, once: the declared files are where the plan expects the change, not
+a list to change or a cage for the requirement - a requirement whose right home is an undeclared
+file is asked for under the `scope` key, never dropped - a declared document is edited only when
+the behaviour it describes changes, and the writer's last message says, before its JSON object,
+which declared files were left untouched and why. A writer handed a list tends to edit every
+entry, and a document declared in case it needed a change was rewritten though its behaviour had
+not changed; read the other way, as a cage, a writer declined a documentation clause whose right
+file was undeclared and never asked for it. The clause half is enforced: a declined clause is a
+clause gap (`_clause_coverage.check`). The plain composition carries none of it. Nothing enforces
+the untouched-files statement; the reviewer reads it.
 
 After its `Tests to add` list the driven writer prompt alone carries `TEST_SHAPE_LINES`, once
-(`test_shape_lines`): each Tests to add entry is asserted by at least one literal assertion on
-the value its clause names; a check that must fire has a twin case on a near input where it
+(`test_shape_lines`): Tests to add is a minimum - every refusal and edge the description names
+gets its own case, and so does each edge the change creates (a cycle, empty or duplicate input, a
+state it refuses), which the per-task reviewer probes; each Tests to add entry is asserted by at
+least one literal assertion on the value its clause names; a check that must fire has a twin case on a near input where it
 must stay quiet; fixture values are chosen so that the code before the change fails the case.
 The lines follow `tests.mode`, not `tests.add` — a `tdd` or `regression` task listing no entry
 still gets them, a `gate-only` task gets none. They are one constant so that the per-task
 reviewer can be asked in the same words; the plain composition carries none of them.
+
+Right after its intent question the task reviewer's brief carries `EDGE_PROBE_LINES` under
+`EDGE_PROBE_TITLE`, once: go through the description clause by clause against the diff, a clause
+left undone being a finding opened with the contradicted-clause marker, then probe by reading the
+edges the change itself creates - a cycle, empty and duplicate input, each state the change must
+refuse - each one mishandled a finding with its `file:line`, `med` for a wrong result, a hang or a
+crash and `low` for a missing test. A `med` or higher sends the task back to its writer, as any
+finding does. A review that graded only what the tests named passed a change that deadlocked on a
+cycle through its own input. The reviewer's model and budget are unchanged, and
+`compose_phase_brief` does not add the section. `rh3` in `tests/test_audit_lookup.py` pins it in
+the task reviewer's brief and `rh4` that the writer prompt holds none of it.
 
 The task reviewer's brief opens, after the desired outcome and ahead of the intent question and
 every provenance section, with `Names the task text spells`: `named_split` takes the backticked
@@ -8241,7 +8258,8 @@ match lists files there as readily as anywhere. The parked question then carries
 `resume_writer` hands a `FREE_RESUME_KINDS` kind out as round 0, as a review's sendback is, so
 the rounds of `MAX_RESUME_ROUNDS` stay for the reds they budget. A request is still offered only
 while a round is left; with none left it is not offered - it is noted on the task, and the round
-is settled as it stands, its declined clauses filed as declined. The `wsr` cases in
+is settled as it stands: its declined clauses are clause gaps, asked as the plain
+`clauses-uncovered`. The `wsr` cases in
 `tests/test_drive_phase.py` drive the asked and the named paths, with a driver that does not
 read the request as the twin that files the round undelivered; the `wrw` cases drive the listed path, an
 unlisted file beside a listed one, an earlier start's brief, and the cap.
@@ -8944,8 +8962,16 @@ on its first line, ahead of the clause list; the writer's closing line says the 
 thing in the message. The drive's own `resume` answer carries `NO_JSON_REASON` followed by the
 parser's reason, clipped to the journal's value limit, so the answer row says which mistake the writer made. The check reads
 whether each clause was answered and whether the cited path changed - never whether the cited line
-delivers the clause, which the recorded gate and the reviewer judge. `delivered: false` with a reason
-is an answer, listed as `declined`. A gap - read by `writer_answer` before the task gate is launched, so a resumed round is what
+delivers the clause, which the recorded gate and the reviewer judge. **`delivered: false` is a gap**
+(`declined`, the writer's reason as its `detail`): a task closed over one ships without a
+requirement its writer said it skipped. `resume_text` hands the reason back and ends on
+`DECLINED_RESUME_LINE` - deliver the clause, or name its file under the `scope` key instead of
+skipping it - and the round is dispatched with the kind `DECLINED_KIND`. The first declined gap of
+a start is the writer's decision like any other, so `executor.autonomy` answers it `resume`
+(`_autonomy.DRIVE_ANSWERS`); one coming back after a `DECLINED_KIND` round is `_decide`'s
+`ask-human` arm, the decision marked with `_autonomy.HUMAN_KEY` and the writer's reasons
+(`DECLINED_AGAIN`), which autonomy never answers. The `cdc` cases of `tests/test_drive_phase.py`
+and `dc34` of `tests/test__decide.py` hold it. A gap - read by `writer_answer` before the task gate is launched, so a resumed round is what
 the gate measures, and again at the filing over the tree filed - is the drive's
 `clauses-uncovered-writer` decision, whose `resume` sends `resume_text` to the session and counts as a resume round; once the
 rounds are spent, it is the plain `clauses-uncovered` - as a red the helper
