@@ -59,7 +59,8 @@ says which route it is true of.
 
 WHAT IS CHECKED, AND WHAT IS NOT. Five things make a clause a gap: no entry for
 its number, an entry that is not shaped as the closing line asks, a `delivered`
-entry whose cited file the diff does not touch, a `delivered: false` entry (the
+entry whose cited file the diff does not touch - unless the clause names that
+file only as a command to run - a `delivered: false` entry (the
 writer's own word that the clause is not done), and - for every clause at once -
 a message that ends with no JSON object at all. A missing or unreadable answer is
 never read as covered, because the one reading that would let it through is the
@@ -1342,11 +1343,16 @@ _EDIT_VERB_FORMS = frozenset(
                  verb[:-1] + "ing"))
 
 
+def _path_mentions(text, path):
+    """Every match of `path`, or its basename, in `text` as a whole token."""
+    return [m for name in set([path, path.rsplit("/", 1)[-1]]) if name
+            for m in re.finditer(r"(?<![\w./-])%s(?![\w/-])" % re.escape(name),
+                                 text)]
+
+
 def _names_path(text, path):
     """Whether `text` names `path`, or its basename, as a whole token."""
-    names = set([path, path.rsplit("/", 1)[-1]])
-    return any(re.search(r"(?<![\w./-])%s(?![\w/-])" % re.escape(name), text)
-               for name in names if name)
+    return bool(_path_mentions(text, path))
 
 
 def forbids_edit_of(text, path):
@@ -1363,6 +1369,69 @@ def forbids_edit_of(text, path):
     verbs = words[after - 1:after + 1]
     return (any(w.strip(_WORD_STRIP + ",:;.") in _EDIT_VERB_FORMS for w in verbs)
             and _names_path(text, path))
+
+
+# A clause may name a file as a command to RUN - `Run tools/count-ui-pins.py`,
+# `` `node tools/check.mjs report.html` `` - and the writer that ran it cites it,
+# since that run is where the clause was delivered. The file is not one the diff
+# must change, and holding it to the diff would send a finished writer back for an
+# edit nobody asked for. A word before the path says which: a runner or a run verb, reached back
+# over flags and the command's other path arguments; or the path sits in a
+# backticked span that is itself a command - opening with a runner, or with a
+# path followed by arguments.
+_RUNNERS = frozenset("python python3 py node sh bash zsh npx deno bun ruby perl "
+                     "pwsh uv".split())
+_RUN_VERBS = frozenset("run runs ran rerun re-run running execute executes "
+                       "invoke invokes".split())
+
+
+def _bare(word):
+    return word.strip(_WORD_STRIP + "`,:;.").lower()
+
+
+def _path_like(word):
+    """A command argument naming a file: a slash, or a name with an extension."""
+    bare = _bare(word)
+    return "/" in bare or bool(re.search(r"\.[a-z0-9]+$", bare))
+
+
+def _runs_from(words):
+    """Whether the words before an occurrence, read back over flags and path
+    arguments, reach a runner or a run verb."""
+    for word in reversed(words):
+        if word.startswith("-") or _path_like(word):
+            continue
+        return _bare(word) in _RUNNERS or _bare(word) in _RUN_VERBS
+    return False
+
+
+def _command_span(text, start, end):
+    """Whether the occurrence at `start:end` sits in a backticked span that is
+    a command: opening with a runner or run verb, or with a path followed by
+    arguments."""
+    if text.count("`", 0, start) % 2 == 0:
+        return False
+    opened = text.rfind("`", 0, start) + 1
+    closed = text.find("`", end)
+    words = text[opened:closed if closed >= 0 else len(text)].split()
+    if not words:
+        return False
+    first = _bare(words[0])
+    return (first in _RUNNERS or first in _RUN_VERBS
+            or (len(words) > 1 and _path_like(words[0])))
+
+
+def named_only_to_run(text, path):
+    """Whether `text` names `path`, or its basename, and every time as a file
+    to run rather than one to change (see `_RUNNERS`). A clause naming it once
+    to edit and once to run is still owed a change to it."""
+    if not (isinstance(text, str) and path):
+        return False
+    found = _path_mentions(text, path)
+    return bool(found) and all(
+        _command_span(text, m.start(), m.end())
+        or _runs_from(text[:m.start()].replace("`", " ").split())
+        for m in found)
 
 
 def _gap(clause, reason, detail, path=None):
@@ -1383,7 +1452,8 @@ def check(clauses, message, changed, root=None):
     one (`malformed`), one the writer answered `delivered: false`
     (`declined`, its reason as the `detail`), a delivered one citing a file
     the diff does not touch
-    (`path-not-in-diff`, with the `path`), a delivered clause that
+    (`path-not-in-diff`, with the `path`) unless the clause names that file only
+    as one to run (`named_only_to_run`), a delivered clause that
     forbids an edit of the very file it cites (`forbids_edit_of`) when the diff
     DOES touch that file (`path-in-diff`, with the `path`), or - for
     every clause at once - no readable JSON object (`no-json`). `unknown` is
@@ -1411,7 +1481,7 @@ def check(clauses, message, changed, root=None):
                 gaps.append(_gap(clause, "path-in-diff", "the clause forbids "
                                  "editing %s, and it is among the paths the work "
                                  "changed" % (cited,), cited))
-        elif cited not in touched:
+        elif cited not in touched and not named_only_to_run(clause["text"], cited):
             gaps.append(_gap(clause, "path-not-in-diff", "the file it cites, %s, "
                              "is not among the paths the work changed" % (cited,),
                              cited))

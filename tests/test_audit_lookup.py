@@ -4936,9 +4936,60 @@ def _entry_point_cases(check):
           and M.SANDBOX_TITLE == getattr(runner, "SANDBOX_TITLE", None))
 
 
+def _fragment_cases(check):
+    """A project document spells the changelog fragment rule with placeholders,
+    and a writer made a file named with them; the driven brief names this
+    task's own fragment resolved - the declared one when the files carry it,
+    else one name per kind - and says nothing where there is no fragment rule."""
+    title = "%s:" % (getattr(M, "FRAGMENT_TITLE", "no FRAGMENT_TITLE"),)
+    root = _harness.fixture_root("audit-lookup-fg-")
+    try:
+        with_dir = os.path.join(root, "with")
+        os.makedirs(os.path.join(with_dir, "changelog.d"))
+        without = os.path.join(root, "without")
+        os.makedirs(without)
+        man = _wp_manifest()
+        driven = _driven(man, project=with_dir)
+        said = [ln for ln in driven if "changelog.d/" in ln]
+        kinds = ("breaking", "added", "changed", "deprecated", "removed",
+                 "fixed", "security", "documentation", "compatibility")
+        check("fg1 in a project keeping changelog.d/, the driven brief carries "
+              "the fragment section once, naming P1.1's file for every kind "
+              "and no placeholder: %r" % (said,),
+              driven.count(title) == 1 and len(said) == 1
+              and all("changelog.d/P1.1.%s.md" % (k,) in said[0] for k in kinds)
+              and "<" not in said[0] and "{" not in said[0])
+        man = _wp_manifest()
+        man["phases"][0]["tasks"][0]["files"].append("changelog.d/P1.1.fixed.md")
+        declared = [ln for ln in _driven(man, project=without)
+                    if "changelog.d/" in ln and not ln.startswith("- ")]
+        check("fg2 a task whose files declare its fragment is told that one "
+              "name, even where the folder does not exist yet, and no other "
+              "kind's: %r" % (declared,),
+              len(declared) == 1 and "changelog.d/P1.1.fixed.md" in declared[0]
+              and "P1.1.added.md" not in declared[0])
+        man = _wp_manifest()
+        phase = man["phases"][0]
+        quiet = {"driven-no-folder": _driven(man, project=without),
+                 "driven-no-project": _driven(man),
+                 "plain": M.compose_writer_prompt(man, phase, phase["tasks"][0],
+                                                  project=with_dir)}
+        check("fg3 QUIET TWINS: no fragment section where the project keeps no "
+              "changelog.d/ and the task declares no fragment, with no project "
+              "at all, or in the plain composition: %r"
+              % (dict((k, [ln for ln in v if "changelog" in ln])
+                      for k, v in quiet.items()),),
+              all(v and title not in v
+                  and not [ln for ln in v if "changelog.d/" in ln]
+                  for v in quiet.values()))
+    finally:
+        _harness.remove_tree(root)
+
+
 def _selftest():
     def body(check):
         # Each block staged, so one that raises still lets the other run.
+        _harness.stage(check, "fg-block", _fragment_cases)
         _harness.stage(check, "rx-block", _retired_executor_cases)
         _harness.stage(check, "gd-block", _guide_section_cases)
         _harness.stage(check, "di-block", _dependants_cases)

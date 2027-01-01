@@ -323,6 +323,39 @@ def _path_cases(check):
           "though its tail matches: %r" % (away["gaps"],),
           _gap_ns(away) == [2] and away["gaps"][0]["reason"] == "path-not-in-diff")
 
+    # A tool the clause names as a command to run is cited by the writer that
+    # ran it; it is no file the diff must change.
+    ran = ["Run tools/count-ui-pins.py and confirm the pin count.",
+           "`node tools/check-report-interactive.mjs examples/a.html` stays green.",
+           "node tools/check-report-interactive.mjs examples/a.html passes.",
+           "`tools/verify.sh --fast` passes.",
+           "python3 -I tools/count-ui-pins.py --json prints the shape."]
+    cited = ["tools/count-ui-pins.py", "tools/check-report-interactive.mjs",
+             "examples/a.html", "tools/verify.sh", "tools/count-ui-pins.py"]
+    graded = [M.check([{"n": 1, "kind": "acceptance", "text": t}],
+                      _answer(**{"1": _delivered(p)}), ["src/x.py"])
+              for t, p in zip(ran, cited)]
+    check("cc8j a delivered clause naming its cited file only as a command to "
+          "run - after a runner or `run`, or inside a backticked command - is "
+          "covered with that file out of the diff: %r"
+          % ([g["gaps"] for g in graded],),
+          len(graded) == 5 and all(g["covered"] is True for g in graded))
+    # ...and the twin: the same file named as one to change stays owed.
+    edited = ["Edit tools/count-ui-pins.py so it counts computed pins.",
+              "Change `tools/count-ui-pins.py` and run it.",
+              "Update tools/count-ui-pins.py, then run python3 tools/count-ui-pins.py.",
+              "`tools/count-ui-pins.py` counts computed pins."]
+    owed = [M.check([{"n": 1, "kind": "acceptance", "text": t}],
+                    _answer(**{"1": _delivered("tools/count-ui-pins.py")}),
+                    ["src/x.py"])
+            for t in edited]
+    check("cc8k TWIN: a clause naming the cited file as one to edit - alone, "
+          "or beside a run of it, or as a bare backticked path - is still "
+          "path-not-in-diff: %r" % ([g["gaps"] for g in owed],),
+          len(owed) == 4 and all(
+              [(g["n"], g["reason"]) for g in o["gaps"]]
+              == [(1, "path-not-in-diff")] for o in owed))
+
 
 def _prohibition_cases(check):
     clauses = M.task_clauses({"description": "Guard it. Acceptance: (1) Do not "

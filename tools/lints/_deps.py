@@ -325,8 +325,8 @@ LAYERS = (
      # `audit-lookup` and `commit-task-work` - are entry points that may
      # not import each other, so the path they must agree on lives below all
      # three. The evidence directory is handed in rather than resolved, which
-     # keeps it low: it reaches `_output`, `_machine_paths` and `_decide`, and
-     # all three sit in layers beneath it.
+     # keeps it low: it reaches `_output`, `_machine_paths`, `_decide` and
+     # `_task_outputs`, and all four sit in layers beneath it.
      "_filed_returns",
      # `_ado_conventions` is what a work item must look like to BELONG on a
      # board - required fields, description skeleton, tag vocabulary, parent. It
@@ -2948,6 +2948,7 @@ PLAN_WRITERS = (
     (_PW_AT, "cmd_block", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_bug_add", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_bug_close", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
+    (_PW_AT, "cmd_bug_link", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),
     (_PW_AT, "cmd_build_command", _PW_VERB_VIA,
      "tests/test__evidence_io.py pa2", _PW_VERB),
     (_PW_AT, "cmd_cancel", _PW_VERB_VIA, _PW_DOOR_CASE, _PW_VERB),

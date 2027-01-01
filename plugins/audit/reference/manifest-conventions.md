@@ -634,6 +634,9 @@ The journal's **completion-record actions**:
 - `bug.close` — `audit-task.py bug-close` closed one bug (details: field = the bug id, from = the
   status it stored, to = `wontfix`, `not_a_bug` or `fixed`, reason = the justification written
   to its `notes`)
+- `bug.link` — `audit-task.py bug-link` repointed one bug's fix task or took it off (details:
+  field = the bug id, from = the task it named, to = the task it names now or null, reason,
+  changes = the bug's `taskId` and `status` moves)
 - `plan.reindex` — `audit-task.py reindex` re-derived `fileIndex` from every live task's `files`
   (details: changes, one per row it claimed (`to` = the task) or released (`from` = the task),
   each with id = the path and field = `fileIndex`). A paired index writes no row
@@ -703,7 +706,7 @@ by design:** a sign-off of a branchless phase (`mergedAt` is null, which cannot 
 from another), and a completion that was never recorded anywhere. Both cost a repeated row, never
 a lost one.
 `task.start`, `task.move`, `task.block`, `task.unblock`, `task.hold`, `task.release`, `task.model`, `task.note`, `coupling.learned`, `coupling.dropped`, `coupling.caught`,
-`bug.add`, `bug.close`, `test.muted`, `test.unmuted` and `listing.recorded` are written **in process** by `audit-task.py`, the same way its `task.done`, `task.reopen`, `plan.settle` and `plan.reindex` rows
+`bug.add`, `bug.close`, `bug.link`, `test.muted`, `test.unmuted` and `listing.recorded` are written **in process** by `audit-task.py`, the same way its `task.done`, `task.reopen`, `plan.settle` and `plan.reindex` rows
 are. `phase.gateDerived` is written **in process** by `derive-phase-gate.py`, its own entry point,
 for the identical reason. `phase.merged` and `phase.mergedHead.recorded` are written **in process** by
 `close-phase.py`, for the same reason again: it writes the plan with `os.replace` from a script

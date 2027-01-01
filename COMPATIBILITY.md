@@ -308,8 +308,10 @@ current. Neither is legacy, and a mutating command does not nudge you off either
   task DERIVES `triaged`, and `audit-task.py settle` stores it under the index lock; a reader
   never rewrites the stored value, a stored `open` or `triaged` is unchanged, and a person's
   `wontfix`/`not_a_bug` and a done fix task (`fixed`) read exactly as before. `/audit:task
-  cancel` and `amend` leave the cancelled task's `bugId` in place. Reversing that, so that a
-  cancelled link is held reciprocal again, is a major.
+  cancel` and `amend` leave the cancelled task's `bugId` in place. `cancel` also STORES what the
+  derivation reads - the bug's `taskId` cleared, a stored `in_progress` stored as `triaged` - which
+  is additive in the sense the status bullet above uses: no bug reads differently for it. Reversing
+  that, so that a cancelled link is held reciprocal again, is a major.
 - **`meta.phaseGate` and `meta.gateBudgetMs` are under the same promise, and absence keeps
   meaning today's behaviour byte-for-byte.** With no `meta.phaseGate` at all, a new phase's
   default gate is every `meta.buildCommands` key, in `buildCommands` order — exactly what

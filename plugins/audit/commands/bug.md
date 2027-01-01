@@ -10,8 +10,11 @@ Bugs live in the manifest's top-level `bugs[]`, OUTSIDE phases — a reported bu
 yet a plan. `fix` materializes a bug into a **tdd task** (red-first repro test) — or a **regression task** when every file the bug names is a test file — that
 `/audit:run` executes; the orchestrator flips the bug to `fixed` when that task commits.
 Bug lifecycle: `open → triaged → in_progress (materialized) → fixed | wontfix | not_a_bug`.
-Cancelling the fix task gives the bug back: a stored `in_progress` bug whose task is `cancelled` reads
-`triaged` (the cancelled task keeps its `bugId` as history), and `add --bug` can link a new fix task.
+Cancelling the fix task gives the bug back: `cancel` clears the bug's `taskId` and stores `triaged`
+(the cancelled task keeps its `bugId` as history), and `add --bug` can link a new fix task. A bug
+still stored `in_progress` over a cancelled task, from before `cancel` wrote the bug, reads
+`triaged` the same way. A link written to the wrong task is repaired with `audit-task.py bug-link
+<bugId> --fix-task <taskId> --reason "<why>"`, or taken off with `--unlink`.
 
 **Three words close a bug and they are three different answers.** `fixed` says the
 behaviour changed; `wontfix` says the report is real and the fix will not be made;
@@ -27,7 +30,8 @@ Read `${CLAUDE_PLUGIN_ROOT}/reference/manifest-conventions.md` FIRST. Resolve an
 the manifest. If it doesn't exist, stop and point to `/audit:init` (or the starter template).
 **No subcommand edits the manifest by hand.** `bugs[]`, the bug ↔ task link and `fileIndex`
 live in the index while the task lives in its phase's shard, so every write here is a call to
-`audit-task.py` — `bug-add` for `add`, `add --bug` for `fix`, `bug-close` for `close` — which
+`audit-task.py` — `bug-add` for `add`, `add --bug` for `fix`, `bug-close` for `close`, `bug-link`
+for a link to repoint or take off — which
 takes the **concurrency lock**, writes both halves of a cross-file fact in one write,
 revalidates, rolls back on a finding and journals the write itself. Do not hold the lock around
 those calls. `list` is read-only and never locks.

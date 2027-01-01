@@ -4600,6 +4600,9 @@ def _flag_cases(check):
                    "reindex": ["reindex"],
                    "bug-close": ["bug-close", "BUG-1", "--status", "wontfix",
                                  "--reason", "r"],
+                   # `bug-link` with the two its door requires.
+                   "bug-link": ["bug-link", "BUG-1", "--unlink", "--reason",
+                                "r"],
                    # `file-return` with its one flag; the misplaced-flag check
                    # fires before the door reads stdin.
                    "file-return": ["file-return", "P2.9", "--role",
@@ -4825,6 +4828,17 @@ def _flag_cases(check):
             ["amend", "P2.3", "--reason", "r", "--description", "d",
              "--risk", "low", "--depends-on", "P2.1", "--blocked-by", "",
              "--json", "--project-dir", _vf_am_proj])[0]
+        # `bug-link` reads `--fix-task`, on a bug linked to the wrong task.
+        _vf_bl = base_manifest()
+        _vf_bl["phases"][1]["tasks"][1]["bugId"] = "BUG-1"
+        _vf_bl["phases"][1]["tasks"].append(
+            {"id": "P2.4", "title": "c", "status": "pending"})
+        _vf_bl["bugs"] = [{"id": "BUG-1", "title": "b", "status": "in_progress",
+                           "taskId": "P2.3"}]
+        _vf_bl_proj, _vf_bl_mp = mk("vf-buglink", _vf_bl)
+        _vf_ok["bug-link/--fix-task"] = run(
+            ["bug-link", "BUG-1", "--fix-task", "P2.4", "--reason", "r",
+             "--json", "--project-dir", _vf_bl_proj])[0]
         check("vf4 SECOND-DIRECTION CASE: every flag a verb DOES read still "
               "works, and `--json` / `--project-dir` reach every verb - a guard "
               "that fires on a correct call is a guard somebody routes around "
@@ -8710,6 +8724,8 @@ def _close_cases(check):
             # the mute is lifted; `reindex` re-derives whatever `tw_all` holds.
             ("bug-close", ["bug-close", "BUG-3", "--status", "wontfix",
                            "--reason", "r"]),
+            # ...and `bug-link` takes a bug's link off, on its own pair.
+            ("bug-link", ["bug-link", "BUG-5", "--unlink", "--reason", "r"]),
             ("reindex", ["reindex"]),
             # ...and `unblock`, on a pair whose task has spent its attempts.
             ("unblock", ["unblock", "P2.3", "--reason", "try again"]),
@@ -8746,6 +8762,11 @@ def _close_cases(check):
         _tw_ub["phases"][1]["tasks"][1].update(status="blocked", attempts=3,
                                               maxAttempts=3)
         tw_ub_proj, _tw_ub_mp, tw_ub_tree = mk_pair("tw-unblock", _tw_ub)
+        _tw_bl = base_manifest()
+        _tw_bl["phases"][1]["tasks"][1]["bugId"] = "BUG-5"
+        _tw_bl["bugs"] = [{"id": "BUG-5", "title": "linked", "status":
+                           "in_progress", "taskId": "P2.3"}]
+        tw_bl_proj, _tw_bl_mp, tw_bl_tree = mk_pair("tw-buglink", _tw_bl)
         tw_hold_proj, _tw_hold_mp, tw_hold_tree = mk_pair("tw-hold")
         tw_sm_proj, _tw_sm_mp, tw_sm_tree = mk_pair("tw-set-model")
         _tw_rl = base_manifest()
@@ -8759,6 +8780,7 @@ def _close_cases(check):
                      "mute": (tw_mu_tree, tw_mu_proj),
                      "unmute": (tw_mu_tree, tw_mu_proj),
                      "bug-close": (tw_mu_tree, tw_mu_proj),
+                     "bug-link": (tw_bl_tree, tw_bl_proj),
                      "seed": (tw_seed_tree, tw_seed_proj),
                      "signoff": (tw_sign_tree, tw_sign_proj),
                      "finding": (tw_rv_tree, tw_rv_proj),
@@ -23452,16 +23474,22 @@ def _crossfile_cases(check):
                            "BUG-1", "--files", "src/x.ts", "--project-dir", proj,
                            "--tests-mode", "gate-only"])
         relinked = bug_of(mpath, "BUG-1")
+        _c_changes = [c for r in rows(proj, "task.cancel")
+                      for c in (r.get("details") or {}).get("changes") or []
+                      if c.get("id") == "BUG-1"]
         check("xf4c RED-FIRST: after `cancel` of the task materialized from a "
-              "bug, the cancel says the bug is free, writes nothing on the bug, "
-              "and `add --bug` exits 0 - the bug's taskId names the new task "
-              "and the cancelled one keeps its bugId: %r"
-              % ((code_c, code2, relinked, txt2[-300:]),),
+              "bug, the cancel says the bug is free and unlinks it - no taskId, "
+              "stored `triaged`, both moves on the cancel's journal row - and "
+              "`add --bug` exits 0 - the bug's taskId names the new task and "
+              "the cancelled one keeps its bugId: %r"
+              % ((code_c, code2, after_cancel, _c_changes, txt2[-300:]),),
               code == 0 and code_c == 0
               and "bug free for a new fix task" in txt_c
               and "BUG-1" in txt_c.split("bug free for a new fix task")[1]
-              and after_cancel.get("taskId") == first
-              and after_cancel.get("status") == "in_progress"
+              and after_cancel.get("taskId") is None
+              and after_cancel.get("status") == "triaged"
+              and sorted((c["field"], c["from"], c["to"]) for c in _c_changes)
+              == [("status", "in_progress", "triaged"), ("taskId", first, None)]
               and code2 == 0 and relinked.get("taskId") == "P2.5"
               and (task_in(mpath, first) or {}).get("bugId") == "BUG-1"
               and (task_in(mpath, first) or {}).get("status") == "cancelled"
@@ -29435,6 +29463,180 @@ def _standing_stub_cases(check):
           "answers `standing_approval_across`: %r" % (left,), left == [])
 
 
+def _write_check_cases(check):
+    """What a human wrote is read as what they meant at the write: a `files`
+    entry that is a note rather than a path is refused by the verb that would
+    store it, and a bug's fix task can be repointed or taken off by a verb -
+    `cancel` takes it off itself."""
+    tmp = tempfile.mkdtemp(prefix="audit-task-wc-")
+    kit = _at_kit(tmp)
+    run, base_manifest, mk, task_in = kit[0], kit[2], kit[3], kit[5]
+
+    def bug_of(mpath, bid):
+        return next((b for b in _mio.load_manifest(mpath).get("bugs") or []
+                     if b.get("id") == bid), {})
+
+    def link_rows(proj):
+        return [r for r in _journal_io.read_all(proj)
+                if r.get("action") == "bug.link"]
+
+    def a_bug(bid, **over):
+        bug = {"id": bid, "title": "b", "status": "open", "severity": "low",
+               "reportedAt": "2026-01-01T00:00:00Z", "reportedBy": None,
+               "description": "d", "repro": None, "expected": None,
+               "actual": None, "files": [], "taskId": None, "fixedIn": None,
+               "notes": None}
+        bug.update(over)
+        return bug
+
+    def linked(extra_tasks=()):
+        """P2.3 carrying BUG-1, plus `extra_tasks` in P2."""
+        fx = base_manifest()
+        fx["phases"][1]["tasks"][1]["bugId"] = "BUG-1"
+        fx["phases"][1]["tasks"].extend(extra_tasks)
+        fx["bugs"] = [a_bug("BUG-1", status="in_progress", taskId="P2.3")]
+        return fx
+
+    try:
+        # ---- a `files` entry holding a note is refused at the write ------------
+        proj, mpath = mk("wc-files", base_manifest())
+        before = _plan_bytes(proj)
+        refused = {}
+        for what, argv in (
+                ("add, annotated", ["add", "T", "--phase", "P2", "--files",
+                                    "src/new.py (new)"]),
+                ("add, a note cut on its comma",
+                 ["add", "T", "--phase", "P2", "--files",
+                  "src/new.py,(new, created by src/a.ts)"]),
+                ("scope +, annotated", ["scope", "P2.3", "--files",
+                                        "+src/new.py (new)"]),
+                ("add, one bracketed word", ["add", "T", "--phase", "P2",
+                                             "--files", "src/new.py,(new)"]),
+                ("bug-add, annotated", ["bug-add", "T", "--severity", "low",
+                                        "--description", "d", "--files",
+                                        "src/new.py (new)"])):
+            code, txt = run(argv + ["--project-dir", proj])
+            refused[what] = (code, "bare path" in txt, "'(new'" in txt)
+        check("wc1 RED-FIRST: a --files entry naming nothing on disk that is a "
+              "note - whitespace, a bracket cut open by the comma split, one "
+              "bracketed word - is refused on add, scope + and bug-add, saying "
+              "how a new file is declared, with nothing written: %r" % (refused,),
+              sorted(set(v[0] for v in refused.values())) == [2]
+              and all(v[1] for v in refused.values())
+              and refused["add, a note cut on its comma"][2]
+              and _plan_bytes(proj) == before)
+        os.makedirs(os.path.join(proj, "src"), exist_ok=True)
+        with open(os.path.join(proj, "src", "has space.ts"), "w") as fh:
+            fh.write("x\n")
+        code, txt = run(["add", "T", "--phase", "P2", "--files",
+                         "src/brand_new.py,app/(group)/page.tsx,"
+                         "app/[id]/page.tsx,src/has space.ts,src/a.ts:3-9",
+                         "--tests-mode", "gate-only", "--project-dir", proj])
+        added = task_in(mpath, "P2.4") or {}
+        check("wc2 ALLOW: a file not created yet, balanced route groups, an "
+              "existing file whose name holds a space and a line suffix are "
+              "paths, and are written: %r" % ((code, added.get("files"),
+                                              txt[-200:]),),
+              code == 0 and added.get("files") == [
+                  "src/brand_new.py", "app/(group)/page.tsx",
+                  "app/[id]/page.tsx", "src/has space.ts", "src/a.ts:3-9"])
+
+        # ---- bug-link: repoint a mistaken link -----------------------------------
+        fx = linked([{"id": "P2.4", "title": "c", "status": "pending"}])
+        proj, mpath = mk("wc-relink", fx, sharded=True)
+        code, txt = run(["bug-link", "BUG-1", "--fix-task", "P2.4", "--reason",
+                         "linked to the wrong task", "--project-dir", proj])
+        bug = bug_of(mpath, "BUG-1")
+        lrows = link_rows(proj)
+        details = (lrows[0].get("details") or {}) if lrows else {}
+        check("bl1 RED-FIRST: `bug-link --fix-task` moves both halves in one "
+              "write - the bug names P2.4 and is in_progress, P2.4 carries the "
+              "bug, P2.3 no longer does - journaled with the reason, and the "
+              "plan validates: %r" % ((code, bug, txt[-200:], lrows[-1:]),),
+              code == 0 and bug.get("taskId") == "P2.4"
+              and bug.get("status") == "in_progress"
+              and (task_in(mpath, "P2.4") or {}).get("bugId") == "BUG-1"
+              and "bugId" not in (task_in(mpath, "P2.3") or {})
+              and len(lrows) == 1 and details.get("from") == "P2.3"
+              and details.get("to") == "P2.4"
+              and details.get("reason") == "linked to the wrong task"
+              and M._validator().validate(_mio.load_manifest(mpath))[0] == [])
+        code, txt = run(["bug-link", "BUG-1", "--unlink", "--reason",
+                         "no task fixes it yet", "--project-dir", proj])
+        bug = bug_of(mpath, "BUG-1")
+        check("bl2 `bug-link --unlink` takes the link off: no taskId, stored "
+              "triaged, P2.4 no longer carries the bug, journaled, valid: %r"
+              % ((code, bug, txt[-200:]),),
+              code == 0 and bug.get("taskId") is None
+              and bug.get("status") == "triaged"
+              and "bugId" not in (task_in(mpath, "P2.4") or {})
+              and len(link_rows(proj)) == 2
+              and M._validator().validate(_mio.load_manifest(mpath))[0] == [])
+
+        # ALLOW twin: a link to a CANCELLED task leaves that task's bugId as
+        # history, the one place a non-reciprocal bugId is legal.
+        fx = linked([{"id": "P2.4", "title": "c", "status": "pending"}])
+        fx["phases"][1]["tasks"][1]["status"] = "cancelled"
+        proj, mpath = mk("wc-relink-cancelled", fx, sharded=True)
+        code, txt = run(["bug-link", "BUG-1", "--fix-task", "P2.4", "--reason",
+                         "r", "--project-dir", proj])
+        check("bl3 ALLOW: repointing a bug whose task was cancelled keeps the "
+              "cancelled task's bugId as history: %r" % ((code, txt[-200:]),),
+              code == 0 and bug_of(mpath, "BUG-1").get("taskId") == "P2.4"
+              and (task_in(mpath, "P2.3") or {}).get("bugId") == "BUG-1"
+              and M._validator().validate(_mio.load_manifest(mpath))[0] == [])
+
+        fx = linked([{"id": "P2.4", "title": "c", "status": "pending",
+                      "bugId": "BUG-2"},
+                     {"id": "P2.5", "title": "d", "status": "pending"}])
+        fx["bugs"].append(a_bug("BUG-2", status="in_progress", taskId="P2.4"))
+        fx["bugs"].append(a_bug("BUG-3", status="wontfix"))
+        fx["bugs"].append(a_bug("BUG-4"))
+        proj, mpath = mk("wc-relink-refused", fx, sharded=True)
+        before = _plan_bytes(proj)
+        bounced = {}
+        for what, argv in (
+                ("no reason", ["bug-link", "BUG-1", "--unlink"]),
+                ("both", ["bug-link", "BUG-1", "--unlink", "--fix-task", "P2.4",
+                          "--reason", "r"]),
+                ("neither", ["bug-link", "BUG-1", "--reason", "r"]),
+                ("no such bug", ["bug-link", "BUG-9", "--unlink", "--reason",
+                                 "r"]),
+                ("done target", ["bug-link", "BUG-1", "--fix-task", "P2.1",
+                                 "--reason", "r"]),
+                ("missing target", ["bug-link", "BUG-1", "--fix-task", "P9.9",
+                                    "--reason", "r"]),
+                ("same target", ["bug-link", "BUG-1", "--fix-task", "P2.3",
+                                 "--reason", "r"]),
+                ("target fixes another", ["bug-link", "BUG-1", "--fix-task",
+                                          "P2.4", "--reason", "r"]),
+                ("closed bug", ["bug-link", "BUG-3", "--fix-task", "P2.5",
+                                "--reason", "r"]),
+                ("nothing to unlink", ["bug-link", "BUG-4", "--unlink",
+                                       "--reason", "r"])):
+            bounced[what] = run(argv + ["--project-dir", proj])[0]
+        check("bl4 every link bug-link cannot move as asked exits 2 with "
+              "nothing written: %r" % (bounced,),
+              sorted(set(bounced.values())) == [2]
+              and _plan_bytes(proj) == before and link_rows(proj) == [])
+
+        # ---- cancel unlinks only what waits for a fix task ----------------------
+        fx = base_manifest()
+        fx["phases"][1]["tasks"][1]["bugId"] = "BUG-2"
+        fx["bugs"] = [a_bug("BUG-2", status="wontfix", taskId="P2.3")]
+        proj, mpath = mk("wc-cancel-verdict", fx, sharded=True)
+        held = bug_of(mpath, "BUG-2")
+        code, txt = run(["cancel", "P2.3", "--reason", "dropped",
+                         "--project-dir", proj])
+        check("cn1 QUIET TWIN: cancelling the task of a bug a person closed "
+              "leaves the bug exactly as it was: %r"
+              % ((code, bug_of(mpath, "BUG-2")),),
+              code == 0 and bug_of(mpath, "BUG-2") == held
+              and "bug free" not in txt)
+    finally:
+        _harness.remove_tree(tmp)
+
+
 STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("at2-block", "_reshape_cases"),
           ("at3-block", "_flag_cases"), ("at4-block", "_start_cases"),
           ("smv-block", "_start_moved_cases"),
@@ -29493,7 +29695,8 @@ STAGES = (("sr-block", "_sharing_record_cases"), ("at1-block", "_add_cases"), ("
           ("fh-block", "_files_half_row_cases"),
           ("ttb-block", "_task_tree_write_cases"),
           ("tno-block", "_tool_note_origin_cases"),
-          ("sas-block", "_standing_stub_cases"))
+          ("sas-block", "_standing_stub_cases"),
+          ("wc-block", "_write_check_cases"))
 
 
 if __name__ == "__main__":

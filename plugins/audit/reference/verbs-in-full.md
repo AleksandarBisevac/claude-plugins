@@ -1578,7 +1578,12 @@ path is refused rather than written, on both this verb and `add`: measured live,
 `files` as part of the filenames, into `fileIndex`, into a journal row that recorded it as
 legitimate, and the only output was the not-on-disk note below. A leading `/` or `~` and a
 `..` segment are refused for the same reason — none of them is a path the plan can key an
-index on. **A file that does not exist yet is not one of these**: a task whose `tests.mode`
+index on. So is an entry that names nothing on disk and reads as words: whitespace
+(`lib/a.py (new)`), a bracket a segment leaves unmatched (`(new, created by lib/b.py)`
+arrives cut on its comma as `(new` and `created by lib/b.py)`), or one bracketed word alone
+(`(new)`) — a note written where a path goes, which scopes the task to a file nothing will
+touch (`_filed_returns.path_problems`). A balanced segment such as `app/(group)/page.tsx` is
+a path, and so is any entry naming something on disk. **A file that does not exist yet is not one of these**: a task whose `tests.mode`
 is `tdd` names the case it is about to author before that file exists, so declaring one
 stays legal and stays quiet. It is reported as a note naming the paths, the root that was
 searched, and both readings of the silence — a file this task will create, or a scope
@@ -1720,10 +1725,11 @@ It refuses a plan whose findings are not `fileIndex` findings — re-deriving th
 wrong elsewhere would be blamed for it — and a paired index writes nothing and says so. The
 validator's own `fileIndex` findings name this verb as their repair.
 
-### The bug writers — `bug-add` and `bug-close`
+### The bug writers — `bug-add`, `bug-close` and `bug-link`
 
 `/audit:bug` spells the dialogue; these are the writes, each under the index lock, revalidated,
-rolled back on a finding and journaled. Neither touches a shard.
+rolled back on a finding and journaled. `bug-add` and `bug-close` touch no shard; `bug-link`
+writes the shards of the tasks whose `bugId` it moves.
 
 - **`bug-add "<title>" --severity low|med|high --description TEXT`** appends one bug in the
   shape `commands/bug.md` lists (`bug.add`). `--reported-by NAME`, `--ado '<json>'` and
@@ -1745,6 +1751,17 @@ rolled back on a finding and journaled. Neither touches a shard.
   there) and, for `fixed`, `fixedIn` from `--commit` (`bug.close`). It refuses a bug whose fix
   task is `in_progress`, a bug already closed, a missing word or reason, and `--commit` beside
   a close that changed nothing — each exit 2, nothing written.
+- **`bug-link <bugId> (--fix-task <taskId> | --unlink) --reason TEXT`** repairs a link written
+  to the wrong task (`bug.link`, the reason and both task ids on the row). `--fix-task` points
+  the bug at a live task, stores it `in_progress` and sets that task's `bugId`; `--unlink` takes
+  the link off and stores the bug as `cancel` does. Either drops the `bugId` of the task the bug
+  named, unless that task is cancelled, which keeps it as history. It refuses a closed bug, an
+  unlink of a bug naming no task, a target that is missing, finished, already the bug's or
+  fixing another bug, both spellings or neither, and a missing reason — each exit 2, nothing
+  written.
+- **`cancel` takes a bug's link off itself.** Cancelling the task an open bug names clears the
+  bug's `taskId` and stores `in_progress` as `triaged` - the status the derivation already read -
+  on the cancel's own journal row (`changes`), and says the bug is free for `add --bug`.
 
 ### Subcommand: `default-skills --skills a,b [--replace]` / `default-skills --remove`
 

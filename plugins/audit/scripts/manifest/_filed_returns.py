@@ -49,7 +49,8 @@ and nothing writes one now:
 The evidence directory is the caller's to resolve and hand in: resolving it is
 `_evidence_io`'s, one layer up, and keeping it out leaves this module at the
 floor, importing beside `_output` only the layer under it (`_machine_paths`,
-and `_decide` for the key the drive's record sits under on a phase).
+`_decide` for the key the drive's record sits under on a phase, and
+`_task_outputs` for the `:<lines>` suffix a path entry may carry).
 
 A PHASE-MODE REVIEW IS RECORDED TOO, under the phase id, keyed on the head
 its brief was computed at (`phase_return_rel` names it), and it carries one `tasks` entry per task
@@ -121,6 +122,7 @@ _output.install_path()
 
 import _machine_paths  # noqa: E402  (what a committed file may not say, and its redaction)
 import _decide  # noqa: E402  (DRIVE_KEY: where the drive's record sits on a phase)
+import _task_outputs  # noqa: E402  (strip_line_suffix: a path entry's `:<lines>` suffix)
 
 
 # --- the vocabulary ---------------------------------------------------------------
@@ -832,6 +834,62 @@ def _names_file(root, value):
     return bool(parts) and os.path.isfile(os.path.join(root, *parts))
 
 
+# A path holds no annotation. A note typed where a path goes - `lib/a.py (new)`, or
+# `(new, created by lib/b.py)`, which the comma split cuts into `(new` and `created
+# by lib/b.py)` - names nothing the work can touch, so the file it meant reads as an
+# undeclared change. What separates such an entry from a path is read off the
+# entry, never off a word list: whitespace, a bracket a segment
+# opens and never closes (or closes and never opened), or the whole entry one
+# bracketed word. A segment that is a balanced group - a Next.js `(group)`, a
+# `[id]` route - is a path, and so is any entry naming something on disk under
+# the root, whatever characters it holds.
+_BRACKET_PAIRS = ("()", "[]", "{}")
+_NEW_FILE_HINT = ("a file that does not exist yet is declared by its bare path, "
+                  "with no note beside it")
+
+
+def _on_disk(root, value):
+    """Whether `value`, its `:<lines>` suffix stripped, names a file or a
+    directory under `root`."""
+    bare = _task_outputs.strip_line_suffix(value)
+    parts = [seg for seg in bare.split("/") if seg]
+    return bool(parts) and os.path.exists(os.path.join(root, *parts))
+
+
+def _unbalanced(value):
+    """The first bracket some segment of `value` leaves unmatched, or None."""
+    for seg in value.replace("\\", "/").split("/"):
+        for pair in _BRACKET_PAIRS:
+            if seg.count(pair[0]) != seg.count(pair[1]):
+                return pair[0] if seg.count(pair[0]) > seg.count(pair[1]) else pair[1]
+    return None
+
+
+def _prose_problem(value, root):
+    """Why `value`, naming nothing under `root`, is words rather than a path,
+    or None. Whitespace whose every part is a path on disk is a list joined
+    the wrong way, and is told so."""
+    if _on_disk(root, value):
+        return None
+    if any(ch.isspace() for ch in value):
+        parts = value.split()
+        if len(parts) > 1 and all(_on_disk(root, part) for part in parts):
+            return ("no such path, but each of its whitespace-separated parts "
+                    "(%s) is one -- the flag splits on commas, so join them "
+                    "with commas" % (", ".join(parts),))
+        return ("names nothing on disk and holds whitespace, so it reads as "
+                "words, not a path - %s" % (_NEW_FILE_HINT,))
+    mark = _unbalanced(value)
+    if mark is not None:
+        return ("names nothing on disk and a segment of it leaves `%s` "
+                "unmatched, the shape a note in brackets takes once the list "
+                "is split on its commas - %s" % (mark, _NEW_FILE_HINT))
+    if "/" not in value and value[:1] + value[-1:] in _BRACKET_PAIRS:
+        return ("names nothing on disk and is one bracketed word, a note "
+                "rather than a path - %s" % (_NEW_FILE_HINT,))
+    return None
+
+
 def path_problems(values, one_file=False, root=None):
     """`["'<value>': <why>", ...]` for every entry that cannot be a
     repository-relative path - the one reading `--files`, a finding's `--file`,
@@ -848,6 +906,12 @@ def path_problems(values, one_file=False, root=None):
     names an existing file under `root` (the working directory when none is
     given) is that file whatever characters it holds, so it is not refused as a
     pattern; a value that names no file is.
+
+    A value naming nothing under `root` that reads as words (`_prose_problem`)
+    is refused unless `one_file` is set: a note written where a declared path
+    goes scopes a task to a file nothing will ever touch. A finding's path is
+    free text by design (`X.tsx:4 and Y.tsx:71`), and the fix task built from
+    it takes its paths out of that text, so it is not asked.
     """
     root = root if root is not None else os.getcwd()
     bad = []
@@ -864,6 +928,8 @@ def path_problems(values, one_file=False, root=None):
                 and not _names_file(root, value)):
             why = ("a glob character (%s) names a pattern, not the one file a "
                    "fix task is scoped to" % ", ".join("`%s`" % c for c in _GLOB_CHARS))
+        if why is None and not one_file:
+            why = _prose_problem(value, root)
         if why:
             bad.append("%r: %s" % (value, why))
     return bad
