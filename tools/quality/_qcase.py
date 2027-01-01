@@ -335,3 +335,70 @@ def is_test_path(path):
     name = os.path.basename(path)
     return ("tests/" in "/" + path or name.startswith("test_")
             or name.endswith("_test" + ".py"))
+
+
+# --- what a scorer may do inside a candidate copy -------------------------------
+# The programs a candidate's commands must never reach on the operator's
+# machine: a redirected HOME does not stop a child starting the real CLI, which
+# then acts with the operator's credentials.
+REFUSED_PROGRAMS = ("claude", "gh", "az")
+REFUSED_EXIT = 97
+# The session variables a candidate's commands never see: the scoring session's
+# own Claude and plugin state must not steer what the candidate's code does.
+DROPPED_ENV_PREFIXES = ("CLAUDE_", "AUDIT_")
+DROPPED_ENV_NAMES = ("CLAUDECODE",)
+
+
+def _refusing_scripts(bin_dir):
+    """A posix script and a windows `.cmd` for each refused program, each
+    exiting `REFUSED_EXIT` with a message on stderr."""
+    for name in REFUSED_PROGRAMS:
+        posix = os.path.join(bin_dir, name)
+        with io.open(posix, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("#!/bin/sh\necho 'quality scorer: %s is refused inside a "
+                     "candidate copy' >&2\nexit %d\n" % (name, REFUSED_EXIT))
+        os.chmod(posix, 0o755)
+        with io.open(posix + ".cmd", "w", encoding="utf-8", newline="\r\n") as fh:
+            fh.write("@echo quality scorer: %s is refused inside a candidate copy "
+                     "1>&2\n@exit /b %d\n" % (name, REFUSED_EXIT))
+
+
+def candidate_env(scratch):
+    """The environment of every command a scorer runs inside a candidate copy:
+    HOME (and USERPROFILE) at `scratch/home`, every `CLAUDE_*`, `AUDIT_*` and
+    `CLAUDECODE` variable dropped, and PATH opening with `scratch/bin`, which
+    holds refusing `claude`, `gh` and `az` scripts. `scratch` is created when
+    absent; the caller removes it."""
+    home = os.path.join(scratch, "home")
+    bin_dir = os.path.join(scratch, "bin")
+    for path in (home, bin_dir):
+        if not os.path.isdir(path):
+            os.makedirs(path)
+    _refusing_scripts(bin_dir)
+    env = dict((k, v) for k, v in os.environ.items()
+               if k not in DROPPED_ENV_NAMES
+               and not k.upper().startswith(DROPPED_ENV_PREFIXES))
+    env["HOME"] = home
+    env["USERPROFILE"] = home
+    env["PATH"] = os.pathsep.join(p for p in (bin_dir, env.get("PATH", "")) if p)
+    return env
+
+
+def write_refusal(root, rel):
+    """None when a scorer may write `rel` inside the copy at `root`, else why
+    not: a path that is absolute or climbs out, a destination that is a symlink
+    or sits under one, or one whose real path leaves the copy. A symlink is
+    refused even when it points inside, because writing through it replaces a
+    file other than the one named."""
+    if os.path.isabs(rel) or ".." in rel.replace("\\", "/").split("/"):
+        return "refused: outside the copy"
+    real_root = os.path.realpath(root)
+    current = root
+    for part in [p for p in rel.replace("\\", "/").split("/") if p]:
+        current = os.path.join(current, part)
+        if os.path.islink(current):
+            return "refused: symlink"
+    real = os.path.realpath(os.path.join(root, rel))
+    if not (real == real_root or real.startswith(real_root + os.sep)):
+        return "refused: outside the copy"
+    return None

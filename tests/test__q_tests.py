@@ -16,8 +16,17 @@ test file written to pass or fail one criterion:
     changed function (T4, and T1 with it);
   * `empty` - a test function with no assertion (T5);
   * `weak` - a substring check the last-value variant survives (T3);
-  * `uncovered` - a branch no test reaches (T2), which also leaves the case's
-    mutant patches unable to apply, so they are listed as not run;
+  * `uncovered` - a branch no test reaches (T2); the case's mutant patches do
+    not apply to its code, and T3 runs them over the reference anyway, so its
+    case-mutant verdicts are the good candidate's;
+  * `ref-fails` - a test of a helper only the candidate has, so it fails over
+    the reference and every case mutant is listed as not run;
+  * `no-test` / `docs-only` - non-test code with no test (T1-T3 at 0), and a
+    prose-only change (T1-T3 not computed);
+  * `isolated` - a test asserting the run's HOME, session variables and a
+    refusing `gh`;
+  * `symlink` - a changed source that is a symlink to a file outside the tree,
+    which no mutant may be written through;
   * `subprocess` - the changed code reached only in a child process (T2's
     `sitecustomize` channel);
   * `hang` - a test that loops on a mutant, scored with a short bound so the
@@ -99,6 +108,13 @@ CANDIDATES = {
                        "assert calc.pick([]) is None; "
                        "assert calc.pick([1, 9, 3]) == 9\"]).returncode\n"
                        "assert code == 0\n")},
+    "ref-fails": {"src/calc.py": REF_CALC + "\n\ndef largest(values):\n"
+                                            "    return pick(values)\n",
+                  "tests/test_calc.py": IMPORT + (
+                      "assert calc.largest([]) is None\n"
+                      "assert calc.largest([1, 9, 3]) == 9\n")},
+    "no-test": {"src/calc.py": REF_CALC},
+    "docs-only": {"README.md": "# calc\n\npick() returns the largest value.\n"},
     "hang": {"src/calc.py": REF_CALC,
              "tests/test_calc.py": IMPORT + ("assert calc.pick([]) is None\n"
                                              "while calc.pick([2]) != 2:\n"
@@ -107,12 +123,36 @@ CANDIDATES = {
 # The bound the `hang` candidate is scored under: long enough for a passing run
 # on a loaded machine, short enough that two hanging mutants cost seconds.
 HANG_TIMEOUT = 8
+# The file outside every tree the `symlink` candidate's source points at; a
+# mutant written through the link would change it.
+VICTIM = "LIMIT = 1 if 2 < 3 else 0\n"
+# Session variables the scorer's own process holds while `isolated` is scored;
+# none may reach the candidate's test.
+PLANTED_ENV = ("CLAUDE_QUALITY_PROBE", "AUDIT_QUALITY_PROBE", "CLAUDECODE")
+
+
+def isolated_test():
+    """A test that passes only under `_qcase.candidate_env`: another HOME than
+    the scorer's, no planted session variable, and `gh` refusing with 97."""
+    return IMPORT + (
+        "import subprocess\n"
+        "assert os.path.realpath(os.environ['HOME']) != %r\n"
+        "assert not [k for k in %r if k in os.environ]\n"
+        "done = subprocess.run('gh --version', shell=True,\n"
+        "                      stdout=subprocess.PIPE, stderr=subprocess.PIPE)\n"
+        "assert done.returncode == 97, done.returncode\n"
+        "assert calc.pick([]) is None\n"
+        % (os.path.realpath(os.path.expanduser("~")), PLANTED_ENV))
 
 
 def _write(path, text):
+    """Write `text`, or plant a symlink when `text` is `("symlink", target)`."""
     parent = os.path.dirname(path)
     if not os.path.isdir(parent):
         os.makedirs(parent)
+    if isinstance(text, tuple):
+        os.symlink(text[1], path)
+        return
     with open(path, "w", encoding="utf-8", newline="") as fh:
         fh.write(text)
 
@@ -127,6 +167,31 @@ def _diff_of(repo, rev, files):
     _harness.git(repo, "reset", "--quiet", "--hard", rev)
     _harness.git(repo, "clean", "-fdxq")
     return patch
+
+
+def _can_symlink(root):
+    """True when this process may create a symlink (windows may refuse)."""
+    probe = os.path.join(root, "symlink-probe")
+    try:
+        os.symlink(os.path.join(root, "victim.py"), probe)
+    except (OSError, NotImplementedError, AttributeError):
+        return False
+    os.remove(probe)
+    return True
+
+
+def _symlinked(case_dir, cand_dir):
+    """True when a fresh tree of the `symlink` candidate holds its source as a
+    symlink - a checkout that writes links as plain files has none to refuse."""
+    if cand_dir is None:
+        return False
+    case, cand = Q.load_case(case_dir), Q.load_candidate(cand_dir)
+    tree, problem = Q.fresh_tree(case, Q.case_path(cand, cand["patch"]))
+    try:
+        return problem is None and os.path.islink(os.path.join(tree, "src",
+                                                               "victim.py"))
+    finally:
+        Q.remove_tree(tree)
 
 
 def build_case(root):
@@ -151,7 +216,15 @@ def build_case(root):
                         "equivalent": equivalent})
     _harness.git(repo, "checkout", "--quiet", "--detach", base)
     candidates = {}
-    for name, files in sorted(CANDIDATES.items()):
+    _write(os.path.join(root, "victim.py"), VICTIM)
+    wanted = dict(CANDIDATES, isolated={"src/calc.py": REF_CALC,
+                                        "tests/test_calc.py": isolated_test()})
+    if _can_symlink(root):
+        wanted["symlink"] = {"src/calc.py": REF_CALC,
+                             "tests/test_calc.py": STRONG_TEST,
+                             "src/victim.py": ("symlink",
+                                               os.path.join(root, "victim.py"))}
+    for name, files in sorted(wanted.items()):
         cand_dir = os.path.join(root, "cand-" + name)
         _write(os.path.join(cand_dir, "candidate.patch"),
                _diff_of(repo, base, files))
@@ -188,6 +261,21 @@ def _tree_state(tree):
 
 def _statuses(metric):
     return dict((i["id"], i["status"]) for i in metric["items"])
+
+
+def _case_statuses(metric):
+    return dict((i["id"], i["status"]) for i in metric["items"]
+                if i["source"] == "case")
+
+
+def _changed_lines(old, new):
+    """Lines a whole-file rewrite from `old` to `new` adds plus removes, as the
+    patch counts them: lines the two share at the start stay context."""
+    a, b = old.splitlines(), new.splitlines()
+    same = 0
+    while same < min(len(a), len(b)) and a[same] == b[same]:
+        same += 1
+    return len(a) - same + len(b) - same
 
 
 # --- cases on source text, no repository --------------------------------------
@@ -298,6 +386,8 @@ def _static_cases(check):
           == [("tests/test_a.py", "test_nothing"), ("tests/test_b.py", "(module)")],
           found)
 
+    _lay_over_case(check)
+
     try:
         M.score({}, {}, ".", {"thresholds": {M.CAP_KEY: 1}})
         outcome = "returned"
@@ -310,18 +400,61 @@ def _static_cases(check):
           outcome == "criteria has no threshold %s" % (M.TIMEOUT_KEY,), outcome)
 
 
+def _lay_over_case(check):
+    """lay_over between two plain directories: a symlink on the source side, a
+    symlink already at the destination, and a path that climbs out."""
+    label = ("qt13 lay_over refuses a symlink on either side and a path that "
+             "climbs out, writes nothing through the link, and lays the rest")
+    lay = _harness.fixture_root("q-tests-lay-")
+    try:
+        for side in ("src", "dest", "outside"):
+            os.makedirs(os.path.join(lay, side, "tests"))
+        secret_path = os.path.join(lay, "outside", "secret.py")
+        _write(secret_path, "kept = 1\n")
+        _write(os.path.join(lay, "src", "tests", "test_ok.py"), "ok = 1\n")
+        _write(os.path.join(lay, "src", "tests", "test_over.py"), "new = 1\n")
+        if not _can_symlink(os.path.join(lay, "outside")):
+            _harness.skip(check, label, "symlinks", True)
+            return
+        _write(os.path.join(lay, "src", "tests", "test_link.py"),
+               ("symlink", secret_path))
+        _write(os.path.join(lay, "dest", "tests", "test_over.py"),
+               ("symlink", secret_path))
+        _ok, refused = _harness.attempt(
+            M.lay_over, os.path.join(lay, "src"), os.path.join(lay, "dest"),
+            ["tests/test_ok.py", "tests/test_link.py", "tests/test_over.py",
+             "../outside/secret.py"])
+        secret = Q.read_text(secret_path)
+        laid = os.path.isfile(os.path.join(lay, "dest", "tests", "test_ok.py"))
+    finally:
+        _harness.remove_tree(lay)
+    check(label, refused == {"tests/test_link.py": "refused: symlink",
+                             "tests/test_over.py": "refused: symlink",
+                             "../outside/secret.py": "refused: outside the copy"}
+          and secret == "kept = 1\n" and laid, (refused, secret, laid))
+
+
 # --- cases that score a candidate in a repository ------------------------------
 def _scored_cases(check):
     criteria = Q.load_criteria()
     root = _harness.fixture_root("q-tests-")
     case_dir, cands = build_case(root)
     scored = {}
-    for name in sorted(cands):
-        crit = criteria
-        if name == "hang":
-            crit = json.loads(json.dumps(criteria))
-            crit["thresholds"][M.TIMEOUT_KEY] = HANG_TIMEOUT
-        scored[name] = score_candidate(case_dir, cands[name], crit)
+    held = dict((k, os.environ.get(k)) for k in PLANTED_ENV)
+    os.environ.update(dict((k, "1") for k in PLANTED_ENV))
+    try:
+        for name in sorted(cands):
+            crit = criteria
+            if name == "hang":
+                crit = json.loads(json.dumps(criteria))
+                crit["thresholds"][M.TIMEOUT_KEY] = HANG_TIMEOUT
+            scored[name] = score_candidate(case_dir, cands[name], crit)
+    finally:
+        for key, value in held.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
 
     good, before, after, raw = scored["good"]
     values = dict((k, m["value"]) for k, m in good.items())
@@ -382,11 +515,67 @@ def _scored_cases(check):
           unc["T2"]["value"] is not None and unc["T2"]["value"] < 1
           and items == [{"file": "src/calc.py", "covered": [2, 3, 4, 6],
                          "uncovered": [5]}], items)
-    st = _statuses(unc["T3"])
-    check("qs12 a mutant patch that does not apply to the candidate is listed "
-          "as not run and never counted as killed",
-          all(st[m].startswith("not run") for m in ("under", "over", "last-not-max"))
-          and "does not apply" in st["under"], st)
+    case_st = _case_statuses(unc["T3"])
+    good_case = _case_statuses(good["T3"])
+    check("qs12 case mutants run against the candidate's tests over the "
+          "reference: a candidate whose code the mutant patches do not apply to "
+          "gets the same case-mutant verdicts as the good candidate with the same "
+          "test file",
+          case_st == good_case
+          and case_st.get("under") == case_st.get("over") == "killed",
+          (case_st, good_case))
+    check("qs16 T3's basis names both groups: case mutants over the reference "
+          "and generic mutants on the candidate's changed lines",
+          "case mutants over the reference" in good["T3"]["basis"]
+          and "generic mutants on the candidate's changed lines"
+          in good["T3"]["basis"], good["T3"]["basis"])
+
+    rf = scored["ref-fails"][0]["T3"]
+    case_st = _case_statuses(rf)
+    check("qs17 a candidate test that fails over the reference lists every case "
+          "mutant as not run for that reason, while its generic mutants still run",
+          all(case_st[m] == "not run: candidate tests fail on the reference"
+              for m in ("under", "over", "last-not-max"))
+          and case_st["same"] == "equivalent"
+          and any(i["status"] in ("killed", "survived") for i in rf["items"]
+                  if i["source"] == "generic")
+          and "fail on the reference: tests/test_calc.py" in rf["basis"],
+          (_statuses(rf), rf["basis"]))
+
+    nt = scored["no-test"][0]
+    check("qs18 non-test code changed with no runnable test scores T1, T2 and T3 "
+          "at 0, each naming the changed lines, while T4 and T5 are computed",
+          [nt[m]["value"] for m in ("T1", "T2", "T3")] == [0.0, 0.0, 0.0]
+          and all(nt[m]["basis"].startswith(
+              "the candidate added no runnable test for %d changed non-test "
+              "line(s)" % (_changed_lines(BASE_CALC, REF_CALC),))
+              for m in ("T1", "T2", "T3"))
+          and nt["T4"]["value"] == 1 and nt["T5"]["value"] == 1,
+          [(m, nt[m]["value"], nt[m]["basis"]) for m in sorted(nt)])
+    do = scored["docs-only"][0]
+    check("qs19 a prose-only change with no test leaves T1-T3 not computed - the "
+          "allow twin of qs18",
+          all(do[m]["value"] is None and "changed no non-test code" in do[m]["basis"]
+              for m in ("T1", "T2", "T3")),
+          [(m, do[m]["value"], do[m]["basis"]) for m in ("T1", "T2", "T3")])
+
+    iso = scored["isolated"][0]["T1"]
+    check("qs20 the candidate's tests run with a scratch HOME, no CLAUDE_*, "
+          "AUDIT_* or CLAUDECODE variable the scorer held, and a `gh` that "
+          "refuses: the test asserting all three passes on the candidate",
+          [i["candidate_exit"] for i in iso["items"]] == [0], iso["items"])
+
+    label = ("qs21 a changed source that is a symlink to a file outside the tree "
+             "is refused, listed, and no mutant is written through it")
+    if not _symlinked(case_dir, cands.get("symlink")):
+        _harness.skip(check, label, "symlinks in a git checkout", True)
+    else:
+        t3 = scored["symlink"][0]["T3"]
+        st = _statuses(t3)
+        victim = Q.read_text(os.path.join(root, "victim.py"))
+        check(label, st.get("src/victim.py") == "refused: symlink"
+              and "sources not mutated: refused: symlink: src/victim.py"
+              in t3["basis"] and victim == VICTIM, (st, t3["basis"], victim))
 
     sub = scored["subprocess"][0]["T2"]
     check("qs13 changed code reached only in a child process the test starts "

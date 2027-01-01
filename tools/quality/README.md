@@ -44,9 +44,23 @@ candidate give byte-identical output.
 }
 ```
 
-Mutant patches apply on top of the reference; T3 applies each on top of the
-candidate's change at the same lines when it can, and reports a mutant that does
-not apply as not run, never as killed.
+Mutant patches apply on top of the reference, and T3 runs them there: on the
+base plus the reference with the candidate's test files laid over, against the
+candidate's tests that pass on that tree. A mutant that does not apply, and every
+mutant when no candidate test passes over the reference, is reported as not run,
+never as killed. The generic operator mutants run on the candidate's own changed
+lines in the candidate's tree, and T3's items list the two groups apart
+(`"source": "case"` / `"generic"`).
+
+Every command run in a candidate copy (the hidden tests, probes, gate and the
+candidate's own tests) runs under `_qcase.candidate_env`: a scratch HOME, every
+`CLAUDE_*`, `AUDIT_*` and `CLAUDECODE` variable dropped, and PATH opening with
+refusing `claude`, `gh` and `az` scripts (exit 97). A file the scorer writes into
+a copy - a hidden test, a laid-over test file, a mutant - is never written
+through a symlink or to a real path outside the copy (`_qcase.write_refusal`);
+a refused hidden destination leaves C1 not computed, and a refused mutant source
+is a T3 item `refused: symlink`. C1's and C4's tails and FAIL lines have temp
+paths replaced with `<tmp>` and durations with `<duration>`.
 
 ## candidate.json
 
@@ -59,6 +73,7 @@ not apply as not run, never as killed.
   "commits": "commits.json",             // [{"sha", "message", "files"}] the run made, optional
   "final_message": "final.txt",          // the run's last message, optional
   "transcript": "transcript.jsonl",      // the session stream, optional
+  "transcripts": ["lead.jsonl", "writer-1.jsonl"],   // every session's stream, optional
   "project_state": "state/"              // driven runs: a copy of docs/audit and .claude/state, optional
 }
 ```
@@ -103,6 +118,14 @@ empty one. In a glob, `**` crosses directories and `*` stays within one.
 `changelog.d/` fragment, which the repository asks of every task), and
 `code_extensions` the extensions S4 counts as source when the case names none:
 a test file is never code, and `.json`, `.jsonl` and `.md` are data or prose.
+
+`transcripts` lists every session a run used - a driven run's writers and
+reviewers are sessions of their own - in the order they ran. The single
+`transcript` key is read as a one-element list, and when both are present the
+list is `transcript` followed by `transcripts`. A1, A2 and R2 read the tool calls
+of every listed stream, each call judged against the working directory its own
+stream's `init` row names. A listed stream that does not exist leaves A2 and R2
+not computed, naming it.
 
 `project_state` holds the copies at their repo-relative paths:
 `state/docs/audit/...` and `state/.claude/state/...`. The K criteria read the
