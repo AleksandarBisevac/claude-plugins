@@ -2205,21 +2205,36 @@ EDGE_PROBE_LINES = (
 # of its own after the edge probe. A reviewer that checked every clause against
 # the diff and probed the changed function passed a fix that held only inside
 # its test's chdir; the writer is told the same class in `ENTRY_POINT_RULE`.
-# The runs it asks for are the ones `agents/audit-reviewer.md` permits as
-# "runs your brief asks for", so each is bounded to a copy outside the tree.
+# The runs it asks for happen in the sandbox `run-agent-session.py` makes for a
+# task-review session and names under `SANDBOX_TITLE` at the end of the prompt
+# (`build_sandbox`, `sandbox_section` there): a copy with a repository of its
+# own, because a copy the reviewer made itself kept the tree's link into the
+# real repository and a commit there moved the task's branch. A brief read by
+# path has no sandbox behind it, so it asks for no run (`ENTRY_POINT_READ_LINES`).
 ENTRY_POINT_REVIEW_TITLE = "Outside the test's environment"
-ENTRY_POINT_REVIEW_LINES = (
-    "For each behaviour the diff changes, run it through its real entry point "
-    "(the verb, CLI or hook a user or caller runs) from a context the tests "
-    "did not set up - another working directory, the project given by flag, "
-    "a path with a space - against a copy under a temp directory, never the "
-    "tree. A fix that does not hold there is a med finding quoting the command "
-    "and what it printed.",
+# Mirror of `run-agent-session.SANDBOX_TITLE`; pinned equal by a case.
+SANDBOX_TITLE = "The sandbox"
+_ENTRY_POINT_MASKING = (
     "Read each new or changed test for environment masking: a chdir into its "
     "fixture, a patched global or function the production path does not "
     "have, a stub replacing the code under change. Each is a finding with its "
     "file:line - med when the behaviour does not hold without it, low "
     "otherwise.")
+ENTRY_POINT_REVIEW_LINES = (
+    "For each behaviour the diff changes, run it through its real entry point "
+    "(the verb, CLI or hook a user or caller runs) from a context the tests "
+    "did not set up - another working directory, the project given by flag, "
+    "a path with a space - in the sandbox `## %s` names at the end of this "
+    "prompt, never the tree. A fix that does not hold there is a med finding "
+    "quoting the command and what it printed." % (SANDBOX_TITLE,),
+    _ENTRY_POINT_MASKING)
+ENTRY_POINT_READ_LINES = (
+    "No sandbox is made for a brief read by path, so run no entry point: judge "
+    "by reading whether each behaviour the diff changes holds from a context "
+    "the tests did not set up - another working directory, the project given "
+    "by flag, a path with a space - and file one that cannot as a med finding "
+    "with its file:line.",
+    _ENTRY_POINT_MASKING)
 
 
 def _filed_gaps(task, filed):
@@ -2686,11 +2701,13 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session,
                            beside_gate=False, skills_reading=None):
     """The task-mode reviewer's whole brief, as lines. `filed` is the
     executor's `(rel, text)` for the current start, text present. `for_session`
-    says who reads it, and the two readers differ in one section: a reviewer
+    says who reads it, and the two readers differ in two sections: a reviewer
     SESSION files nothing - the drive files its last message - so its brief
     ends without `## Your return`; the reviewer Agent an orchestrator spawns
     with the brief's path files its own return, so its brief keeps that
-    section and its submit command. Both read the diff with each changed
+    section and its submit command. And only a session runs in the sandbox its
+    runner makes, so only its entry-point section asks for runs
+    (`ENTRY_POINT_REVIEW_LINES`, else `ENTRY_POINT_READ_LINES`). Both read the diff with each changed
     function whole (`function_context`), which only adds lines. It opens on
     the task text's names against the change (`_task_names_lines`), ahead of
     every provenance section. The task's
@@ -2724,7 +2741,8 @@ def compose_reviewer_brief(manifest, phase, task, ctx, filed, for_session,
     lines += _section(TASK_NAMES_TITLE, _task_names_lines(task, plain, new))
     lines += _section("The intent question", CLAUSE_QUOTING_LINES)
     lines += _section(EDGE_PROBE_TITLE, EDGE_PROBE_LINES)
-    lines += _section(ENTRY_POINT_REVIEW_TITLE, ENTRY_POINT_REVIEW_LINES)
+    lines += _section(ENTRY_POINT_REVIEW_TITLE, ENTRY_POINT_REVIEW_LINES
+                      if for_session else ENTRY_POINT_READ_LINES)
     lines += unchanged_review_lines(ctx, manifest, phase, task, tree)
     # A reviewer launched beside the gate (`beside_gate`) is shown no earlier
     # run, so its ledger row is not read at all.

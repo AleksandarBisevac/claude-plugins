@@ -134,7 +134,10 @@ session inherits (`KEEP_SESSION_VARS`, `KEEP_SESSION_PREFIXES` - a judgement,
 unverified against a CLI release). Any other `CLAUDE_CODE_` name is dropped on
 purpose, an exported configuration switch included; the comment above
 `PARENT_SESSION_VARS` says why, and how an operator keeps one. Everything else in
-the environment (PATH, HOME, credentials, provider switches) is passed on. Beside
+the environment (PATH, HOME, credentials, provider switches) is passed on to the
+writer; every other purpose is contained - PATH opening on refusing `claude`, `gh`
+and `az`, git stopped at its TMPDIR - and a task review is handed a sandbox copy of
+its tree to run in (the comment above `CONTAINED_PURPOSES` says what and why). Beside
 the session's own TMPDIR, two marks are set: `WRITER_SESSION_ENV`, to the role,
 which is how the session's hooks tell its calls from the orchestrator's
 (`_config.writer_role` reads it), and `SESSION_SUBJECT_ENV`, to `--task` - the
@@ -882,13 +885,14 @@ def _is_parent_session_var(name):
     return name in PARENT_SESSION_VARS or name.startswith(PARENT_SESSION_PREFIXES)
 
 
-def _session_env(tmpdir, role, subject, traceparent=None):
+def _session_env(tmpdir, role, subject, traceparent=None, refusing=None):
     """The child's environment: the parent's, less its Claude session variables
     (`_is_parent_session_var`), with the session's own TMPDIR and the writer-session
     marker (`WRITER_SESSION_ENV`) set to `role`, `SESSION_SUBJECT_ENV` to
     `subject` and - when given - `TRACEPARENT` to `traceparent`, each over any
     value the parent had, so a session started from inside another is marked
-    with its own."""
+    with its own. With `refusing`, a contained purpose's refusing directory, it
+    is `contained_env` of that."""
     env = dict((k, v) for k, v in os.environ.items() if not _is_parent_session_var(k))
     for name in ("TMPDIR", "TEMP", "TMP"):
         env[name] = tmpdir
@@ -896,7 +900,7 @@ def _session_env(tmpdir, role, subject, traceparent=None):
     env[SESSION_SUBJECT_ENV] = subject
     if traceparent is not None:
         env[_task_timing.TRACEPARENT_ENV] = traceparent
-    return env
+    return env if refusing is None else contained_env(env, tmpdir, refusing)
 
 
 def run_session(claude, argv, prompt, tree, env, stream, stderr_path):
@@ -968,11 +972,229 @@ def _parent_tmp():
     return parent
 
 
+# --- the reviewer's containment ------------------------------------------------
+# A REVIEWER IS ASKED TO RUN WHAT IT REVIEWS, SO THE RUNNER DECIDES WHERE. The task
+# reviewer's brief asks for each changed behaviour to be run through its real entry
+# point, and the session runs under `--permission-mode auto` with Bash. A copy the
+# reviewer made itself (`cp -R` of the tree) kept the tree's `.git` FILE, a
+# `gitdir:` link into the real repository, so a commit in the copy moved the real
+# task branch and index after the gate had graded them. So the runner makes the
+# copy before the session starts (`build_sandbox`): the tree's working state - its
+# tracked files as the working tree holds them and its untracked files git does not
+# ignore, a `.git` entry never copied - in a repository `git init` makes there,
+# with one commit. It lies in the session's TMPDIR and is removed with it, however
+# the run ends; the prompt is told its path (`sandbox_section`).
+#
+# EVERY PURPOSE BUT THE WRITER IS CONTAINED (`contained_env`): PATH opens with a
+# directory of refusing `claude`, `gh` and `az` scripts (`refusing_scripts`), so a
+# verb under review that calls one reaches no real CLI - a nested session its own
+# budget does not cap, a CI dispatch or a cloud write on the operator's
+# credentials - and `GIT_CEILING_DIRECTORIES` is the session's TMPDIR, so git
+# below it finds no repository above it. The variables that point git at another
+# repository (`GIT_LOCATION_VARS`) are dropped, or a `GIT_DIR` the parent held
+# would send the sandbox's git to the real one. The writer keeps its tools.
+#
+# WHAT THIS DOES NOT HOLD: a call by absolute path reaches the real CLI, the
+# reviewer may delete the refusing directory (it is in its TMPDIR), HOME is the
+# operator's (the CLI reads its login and settings under it, so a scratch HOME
+# would start the session without them - not probed here), and a write outside
+# the sandbox is refused by nothing: a Bash command's write target cannot be read
+# from its text before it runs.
+CONTAINED_PURPOSES = ("task-review", PHASE_REVIEW, "validation")
+SANDBOXED_PURPOSES = ("task-review",)
+# Mirror of `audit-lookup.SANDBOX_TITLE`, the heading the brief's entry-point
+# section sends the reviewer to; pinned equal by a case.
+SANDBOX_TITLE = "The sandbox"
+SANDBOX_DIR = "sandbox"
+REFUSING_DIR = "refused-cli"
+REFUSED_CLIS = ("claude", "gh", "az")
+REFUSED_EXIT = 97
+GIT_LOCATION_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
+                     "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                     "GIT_NAMESPACE", "GIT_CEILING_DIRECTORIES",
+                     "GIT_DISCOVERY_ACROSS_FILESYSTEM")
+# What every git call that makes the sandbox runs under: an identity of its own
+# for the one commit, so it needs none of the operator's and cannot be mistaken
+# for the task's; no automatic housekeeping, whose detached run would outlive the
+# call and work in a directory the runner removes; and the fastest compression,
+# since the objects live for one session and hashing the whole tree is most of
+# the sandbox's making.
+_SANDBOX_GIT = ("-c", "maintenance.auto=false", "-c", "gc.auto=0",
+                "-c", "user.name=audit-review-sandbox",
+                "-c", "user.email=audit-review-sandbox@invalid",
+                "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main",
+                "-c", "core.compression=1")
+
+
+def refusal_line(name):
+    """What a refused CLI prints: who refused it and what to do instead. No quote,
+    dollar or redirection character, so the sh and cmd forms print it as written."""
+    return ("%s: refused by the audit plugin in a review session, which puts this "
+            "first on PATH so a reviewer reaches no real %s - judge by reading, "
+            "or run the verb in the sandbox with a stub of your own ahead of this"
+            % (name, name))
+
+
+def refusing_scripts(os_name=None):
+    """`{file name: text}` of the refusing script for each name in `REFUSED_CLIS`:
+    a POSIX sh script everywhere - Git Bash, the Bash tool's shell on windows,
+    runs it too - and on windows a `.cmd` beside it, which a PATHEXT lookup finds."""
+    nt = (os.name if os_name is None else os_name) == "nt"
+    out = {}
+    for name in REFUSED_CLIS:
+        out[name] = ('#!/bin/sh\necho "%s" >&2\nexit %d\n'
+                     % (refusal_line(name), REFUSED_EXIT))
+        if nt:
+            out[name + ".cmd"] = ("@echo off\r\necho %s 1>&2\r\nexit /b %d\r\n"
+                                  % (refusal_line(name), REFUSED_EXIT))
+    return out
+
+
+def write_refusing_dir(path):
+    """Make `path` holding every refusing script, each executable; returns it."""
+    os.makedirs(path)
+    for name, text in sorted(refusing_scripts().items()):
+        target = os.path.join(path, name)
+        _write_text(target, text)
+        os.chmod(target, 0o755)
+    return path
+
+
+def contained_env(env, tmpdir, refusing):
+    """`env` with a contained session's changes: PATH opening with `refusing`, the
+    git location variables gone and `GIT_CEILING_DIRECTORIES` the session's TMPDIR,
+    resolved, as git compares it."""
+    out = dict((k, v) for k, v in env.items() if k not in GIT_LOCATION_VARS)
+    rest = out.get("PATH")
+    out["PATH"] = refusing + os.pathsep + rest if rest else refusing
+    out["GIT_CEILING_DIRECTORIES"] = os.path.realpath(tmpdir)
+    return out
+
+
+def _git_env():
+    """The runner's environment less the git location variables, so every git call
+    below acts on the directory it is run in and nowhere else."""
+    return dict((k, v) for k, v in os.environ.items() if k not in GIT_LOCATION_VARS)
+
+
+def _git_run(args, cwd):
+    """`git args` in `cwd` under `_git_env`; the CompletedProcess, or
+    PreparationError when git cannot start."""
+    try:
+        return subprocess.run(["git"] + list(args), cwd=cwd, env=_git_env(),
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE)
+    except OSError as exc:
+        raise PreparationError("git %s in %s could not start: %s"
+                               % (args[0], cwd, exc))
+
+
+def _git(args, cwd, what):
+    """`_git_run`'s stdout as bytes, or PreparationError naming `what` on a
+    non-zero exit."""
+    done = _git_run(args, cwd)
+    if done.returncode != 0:
+        raise PreparationError("%s in %s: git exited %d: %s" % (
+            what, cwd, done.returncode,
+            done.stderr.decode("utf-8", "replace").strip()))
+    return done.stdout
+
+
+def work_listing(tree):
+    """`(top, rels)`: the checkout holding `tree` and the paths of its working
+    state - tracked and untracked-not-ignored, once each, in git's order - or
+    `(tree, None)` for a directory no checkout holds, which is copied whole."""
+    done = _git_run(["rev-parse", "--show-toplevel"], tree)
+    if done.returncode != 0:
+        return os.path.realpath(tree), None
+    top = os.fsdecode(done.stdout.strip())
+    listed = _git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                  top, "list the working state")
+    rels, seen = [], set()
+    for raw in listed.split(b"\0"):
+        rel = os.fsdecode(raw)
+        if rel and rel not in seen:
+            seen.add(rel)
+            rels.append(rel)
+    return top, rels
+
+
+def _copy_entry(src, dst):
+    """Copy one listed path: a link as a link, a directory (a submodule's checkout)
+    without its `.git`, a file with its mode; a path the working tree deleted is
+    left absent, as it is there."""
+    if os.path.islink(src):
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        try:
+            os.symlink(os.readlink(src), dst)
+        except OSError:
+            if os.path.isfile(src):
+                shutil.copy2(src, dst)
+    elif os.path.isdir(src):
+        shutil.copytree(src, dst, symlinks=True,
+                        ignore=shutil.ignore_patterns(".git"))
+    elif os.path.isfile(src):
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(src, dst)
+
+
+def build_sandbox(tree, dest):
+    """Copy `tree`'s working state to `dest` and make it a repository of its own
+    with one commit. Returns `{"root", "here"}`: the sandbox's top, and the path
+    in it that stands for `tree` (the top itself unless `tree` is a directory
+    below its checkout's top). PreparationError names what failed."""
+    top, rels = work_listing(tree)
+    try:
+        if rels is None:
+            shutil.copytree(top, dest, symlinks=True,
+                            ignore=shutil.ignore_patterns(".git"))
+        else:
+            os.makedirs(dest)
+            for rel in rels:
+                parts = rel.split("/")
+                if ".git" not in parts:
+                    _copy_entry(os.path.join(top, *parts), os.path.join(dest, *parts))
+    except (OSError, shutil.Error) as exc:
+        raise PreparationError("copy the working state of %s to %s: %s"
+                               % (top, dest, exc))
+    # `--template=` copies no hook into the new repository, and the commit names
+    # a hooks directory that does not exist, so no hook of the operator's runs.
+    _git(list(_SANDBOX_GIT) + ["init", "-q", "--template=", dest], dest,
+         "make the sandbox's repository")
+    _git(list(_SANDBOX_GIT) + ["add", "-A", "-f"], dest, "stage the sandbox's files")
+    _git(list(_SANDBOX_GIT) + [
+        "-c", "core.hooksPath=" + os.path.join(dest, ".git", "no-hooks"),
+        "commit", "-q", "--no-verify", "--allow-empty",
+        "-m", "the reviewed tree's working state"], dest, "commit the sandbox's files")
+    rel = os.path.relpath(os.path.realpath(tree), os.path.realpath(top))
+    return {"root": dest,
+            "here": dest if rel == os.curdir else os.path.join(dest, rel)}
+
+
+def sandbox_section(sandbox):
+    """The prompt's closing section: where a contained reviewer runs what its
+    brief asks it to run."""
+    lines = ["", "", "## %s" % (SANDBOX_TITLE,), "",
+             "run it here: %s" % (sandbox["here"],)]
+    if sandbox["here"] != sandbox["root"]:
+        lines.append("(the copy of the tree you review; its checkout's top is %s)"
+                     % (sandbox["root"],))
+    lines += ["", "A copy of the reviewed tree's working state - tracked files as "
+              "the tree holds them, untracked files git does not ignore - in a git "
+              "repository of its own with one commit, sharing nothing with the "
+              "tree's. Give it as the project; nothing run there reaches the tree. "
+              "The runner made it for this session and removes it when the session "
+              "ends. claude, gh and az refuse on this session's PATH."]
+    return "\n".join(lines) + "\n"
+
+
 def _prepare(args, stream, loaded=()):
     """Make what the session needs before claude starts: the stream's directory,
     the scratch, the skills file when `loaded` holds skills, the reviewer's agents
-    file and the session's TMPDIR. Returns `{"agents_file", "skills_file", "tmpdir",
-    "problem"}`; raises PreparationError on I/O.
+    file and the session's TMPDIR - and in it, for a contained purpose, the
+    refusing directory and, for a sandboxed one, the sandbox. Returns
+    `{"agents_file", "skills_file", "tmpdir", "refusing", "sandbox", "problem"}`;
+    raises PreparationError on I/O.
 
     The parent temp directory is judged first, so a refusal leaves nothing made."""
     parent_tmp = _parent_tmp()
@@ -994,6 +1216,7 @@ def _prepare(args, stream, loaded=()):
                                           source))
         if definition is None:
             return {"agents_file": None, "skills_file": None, "tmpdir": None,
+                    "refusing": None, "sandbox": None,
                     "problem": "%s has no frontmatter to build --agents from" % source}
         agents_file = stream[:-len(".jsonl")] + ".agents.json"
         _io("write the agents file", agents_file, _write_json, agents_file, definition)
@@ -1005,9 +1228,16 @@ def _prepare(args, stream, loaded=()):
     try:
         record = os.path.join(args.scratch, os.path.basename(tmpdir) + ".tmpdir")
         _io("write the TMPDIR record", record, _write_text, record, tmpdir + "\n")
+        purpose = session_purpose(args)
+        refusing = sandbox = None
+        if purpose in CONTAINED_PURPOSES:
+            where = os.path.join(tmpdir, REFUSING_DIR)
+            refusing = _io("write the refusing CLIs", where, write_refusing_dir, where)
+        if purpose in SANDBOXED_PURPOSES:
+            sandbox = build_sandbox(args.tree, os.path.join(tmpdir, SANDBOX_DIR))
         handed = True
         return {"agents_file": agents_file, "skills_file": skills_file, "tmpdir": tmpdir,
-                "problem": None}
+                "refusing": refusing, "sandbox": sandbox, "problem": None}
     finally:
         if not handed:
             _output.remove_tree(tmpdir)
@@ -1426,10 +1656,13 @@ def _in_session(args, prompt, claude, stream, stderr_path, prepared, out, ran):
                            session_purpose(args), agents_file=prepared["agents_file"],
                            resume=args.resume, skills_file=prepared["skills_file"],
                            mcp=args.mcp or "none", mcp_files=mcp_files(args))
+    if prepared.get("sandbox"):
+        prompt = prompt.rstrip("\n") + sandbox_section(prepared["sandbox"])
     try:
         code, interrupted = run_session(claude, session, prompt, args.tree,
                                         _session_env(prepared["tmpdir"], args.role,
-                                                     args.task, args.traceparent),
+                                                     args.task, args.traceparent,
+                                                     prepared.get("refusing")),
                                         stream,
                                         stderr_path)
     except OSError as exc:

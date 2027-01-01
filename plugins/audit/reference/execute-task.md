@@ -722,8 +722,10 @@ verb writes and refuses, and what the run commands leave behind, is
      probe, by reading, the edges the change creates - a cycle, empty and duplicate input, a
      state the change must refuse - each mishandled edge a finding with its severity. Then,
      under *Outside the test's environment*, to run each changed behaviour through its real
-     entry point (the verb, CLI or hook) from a context the tests did not set up, against a
-     copy under a temp directory, and to read each new test for environment masking - a chdir
+     entry point (the verb, CLI or hook) from a context the tests did not set up, in the
+     sandbox its session's runner makes and names (a copy with a repository of its own; a
+     brief read by path has none and asks for no run), and to read each new test for
+     environment masking - a chdir
      into its fixture, a patched global the production path lacks, a stub of the code under
      change - a fix that does not hold outside the test's setup being a `med` finding. The
      writer the drive dispatches is told the same rule in its prompt.
