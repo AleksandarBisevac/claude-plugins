@@ -594,8 +594,87 @@ def _answer_cases(check):
           shapes[0] == opened[M.DRIVE_KEY]["stop"] and shapes[1:] == [None] * 6)
 
 
+def _owed_cases(check):
+    """`owed_kind`: every step but a done and a stop owes one thing a caller
+    can act on, and a step owing nothing it carries is refused."""
+    kinds = [(s, M.owed_kind(s, True, [], []) if M.verb_of(s) in
+              ("ask", "judge", "review") else None)
+             for s in sorted(M.SIGNAL_VERBS)]
+    check("do1 every step asking an answer owes one, with its record: %r"
+          % ([k for k in kinds if M.verb_of(k[0]) in ("ask", "judge", "review")
+              and k[1] != M.OWED_ANSWER],),
+          all(k == M.OWED_ANSWER for s, k in kinds
+              if M.verb_of(s) in ("ask", "judge", "review")))
+    refused = []
+    for step in ("decide-phase-tree", "decide-gate-red", "decide-triage"):
+        try:
+            M.owed_kind(step, False, ["a run"], ["a prompt"])
+        except ValueError as exc:
+            refused.append(str(exc))
+    check("do2 THE RED TWIN: a step asking an answer with no decision record is "
+          "refused, whatever runs or prompts it carries: %r" % (refused,),
+          len(refused) == 3
+          and all("carries no decision record" in r for r in refused))
+    got = (M.owed_kind("wait-writer", False, ["python3 x"], []),
+           M.owed_kind("dispatch-wave", False, ["python3 x"], ["brief"]),
+           M.owed_kind("dispatch-writer", False, [], ["brief"]),
+           M.owed_kind("wait-ci", False, [], []),
+           M.owed_kind("follow-browser", False, [], []),
+           M.owed_kind("stop-index-lock", False, [], []),
+           M.owed_kind("done-task", False, [], []),
+           M.owed_kind("stopped", False, [], []))
+    check("do3 a wait or dispatch owes its run: lines, its prompts when it has "
+          "any, or its OWED_WITHOUT_RUN kind; done and stop owe nothing: %r"
+          % (got,),
+          got == (M.OWED_RUN, M.OWED_PROMPT, M.OWED_PROMPT, "poll", "recipe",
+                  "poll", None, None))
+    bare = []
+    for step in ("wait-writer", "dispatch-gate", "wait-gate"):
+        try:
+            M.owed_kind(step, False, [], [])
+        except ValueError as exc:
+            bare.append(str(exc))
+    check("do4 THE RED TWIN: a wait or dispatch with no run: line, no prompt "
+          "and no OWED_WITHOUT_RUN row is refused: %r" % (bare,),
+          len(bare) == 3 and all("owes nothing" in b for b in bare))
+    try:
+        wave = M.owed_kind("dispatch-wave", False, [], [],
+                           ["dispatch-reviewer-session", "follow-browser"])
+    except ValueError as exc:
+        wave = "refused: %s" % (exc,)
+    try:
+        M.owed_kind("dispatch-wave", False, [], [],
+                    ["dispatch-reviewer-session", "dispatch-gate"])
+        empty = None
+    except ValueError as exc:
+        empty = str(exc)
+    check("do4w a wave carrying no run: line and no prompt owes what a member "
+          "owes in OWED_WITHOUT_RUN, and a wave none of whose members has a "
+          "row is still refused: %r" % ((wave, empty),),
+          wave == "recipe" and empty is not None and "owes nothing" in empty)
+    check("do5 every OWED_WITHOUT_RUN row names a dispatch or wait step: %r"
+          % (M.owed_gaps(),), M.owed_gaps() == [])
+    kept = dict(M.OWED_WITHOUT_RUN)
+    try:
+        M.OWED_WITHOUT_RUN["decide-triage"] = ("poll", "a wrong row")
+        M.OWED_WITHOUT_RUN["no-such-step"] = ("poll", "a wrong row")
+        wrong = M.owed_gaps()
+    finally:
+        M.OWED_WITHOUT_RUN.clear()
+        M.OWED_WITHOUT_RUN.update(kept)
+    check("do6 THE RED TWIN: a row naming a decide step or no step is named: %r"
+          % (wrong,),
+          len(wrong) == 2 and any(w.startswith("no-such-step") for w in wrong)
+          and any(w.startswith("decide-triage") for w in wrong))
+
+
+def _all_cases(check):
+    _cases(check)
+    _owed_cases(check)
+
+
 def _selftest():
-    return _harness.run(_cases)
+    return _harness.run(_all_cases)
 
 
 if __name__ == "__main__":

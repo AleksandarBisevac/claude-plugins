@@ -6426,7 +6426,8 @@ def _autonomy_drive_cases(check):
           and rec.get("options") == ["retry", "rerun", "block"]
           and rec.get("needsReason") == ["block"]
           and rec.get("default") == "retry" and rec.get("human") is True
-          and rec.get("reason") and "--answer" in (rec.get("answer") or ""))
+          and rec.get("reason") and "--answer" in (rec.get("answer") or "")
+          and body.get("owed") == "answer")
     check("ad4 `--json` without `--signal` is a usage refusal: %r" % (refused,),
           refused == M.E_USAGE)
     _c, explained = _explain_raw(M, on_root, on_mpath, "P1.1")
@@ -20999,12 +21000,14 @@ def _signal_cases(check):
             json.dump(_plan(TASKS[:1], ("true",)), fh)
         try:
             corpus = _signal_corpus(M, mpath)
-            lines = [(step, M.signal(dict(_corpus_ctx(mpath), **extra),
-                                     0 if isinstance(said, dict) else 1,
-                                     said)["line"])
-                     for step, said, extra in corpus]
+            signals = [(step, M.signal(dict(_corpus_ctx(mpath), **extra),
+                                       0 if isinstance(said, dict) else 1,
+                                       said))
+                       for step, said, extra in corpus]
+            lines = [(step, sig["line"]) for step, sig in signals]
         except Exception as exc:                               # noqa: BLE001
-            corpus, lines = [], [("raised", "%s: %s" % (type(exc).__name__, exc))]
+            corpus, signals = [], []
+            lines = [("raised", "%s: %s" % (type(exc).__name__, exc))]
     finally:
         _harness.remove_tree(scratch)
     bad = [(step, _signal_ok(line), line) for step, line in lines if _signal_ok(line)]
@@ -21019,6 +21022,19 @@ def _signal_cases(check):
           and set(table) == set(M.STEPS)
           and set(table.values()) <= set(SIGNAL_VERB_WORDS)
           and M.signal_verb_gaps() == [])
+    owed = sorted(set((step, sig["verb"], sig.get("owed"))
+                      for step, sig in signals))
+    unowed = [(step, verb, kind) for step, verb, kind in owed
+              if (kind is None) != (verb in ("done", "stop"))
+              or (kind == "answer" and "decision" not in dict(signals)[step])
+              or (kind == "run" and not dict(signals)[step]["runs"])]
+    check("sn1o every step of the corpus but a done and a stop says what it "
+          "owes as data - an answer with its decision record, its run: lines, "
+          "its prompts, or the one thing OWED_WITHOUT_RUN names - so a caller "
+          "never has to tell from the words: %r" % (unowed,),
+          signals and not unowed
+          and set(k for _s, _v, k in owed) >= set(["answer", "run", "poll",
+                                                    "recipe"]))
     # Every line, not most: stream-cost bounds a session's close, fix-task and
     # sign-off spans by these events, so one dropped from any line moves a span.
     read_back = [(step, line, M.did_events(line),
@@ -22446,6 +22462,29 @@ def _auto_cases(check):
           never["code"] == AUTO_NEEDS_MODEL and never["nexts"] == 1
           and _auto_marks(marks) == []
           and no_run["code"] == AUTO_NEEDS_MODEL and no_run["nexts"] == 1)
+    if os.path.exists(marks):
+        os.remove(marks)
+    handed = _auto_command(marks, 0, "handed-out")
+    unlaunched = dict(_auto_said(M, "wait-writer", runs=[handed]),
+                      launch=M.LAUNCH_NOT_STARTED)
+    launched = _auto_scripted(M, root, mpath, [unlaunched, unlaunched])
+    check("au4c a wait on a hand-out no stream says began - one next handed "
+          "out, as after a human's answer - is launched by auto, once: the "
+          "child ran one time, and the same wait after it exited is the "
+          "child-exited stop: %r" % ((launched, _auto_marks(marks)),),
+          launched["code"] == AUTO_STOP and launched["nexts"] == 2
+          and _auto_marks(marks) == ["0 handed-out"]
+          and "auto-child-exited" in launched["out"])
+    if os.path.exists(marks):
+        os.remove(marks)
+    told = [_auto_scripted(M, root, mpath, [dict(
+        _auto_said(M, "wait-writer", runs=[_auto_command(marks, 0, state)]),
+        launch=state)]) for state in (M.LAUNCH_UNKNOWN, M.LAUNCH_STARTED)]
+    check("au4d THE TWIN: a wait whose evidence cannot tell, or says it "
+          "started, is the model's and starts nothing: %r"
+          % ((told, _auto_marks(marks)),),
+          all(t["code"] == AUTO_NEEDS_MODEL and t["nexts"] == 1 for t in told)
+          and _auto_marks(marks) == [])
 
     if os.path.exists(marks):
         os.remove(marks)
@@ -22642,6 +22681,17 @@ def _auto_real_cases(check):
           and _attempts(red_mpath, "P1.1") == before
           and len(_stub_runs(log)) == runs
           and answered_code == 0 and "run-agent-session.py --role writer" in answered)
+    # The resume `next` handed out has no launch yet: the auto after it is
+    # the main loop, and starts it rather than ending on its wait.
+    code_b, out_b, err_b = _auto_process(red, red_mpath, PHASE, bindir, log,
+                                         edit={"src/f1.txt": "changed again\n"})
+    resumed = [r for r in _stub_runs(log)[runs:] if "--resume" in r["argv"]]
+    check("au23b the resume a `next --answer` handed out is launched by the "
+          "auto that follows - the resumed session runs once, and auto goes on "
+          "past it rather than ending on the wait for the hand-out: %r"
+          % ((code_b, out_b, err_b[-400:], len(resumed)),),
+          "wait-writer" not in out_b and "no record" not in out_b
+          and len(resumed) == 1)
 
     crash, crash_mpath = _repo("auto-noresult", task_ids=TASKS[:1],
                                executor=WRITER_EXECUTOR)
@@ -40766,18 +40816,30 @@ def _launch_evidence_cases(check):
               "cannot tell" in "\n".join(unreadable["lines"])
               and "sessions" in "\n".join(unreadable["lines"])
               and "not started" not in "\n".join(unreadable["lines"]))
-        # The same step either way: only the words about the launch differ.
+        # The same step either way: only the words about the launch differ,
+        # and what auto does with a wait it did not start - it launches the one
+        # whose evidence says no session began, and leaves the others.
         said_all = [(x, y) for x, y in (_le_wait(M, ctx_b), (live, live_sig),
                                         (dead, dead_sig), (old, old_sig))]
         ran = set([M.session_command(ctx, _LE_ARGV)])
         shape = set((y["step"], y["verb"], tuple(y["runs"]), x["kind"],
-                     M.auto_answer(y, set()), M.auto_answer(y, ran))
-                    for x, y in said_all)
-        check("le6 the step, the verb, the run: line and auto's answer are the "
-              "same whether the launch was seen, absent or cannot be told: %r"
-              % (shape,),
+                     M.auto_answer(y, ran)) for x, y in said_all)
+        fresh = [(y.get("launch"), M.auto_answer(y, set()))
+                 for _x, y in said_all]
+        check("le6 the step, the verb, the run: line and auto's answer to a "
+              "child it ran are the same whether the launch was seen, absent or "
+              "cannot be told: %r" % (shape,),
               len(shape) == 1 and list(shape)[0][:2] == ("wait-writer", "wait")
-              and list(shape)[0][4:] == ("needs-model", "child-exited"))
+              and list(shape)[0][4] == "child-exited")
+        check("le6b a wait auto never started is launched only where the "
+              "evidence carried on the signal reads not-started; started and "
+              "cannot-tell stay the model's: %r" % (fresh,),
+              fresh == [(M.LAUNCH_UNKNOWN, "needs-model"),
+                        (M.LAUNCH_STARTED, "needs-model"),
+                        (M.LAUNCH_UNKNOWN, "needs-model"),
+                        (M.LAUNCH_NOT_STARTED, "launch")]
+              and M.signal_json(old_sig)["launch"] == M.LAUNCH_NOT_STARTED
+              and M.signal_json(old_sig)["owed"] == "run")
         # The reviewer's and the validation pass's waits read the same evidence.
         review_argv = ["python3", "run-agent-session.py", "--role", "reviewer",
                        "--task", "P1.1-0h5"]
@@ -41777,6 +41839,7 @@ def _phase_tree_make_cases(check):
               and (trees[0]["ref"] or "").startswith("refs/heads/audit/")
               and text_m.count("chain: run `next %s` from %s" % (PHASE, made[0])) == 1
               and _plan_bytes(root) == before)
+        _phase_tree_autonomy_cases(check, M)
         root_h, mpath_h = _repo("pthere", task_ids=TASKS[:1],
                                 executor=dict(WRITER_EXECUTOR, waveWidth=2))
         try:
@@ -41791,6 +41854,82 @@ def _phase_tree_make_cases(check):
         for tree in made:
             _harness.git(root, "worktree", "remove", "--force", tree)
             _harness.remove_tree(tree)
+        _harness.remove_tree(root)
+
+
+def _signal_json_of(M, root, mpath):
+    """`(code, body)` of one `next --signal --json`, the body {} when it is
+    not JSON."""
+    with _Env(root):
+        said = []
+        code = M.main(["next", PHASE, mpath, "--project-dir", root, "--signal",
+                       "--json"], out=said.append)
+    try:
+        return code, json.loads("\n".join(said))
+    except ValueError:
+        return code, {}
+
+
+def _phase_tree_autonomy_cases(check, M):
+    """The phase-tree decision is a decision record like every other; under
+    `executor.autonomy` the drive makes the standard tree itself, and leaves
+    it to a human when something is already where the tree would go."""
+    executor = dict(WRITER_EXECUTOR, waveWidth=2)
+    root, mpath = _repo("ptrec", task_ids=TASKS[:1], executor=executor)
+    try:
+        code, body = _signal_json_of(M, root, mpath)
+        rec = body.get("decision") or {}
+        check("ptr7 the phase-tree decision prints its record as data: kind, "
+              "the make-tree|here pair, make-tree the default a human gives "
+              "with the setting off, and what it owes is an answer: %r"
+              % ((code, body),),
+              body.get("step") == "decide-phase-tree"
+              and rec.get("kind") == "phase-tree"
+              and rec.get("options") == ["make-tree", "here"]
+              and rec.get("default") == "make-tree" and rec.get("human") is True
+              and "executor.autonomy" in (rec.get("reason") or "")
+              and body.get("owed") == "answer")
+    finally:
+        _harness.remove_tree(root)
+    root, mpath = _repo("ptauto", task_ids=TASKS[:1], executor=executor)
+    made = []
+    try:
+        _autonomy_config(root, True)
+        before = _plan_bytes(root)
+        code, text = _next_plain(M, root, mpath)
+        listed = M._worktrees.list_worktrees(root)
+        made = [t["path"] for t in listed["trees"] if not t["isMain"]]
+        check("ptr8 under executor.autonomy, with no answer, the drive makes the "
+              "phase's standard tree itself: one worktree on the composed "
+              "branch, the did-line naming the drive's answer, the chain line "
+              "into it, no plan byte written: %r" % ((code, text, made),),
+              len(made) == 1
+              and "phase-tree answered make-tree by the drive" in text
+              and text.count("chain: run `next %s` from %s" % (PHASE, made[0])) == 1
+              and "decide phase-tree" not in text
+              and _plan_bytes(root) == before)
+    finally:
+        for tree in made:
+            _harness.git(root, "worktree", "remove", "--force", tree)
+            _harness.remove_tree(tree)
+        _harness.remove_tree(root)
+    root, mpath = _repo("ptfull", task_ids=TASKS[:1], executor=executor)
+    target = M._worktrees.default_tree_path(root, PHASE)
+    try:
+        _autonomy_config(root, True)
+        os.makedirs(target)
+        _write_lf(os.path.join(target, "somebody.txt"), "not the drive's\n")
+        code, body = _signal_json_of(M, root, mpath)
+        rec = body.get("decision") or {}
+        listed = M._worktrees.list_worktrees(root)
+        check("ptr9 THE TWIN: a non-empty directory where the tree would be "
+              "made leaves make-tree to a human, the record naming it, and no "
+              "tree is made: %r" % ((code, body),),
+              body.get("step") == "decide-phase-tree"
+              and rec.get("human") is True and target in (rec.get("reason") or "")
+              and not [t for t in listed["trees"] if not t["isMain"]])
+    finally:
+        _harness.remove_tree(target)
         _harness.remove_tree(root)
 
 

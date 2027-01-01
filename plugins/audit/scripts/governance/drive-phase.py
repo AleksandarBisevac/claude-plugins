@@ -182,7 +182,8 @@ result printed, every path spelled as a committed row may say it
 again, since no step waits on a note. While the latest dispatch's record holds
 nothing the step is `wait-writer`: the session is running or was never
 started, and only the main loop knows which - `auto`, when it is the main loop,
-knows only of the children it started itself (`auto_answer`). Every gate the drive runs - the
+knows the children it started itself and launches a hand-out no stream says
+began, as one `next` handed out (`auto_answer`). Every gate the drive runs - the
 task gate on this path or the Agent one, a re-gate, sign-off's phase gate - is
 chosen one way (`gate_in_background`): one whose recorded mean is past the
 Bash tool's foreground bound, or that no run has measured, is no call inside
@@ -752,7 +753,9 @@ STEPS = {
                  "branch; block stops on the human's reason; make-tree makes "
                  "the phase's worktree with manage-worktrees.py add; here cuts "
                  "the branch in this checkout, as a task start does. Nothing is "
-                 "written until it is answered.",)},
+                 "written until it is answered. Under executor.autonomy the "
+                 "drive takes make-tree itself for the standard branch from "
+                 "the parent when no tree is there; here is a human's.",)},
     "decide-tree-behind": {
         "line": "decide tree-behind %(task)s: no gate runs at the base the phase "
                 "has left - %(why)s",
@@ -2571,7 +2574,8 @@ def did_or_warn(ctx, refused, text):
 
 
 def signal_of(step, subject, basis, nxt, prompts=(), subjects=(), runs=(),
-              members=(), notes=(), halts=(), shows=(), decision=None):
+              members=(), notes=(), halts=(), shows=(), decision=None,
+              launch=None):
     """The fields of one signal line: the step (its verb is `SIGNAL_VERBS`'),
     what it is about, the basis, the one command to run next, the prompts a
     dispatch sends, the commands it runs instead (a writer session's), every
@@ -2583,13 +2587,26 @@ def signal_of(step, subject, basis, nxt, prompts=(), subjects=(), runs=(),
     runs the plain print carries as `run:` lines of its own (`render`), which
     `--explain` prints from `runs` and so does not repeat; the field is there
     only when one is named. `decision` is a decision step's record as data
-    (`decision_record`), there only for a decision."""
+    (`decision_record`), there only for a decision. `launch` is a session
+    wait's launch evidence as `session_launch` read it (`LAUNCH_STARTED` and
+    its siblings), there only for such a wait: `auto` starts the `run:` line
+    of a wait read `not-started` itself (`auto_answer`).
+
+    WHAT A STEP OWES IS ALWAYS DATA. A step whose verb asks for an answer
+    carries its record, and a dispatch or a wait carries the `run:` lines or
+    prompts it owes, unless `_decide.owed_kind` names the one thing it owes
+    instead; a step that carries neither is a ValueError here, which the drive
+    turns into a defect stop, never a print a caller cannot act on."""
+    _decide.owed_kind(step, decision is not None, runs, prompts,
+                      [m.get("step") for m in members])
     fields = {"step": step, "subject": subject, "basis": basis, "next": nxt,
               "prompts": list(prompts), "subjects": list(subjects),
               "runs": list(runs), "members": list(members),
               "notes": list(notes)}
     if decision is not None:
         fields["decision"] = decision
+    if launch is not None:
+        fields["launch"] = launch
     if halts:
         fields["halts"] = list(halts)
     if shows:
@@ -5000,8 +5017,9 @@ def writer_wait(ctx, task):
     again, since only the main loop knows which of the two it is. A model main
     loop knows by having launched it; `auto` is a main loop with no model, and
     what it knows is the children it started itself and saw exit, so a wait on
-    one of those is a stop and a wait on any other command - which another
-    session may be running - is the model's (`auto_answer`). None once a record
+    one of those is a stop, a wait the launch evidence reads `not-started` is
+    launched, and a wait on any other command - which another session may be
+    running - is the model's (`auto_answer`). None once a record
     holds an outcome, or the task's own session record has noted one for the
     latest dispatch, or when no writer was dispatched."""
     held = writer_state(ctx, task)
@@ -5042,7 +5060,8 @@ def wait_said(ctx, task_id, record, argv, step="wait-writer", at=None):
             "there, and the refusal names the way to a new dispatch"), 1)
     return instruction("wait", lines[:1] + ["  %s" % (why,)] + lines[1:],
                        signal_of(step, task_id, basis, nxt,
-                                 runs=[command] if command else []))
+                                 runs=[command] if command else [],
+                                 launch=state))
 
 
 # THE LAUNCH EVIDENCE A SESSION WAIT READS. The runner names a session's stream
@@ -21006,16 +21025,26 @@ def decision_options(ctx, pending):
 def autonomy_facts(ctx, pending):
     """What `_autonomy.verdict` decides `pending` on: whether the setting is
     on, how many times the drive answered it on this subject already, the
-    facts a widen reads (`widen_facts`), where low findings are carried, and
-    the severity a carry hands on. The plan is read only for a decision the
-    drive may answer, with the setting on: no other verdict turns on what it
-    holds."""
+    facts a widen reads (`widen_facts`), where low findings are carried, the
+    severity a carry hands on, and for a `phase-tree` what its tree would
+    meet (`phase_tree_facts`). The plan is read only for a decision the
+    drive may answer, with the setting on, and for a `phase-tree`, whose
+    record names what its tree would meet with the setting off too: no other
+    verdict turns on what it holds."""
     hc = _loader.load_hooks_config(modname="audit__config")
     config = ctx.get("config") or {}
     facts = {"enabled": hc.autonomy_enabled(config), "count": 0,
              "owned": {}, "declared": [], "created": [],
              "carryTo": hc.carry_lows_to(config),
              "carrySeverity": CARRY_SEVERITY}
+    if pending.get("decision") == PHASE_TREE:
+        try:
+            manifest, phase = load_phase(ctx)
+        except (OSError, ValueError) as exc:
+            facts.update(standardBranch=False, treeExists=True, treeWhy=(
+                "the plan could not be read to tell: %s" % (_clip(str(exc), 120),)))
+        else:
+            facts.update(phase_tree_facts(ctx, manifest, phase, pending))
     if not facts["enabled"] or pending.get("decision") not in _autonomy.DRIVE_ANSWERS:
         return facts
     manifest, phase = load_phase(ctx)
@@ -21026,6 +21055,44 @@ def autonomy_facts(ctx, pending):
     counts = _record_part(phase.get(DRIVE_KEY), AUTO_FIELD)
     facts["count"] = counts.get(_autonomy.counted_key(pending, ctx["phase"]), 0)
     return facts
+
+
+def phase_tree_facts(ctx, manifest, phase, pending):
+    """`{"standardBranch", "treeExists", "treeWhy"}` - what `_autonomy.verdict`
+    reads before the drive makes a phase's tree itself. STANDARD: the phase
+    records no branch, the decision would cut one (`pending["state"]` `cut`),
+    and its branch and parent are the ones `_branch.phase_answer` composes
+    from the parent the plan names. A TREE THERE: a worktree git lists holds
+    that branch, or the path `manage-worktrees.py add` makes it at
+    (`_worktrees.default_tree_path`) is there and not empty; a listing git
+    refuses is read as a tree there, so a human decides."""
+    answer = _branch.phase_answer(manifest.get("meta") or {}, phase,
+                                  _worktrees.git_user_name(ctx["gitRoot"]))
+    standard = (pending.get("state") == "cut" and not phase.get("branch")
+                and pending.get("branch") == answer["branch"]
+                and pending.get("parent") == answer["parent"])
+    listed = _worktrees.list_worktrees(ctx["gitRoot"])
+    if listed.get("error"):
+        return {"standardBranch": standard, "treeExists": True,
+                "treeWhy": "the worktrees could not be listed: %s" % (
+                    _clip(str(listed["error"]), 120),)}
+    held = _worktrees.holder_of(listed.get("trees") or [],
+                                pending.get("branch"))["tree"] or {}
+    if held.get("path"):
+        return {"standardBranch": standard, "treeExists": True,
+                "treeWhy": "the worktree %s holds %s" % (held["path"],
+                                                         pending.get("branch"))}
+    target = _worktrees.default_tree_path(ctx["gitRoot"], phase.get("id"))
+    try:
+        occupied = os.path.isdir(target) and bool(os.listdir(target))
+    except OSError as exc:
+        return {"standardBranch": standard, "treeExists": True,
+                "treeWhy": "%s could not be read (%s)" % (
+                    target, exc.__class__.__name__)}
+    if occupied or (os.path.exists(target) and not os.path.isdir(target)):
+        return {"standardBranch": standard, "treeExists": True,
+                "treeWhy": "%s is already there and not empty" % (target,)}
+    return {"standardBranch": standard, "treeExists": False, "treeWhy": None}
 
 
 # Who `widen_facts` names as holding a path when the task trees could not be
@@ -25636,6 +25703,19 @@ def phase_tree_question(ctx, answer, reason):
     options, why, tree, entry = asked
     _every, needs = DECISIONS[PHASE_TREE]
     needs = tuple(n for n in needs if n in options)
+    pending = {"decision": PHASE_TREE, "task": None, "why": why,
+               "state": entry.get("state"), "branch": entry.get("branch"),
+               "parent": entry.get("parent")}
+    command = answer_command(ctx, options, needs)
+    record = decision_record(ctx, pending, options, needs, command)
+    if answer is None and not record["human"] and record["default"] in options:
+        # The drive's own answer (`executor.autonomy`): nothing is recorded for
+        # it, as for every answer to this decision, and it cannot repeat - the
+        # tree it makes holds the branch, which the next reading offers
+        # go-there|block for.
+        answer = record["default"]
+        ctx["did"].append("phase-tree answered %s by the drive - %s" % (
+            answer, _clip(record["reason"], 160)))
     if answer == "here" and "here" in options:
         ctx[PHASE_TREE_MET] = True
         ctx["did"].append("phase-tree answered here: %s is cut in this checkout"
@@ -25681,7 +25761,7 @@ def phase_tree_question(ctx, answer, reason):
         "reason": (" (%s needs --reason)" % ("/".join(needs),)) if needs else ""})
     return E_OK, instruction("decide", lines, signal_of(
         "decide-%s" % (PHASE_TREE,), ctx["phase"], "%s: %s" % (PHASE_TREE, why),
-        answer_command(ctx, options, needs)))
+        command, decision=record))
 
 
 def lock_to_give_back(code, ctx):
@@ -26997,6 +27077,11 @@ def signal(ctx, code, said):
         said["halts"] = halts
     if (fields or {}).get("decision") is not None:
         said["decision"] = fields["decision"]
+    if (fields or {}).get("launch") is not None:
+        said["launch"] = fields["launch"]
+    said["owed"] = _decide.owed_kind(
+        step, "decision" in said, runs, prompts,
+        [m.get("step") for m in said["members"]])
     return said
 
 
@@ -27368,13 +27453,22 @@ def auto_progress_mark(ctx, said):
 
 def auto_answer(said, ran, running=()):
     """What `auto` does with one step: `done` and `stop` end it; `run` executes
-    the step's commands; `needs-model` ends it on a step somebody must act on;
-    `child-exited` ends it on a wait for a child it already ran to exit;
-    `wait-pool` waits for one of the children still running (`running`, the
-    keys `auto_command_key` gives them) to exit.
+    the step's commands; `launch` executes the commands of a wait whose
+    session no evidence says began; `needs-model` ends it on a step somebody
+    must act on; `child-exited` ends it on a wait for a child it already ran
+    to exit; `wait-pool` waits for one of the children still running
+    (`running`, the keys `auto_command_key` gives them) to exit.
 
-    A wait on a command this run never started is `needs-model`: another
-    session may be running it, and only a main loop that knows can say so.
+    A wait on a command this run never started is `needs-model` - another
+    session may be running it, and only a main loop that knows can say so -
+    unless its launch evidence reads `not-started` (`said["launch"]`,
+    `session_launch`): a hand-out `next` wrote and nobody launched, as after a
+    human's answer, whose run: line `auto` starts as it starts a dispatch.
+    Once only: a child it ran and saw exit is `child-exited` whatever the
+    evidence says next, and the launch is counted under the same repeat
+    bound as every run (`AUTO_REPEAT_BOUND`). A second launch of a session
+    someone else did start is refused by the launch's claim and stamp
+    (`launch_refusal`), which `auto` reports and asks `next` again after.
     A dispatch naming an Agent, alone or beside a session in one wave, has no
     process of its own to run, so the model sends it - and the wave's `run:`
     lines with it, since half a wave is no step of the drive's. A wave is read
@@ -27402,6 +27496,8 @@ def auto_answer(said, ran, running=()):
         started = {auto_command_key(command) for command in ran}
         if all(auto_command_key(r) in started for r in said["runs"]):
             return "child-exited"
+        if said.get("launch") == LAUNCH_NOT_STARTED and not said["prompts"]:
+            return "launch"
     return "needs-model"
 
 
@@ -27838,7 +27934,8 @@ def build_parser():
     nxt.add_argument("--json", action="store_true",
                      help="with --signal, print the step as one JSON object: "
                           "the line, its verb, step and subject, its run: "
-                          "commands and a decision's record as data")
+                          "commands, a decision's record, what the step owes "
+                          "(owed) and a session wait's launch evidence as data")
     nxt.add_argument("--outcome-exit", action="store_true",
                      help="exit with the code of the outcome the step ended on "
                           "(_decide.EXIT_CODES) rather than 0 for every step "
@@ -27853,7 +27950,9 @@ def build_parser():
                      "until a step needs one",
         description="Run every step of the drive that needs no judgement "
                     "itself - every dispatch whose whole instruction is a run: "
-                    "command, each a child of this process in its own group - "
+                    "command, and the run: line of a session handed out that "
+                    "no stream says began, each a child of this process in "
+                    "its own group - "
                     "and end on the first that needs somebody. Exit %d: done, "
                     "stdout the text --explain prints. Exit %d: stop, stdout "
                     "its text - SIGTERM, SIGINT or SIGHUP ends a running child's "
@@ -28273,13 +28372,16 @@ def main(argv, out=print, stdin=None):
 
 def signal_json(said):
     """What `next --signal --json` prints: the signal line beside the step's
-    fields as data - its verb, step and subject, the commands it runs, and a
-    decision's record (`decision`, null for any other step) - so a caller acts
-    on fields and never parses the line."""
+    fields as data - its verb, step and subject, the commands it runs, a
+    decision's record (`decision`, null for any other step), what the step
+    owes its caller (`owed`, `_decide.owed_kind`: null for done and stop) and
+    a session wait's launch evidence (`launch`, null for any other step) - so
+    a caller acts on fields and never parses the line."""
     return {"line": said["line"], "verb": said["verb"], "step": said["step"],
             "subject": said["subject"], "subjects": list(said["subjects"]),
             "runs": list(said["runs"]), "prompts": list(said["prompts"]),
-            "decision": said.get("decision"),
+            "decision": said.get("decision"), "owed": said.get("owed"),
+            "launch": said.get("launch"),
             "stopKind": said.get("stopKind")}
 
 

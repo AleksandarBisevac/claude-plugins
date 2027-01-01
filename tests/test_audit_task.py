@@ -10357,12 +10357,24 @@ def _record_cases(check):
         check("bs1 a task added on a side branch carries that branch's suffix, so a "
               "second branch adding to P2 cannot mint the same id: %s" % (txt,),
               code == 0 and task_in(mpathb, "P2.4-%s" % sfx) is not None)
+        with open(mpathb, "rb") as _fh:
+            bs_before = _fh.read()
         code, txt = run(["add-phase", "Side work", "--outcome", "done",
                          "--project-dir", projb])
-        check("bs2 a phase is NEVER suffixed, even added on a side branch - phases are "
-              "minted on the development branch (a side branch is warned and offered "
-              "a proposal instead), and a phase id is a branch, lock and shard name: %s"
+        check("bs2 a live phase minted on a side branch it would not fork from is "
+              "refused with the sentence its first start would refuse it with, "
+              "naming --parent-branch and --park, and nothing is written: %s"
               % (txt,),
+              code == M.E_USAGE
+              and "phase P4 forks from main" in txt and "HEAD is on feature/x" in txt
+              and "--parent-branch feature/x" in txt and "--park" in txt
+              and open(mpathb, "rb").read() == bs_before)
+        git(projb, "checkout", "-q", "main")
+        code, txt = run(["add-phase", "Side work", "--outcome", "done",
+                         "--project-dir", projb])
+        git(projb, "checkout", "-q", "feature/x")
+        check("bs2b a phase is NEVER suffixed - phases are minted on the development "
+              "branch, and a phase id is a branch, lock and shard name: %s" % (txt,),
               code == 0 and any(p.get("id") == "P4" for p in
                                 _mio.load_manifest(mpathb)["phases"]))
         code, txt = run(["add", "In the side phase", "--phase", "P4",
@@ -10419,17 +10431,25 @@ def _record_cases(check):
               "materialize" in txt and "PROP-1-%s" % sfy in txt and "main" in txt)
         code, txt = run(["add-phase", "Side phase", "--outcome", "o",
                          "--project-dir", projb])
-        check("pk4 a live add-phase on a side branch is NOT blocked, and the first one on "
-              "that branch warns, naming the development branch and --park: %s" % (txt,),
+        check("pk4 a live add-phase on a side branch naming no parent is refused as "
+              "its start would be, the remedies one flag each: %s" % (txt,),
+              code == M.E_USAGE and "HEAD is on feature/y" in txt
+              and "--parent-branch feature/y" in txt and "--park" in txt)
+        code, txt = run(["add-phase", "Side phase", "--outcome", "o",
+                         "--parent-branch", "feature/y", "--project-dir", projb])
+        check("pk4b ...and with --parent-branch naming that branch it is written, "
+              "and the first one on the branch warns, naming the development "
+              "branch and --park: %s" % (txt,),
               code == 0 and "was minted on feature/y, not on the development branch "
-              "main" in txt and "--park" in txt)
+              "main" in txt and "--park" in txt
+              and "parentBranch: feature/y" in txt)
         rows = [r for r in _journal_io.read_all(projb)
                 if r.get("action") == "phase.add"
                 and (r.get("details") or {}).get("branch") == "feature/y"]
         check("pk5 ...and the phase.add row records the branch it was minted on, which "
               "is what 'the first time' is read from: %r" % (rows,), len(rows) == 1)
         code, txt = run(["add-phase", "Another side phase", "--outcome", "o",
-                         "--project-dir", projb])
+                         "--parent-branch", "feature/y", "--project-dir", projb])
         check("pk6 the SECOND add-phase on that branch is silent - warned once, never "
               "nagged: %s" % (txt,), code == 0 and "was minted on" not in txt)
         git(projb, "checkout", "-q", "main")
@@ -14597,6 +14617,40 @@ def _record_cases(check):
               code == 0 and "cut from feature/x" in txt
               and pab_after.get("branch") and pab_after.get("baseRef") == pab_head
               and pab_after.get("parentBranch") == "feature/x")
+
+        # ---- (pam) the mint and the first start agree ------------------------
+        # `add-phase` on a side branch used to warn "Nothing was blocked" and the
+        # first `start` then refused "forks from main ... HEAD is on <side>".
+        # The mint now refuses with the start's own sentence.
+        pam_proj, pam_mpath = mk("pm-minted", base_manifest(), git=True)
+        git(pam_proj, "checkout", "-q", "-b", "main")
+        git(pam_proj, "add", "-A")
+        git(pam_proj, "commit", "-q", "-m", "seed")
+        git(pam_proj, "checkout", "-q", "-b", "bench-b2")
+        code, txt = run(["add-phase", "Bench work", "--outcome", "it measures",
+                         "--project-dir", pam_proj])
+        pam_meta = _mio.load_manifest(pam_mpath).get("meta") or {}
+        pam_start = M._branch.phase_entry(pam_proj, pam_meta, {"id": "P4"})
+        pam_head = "-- a phase branch is cut from its parent."
+        check("pam1 add-phase on a side branch is refused with the sentence the "
+              "phase's first start would refuse it with, word for word up to "
+              "the remedy, and names --parent-branch and --park: %r"
+              % ((txt, pam_start.get("refusal")),),
+              code == M.E_USAGE and pam_start.get("state") == "refused"
+              and pam_head in txt
+              and txt.split(pam_head)[0].strip()
+              == (pam_start.get("refusal") or "").split(pam_head)[0].strip()
+              and "--parent-branch bench-b2" in txt and "--park" in txt
+              and not [p for p in _mio.load_manifest(pam_mpath)["phases"]
+                       if p.get("title") == "Bench work"])
+        git(pam_proj, "checkout", "-q", "--orphan", "unborn-side")
+        code, txt = run(["add-phase", "Unborn work", "--outcome", "o",
+                         "--project-dir", pam_proj])
+        check("pam2 THE TWIN: a branch with no commit yet is left to start, which "
+              "names it, so a first plan before any commit is still written: %r"
+              % (txt[-300:],),
+              code == 0 and [p for p in _mio.load_manifest(pam_mpath)["phases"]
+                             if p.get("title") == "Unborn work"])
 
         # ---- a name naming no local branch, refused before any write ----------
         pab_bad_proj, pab_bad_mpath = mk("pb-no-branch", base_manifest(), git=True)

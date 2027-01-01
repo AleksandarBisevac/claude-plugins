@@ -217,7 +217,10 @@ symbolic link on it - held by no other live task, off the drive's never list
 and no module a hook runs or imports, at most `_autonomy.SESSION_WIDEN_BOUND`
 times per task, counted on the task in the plan; `false` turns that off too,
 and the edit is refused as before. A sign-off is taken only over a
-clean review (or none due), or once the review's only findings are carried lows. `false` prints every decision, as
+clean review (or none due), or once the review's only findings are carried lows. A phase's tree
+is made (`phase-tree`'s `make-tree`) only for the branch the plan composes from the phase's
+parent, with no worktree holding it and nothing at the path it would be made at; `here` is
+never the drive's. `false` prints every decision, as
 before the key existed; the decision record (`next --signal --json`) carries the
 default and its reason either way.
 

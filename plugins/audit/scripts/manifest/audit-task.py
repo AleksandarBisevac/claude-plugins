@@ -6662,6 +6662,13 @@ def _git_answer(git_root, *argv):
     return r.returncode, r.stdout.decode("utf-8", "replace").strip()
 
 
+def _config_git_root(project, config):
+    """The git checkout the plan's branches are asked of: `gitRoot` read
+    against the project, the project itself when the config names none."""
+    return os.path.abspath(os.path.join(project,
+                                        (config or {}).get("gitRoot") or "."))
+
+
 def _parent_branch_refusal(project, config, value):
     """Why `--parent-branch value` cannot be written, or None.
 
@@ -6675,8 +6682,7 @@ def _parent_branch_refusal(project, config, value):
     """
     if not value:
         return None
-    git_root = os.path.abspath(os.path.join(project,
-                                            (config or {}).get("gitRoot") or "."))
+    git_root = _config_git_root(project, config)
     code, _sha = _git_answer(git_root, "rev-parse", "--verify", "-q",
                              "refs/heads/" + value)
     if code != 0:
@@ -10896,6 +10902,11 @@ def _locked_phase_add(args, project, config, mpath, title, out, seed=None):
     if args.park:
         return _park_phase(args, project, config, mpath, raw_index, assembled,
                            phase, side, vm, out)
+    refusal = _branch.mint_refusal(_config_git_root(project, config),
+                                   assembled.get("meta"), pid, args.parent_branch)
+    if refusal:
+        out(refusal)
+        return E_USAGE
     warn_side = side["suffix"] is not None and not _side_branch_warned(
         project, config, mpath, side["branch"])
     assembled.setdefault("phases", []).append(phase)
@@ -11529,6 +11540,12 @@ def _locked_batch_add(args, project, config, mpath, doc, out, seed=None):
         phase["request"] = doc["request"]
         phase["openChoices"] = list(doc["openChoices"])
         side = _side_branch(mpath, assembled)
+        refusal = _branch.mint_refusal(_config_git_root(project, config),
+                                       assembled.get("meta"), pid,
+                                       spec.get("parentBranch"))
+        if refusal:
+            out(refusal)
+            return E_USAGE
         warn_side = side["suffix"] is not None and not _side_branch_warned(
             project, config, mpath, side["branch"])
         assembled.setdefault("phases", []).append(phase)
@@ -11770,6 +11787,17 @@ def _batch_build_tasks(doc, ids, keys, phase, first, assembled, project, mpath,
 # branch has merged. It is a WARNING and never a refusal, and it is said once per
 # branch: a guard that refused would be routed around the first time the work was
 # urgent, and one that repeated itself would stop being read.
+#
+# WHAT IS REFUSED IS A PHASE NO START COULD CUT. A phase forks from its
+# `parentBranch`, else the development branch, and `start` cuts its branch only
+# with HEAD on that parent (`_branch.phase_entry`). A live phase minted with HEAD
+# on another branch was written here and then refused at its first start, so the
+# mint is refused the same way, first (`_branch.mint_refusal`), with remedies that
+# are each one flag: `--parent-branch <the branch HEAD is on>` to fork it from
+# there, `--park` to park it, or a switch to the parent. Naming the parent is a
+# choice with a consequence - a branch a phase forks from is a trunk and mints
+# unsuffixed ids (`_id_shape.trunk_branches`) - so it is the caller's to make and
+# never recorded on their behalf.
 def _side_branch(mpath, assembled):
     """{branch, suffix, development}: the branch standing beside `mpath`, the suffix
     it mints (None on a trunk branch), and the development branch it is not."""
@@ -11794,12 +11822,12 @@ def _side_branch_warned(project, config, mpath, branch):
 
 
 def _side_branch_warning(pid, side):
-    return ["WARNING: phase %s was minted on %s, not on the development branch %s. "
-            "Phases belong on %s: merge this phase branch first, then materialize new "
-            "phases there and commit that branch before starting them. Nothing was "
-            "blocked; to park the next one instead, pass --park (it becomes a proposal "
-            "to materialize after the merge). Said once for this branch."
-            % (pid, side["branch"], side["development"], side["development"])]
+    return ["WARNING: phase %s was minted on %s, not on the development branch %s, "
+            "so another branch may mint the same id. Phases belong on %s: to park "
+            "the next one instead, pass --park (it becomes a proposal to "
+            "materialize on %s after this branch merges). Said once for this "
+            "branch." % (pid, side["branch"], side["development"],
+                         side["development"], side["development"])]
 
 
 def _park_phase(args, project, config, mpath, raw_index, assembled, phase, side, vm, out):
