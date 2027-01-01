@@ -43502,6 +43502,81 @@ def _csb_cold_sendback_cases(check):
               "audit-lookup.py", "audit_lookup_csb").OPERATOR_NOTES_TITLE,))
 
 
+def _sbc_sendback_compose_cases(check):
+    """A send-back writes the writer's brief only for a fresh session: a
+    resume is prompted with the findings alone, and writing a writer's brief
+    waits on the project's related listing."""
+    M, why = _unit_driver("drive_phase_sbc")
+    if M is None:
+        check("sbc1 the driver loads", False, why)
+        return
+    scratch = tempfile.mkdtemp(prefix="sbc-")
+    prompt = os.path.join(scratch, "rec.prompt.md")
+    brief = os.path.join(scratch, "brief.md")
+    with open(brief, "w", encoding="utf-8") as fh:
+        fh.write("the composed brief\n")
+    M.writer_state = lambda ctx, task: {"resumes": 0, "seq": 1, "dispatches": []}
+    M.session_record = lambda ctx, task, seq: os.path.join(scratch, "rec.jsonl")
+    M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None, \
+            clauses=None: ({}, ["argv"])
+    M.writer_said = lambda *a, **k: ("said",)
+    M.project_relative = lambda ctx, path: path
+    lines = ["- med src/f1.txt: the ceiling is read from the wrong key"]
+    head = "The review found these:"
+    out = {}
+    try:
+        for name, session, answer in (("warm", WRITER_SESSION, (brief, None)),
+                                      ("cold", None, (brief, None)),
+                                      ("refused", None, (None, ("stopped", "no")))):
+            asked = []
+            M.warm_session = lambda ctx, task, last, tree=None, session=session: (
+                session, "fixture")
+
+            def compose(asked=asked, answer=answer):
+                asked.append(name)
+                return answer
+            if os.path.exists(prompt):
+                os.remove(prompt)
+            went = M.findings_dispatch(_step_ctx(), _step_task(), "writer", None,
+                                       lines, head, {"session": WRITER_SESSION},
+                                       what="findings", compose=compose)
+            text = None
+            if os.path.exists(prompt):
+                with open(prompt, "r", encoding="utf-8") as fh:
+                    text = fh.read()
+            out[name] = (len(asked), went, text)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    check("sbc1 a send-back to a warm session composes no brief, and its prompt "
+          "is the findings resumed: %r" % (out["warm"],),
+          out["warm"][0] == 0 and out["warm"][2] == M.resume_prompt(lines, head))
+    check("sbc2 THE TWIN: a send-back to a fresh session composes the brief once "
+          "and its prompt carries the composed text above the findings: %r"
+          % (out["cold"],),
+          out["cold"][0] == 1 and out["cold"][2] is not None
+          and out["cold"][2].count("the composed brief") == 1
+          and out["cold"][2].index("the composed brief")
+          < out["cold"][2].index(lines[0]))
+    check("sbc3 a brief that could not be composed for a fresh session is the "
+          "stop it answered, and no prompt is written: %r" % (out["refused"],),
+          out["refused"][0] == 1 and out["refused"][1] == ("stopped", "no")
+          and out["refused"][2] is None)
+    said = {"out": "brief for P1.1 (writer) written: .claude/state/briefs/b.md\n"}
+    M._verb_or_stop = lambda ctx, script, args, stdin=None: (said["out"], None)
+    ctx = _step_ctx()
+    found = M.sendback_brief(ctx, _step_task())
+    said["out"] = "nothing said\n"
+    M.relay_refusal = lambda ctx, script, code, text: ("relayed", text)
+    missing = M.sendback_brief(ctx, _step_task())
+    check("sbc4 the send-back's brief is the path its `written:` line names, "
+          "absolute under the project; output naming none is a relayed stop: "
+          "%r / %r" % (found, missing),
+          found == (os.path.abspath(os.path.join(
+              ctx["project"], ".claude/state/briefs/b.md")), None)
+          and missing[0] is None and missing[1][0] == "relayed"
+          and "no `written:` path" in missing[1][1])
+
+
 def _rss_second_resume_cases(check):
     """Each resume of one session quotes only the operator notes written since
     that session's newest prompt: the first resume those since the hand-out,
@@ -43710,6 +43785,7 @@ def _ewr_cases(check):
     _rsc_resume_correction_cases(check)
     _rsf_findings_correction_cases(check)
     _csb_cold_sendback_cases(check)
+    _sbc_sendback_compose_cases(check)
     _rss_second_resume_cases(check)
     _wrc_widen_correction_cases(check)
     _ewr_record_cases(check)

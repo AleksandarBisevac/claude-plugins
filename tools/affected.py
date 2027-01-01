@@ -603,7 +603,8 @@ def _scan(tree, consts):
                 if row[0] is not None:
                     found["calls"].append(tuple(row))
             continue
-        stack.append((node, False, piece, spelled))
+        if isinstance(node, _CLOSES):
+            stack.append((node, False, piece, spelled))
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             params = set(a.arg for a in ast.walk(node.args) if isinstance(a, ast.arg))
             frames.append((node.name, params))
@@ -657,16 +658,44 @@ def _scan(tree, consts):
             for alias in node.names:
                 found["imports"].add(alias.name)
                 found["aliases"][alias.asname or alias.name] = alias.name
+        children = _children(node)
+        if not children:
+            continue
         pieces = isinstance(node, ast.BinOp) or (isinstance(node, ast.Call)
                                                  and _is_path_join(node))
         quoted = _spells(node, spelled) if isinstance(node, SPELL_NODES) else False
         if quoted is True or quoted is False:
-            stack.extend((child, True, pieces, quoted)
-                         for child in ast.iter_child_nodes(node))
+            stack.extend([(child, True, pieces, quoted) for child in children])
         else:
-            stack.extend((child, True, pieces, child in quoted)
-                         for child in ast.iter_child_nodes(node))
+            stack.extend([(child, True, pieces, child in quoted)
+                          for child in children])
     return found
+
+
+# The nodes `_scan` has work for on the way back out of: a function's frame
+# closes, and so does a call's row. Every other node is done once entered, so
+# its exit is never put on the stack.
+_CLOSES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Call)
+# Nodes with no children that no branch of `_scan` reads: an expression's load
+# or store context and an operator. One sits under nearly every name and every
+# operation, so leaving them out of the walk is a large share of its nodes.
+_LEAVES = (ast.expr_context, ast.operator, ast.unaryop, ast.cmpop, ast.boolop)
+
+
+def _children(node):
+    """`ast.iter_child_nodes(node)` as a list, in its order, less `_LEAVES`:
+    the same reading of `_fields` without a generator per node, which is what
+    the walk of every file a listing parses spent most of its time in."""
+    out = []
+    for field in node._fields:
+        value = getattr(node, field, None)
+        if isinstance(value, ast.AST):
+            if not isinstance(value, _LEAVES):
+                out.append(value)
+        elif isinstance(value, list):
+            out.extend([item for item in value if isinstance(item, ast.AST)
+                        and not isinstance(item, _LEAVES)])
+    return out
 
 
 # The only nodes whose children `_spells` can call spelled.
@@ -2734,6 +2763,24 @@ def _cases(check):
           "(`console-failed.txt` for `failed.txt`) does not name it - %r / %r"
           % (unnamed["full"], tail["full"]),
           unnamed["full"] is True and tail["full"] is True)
+
+    # `_scan` walks `_children`, not `ast.iter_child_nodes`. Over every node of
+    # this file: the same children in the same order but for the leaves, and a
+    # left-out leaf has no fields, so it carries nothing any branch reads.
+    with open(os.path.abspath(__file__), encoding="utf-8") as fh:
+        nodes = list(ast.walk(ast.parse(fh.read())))
+    reordered = sorted(set(
+        type(n).__name__ for n in nodes if _children(n) != [
+            c for c in ast.iter_child_nodes(n) if not isinstance(c, _LEAVES)]))
+    left = set(type(c) for n in nodes for c in ast.iter_child_nodes(n)
+               if not any(c is k for k in _children(n)))
+    check("a22i `_children` names each node's children as `ast.iter_child_nodes` "
+          "does, in its order, less the leaves - over %d nodes, differing at %r"
+          % (len(nodes), reordered), len(nodes) > 1000 and not reordered)
+    check("a22j every node the walk leaves out has no fields, so no branch of "
+          "`_scan` can read one; and some are left out: %r"
+          % (sorted(c.__name__ for c in left),),
+          left and all(not c._fields for c in left))
 
 
 def _selftest():

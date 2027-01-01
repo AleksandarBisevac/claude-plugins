@@ -309,6 +309,13 @@ def _cases(check):
     f, w = M._check_file_index({}, _index(task_ids=["P0.1"]))
     check("mc16 an absent fileIndex is silent: the key is optional",
           f == [] and w == [], (f, w))
+    f, w = M._check_file_index(
+        {"fileIndex": {"src/a.ts": [["P0.1"], {"id": "P0.1"}, "P0.1"]}},
+        _index(task_ids=["P0.1"], task_files={"P0.1": ["src/a.ts"]}))
+    check("mc16b a fileIndex ref that is a list or an object names no task - "
+          "one finding each, the string ref beside them silent: %r" % (f,),
+          len(f) == 2 and all("does not exist" in x for x in f)
+          and "['P0.1']" in f[0] and "{'id': 'P0.1'}" in f[1])
 
     # --- bugs, and the reciprocal link ---
     task = {"id": "P0.1", "bugId": "BUG-2"}

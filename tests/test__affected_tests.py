@@ -1094,6 +1094,98 @@ def _gather_cases(check):
         _harness.remove_tree(tree)
 
 
+def _background_cases(check):
+    """`lb1`-`lb4`: the listings a gathering will ask, started ahead of it
+    (`listings_in_background`) while its caller does other work. The runner is
+    stubbed: what is judged is which commands run, on which thread, and what
+    the gathering after the join reads."""
+    import tempfile
+    import threading
+    tree = tempfile.mkdtemp(prefix="affected-background-")
+    meta = {"phaseGate": {"derived": {
+        "listing": {"related": "rel {paths}", "all": "every"},
+        "verifiedOn": {"command": "echo v1", "answer": "v1"}}}}
+    answers = {"echo v1": "v1\n", "every": "tests/test_a.py\ntests/test_b.py\n"}
+    heard, fail_on_thread, started = [], set(), threading.Event()
+    hold = {"stop": None}
+
+    def stub(project, meta_, command, timeout):
+        on_main = threading.current_thread() is threading.main_thread()
+        heard.append((command, on_main))
+        if hold["stop"] is not None and not on_main:
+            started.set()
+            stop = M._LISTING_STOP.get()
+            deadline = time.time() + 10
+            while time.time() < deadline and not (stop and stop.is_set()):
+                time.sleep(0.02)
+            hold["stop"] = bool(stop and stop.is_set())
+            return {"exit": 130, "output": "stopped"}
+        if command in fail_on_thread and not on_main:
+            raise RuntimeError("fixture: this listing's thread fails")
+        return {"exit": 0, "output": answers.get(command, "tests/test_a.py\n")}
+    real = M.run_listing
+    M.run_listing = stub
+    changed = ["tests/test_a.py", "src/a.py"]
+    asked = [c for _k, c in M.listing_asks(meta, changed)]
+    try:
+        M.gather_facts(tree, meta, changed, seen={"files": []}, sources=False)
+        run = [c for c, _m in heard if c != "echo v1"]
+        del heard[:]
+        M.gather_facts(tree, meta, ["src/a.py"], seen={"files": []}, sources=False)
+        run_plain = [c for c, _m in heard if c != "echo v1"]
+        check("lb1 `listing_asks` is every listing the gathering runs, in its "
+              "order - the all-runners one only when a suite changed: %r"
+              % ((asked, run, run_plain),),
+              asked == run and "every" in asked and run_plain == [
+                  c for _k, c in M.listing_asks(meta, ["src/a.py"])]
+              and "every" not in run_plain and len(run_plain) == 1)
+
+        del heard[:]
+        seen = {"files": []}
+        M.listings_in_background(tree, meta, changed, seen)()
+        ahead = list(heard)
+        facts = M.gather_facts(tree, meta, changed, seen=seen, sources=False)
+        after = [c for c, _m in heard[len(ahead):] if c != "echo v1"]
+        plain = M.gather_facts(tree, meta, changed, seen={"files": []},
+                               sources=False)
+        check("lb2 a head start runs each listing the gathering will ask once, "
+              "off the caller's thread, and the gathering after the join runs "
+              "none of them again and reads what it would have read: %r"
+              % ((ahead, after),),
+              sorted(c for c, _m in ahead) == sorted(asked)
+              and not any(on_main for _c, on_main in ahead)
+              and after == [] and facts == plain)
+
+        del heard[:]
+        fail_on_thread.add(asked[0])
+        seen = {"files": []}
+        M.listings_in_background(tree, meta, changed, seen)()
+        kept = sorted(seen.get("listings") or {})
+        facts = M.gather_facts(tree, meta, changed, seen=seen, sources=False)
+        rerun = [c for c, on_main in heard if on_main and c != "echo v1"]
+        fail_on_thread.clear()
+        check("lb3 a listing whose thread raised is left out of `seen`, and the "
+              "gathering runs that one itself and answers as with no head "
+              "start: %r" % ((kept, rerun),),
+              asked[0] not in kept and rerun == [asked[0]] and facts == plain)
+
+        del heard[:]
+        hold["stop"] = False
+        seen = {"files": []}
+        join = M.listings_in_background(tree, meta, ["src/a.py"], seen)
+        started.wait(10)
+        join(stop=True)
+        check("lb4 `join(stop=True)` stops the listing it started - the listing "
+              "saw its stop set - and keeps no answer: %r"
+              % ((hold["stop"], seen.get("listings")),),
+              started.is_set() and hold["stop"] is True
+              and not seen.get("listings"))
+    finally:
+        M.run_listing = real
+        hold["stop"] = None
+        _harness.remove_tree(tree)
+
+
 def _pids_in(path):
     """The pids one per line in `path`, or [] while it is not written yet."""
     try:
@@ -2245,6 +2337,7 @@ def _selftest():
         _join_cases(check)
         _bare_cases(check)
         _gather_cases(check)
+        _background_cases(check)
         _selection_store_cases(check)
         _kept_reading_cases(check)
         _interrupt_cases(check)
