@@ -17,8 +17,33 @@ listed as timed out.
 
 NOTHING HERE WRITES TO THE TREE IT IS HANDED. The candidate is cloned into a
 scratch directory and every run, restore and mutation happens in that clone; the
-base tree T1 needs is a second fresh tree. Both are removed before `score`
-returns.
+base tree T1 needs is a second fresh tree, and the reference tree T3's case
+mutants need is a third. All are removed before `score` returns. Every run gets
+`_qcase.candidate_env`: a scratch HOME, no Claude or plugin session variable,
+and refusing `claude`, `gh` and `az` first on PATH.
+
+NOTHING IS WRITTEN THROUGH A SYMLINK. A candidate's patch can plant a symlink
+where a test file or a changed source sits; laying that file over another tree,
+or writing a mutant over it, would write wherever the link points. Every such
+write asks `_qcase.write_refusal` first, and a refused path is listed
+(`refused: symlink`) rather than written.
+
+NO RUNNABLE TEST IS A SCORE, NOT A GAP. A candidate that changed non-test code
+and added or changed no runnable test file scores T1, T2 and T3 at 0, with the
+changed lines as the basis: an arm that writes no test must not be left out of
+the comparison that measures the tests it wrote. Only a candidate that changed
+no non-test code (prose, in `PROSE_EXTENSIONS`, and binary files are not code)
+leaves T1-T3 not computed.
+
+T3 HAS TWO GROUPS, BECAUSE A CASE MUTANT IS A PATCH OVER THE REFERENCE. Applied
+to the candidate's code it applies only when the candidate wrote the reference's
+lines, so which arm's case mutants ran would depend on how each arm spelled its
+fix. Instead the case mutants run against the candidate's TESTS over the
+reference implementation: the base plus the reference with the candidate's test
+files laid over. The candidate's tests that pass there are the ones that may
+kill a case mutant; when none does, every case mutant is listed as not run.
+The generic operator mutants stay on the candidate's own changed lines, in the
+candidate's tree. T3's value is over both groups.
 
 THE INTERPRETER. A leading `python3` or `python` in the case's `tests_command`
 is replaced by the interpreter the scorer runs under: T2's executable lines come
@@ -53,14 +78,29 @@ TRACE_FILES_ENV = "QUALITY_TRACE_FILES"
 TRACE_OUT_ENV = "QUALITY_TRACE_OUT"
 
 
+# Files whose change is prose, not code: a candidate that changed only these
+# has nothing a test of its own could be asked to cover.
+PROSE_EXTENSIONS = (".md", ".rst", ".txt")
+
+
 # --- reading the candidate's patch --------------------------------------------
+def changed_code_lines(parsed):
+    """`{path: added plus removed lines}` for every non-test, non-binary file the
+    candidate changed that is not prose (`PROSE_EXTENSIONS`)."""
+    return dict((p, len(f["added"]) + len(f["removed"]))
+                for p, f in parsed.items()
+                if not Q.is_test_path(p) and not f["binary"]
+                and not p.lower().endswith(PROSE_EXTENSIONS)
+                and (f["added"] or f["removed"]))
+
+
 def runnable_test(path):
     """A test path the tests command is run on: a `.py` named `test_*` or
-    `*_test.py`. A helper or a data file under `tests/` is laid over the base
+    `*_test` + `.py`. A helper or a data file under `tests/` is laid over the base
     with the rest but is not run on its own."""
     name = os.path.basename(path)
     return name.endswith(".py") and (name.startswith("test_")
-                                     or name.endswith("_test.py"))
+                                     or name.endswith("_test" + ".py"))
 
 
 def split_patch(parsed):
@@ -127,11 +167,12 @@ def test_argv(template, test):
     return argv
 
 
-def run_env(extra=None):
-    """The environment every run gets. No bytecode is written: a mutant restored
-    within the same second and at the same size as the source it replaced would
-    otherwise be served from the cache the mutant left behind."""
-    env = dict(os.environ)
+def run_env(base, extra=None):
+    """The environment every run gets: `base`, a `_qcase.candidate_env`, with no
+    bytecode written - a mutant restored within the same second and at the same
+    size as the source it replaced would otherwise be served from the cache the
+    mutant left behind."""
+    env = dict(base)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env.update(extra or {})
     return env
@@ -153,6 +194,11 @@ def run_tests(tree, tests, template, timeout, env, stop_on_failure=False):
 def _listed(what, paths):
     """A basis suffix naming `paths` under `what`, or nothing when there are none."""
     return "; %s: %s" % (what, ", ".join(paths)) if paths else ""
+
+
+def _refusals(refused):
+    """`["<why>: <path>"]` for a `lay_over` result, in path order."""
+    return ["%s: %s" % (refused[p], p) for p in sorted(refused)]
 
 
 def _git_or_raise(args, cwd):
@@ -183,9 +229,17 @@ def clone_candidate(tree, root):
 
 
 def lay_over(src_tree, dest_tree, paths):
-    """Copy each of `paths` from `src_tree` into `dest_tree`; a path absent from
-    `src_tree` (a test the candidate deleted) is removed from `dest_tree`."""
+    """`{path: why}`: copy each of `paths` from `src_tree` into `dest_tree`; a
+    path absent from `src_tree` (a test the candidate deleted) is removed from
+    `dest_tree`. A path `_qcase.write_refusal` refuses on either side - a
+    symlink, or one that leaves its tree - is neither copied nor removed, and is
+    returned with the reason."""
+    refused = {}
     for path in paths:
+        why = Q.write_refusal(dest_tree, path) or Q.write_refusal(src_tree, path)
+        if why:
+            refused[path] = why
+            continue
         src = os.path.join(src_tree, path)
         dest = os.path.join(dest_tree, path)
         if os.path.isfile(src):
@@ -195,27 +249,33 @@ def lay_over(src_tree, dest_tree, paths):
             shutil.copyfile(src, dest)
         elif os.path.isfile(dest):
             os.remove(dest)
+    return refused
 
 
 # --- T1 red first ---------------------------------------------------------------
-def red_first_items(base_runs, candidate_runs):
+def red_first_items(base_runs, candidate_runs, refused=()):
     """One item per test file, with both exits: it counts when it failed at the
-    base and passed on the candidate; a timed-out run never counts."""
+    base and passed on the candidate; a timed-out run never counts, and neither
+    does a test in `refused`, which was never laid over the base and so failed
+    there for want of the file."""
     items = []
     for (test, base), (_same, cand) in zip(base_runs, candidate_runs):
         items.append({"test": test, "base_exit": base, "candidate_exit": cand,
-                      "red_first": base not in (0, None) and cand == 0,
+                      "red_first": (base not in (0, None) and cand == 0
+                                    and test not in refused),
+                      "refused": test in refused,
                       "timed_out": [arm for arm, code in (("base", base),
                                                           ("candidate", cand))
                                     if code is None]})
     return items
 
 
-def t1_metric(items, timeout):
+def t1_metric(items, timeout, refused=()):
     counted = [i for i in items if i["red_first"]]
     basis = ("%d of %d test files the candidate added or changed fail at the base "
              "(only the candidate's test files laid over it) and pass on the "
-             "candidate; runs bounded at %ss" % (len(counted), len(items), timeout))
+             "candidate; runs bounded at %ss%s"
+             % (len(counted), len(items), timeout, _listed("not laid over", refused)))
     return Q.metric("T1", float(len(counted)) / len(items), "share", basis, items)
 
 
@@ -298,17 +358,17 @@ def read_hits(out_dir):
     return hits
 
 
-def trace_tests(work, runnable, targets, template, timeout, scratch):
+def trace_tests(work, runnable, targets, template, timeout, scratch, base_env):
     """`{realpath: covered lines}` from running `runnable` in `work` with the
     tracing `sitecustomize` on PYTHONPATH, restricted to `targets`."""
     site_dir = os.path.join(scratch, "trace-site")
     out_dir = os.path.join(scratch, "trace-out")
     os.makedirs(site_dir)
     os.makedirs(out_dir)
-    with open(os.path.join(site_dir, "sitecustomize.py"), "w") as fh:
+    with open(os.path.join(site_dir, "sitecustomize" + ".py"), "w") as fh:
         fh.write(SITECUSTOMIZE)
-    inherited = os.environ.get("PYTHONPATH", "")
-    env = run_env({"PYTHONPATH": os.pathsep.join(p for p in (site_dir, inherited)
+    inherited = base_env.get("PYTHONPATH", "")
+    env = run_env(base_env, {"PYTHONPATH": os.pathsep.join(p for p in (site_dir, inherited)
                                                  if p),
                    TRACE_FILES_ENV: os.pathsep.join(sorted(targets)),
                    TRACE_OUT_ENV: out_dir})
@@ -317,7 +377,7 @@ def trace_tests(work, runnable, targets, template, timeout, scratch):
     return read_hits(out_dir), runs
 
 
-def t2_metric(work, sources, runnable, template, timeout, scratch):
+def t2_metric(work, sources, runnable, template, timeout, scratch, base_env):
     """Changed executable lines the candidate's tests reached, over changed
     executable lines."""
     wanted, uncompiled = {}, []
@@ -333,7 +393,8 @@ def t2_metric(work, sources, runnable, template, timeout, scratch):
                                 "non-test .py file that compiles%s"
                                 % (_listed("did not compile", uncompiled),))
     real = dict((os.path.realpath(os.path.join(work, p)), p) for p in wanted)
-    hits, runs = trace_tests(work, runnable, set(real), template, timeout, scratch)
+    hits, runs = trace_tests(work, runnable, set(real), template, timeout, scratch,
+                             base_env)
     items = []
     for resolved, path in sorted(real.items(), key=lambda kv: kv[1]):
         seen = hits.get(resolved, set())
@@ -479,39 +540,87 @@ def _verdict(runs):
     return "survived", None
 
 
-def _case_mutant_items(case, work, tests, template, timeout, env):
-    items = []
-    for mutant in sorted(case.get("mutants") or [], key=lambda m: m["id"]):
+def _reference_work(case, work, tests, scratch):
+    """`(tree, problem, refused)`: a fresh tree of the base with the reference
+    applied and the candidate's test files laid over it, committed so `restore`
+    returns to it after every mutant."""
+    root = os.path.join(scratch, "reference")
+    os.makedirs(root)
+    try:
+        text = Q.reference_patch(case)
+    except Q.CaseError as exc:
+        return None, "reference unreadable: %s" % (exc,), {}
+    patch = os.path.join(root, "reference.patch")
+    with open(patch, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+    tree, problem = Q.fresh_tree(case, patch, scratch=root)
+    if problem:
+        return None, problem, {}
+    refused = lay_over(work, tree, tests)
+    _git_or_raise(["add", "--all", "--", "."], tree)
+    _git_or_raise(["-c", "user.name=quality", "-c", "user.email=quality@invalid",
+                   "commit", "--quiet", "--no-verify", "--allow-empty", "-m",
+                   "candidate tests"], tree)
+    return tree, None, refused
+
+
+def _case_mutant_items(case, work, tests, passing, template, timeout, env,
+                       scratch):
+    """`(items, facts)`: each case mutant run against the candidate's tests over
+    the reference. `facts` holds the test files that pass there (the only ones
+    that may kill), those that do not, and the paths the lay-over refused."""
+    mutants = sorted(case.get("mutants") or [], key=lambda m: m["id"])
+    items = [{"id": m["id"], "source": "case", "kind": m.get("kind", "variant"),
+              "status": "equivalent"} for m in mutants if m.get("equivalent")]
+    runnable = [m for m in mutants if not m.get("equivalent")]
+    facts = {"killers": [], "failing": [], "refused": {}, "problem": None}
+    if not runnable:
+        return items, facts
+    tree, problem, facts["refused"] = _reference_work(case, work, tests, scratch)
+    if problem is None:
+        runs = run_tests(tree, passing, template, timeout, env)
+        facts["killers"] = [t for t, code in runs if code == 0]
+        facts["failing"] = [t for t, code in runs if code != 0]
+        if not facts["killers"]:
+            problem = "candidate tests fail on the reference"
+    else:
+        problem = "no reference tree: %s" % (problem,)
+    facts["problem"] = problem
+    for mutant in runnable:
         item = {"id": mutant["id"], "source": "case",
                 "kind": mutant.get("kind", "variant")}
-        if mutant.get("equivalent"):
-            item["status"] = "equivalent"
-            items.append(item)
+        items.append(item)
+        if problem:
+            item["status"] = "not run: %s" % (problem,)
             continue
-        restore(work)
+        restore(tree)
         code, _out = Q.run(["git", "apply", Q.case_path(case, mutant["patch"])],
-                           work)
+                           tree)
         if code != 0:
-            item["status"] = "not run: does not apply to the candidate"
-            items.append(item)
+            item["status"] = "not run: does not apply to the reference"
             continue
-        status, by = _verdict(run_tests(work, tests, template, timeout, env, True))
+        status, by = _verdict(run_tests(tree, facts["killers"], template, timeout,
+                                        env, True))
         item["status"] = status
         item["killed_by"] = by
-        items.append(item)
-    return items
+    items.sort(key=lambda i: i["id"])
+    return items, facts
 
 
 def _generic_items(work, sources, tests, template, timeout, env, cap):
     """Generic mutants are read off the candidate's own source, so the tree is
-    put back before the originals are read: a case mutant applied last would
-    otherwise be the source every generic mutant is made from."""
+    put back before the originals are read. A source `_qcase.write_refusal`
+    refuses is neither read nor mutated: it is one item naming why."""
     restore(work)
-    mutants = []
+    mutants, items = [], []
     for path, added in sorted(sources.items()):
+        why = Q.write_refusal(work, path)
+        if why:
+            items.append({"id": path, "source": "generic", "kind": "file",
+                          "status": why, "killed_by": None})
+            continue
         original = Q.read_text(os.path.join(work, path))
         mutants.extend(generic_mutants(path, original, added))
-    items = []
     for mutant in mutants[:cap]:
         restore(work)
         with open(os.path.join(work, mutant["file"]), "w", encoding="utf-8",
@@ -523,32 +632,53 @@ def _generic_items(work, sources, tests, template, timeout, env, cap):
     return items, len(mutants)
 
 
-def t3_metric(case, work, sources, passing, template, timeout, cap):
-    """Mutants the candidate's tests kill over mutants run. Only the test files
-    that pass on the unmutated candidate are run: a test already red kills every
-    mutant and says nothing about any of them."""
+_RAN = ("killed", "survived", "timed out")
+
+
+def _group_tally(items):
+    """`(killed, ran)` over `items`."""
+    ran = [i for i in items if i["status"] in _RAN]
+    return len([i for i in ran if i["status"] == "killed"]), len(ran)
+
+
+def t3_metric(case, work, sources, tests, passing, template, timeout, cap, env,
+              scratch):
+    """Mutants killed over mutants run, over both groups: the case mutants
+    against the candidate's tests over the reference, and the generic mutants
+    of the candidate's changed lines in its own tree. Only the test files that
+    pass on the unmutated tree a group runs in are run against its mutants: a
+    test already red there kills every mutant and says nothing about any."""
     if not passing:
         return Q.not_applicable("T3", "share",
                                 "no test file the candidate added or changed "
                                 "passes on the candidate itself")
-    env = run_env()
-    items = _case_mutant_items(case, work, passing, template, timeout, env)
+    case_items, facts = _case_mutant_items(case, work, tests, passing, template,
+                                           timeout, env, scratch)
     generic, generated = _generic_items(work, sources, passing, template, timeout,
                                         env, cap)
     restore(work)
-    items.extend(generic)
-    ran = [i for i in items if i["status"] in ("killed", "survived", "timed out")]
-    killed = [i for i in ran if i["status"] == "killed"]
-    basis = ("%d of %d mutants killed by the %d candidate test files that pass on "
-             "the candidate; %d case mutants, %d generic of %d generated (cap %d); "
-             "equivalent and not-applying mutants left out; runs bounded at %ss"
-             % (len(killed), len(ran), len(passing),
-                len([i for i in items if i["source"] == "case"]), len(generic),
-                generated, cap, timeout))
+    items = case_items + generic
+    case_killed, case_ran = _group_tally(case_items)
+    gen_killed, gen_ran = _group_tally(generic)
+    refused_sources = ["%s: %s" % (i["status"], i["id"]) for i in generic
+                       if i["kind"] == "file"]
+    killed, ran = case_killed + gen_killed, case_ran + gen_ran
+    basis = ("%d of %d mutants killed; case mutants over the reference with the "
+             "candidate's test files laid over: %d of %d run killed by the %d of "
+             "%d that pass there%s%s%s; generic mutants on the candidate's changed "
+             "lines: %d of %d run killed by the %d candidate test files that pass "
+             "on the candidate, %d generated (cap %d)%s; equivalent, refused and "
+             "not-run mutants left out; runs bounded at %ss"
+             % (killed, ran, case_killed, case_ran, len(facts["killers"]),
+                len(passing), _listed("fail on the reference", facts["failing"]),
+                _listed("not laid over the reference", _refusals(facts["refused"])),
+                _listed("not run", [facts["problem"]] if facts["problem"] else []),
+                gen_killed, gen_ran, len(passing), generated, cap,
+                _listed("sources not mutated", refused_sources), timeout))
     if not ran:
         return Q.metric("T3", None, "share", "not computed: no mutant ran; " + basis,
                         items)
-    return Q.metric("T3", float(len(killed)) / len(ran), "share", basis, items)
+    return Q.metric("T3", float(killed) / ran, "share", basis, items)
 
 
 # --- T4 masking -----------------------------------------------------------------
@@ -578,8 +708,8 @@ def _subscript_key(node):
 
 
 def module_names(path):
-    """Every dotted name a `.py` path can be imported as: `a/b/c.py` is `c`,
-    `b.c` and `a.b.c`; a package's `__init__.py` is named for its directory."""
+    """Every dotted name a `.py` path can be imported as: `a/b/c` + `.py` is `c`,
+    `b.c` and `a.b.c`; a package's `__init__` module is named for its directory."""
     parts = path[:-len(".py")].split("/")
     if parts[-1] == "__init__" and len(parts) > 1:
         parts = parts[:-1]
@@ -785,16 +915,31 @@ def _threshold(criteria, key):
     return thresholds[key]
 
 
-def _base_runs(case, work, tests, runnable, template, timeout, scratch):
-    """`(runs, problem)`: each runnable test at the base with only the
+def _base_runs(case, work, tests, runnable, template, timeout, scratch, env):
+    """`(runs, problem, refused)`: each runnable test at the base with only the
     candidate's test files laid over it."""
     root = os.path.join(scratch, "base")
     os.makedirs(root)
     base, problem = Q.fresh_tree(case, scratch=root)
     if problem:
-        return None, problem
-    lay_over(work, base, tests)
-    return run_tests(base, runnable, template, timeout, run_env()), None
+        return None, problem, {}
+    refused = lay_over(work, base, tests)
+    return run_tests(base, runnable, template, timeout, env), None, refused
+
+
+def no_test_metrics(parsed):
+    """`[T1, T2, T3]` for a candidate with no runnable test file: each 0 over
+    the non-test code it changed, or not computed when it changed none."""
+    code = changed_code_lines(parsed)
+    if not code:
+        why = ("the candidate added or changed no runnable test file and changed "
+               "no non-test code")
+        return [Q.not_applicable(m, "share", why) for m in ("T1", "T2", "T3")]
+    lines = sum(code.values())
+    basis = ("the candidate added no runnable test for %d changed non-test "
+             "line(s) in %s" % (lines, ", ".join(sorted(code))))
+    items = [{"file": p, "changed_lines": code[p]} for p in sorted(code)]
+    return [Q.metric(m, 0.0, "share", basis, items) for m in ("T1", "T2", "T3")]
 
 
 def score(case, candidate, tree, criteria):
@@ -816,19 +961,22 @@ def score(case, candidate, tree, criteria):
         static = [t4_metric(patch_text, parsed, sources, read_new),
                   t5_metric(parsed, read_new)]
         if not runnable:
-            why = "the candidate added or changed no runnable test file"
-            return [Q.not_applicable(m, "share", why)
-                    for m in ("T1", "T2", "T3")] + static
+            return no_test_metrics(parsed) + static
+        base_env = Q.candidate_env(os.path.join(scratch, "env"))
+        env = run_env(base_env)
         restore(work)
-        candidate_runs = run_tests(work, runnable, template, timeout, run_env())
-        base_runs, problem = _base_runs(case, work, tests, runnable, template,
-                                        timeout, scratch)
+        candidate_runs = run_tests(work, runnable, template, timeout, env)
+        base_runs, problem, refused = _base_runs(case, work, tests, runnable,
+                                                 template, timeout, scratch, env)
         t1 = (Q.not_applicable("T1", "share", "no base tree: %s" % (problem,))
-              if problem else t1_metric(red_first_items(base_runs, candidate_runs),
-                                        timeout))
-        t2 = t2_metric(work, sources, runnable, template, timeout, scratch)
+              if problem else t1_metric(red_first_items(base_runs, candidate_runs,
+                                                        refused),
+                                        timeout, _refusals(refused)))
+        t2 = t2_metric(work, sources, runnable, template, timeout, scratch,
+                       base_env)
         passing = [t for t, code in candidate_runs if code == 0]
-        t3 = t3_metric(case, work, sources, passing, template, timeout, cap)
+        t3 = t3_metric(case, work, sources, tests, passing, template, timeout, cap,
+                       env, scratch)
         return [t1, t2, t3] + static
     finally:
         # `remove_tree` removes the directory holding the path it is given.

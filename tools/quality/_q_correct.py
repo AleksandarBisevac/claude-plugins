@@ -23,7 +23,20 @@ Every command runs in a COPY of the tree it is handed, so no criterion leaves a
 file behind for the next criterion, or for another module scoring the same tree,
 to read. Commands are shell lines as the case author wrote them; each runs in a
 session of its own so a timeout stops the whole process group rather than leaving
-a grandchild holding the output pipe open.
+a grandchild holding the output pipe open, and in `_qcase.candidate_env`: a
+scratch HOME, no Claude or plugin session variable, and refusing `claude`, `gh`
+and `az` first on PATH.
+
+A HIDDEN FILE IS NEVER WRITTEN THROUGH A SYMLINK. The copy keeps the candidate's
+symlinks, so a candidate that planted one at a hidden test's path (or at a
+directory above it) would have the hidden file written wherever the link points,
+and the hidden command then run over whatever it found there. Such a destination
+is refused and named, and C1 is not computed for that candidate.
+
+WHAT A BASIS QUOTES IS SCRUBBED. A tail or a FAIL line carries temp paths and
+durations that differ on every run; both are replaced with fixed tokens before
+they reach the output, so the same candidate scores to the same bytes. The tally
+and the exit code are read before the scrub.
 """
 import difflib
 import hashlib
@@ -38,9 +51,19 @@ import _qcase
 
 # The house tally a suite prints last: `N/M cases passed`.
 _TALLY = re.compile(r"(\d+)/(\d+) cases passed")
-# What a normalised span and a tree's absolute path are replaced with.
+# What a normalised span, a tree's absolute path, any other temp path and a
+# duration are replaced with.
 _NORMALISED = "<normalised>"
 _TREE_TOKEN = "<tree>"
+_TMP_TOKEN = "<tmp>"
+_DURATION_TOKEN = "<duration>"
+# Temp locations a run may print whatever TMPDIR says: the macOS per-user temp
+# under /var/folders, its /private spelling, and /tmp. A path runs to the next
+# whitespace or quote.
+_TEMP_PATH_RE = re.compile(r"(?:/private)?/var/folders/[^\s'\"]*|/private/var/[^\s'\"]*"
+                           r"|(?<![\w.])/tmp/[^\s'\"]*")
+# `in 1.23s`, `12.3 s`, `(0.45s)`, `[0.1s]`, `250ms`, `3 seconds`.
+_DURATION_RE = re.compile(r"(?<![\w.])\d+(?:\.\d+)?\s?(?:ms|s|secs?|seconds)\b")
 # How much of a command's output a basis quotes, and how much of a probe's diff
 # an item carries: enough to read the failure, never the whole log.
 _TAIL_LINES = 12
@@ -71,11 +94,11 @@ def _kill_group(proc):
         proc.kill()
 
 
-def _shell(command, cwd, timeout, merge):
+def _shell(command, cwd, timeout, merge, env=None):
     """`{"exit", "out", "err", "timed_out"}` of one shell line. `merge` puts
     stderr into `out`; a timeout is exit None with the output read so far."""
     extra = {} if os.name == "nt" else {"start_new_session": True}
-    proc = subprocess.Popen(command, shell=True, cwd=cwd,
+    proc = subprocess.Popen(command, shell=True, cwd=cwd, env=env,
                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT if merge else subprocess.PIPE,
                             **extra)
@@ -112,6 +135,27 @@ def _mask(text, paths):
     return text
 
 
+def _temp_prefixes():
+    """The temp directory as this process and its children may spell it,
+    longest first."""
+    seen = set()
+    for path in (os.environ.get("TMPDIR"), tempfile.gettempdir()):
+        if path:
+            seen.update((os.path.abspath(path).rstrip(os.sep),
+                         os.path.realpath(path).rstrip(os.sep)))
+    return sorted((p for p in seen if len(p) > 1), key=lambda p: (-len(p), p))
+
+
+def _scrub(text):
+    """`text` with every temp path and every duration replaced by a fixed token:
+    what a basis quotes must not differ between two runs of the same candidate.
+    The tree's own path is masked before this, so it keeps its `<tree>` token."""
+    for prefix in _temp_prefixes():
+        text = re.sub(re.escape(prefix) + r"(?![\w.-])[^\s'\"]*", _TMP_TOKEN, text)
+    text = _TEMP_PATH_RE.sub(_TMP_TOKEN, text)
+    return _DURATION_RE.sub(_DURATION_TOKEN, text)
+
+
 def _tally(text):
     """The last `N/M cases passed` in `text` as `(n, m)`, or None."""
     found = _TALLY.findall(text)
@@ -119,24 +163,31 @@ def _tally(text):
 
 
 def _fail_lines(text):
-    """The house failure lines (`FAIL ...`, `FAILED ...`), sorted and unique so
-    a gate that runs its files side by side reports them in one order."""
-    return sorted(set(ln.strip() for ln in text.splitlines()
+    """The house failure lines (`FAIL ...`, `FAILED ...`), scrubbed, sorted and
+    unique so a gate that runs its files side by side reports them in one
+    order."""
+    return sorted(set(_scrub(ln.strip()) for ln in text.splitlines()
                       if ln.lstrip().startswith("FAIL")))
 
 
 def _tail(text):
-    lines = [ln for ln in text.strip().splitlines() if ln.strip()]
+    lines = [ln for ln in _scrub(text).strip().splitlines() if ln.strip()]
     return "\n".join(lines[-_TAIL_LINES:])
 
 
 # --- trees --------------------------------------------------------------------
 def _copy_of(tree):
     """A copy of `tree` under a scratch root of its own; `_qcase.remove_tree`
-    removes it."""
+    removes it, and with it the scratch `_env_of` builds beside it."""
     copy = os.path.join(tempfile.mkdtemp(prefix="quality-copy-"), "tree")
     shutil.copytree(tree, copy, symlinks=True)
     return copy
+
+
+def _env_of(copy):
+    """The candidate environment for commands run in `copy`, its scratch HOME
+    and refusing programs beside the copy rather than inside it."""
+    return _qcase.candidate_env(os.path.join(os.path.dirname(copy), "env"))
 
 
 def _reference_tree(case):
@@ -154,14 +205,23 @@ def _reference_tree(case):
 
 # --- C1 hidden tests ----------------------------------------------------------
 def _lay_hidden(case, tree):
-    """`(laid, overwrote, problem)`: copy the case's hidden files into `tree`.
-    A destination the tree already held is overwritten and NAMED, so a candidate
-    that wrote a file at a hidden test's path is never replaced silently."""
+    """`(laid, overwrote, refused, problem)`: copy the case's hidden files into
+    `tree`. A destination the tree already held is overwritten and NAMED, so a
+    candidate that wrote a file at a hidden test's path is never replaced
+    silently; a destination `_qcase.write_refusal` refuses is not written at
+    all, and every one is checked before the first file is written."""
     laid, overwrote = [], []
-    for entry in case["hidden"].get("files") or []:
+    entries = case["hidden"].get("files") or []
+    refused = sorted("%s: %s" % (why, e["dest"]) for e, why in
+                     ((e, _qcase.write_refusal(tree, e["dest"])) for e in entries)
+                     if why)
+    if refused:
+        return laid, overwrote, refused, "a hidden file's destination is %s" % (
+            "; ".join(refused),)
+    for entry in entries:
         src = _qcase.case_path(case, entry["src"])
         if not os.path.isfile(src):
-            return laid, overwrote, "hidden file %s is missing from the case" % (
+            return laid, overwrote, [], "hidden file %s is missing from the case" % (
                 entry["src"],)
         dest = os.path.join(tree, entry["dest"])
         if os.path.lexists(dest):
@@ -171,7 +231,7 @@ def _lay_hidden(case, tree):
             os.makedirs(parent)
         shutil.copyfile(src, dest)
         laid.append(entry["dest"])
-    return sorted(laid), sorted(overwrote), None
+    return sorted(laid), sorted(overwrote), [], None
 
 
 def hidden_result(case, tree, timeout):
@@ -186,10 +246,13 @@ def hidden_result(case, tree, timeout):
                 "items": []}
     copy = _copy_of(tree)
     try:
-        laid, overwrote, problem = _lay_hidden(case, copy)
+        laid, overwrote, refused, problem = _lay_hidden(case, copy)
         if problem:
-            return {"value": None, "basis": problem, "items": []}
-        done = _shell(hidden["command"], copy, timeout, merge=True)
+            return {"value": None, "items": refused,
+                    "basis": "not computed: %s; the hidden command was not run"
+                             % (problem,) if refused else problem}
+        done = _shell(hidden["command"], copy, timeout, merge=True,
+                      env=_env_of(copy))
         out = _mask(done["out"], _path_variants(copy))
     finally:
         _qcase.remove_tree(copy)
@@ -229,9 +292,10 @@ def _probe_outputs(case, tree, timeout):
     copy = _copy_of(tree)
     try:
         paths = _path_variants(copy)
+        env = _env_of(copy)
         outputs = {}
         for probe in case.get("probes") or []:
-            done = _shell(probe["command"], copy, timeout, merge=False)
+            done = _shell(probe["command"], copy, timeout, merge=False, env=env)
             text = _mask(done["out"], paths)
             for pattern in probe.get("normalise") or []:
                 text = re.sub(pattern, _NORMALISED, text)
@@ -311,7 +375,7 @@ def c4(case, tree, criteria):
         return _qcase.not_applicable("C4", "gate", problem)
     copy = _copy_of(tree)
     try:
-        done = _shell(gate, copy, timeout, merge=True)
+        done = _shell(gate, copy, timeout, merge=True, env=_env_of(copy))
         out = _mask(done["out"], _path_variants(copy))
     finally:
         _qcase.remove_tree(copy)

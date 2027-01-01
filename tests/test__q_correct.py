@@ -294,6 +294,143 @@ def _count(name):
     return calls, lambda: setattr(M, name, real)
 
 
+def _plain_tree(fx, name, files):
+    """A plain directory under the fixture root holding `files` (`{path: text}`,
+    or `("symlink", target)` for a link); hidden_result copies it like a tree."""
+    tree = os.path.join(fx["root"], name)
+    for rel, text in files.items():
+        path = os.path.join(tree, rel)
+        if not os.path.isdir(os.path.dirname(path)):
+            os.makedirs(os.path.dirname(path))
+        if isinstance(text, tuple):
+            os.symlink(text[1], path)
+        else:
+            _write(path, text)
+    if not os.path.isdir(tree):
+        os.makedirs(tree)
+    return tree
+
+
+def _can_symlink(where):
+    probe = os.path.join(where, "symlink-probe")
+    try:
+        os.symlink(where, probe)
+    except (OSError, NotImplementedError, AttributeError):
+        return False
+    os.remove(probe)
+    return True
+
+
+def _symlink_cases(check, fx):
+    label = ("c1j a hidden destination that is a symlink, or sits under a "
+             "symlinked directory, is refused and named, nothing is written "
+             "through it, and C1 is not computed rather than run over it")
+    outside = os.path.join(fx["root"], "outside")
+    os.makedirs(os.path.join(outside, "dir"))
+    victim = os.path.join(outside, "victim.py")
+    _write(victim, "kept = 1\n")
+    if not _can_symlink(outside):
+        _harness.skip(check, label, "symlinks", True)
+        return
+    file_link = _plain_tree(fx, "tree-link", {"tests/test_hidden.py":
+                                              ("symlink", victim)})
+    dir_link = _plain_tree(fx, "tree-dirlink", {"tests": ("symlink",
+                                                          os.path.join(outside,
+                                                                       "dir"))})
+    by_file = M.hidden_result(fx["strong"], file_link, 60)
+    by_dir = M.hidden_result(fx["strong"], dir_link, 60)
+    check(label,
+          by_file["value"] is None and by_dir["value"] is None
+          and by_file["items"] == ["refused: symlink: tests/test_hidden.py"]
+          and by_dir["items"] == ["refused: symlink: tests/test_hidden.py"]
+          and by_file["basis"].startswith("not computed: ")
+          and _qcase.read_text(victim) == "kept = 1\n"
+          and os.listdir(os.path.join(outside, "dir")) == [],
+          (by_file, by_dir, _qcase.read_text(victim),
+           os.listdir(os.path.join(outside, "dir"))))
+
+
+# Session variables the scorer's own process holds while the isolation case
+# runs; none may reach a command run in a candidate copy.
+PLANTED_ENV = ("CLAUDE_QUALITY_PROBE", "AUDIT_QUALITY_PROBE", "CLAUDECODE")
+
+ISOLATION_PROBE = '''import os
+import subprocess
+import sys
+
+home_ok = os.path.realpath(os.environ.get("HOME", "")) != %r
+leaked = [k for k in %r if k in os.environ]
+done = subprocess.run("gh --version", shell=True, stdout=subprocess.PIPE,
+                      stderr=subprocess.PIPE)
+ok = home_ok and not leaked and done.returncode == 97
+print("home_ok=%%s leaked=%%s gh=%%s" %% (home_ok, leaked, done.returncode))
+print("%%d/%%d cases passed" %% (1 if ok else 0, 1))
+sys.exit(0 if ok else 1)
+''' % (os.path.realpath(os.path.expanduser("~")), PLANTED_ENV)
+
+
+def _isolation_cases(check, fx):
+    tree = _plain_tree(fx, "tree-isolation", {"iso.py": ISOLATION_PROBE})
+    case = dict(fx["strong"], hidden={"files": [], "command": PY + " iso.py"},
+                gate=PY + " iso.py",
+                probes=[{"id": "p-iso", "command": PY + " iso.py"}])
+    held = dict((k, os.environ.get(k)) for k in PLANTED_ENV)
+    os.environ.update(dict((k, "1") for k in PLANTED_ENV))
+    try:
+        hidden = M.hidden_result(case, tree, 60)
+        gate = M.c4(case, tree, CRITERIA)
+        probe = M._probe_outputs(case, tree, 60)["p-iso"]
+    finally:
+        for key, value in held.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+    check("c1k the hidden command, the gate and every probe run with a scratch "
+          "HOME, no CLAUDE_*, AUDIT_* or CLAUDECODE variable the scorer held, and "
+          "a `gh` that refuses with 97",
+          hidden["value"] == 1.0 and gate["value"] == 1
+          and probe["exit"] == 0 and "1/1 cases passed" in probe["out"],
+          (hidden, gate, probe))
+
+
+SCRUB_PROBE = '''import os
+import sys
+import tempfile
+import time
+
+scratch = tempfile.mkdtemp(prefix="q-scrub-")
+os.rmdir(scratch)
+print("working in %s/sub" % (scratch,))
+print("cache at /var/folders/zz/%d/T/cache" % (os.getpid(),))
+print("resolved /private/var/folders/zz/%d/T/x" % (os.getpid(),))
+print("lock /tmp/q-lock-%d" % (os.getpid(),))
+print("FAIL slow case in %.3fs" % (time.time() % 7,))
+print("FAIL other case (%.2fs) pid %d" % (time.time() % 5, 0))
+print("took %.4f s, then %dms" % (time.time() % 9, os.getpid()))
+sys.exit(1)
+'''
+
+
+def _scrub_cases(check, fx):
+    tree = _plain_tree(fx, "tree-scrub", {"scrub.py": SCRUB_PROBE})
+    case = dict(fx["strong"], hidden={"files": [], "command": PY + " scrub.py"},
+                gate=PY + " scrub.py")
+    runs = [(M.hidden_result(case, tree, 60), M.c4(case, tree, CRITERIA))
+            for _ in range(2)]
+    blobs = [json.dumps(r, sort_keys=True) for r in runs]
+    tail = runs[0][0]["basis"]
+    check("dt3 two runs whose output differs only in temp paths and durations "
+          "give identical JSON: the C1 tail and the C4 FAIL lines are scrubbed",
+          blobs[0] == blobs[1]
+          and "working in <tmp>" in tail and "cache at <tmp>" in tail
+          and "resolved <tmp>" in tail and "lock <tmp>" in tail
+          and "took <duration>, then <duration>" in tail
+          and runs[0][1]["items"] == ["FAIL other case (<duration>) pid 0",
+                                      "FAIL slow case in <duration>"],
+          (blobs[0] == blobs[1], runs))
+
+
 def _cases(check):
     root = tempfile.mkdtemp(prefix="q-correct-")
     try:
@@ -371,6 +508,10 @@ def _body(check, fx):
     check("c1i a case with no hidden tests is not computed, and says so",
           no_hidden["value"] is None and "no hidden tests" in no_hidden["basis"],
           no_hidden)
+
+    _symlink_cases(check, fx)
+    _isolation_cases(check, fx)
+    _scrub_cases(check, fx)
 
     # --- C3 ---
     check("c3a the correct candidate matches the reference on every probe - the "
