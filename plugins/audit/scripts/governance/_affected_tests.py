@@ -38,7 +38,9 @@ suites with no command spelling to run them under all answer `widen` with
 the reason: the caller adds the PHASE gate. An empty selection is only ever an
 answer every arm gave. The test-support widening alone is settled by the
 task's own gate when that gate holds the unscoped call of the spelling
-(`steps_for`): that call runs every suite the support file can reach.
+(`steps_for`): that call runs every suite the support file can reach. It is
+not raised for a support file whose readers an arm names (`_support_arm`): a
+helper whose importers reach a test, a fixture a source names in a string.
 
 A DELETED SUITE IS NOT SELECTED, AND IT IS SAID. A changed path the tree under
 test does not hold (`facts["absent"]`, read off the tree by `gather_facts`) is
@@ -98,6 +100,9 @@ import _evidence_io                  # noqa: E402  (DERIVED_STEP_PREFIX: the nam
 import _loader                       # noqa: E402  (git's paths read as plan paths)
 import _proc_group                   # noqa: E402  (a listing's shell, its process
 #                                       group, and the teardown of the group)
+import _gate_blocks                  # noqa: E402  (imported_names, module_names:
+#                                       the one reading of a module's imports,
+#                                       which the block cut asks too)
 import _impact                       # noqa: E402  (suite_stems: the names a
 #                                       module's own suite goes by - asked, not
 #                                       copied)
@@ -140,24 +145,6 @@ def _is_python_test(path):
                                      or base.endswith("_test.py"))
 
 
-def _module_names(path):
-    """Every dotted name `path` can be imported under: the whole path's and each
-    shorter suffix's. A project that puts several directories on `sys.path` and
-    imports by bare basename is read as correctly as one with packages, at the
-    price of selecting MORE when two files share a basename - the safe side."""
-    if not path.endswith(".py"):
-        return []
-    parts = path[:-3].split("/")
-    if parts[-1] == "__init__":
-        parts = parts[:-1]
-    return [".".join(parts[i:]) for i in range(len(parts))]
-
-
-def _prefixes(dotted):
-    parts = dotted.split(".")
-    return [".".join(parts[:i + 1]) for i in range(len(parts))]
-
-
 # Callee names that load a module from a file. ONLY these: a `.py` name handed
 # to any call at all (a path joined for a message, a fixture's file name) made
 # one shared helper reach half a tree, and every test reached everything.
@@ -185,27 +172,19 @@ def _parsed(sources):
 
 
 def _refs(path, source, tree=None):
-    """`(names, scripts)` -- the dotted names `source` imports (each with its
-    parent packages, which importing it runs) and the `*.py` file names it hands
-    to a loader call (a script loaded by its file name). None when it does not
-    parse. `tree`, when given, is `source` already parsed."""
+    """`(names, scripts)` -- the dotted names `source` imports, as
+    `_gate_blocks.imported_names` reads them (each with its parent packages,
+    which importing it runs; relative imports resolved against `path`; a
+    module named by a literal to `importlib.import_module`), and the `*.py`
+    file names it hands to a loader call (a script loaded by its file name).
+    None when it does not parse. `tree`, when given, is `source` already
+    parsed."""
     tree = tree if tree is not None else _parse(path, source)
     if tree is None:
         return None
-    package = path.split("/")[:-1]
-    names, scripts = set(), set()
+    names, scripts = _gate_blocks.imported_names(tree, path), set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                names.update(_prefixes(alias.name))
-        elif isinstance(node, ast.ImportFrom):
-            base = package[:max(len(package) - node.level + 1, 0)] if node.level else []
-            stem = ".".join(base + ([node.module] if node.module else []))
-            if stem:
-                names.update(_prefixes(stem))
-            names.update("%s.%s" % (stem, a.name) if stem else a.name
-                         for a in node.names if a.name != "*")
-        elif isinstance(node, ast.Call) and _is_loader(node.func):
+        if isinstance(node, ast.Call) and _is_loader(node.func):
             for arg in node.args:
                 value = getattr(arg, "value", None)
                 if isinstance(arg, ast.Constant) and isinstance(value, str) \
@@ -232,7 +211,7 @@ def importer_map(changed, sources, trees=None, refs=None):
     known = _known(changed, sources)
     by_name, by_file = {}, {}
     for path in known:
-        for name in _module_names(path):
+        for name in _gate_blocks.module_names(path):
             by_name.setdefault(name, set()).add(path)
         by_file.setdefault(path.rsplit("/", 1)[-1], set()).add(path)
     trees = trees if trees is not None else {}
@@ -968,6 +947,25 @@ def select(changed, meta, facts, exclude=None):
                                                 absent).items()):
                 add(path, "walk", basis)
 
+    # A changed file under a test directory no runner collects, that the
+    # all-runners listing does not name either: what an arm can name of what
+    # leans on it settles it (`_support_arm`).
+    listed = set(_ran(facts, "all")[0] or []) if readable \
+        and all_template(meta) is not None else set()
+    candidates = [p for p in changed if support_candidate(p) and p not in skip
+                  and p not in absent and p not in listed]
+    settled = set()
+    if candidates and readable:
+        def graph():
+            refs = _reading_of(facts, sources, None, True, parsed)["refs"]
+            return importer_map(changed, sources, refs=dict(
+                (p, (set(g[0]), set(g[1])) if g is not None else None)
+                for p, g in refs.items()))
+        named_by, settled = _support_arm(candidates, sources, parsed,
+                                         importers, graph)
+        for path, basis in sorted(named_by.items()):
+            add(path, "python", basis)
+
     e2e_paths = []
     if "e2eChanged" in templates:
         e2e_paths, ran_why = _ran(facts, "e2eChanged")
@@ -1000,7 +998,8 @@ def select(changed, meta, facts, exclude=None):
     if "e2eChanged" in templates or (specs and not sees_e2e):
         read.update(source)
     read.update(p for p in changed if p.endswith(".py")
-                or p.lower().endswith(_DOC_EXTENSIONS) or p in skip)
+                or p.lower().endswith(_DOC_EXTENSIONS) or p in skip
+                or p in settled)
     unread = [p for p in changed if p not in read]
     if unread:
         return _widened("unrecognised: no arm reads %s - no related listing "
@@ -1010,12 +1009,13 @@ def select(changed, meta, facts, exclude=None):
     # A changed file under a test directory that no arm selected is test
     # support - a harness, a conftest, a fixture - or a suite nothing listed.
     # Every suite may lean on it, and a listing that answered with its
-    # importers still left out its own run, so the whole set runs.
+    # importers still left out its own run, so the whole set runs - unless an
+    # arm named what leans on it (`settled`, `_support_arm`).
     # A suite left out above was named by an arm, so it is no unselected
     # support file; a deleted harness no arm names still widens.
     picked = set(s["path"] for s in suites) | set(p for p, _b in left_out)
     support = [p for p in changed if _phases.is_suite_path(p)
-               and p not in skip and p not in picked]
+               and p not in skip and p not in picked and p not in settled]
     if support:
         # What the arms chose is kept beside the widening: a task gate that
         # already runs every suite settles it (`steps_for`), and those suites
@@ -1057,6 +1057,101 @@ def near_suites(changed, importers, selected):
             for suite in named(up):
                 near.setdefault(suite, "importer")
     return near
+
+
+# --- the test support the arms can name -------------------------------------------
+# A CHANGED FILE UNDER A TEST DIRECTORY THAT NO RUNNER COLLECTS IS SUPPORT - a
+# helper module the suites import, a fixture a suite opens - and it widens the
+# selection to the phase gate only while no arm can name what leans on it. A
+# helper is named by the tests its importers reach, which the python arm has
+# already selected; a fixture by the Python files holding its path, or its last
+# segments, as a whole string, and by the tests their importers reach, which
+# this section selects.
+#
+# STILL SUPPORT, AND STILL WIDENING: a `conftest.py`, which its runner loads
+# with no import; a file the change deletes; a helper that runs as a program
+# (`_gate_blocks.runs_as_program`: a harness answering its own cases) or that
+# the all-runners listing names - its own run is one no arm names; a helper
+# that does not parse or that no test reaches; and a fixture no source names,
+# or only sources no test reaches.
+#
+# WHAT THIS CANNOT SEE: a fixture reached through a path computed at runtime - a
+# glob over its directory, a name read from another file - when some other
+# source names it literally. The literal settles it and the computed reader is
+# left to the phase gate, which runs every suite.
+CONFTEST = "conftest.py"
+
+
+def support_candidate(path):
+    """True for a path under a test directory that no runner collects by its
+    name: neither a Python test (`_is_python_test`) nor a suite its file name
+    marks (`_manifest_phases.subject_of`), and no `conftest.py`."""
+    base = posixpath.basename(path)
+    return (_phases.is_suite_path(path) and not _is_python_test(path)
+            and _phases.subject_of(path) is None and base != CONFTEST)
+
+
+def _names_path(tree, path):
+    """True when `tree` holds `path`, or its last segments, as a whole string."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            value = node.value.replace("\\", "/")
+            if value and (value == path or path.endswith("/" + value)):
+                return True
+    return False
+
+
+def _tests_above(start, importers):
+    """Every Python test whose import closure reaches `start`, sorted."""
+    seen, stack = set((start,)), [start]
+    while stack:
+        for up in importers.get(stack.pop(), ()):
+            if up not in seen:
+                seen.add(up)
+                stack.append(up)
+    return sorted(p for p in seen if _is_python_test(p))
+
+
+def _support_arm(candidates, sources, trees, importers, graph):
+    """`(suites, settled)` - `{test: basis}` for every test reading a changed
+    fixture of `candidates`, and the candidates an arm named a reader of. A
+    `.py` candidate is a helper, named by the tests `importers` reaches from
+    it unless it runs as a program; any other is a fixture, named by the sources holding its path
+    (`_names_path`) - each one a test, or a module whose importers reach one.
+    `graph` builds `importer_map`'s answer when `importers` is None and a
+    module naming a fixture needs it; `trees` is the parse cache."""
+    suites, settled = {}, set()
+    for path in candidates:
+        if path.endswith(".py"):
+            if path not in trees and isinstance(sources.get(path), str):
+                trees[path] = _parse(path, sources[path])
+            tree = trees.get(path)
+            if tree is not None and not _gate_blocks.runs_as_program(tree) \
+                    and importers is not None and _tests_above(path, importers):
+                settled.add(path)
+            continue
+        base = posixpath.basename(path)
+        namers = []
+        for source in sorted(sources):
+            text = sources[source]
+            if not isinstance(text, str) or base not in text:
+                continue
+            if source not in trees:
+                trees[source] = _parse(source, text)
+            if trees[source] is not None and _names_path(trees[source], path):
+                namers.append(source)
+        for namer in namers:
+            if _is_python_test(namer):
+                suites.setdefault(namer, "python: names %s in a string" % (path,))
+                settled.add(path)
+                continue
+            if importers is None:
+                importers = graph()
+            for test in _tests_above(namer, importers):
+                suites.setdefault(test, "python: its import closure reaches %s, "
+                                  "which names %s in a string" % (namer, path))
+                settled.add(path)
+    return suites, settled
 
 
 def _walk_runners(meta, facts, trees):
@@ -2564,12 +2659,18 @@ def _reading_of(facts, sources, runners, want_refs, trees):
 
 
 def _code_digest():
-    """A digest of what this module's readings are made by - its own bytes and
-    the interpreter's syntax-tree version - or None when its file cannot be
-    read, and then nothing is kept or read."""
+    """A digest of what this module's readings are made by - its own bytes,
+    those of the one reading of a module's imports it asks
+    (`_gate_blocks.imported_names`), and the interpreter's syntax-tree version
+    - or None when either file cannot be read, and then nothing is kept or
+    read."""
     try:
-        with open(_loader.script_path("_affected_tests.py"), "rb") as fh:
-            body = fh.read()
+        paths = (_loader.script_path("_affected_tests.py"),
+                 _loader.script_path("_gate_blocks.py"))
+        body = b""
+        for path in paths:
+            with open(path, "rb") as fh:
+                body += fh.read() + b"\0"
     except (OSError, ImportError, ValueError):
         return None
     return hashlib.sha256(b"%d.%d\0" % sys.version_info[:2] + body).hexdigest()
