@@ -505,6 +505,12 @@ LAYERS = (
      # which branch is the trunk and `_manifest_vocab` for the suffix's one
      # spelling; every consumer is an allocator higher up.
      "_id_shape",
+     # `_plan_verdict` keeps and finds a clean validation of the plan's exact
+     # bytes, so a writing verb's check before its write is not made twice. It
+     # reads `_manifest_io` for the shards and `_manifest_vocab` for the day,
+     # both one layer down, and `_loader` for git's answer; its consumer is
+     # `audit-task`, an entry point.
+     "_plan_verdict",
      "_status_facts",
      # `_help` sat one layer higher for its whole life and its edges never asked
      # for it: it reaches `_areas`, `_policy`, `_loader` and `_journal_io`, all at
@@ -3182,6 +3188,11 @@ OTHER_WRITERS = (
      "content: one `.facts` file under `audit-selection` in the "
      "repository's common git directory - never the working tree, never "
      "tracked, and no plan reader opens it"),
+    ("scripts/manifest/_plan_verdict.py", "keep_clean",
+     "_manifest_io.atomic_write_text",
+     "a kept clean validation verdict, one file under `audit-plan-verdicts` "
+     "in the repository's common git directory - never the working tree, "
+     "never tracked, and no plan reader opens it"),
     ("scripts/governance/_scoped_commit.py", "take_start_snapshot",
      "_manifest_io.atomic_write_text",
      "a task's start record, one file under `audit-start-records` in the "

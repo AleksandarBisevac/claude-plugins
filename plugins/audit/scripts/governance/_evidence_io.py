@@ -3041,13 +3041,18 @@ def read_rows(project, config=None, *, manifest_path):
     # read as the record, which carries its steps.
     index_label, index = plan_index(manifest_path, project)
     full, full_lost = full_run_entries(index, index_label, doc, plan=plan)
-    rows, added = with_records(rows, full + records_of_bodies(bodies, doc,
-                                                              plan=plan))
+    # Each body's records are read ONCE and handed to both readers below:
+    # the runs they give and the records that would not read are two
+    # answers about the same reading.
+    readings = body_readings(bodies, doc)
+    rows, added = with_records(rows, full + records_of_bodies(
+        bodies, doc, plan=plan, readings=readings))
     row_files.extend(label for _row, label in added)
     sources.extend(ROW_FROM_UNREADABLE if is_unreadable_row(row)
                    else ROW_FROM_RECORD for row, _label in added)
     lost_plan, malformed = _plan_lost(bodies, lost_plan, doc, schema_lost,
-                                      plan=plan, extra=full_lost)
+                                      plan=plan, extra=full_lost,
+                                      readings=readings)
     return {"rows": rows, "rowFiles": row_files, "files": files,
             "unreadable": unreadable, "unreadableFiles": unreadable_files,
             "rowSources": sources,
@@ -5129,6 +5134,14 @@ def project_record(record, scope=None, where=RECORD_KEY):
     why = duplicate_key_problem(record, where) or share_problem(record, where)
     if why is not None:
         return None, why
+    return _projected_record(record, scope, where)
+
+
+def _projected_record(record, scope, where):
+    """`project_record`'s answer for an object already asked for a key
+    written twice and for its share's rules - the projection alone, so a
+    reader that asked those first (`record_reading`) does not ask them
+    twice."""
     out, why = _project(resolved_shared(record), RECORD_GRAMMAR, where)
     if why is not None:
         return None, why
@@ -5136,6 +5149,27 @@ def project_record(record, scope=None, where=RECORD_KEY):
         return None, ("%s.gateSource is missing, which the writer always "
                       "writes on a %s's record" % (where, scope))
     return out, None
+
+
+def record_reading(record, doc, where=RECORD_KEY, scope=None):
+    """`(projected, problem)` - `record` as `project_record` projects it and
+    None, or None and `record_problem`'s answer: each rule asked once, so a
+    reader needing both the verdict and the projection reads the record one
+    time."""
+    if doc is None:
+        return None, {"field": where, "why": "%s could not be checked: no "
+                      "plan schema was read" % (where,)}
+    why = (_first_finding({"type": "object"}, record, doc, where)
+           or duplicate_key_problem(record, where)
+           or share_problem(record, where)
+           or _first_finding(_LAST_RUN_REF, record, doc, where))
+    out = None
+    if why is None:
+        out, why = _projected_record(record, scope, where)
+    if why is None:
+        return out, None
+    why = _journal_io._clip(why)
+    return None, {"field": why.split(" ", 1)[0], "why": why}
 
 
 def record_problem(record, doc, where=RECORD_KEY, scope=None):
@@ -5146,18 +5180,7 @@ def record_problem(record, doc, where=RECORD_KEY, scope=None):
     names the record in what is said. The share's own rules and a key
     written twice are asked first, so a record holding a field beside a
     share of it is told which field to repair."""
-    if doc is None:
-        return {"field": where, "why": "%s could not be checked: no plan "
-                "schema was read" % (where,)}
-    why = (_first_finding({"type": "object"}, record, doc, where)
-           or duplicate_key_problem(record, where)
-           or share_problem(record, where)
-           or _first_finding(_LAST_RUN_REF, record, doc, where)
-           or project_record(record, scope, where)[1])
-    if why is None:
-        return None
-    why = _journal_io._clip(why)
-    return {"field": why.split(" ", 1)[0], "why": why}
+    return record_reading(record, doc, where, scope)[1]
 
 
 # The door's mark (`_manifest_io.DuplicatedKeys`): an object a plan file wrote
@@ -5360,16 +5383,15 @@ def _plan_records(phase, doc):
     for scope, subject, holder in _record_holders(phase):
         why = (container_twice_problem(phase, scope)
                or holder_duplicate_problem(holder, scope))
-        found = ({"field": why.split(" ", 1)[0], "rule": "duplicate-key",
-                  "why": _journal_io._clip(why)} if why else
-                 record_problem(holder[RECORD_KEY], doc, scope=scope))
+        record, found = ((None, {"field": why.split(" ", 1)[0],
+                                 "rule": "duplicate-key",
+                                 "why": _journal_io._clip(why)}) if why else
+                         record_reading(holder[RECORD_KEY], doc, scope=scope))
         if found:
             named = (holder[RECORD_KEY].get("runId")
                      if isinstance(holder[RECORD_KEY], dict) else None)
             found = dict(found, runId=str(named) if named is not None
                          else None)
-        record = None if found else project_record(holder[RECORD_KEY],
-                                                    scope)[0]
         out.append((scope, subject, record, found))
     return out
 
@@ -5394,20 +5416,30 @@ def deferred_records(phases, doc=None):
     return out
 
 
-def unreadable_records(bodies, doc, plan=None):
+def body_readings(bodies, doc):
+    """`[(label, phase body, records)]` - each body of `bodies` that is an
+    object, with its records read once (`_plan_records` against `doc`), for
+    a caller handing one reading to several of the readers below
+    (`records_of_bodies`, `unreadable_records`) rather than having each
+    read every record again."""
+    return [(label, phase, _plan_records(phase, doc))
+            for label, phase in bodies or [] if isinstance(phase, dict)]
+
+
+def unreadable_records(bodies, doc, plan=None, readings=None):
     """`[{"file", "scope", "subject", "phase", "key", "field", "why"[,
     "plan"]}]` - every record the phase bodies `bodies` (`[(label, phase
     body)]`) hold that is not the record's shape (`record_problem`), and every
     full run a phase holds that is not the held run's (`held_runs_problems`),
     each named by the file holding it, its subject, the phase it sits in and
     the field; `plan` (the plan's path as a reader names it) is carried when
-    given, so the sentence can name the command that re-records it."""
+    given, so the sentence can name the command that re-records it.
+    `readings` is `body_readings(bodies, doc)` when the caller has it."""
     out = []
-    for label, phase in bodies or []:
-        if not isinstance(phase, dict):
-            continue
+    for label, phase, records in (body_readings(bodies, doc)
+                                  if readings is None else readings):
         pid = str(phase.get("id"))
-        for scope, subject, _record, found in _plan_records(phase, doc):
+        for scope, subject, _record, found in records:
             if found is not None:
                 out.append(_record_entry(label, phase, scope, subject, found,
                                          plan))
@@ -5543,14 +5575,16 @@ def plan_said(project, manifest_path):
             else str(manifest_path)).replace(os.sep, "/")
 
 
-def _plan_lost(bodies, lost, doc, schema_lost, plan=None, extra=()):
+def _plan_lost(bodies, lost, doc, schema_lost, plan=None, extra=(),
+               readings=None):
     """`(unreadablePlanFiles, unreadableRecords)` for the plan read as `bodies`
     with the files `lost` that would not read: those files, then each record
     that is not the record's shape - the phases' and their tasks', then
     `extra`, the full runs of the index that would not read
     (`full_run_entries`) - as `unreadable_record_label` names it, and why no
     record could be checked, when that is why they are named."""
-    malformed = unreadable_records(bodies, doc, plan=plan) + list(extra or [])
+    malformed = unreadable_records(bodies, doc, plan=plan,
+                                   readings=readings) + list(extra or [])
     lost = list(lost) + [unreadable_record_label(e) for e in malformed]
     if schema_lost and malformed:
         lost.append(schema_lost)
@@ -5576,7 +5610,7 @@ def plan_read_sentence(read):
     return "; and ".join(said) if said else None
 
 
-def records_of_bodies(bodies, doc=None, plan=None):
+def records_of_bodies(bodies, doc=None, plan=None, readings=None):
     """`[(row, label)]` - every record the phase bodies `bodies` (`[(label,
     phase body)]`, a body as its file holds it) carry, each as `record_row`
     reads it, with the run it repeated (`REPEATED_RUN_KEY`) beside it and the
@@ -5588,7 +5622,8 @@ def records_of_bodies(bodies, doc=None, plan=None):
     row that stands for it instead (`unreadable_row`), which `with_records`
     reads as withholding every older run of that subject. `plan` is the
     plan's path as `unreadable_records` carries it, so the row names the
-    command that measures the subject again.
+    command that measures the subject again. `readings` is
+    `body_readings(bodies, doc)` when the caller has it.
 
     A GROUP MEMBER'S COPY IS ITS CARRIER'S RUN. Group sign-off copies the
     carrier's record onto each member naming the carrier in `gradedBy`; the
@@ -5597,14 +5632,13 @@ def records_of_bodies(bodies, doc=None, plan=None):
     it."""
     doc = record_schema()[0] if doc is None else doc
     carried, copies = [], []
-    for label, phase in bodies or []:
-        if not isinstance(phase, dict):
-            continue
+    for label, phase, records in (body_readings(bodies, doc)
+                                  if readings is None else readings):
         pid = str(phase.get("id"))
         held_tasks = [t for t in (phase.get("tasks") or [])
                       if isinstance(t, dict)] \
             if isinstance(phase.get("tasks"), list) else []
-        for scope, subject, record, found in _plan_records(phase, doc):
+        for scope, subject, record, found in records:
             if found is not None:
                 carried.append((_unreadable_row_of(
                     label, phase, held_tasks, scope, subject, found, plan),

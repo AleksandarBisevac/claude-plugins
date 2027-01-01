@@ -161,6 +161,7 @@ claude-plugins/                           # this repo (personal, public)
           _manifest_typos.py              # did-you-mean: a model id / skill name one slip from another
           _manifest_crossrefs.py          # ids, refs, cycles, fileIndex, bug links, parked proposals
           _id_shape.py                    # what an id looks like and which to mint next: max+1 plus a branch suffix
+          _plan_verdict.py                # a clean validation kept per plan bytes: a writing verb's check before its write is not made twice
           _id_refs.py                     # an id renamed everywhere the plan points at it, from one list of fields
           _warning_groups.py              # the SHAPE those warnings print in: many that differ only in the item they name, as one line
           validate-manifest.py            # the command over those rules: read a file, print, exit 0/1/2
@@ -4371,6 +4372,10 @@ passage lies in the file's edit region — the lines `regions` gives it, or for 
 document the sections (`section_spans`, fenced code skipped) whose heading names another
 declared path; a declared file in `readers` answers a reading and is not scanned for readers of
 its own. A path in `removed` (a delete or a rename) owes its importers too, code files only.
+One call reads each reader once for every declared path that asks about it: a `memo` keeps a
+reader's lines, the passage-shaped literals of each line (`_passage_shaped`, the part of
+`_is_passage` no path changes) and its parsing functions (`_parsing_functions`), keyed by the
+reader's name and text, since its comment syntax is its own.
 `audit-task.py start` refuses over what `owed` returns. `changed_callers(root, paths, diff,
 against, exclude)` reads one name further: the top-level defs, classes and module constants whose
 lines a hunk of `diff` changes. `diff` is `git diff -U0` over `python_paths(paths)`, run by the
@@ -4400,7 +4405,12 @@ another tracked module, resolved by basename — or `same-name` — a top-level 
 UPPER_CASE constant in a tracked `.py` outside the declared files — whose name shares a term;
 each carries its kind, `file:line` and its docstring's first line. Ranking is shared terms,
 then `already-called` first, then the fewest tracked files naming it. Every scan is `git grep`
-or `git ls-files` through `_impact.run_git` (bounded by `_impact.GIT_TIMEOUT`), the result is
+or `git ls-files` through `_impact.run_git` (bounded by `_impact.GIT_TIMEOUT`); the same-name
+search reads only tracked `.py` files - the only hits it keeps - and it and the files-naming count
+ask git's PCRE form first, asking again in the extended or fixed-string form when git was built
+without PCRE, since git's POSIX matcher took tens of seconds on a case-folded alternation of every
+term over a large tree. A declared file is parsed once per call and read there for its defs and its
+calls (`_called`, one walk); a candidate's tree is read for its top level and let go. The result is
 cut at `CAP` with `shown` and `total` beside it, a failed git call is `error` on the result,
 and an empty result carries a `note` naming the terms and files it searched. `text_names`
 lives here rather than in `audit-lookup.py`, which imports it, because an entry point is not a
@@ -4775,6 +4785,9 @@ bounded sentence every surface prints for both (`plan_unreadable()` gives the tw
 answers to a reader that reads no ledger, and `plan_unreadable_records()` is the one door
 `/audit:status`, the report and the panel ask it through: it resolves the project as every reader
 does and, when the read itself raises, answers one whole-plan entry rather than an empty list).
+`read_rows()` reads each body's records once (`body_readings()`) and hands that one reading to
+both `records_of_bodies()` and `unreadable_records()`, and `record_reading()` answers the
+projection and `record_problem()`'s verdict together, asking each rule once.
 A record that will not read still names the run it carries, and `unreadable_record_runs()` hands
 that back beside the same entry (`_plan_records` puts `runId` on the problem it finds), so a
 reader asking which run a cache points at - `tools/check-example-ledgers.py` - can tell a pointer
@@ -10761,6 +10774,20 @@ the file is found on every call by git's own discovery walk - a `.git` directory
 answer is kept only when it is the name those bytes spell; a walk meeting no repository keeps git's
 None until one appears on the way up; a `GIT_DIR`-family variable keeps nothing. Cases:
 `tests/test__id_shape.py` (`is16b`, `is18`-`is27` for the memo, both directions).
+
+### `plugins/audit/scripts/manifest/_plan_verdict.py`
+**The check before a write is not made twice over the same bytes.** Every writing verb of
+`audit-task.py` validates the whole plan before its write - so a change is never blamed for
+findings it did not make - and again after it. A drive call runs several such verbs in a row, each
+its own process, and each one's check before its write re-graded exactly the bytes the previous
+verb's check after its write had just found clean. A validation that finds nothing is now kept,
+under a key of every byte the plan is assembled from, the digest of the plugin's `scripts/` and
+`schema/`, and the day mute expiries are graded against - the only inputs `validate()` has - as
+one file under `<git common dir>/audit-plan-verdicts/`, the newest `KEEP` of them. `_read_plan`
+skips its check when the verdict is found; the check after the write is always made, so a verdict
+that lies can only change which refusal an invalid plan meets, never let one through. A plan git
+cannot place, or a file that will not read, keeps nothing and is validated as before. Cases:
+`tests/test__plan_verdict.py` (`pv4` is the forged verdict refused by the check after the write).
 
 ### `plugins/audit/scripts/manifest/_id_refs.py`
 **One id renamed everywhere the plan points at it.** `materialize` rewrote the references inside

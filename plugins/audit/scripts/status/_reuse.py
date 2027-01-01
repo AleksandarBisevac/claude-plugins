@@ -173,6 +173,17 @@ def _tree(source):
         return None
 
 
+def _parsed(root, path, trees):
+    """The tree of the declared file `path` - an empty module for one that
+    does not read, None for one that does not parse - parsed once per
+    `candidates` call: `trees` keeps each answer, as a declared file is read
+    for its defs and again for its calls, and a suite of tens of thousands of
+    lines costs a second to parse."""
+    if path not in trees:
+        trees[path] = _tree(_read(root, path) or "")
+    return trees[path]
+
+
 def _top_level(tree):
     """`{name: (line, doc first line)}` of a module's top-level defs, classes
     and assigned names."""
@@ -192,7 +203,10 @@ def _called(tree):
     """`[(module, name)]` a module reaches in another module: each
     `from module import name`, and each `alias.name(...)` call through an
     `import module [as alias]`."""
-    pairs, aliases = [], {}
+    pairs, aliases, calls = [], {}, []
+    # One walk: the calls are kept as they come and matched against every
+    # import once the walk is done, so an import below its first call still
+    # counts, as it did when the imports had a walk of their own.
     for node in ast.walk(tree) if tree else ():
         if isinstance(node, ast.ImportFrom) and node.module and not node.level:
             pairs += [(node.module.split(".")[-1], a.name) for a in node.names
@@ -200,16 +214,27 @@ def _called(tree):
         elif isinstance(node, ast.Import):
             for a in node.names:
                 aliases[a.asname or a.name.split(".")[0]] = a.name.split(".")[-1]
-    for node in ast.walk(tree) if tree else ():
-        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                and isinstance(node.func.value, ast.Name)
-                and node.func.value.id in aliases):
-            pairs.append((aliases[node.func.value.id], node.func.attr))
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)):
+            calls.append((node.func.value.id, node.func.attr))
+    pairs += [(aliases[alias], name) for alias, name in calls if alias in aliases]
     return list(dict.fromkeys(pairs))
 
 
 def _shared(name, terms):
     return [t for t in name_terms(name) if t in terms]
+
+
+def _same_name_argv(pattern, declared, pcre):
+    """One `git grep` for `pattern` over the tracked `.py` files outside
+    `declared`. Only a `.py` hit is kept, so the search is bounded to them
+    rather than filtered after reading every tracked file. The PCRE form is
+    the fast one - git's POSIX matcher is far slower on a case-folded
+    alternation of every term - and reads the pattern alike, POSIX classes
+    included; git built without PCRE refuses it, and `_same_name` then asks
+    again in the extended form."""
+    return (["grep", "-n", "-I", "-i", "-z", "-P" if pcre else "-E", "-e", pattern,
+             "--", "*.py"] + [":(exclude)%s" % _impact._norm(p) for p in declared])
 
 
 def _same_name(root, terms, declared, git):
@@ -218,8 +243,9 @@ def _same_name(root, terms, declared, git):
     pattern = (r"^((async[[:space:]]+)?def[[:space:]]+|class[[:space:]]+)?"
                r"[A-Za-z0-9_]*(%s)[A-Za-z0-9_]*[[:space:]]*[(:=]"
                % "|".join(re.escape(t) for t in terms))
-    code, out, err = git(["grep", "-n", "-I", "-i", "-z", "-E", "-e", pattern]
-                         + _impact._pathspec(declared), root)
+    code, out, err = git(_same_name_argv(pattern, declared, True), root)
+    if code not in (0, 1) and _impact._NO_PCRE.search(err or ""):
+        code, out, err = git(_same_name_argv(pattern, declared, False), root)
     error = _impact._grep_error(code, err)
     if code is None or error:
         return [], error or err or "git grep did not run"
@@ -237,7 +263,7 @@ def _same_name(root, terms, declared, git):
     return hits, None
 
 
-def _already_called(root, terms, declared, modules):
+def _already_called(root, terms, declared, modules, trees):
     """`[(file, name)]` of the helpers a declared file reaches in another
     tracked module whose name holds a subject term, with the files read."""
     hits, read = [], []
@@ -246,7 +272,7 @@ def _already_called(root, terms, declared, modules):
         if source is None:
             continue
         read.append(path)
-        for module, name in _called(_tree(source)):
+        for module, name in _called(_parsed(root, path, trees)):
             for target in modules.get(module, ()):
                 if target not in declared and _shared(name, terms):
                     hits.append((target, name))
@@ -254,13 +280,16 @@ def _already_called(root, terms, declared, modules):
 
 
 def _naming_counts(root, names, git):
-    """`({name: tracked files naming it}, error)`, in one `git grep`."""
+    """`({name: tracked files naming it}, error)`, in one `git grep` - the
+    PCRE alternation `_impact._names_argv` spells, the fast form, asked again
+    in its fixed-string form by a git built without PCRE."""
     if not names:
         return {}, None
-    argv = ["grep", "-I", "-z", "-o", "-w", "-F"]
-    for name in names:
-        argv += ["-e", name]
-    code, out, err = git(argv + _impact._pathspec(()), root)
+    code, out, err = git(_impact._names_argv(names, True) + _impact._pathspec(()),
+                         root)
+    if code not in (0, 1) and _impact._NO_PCRE.search(err or ""):
+        code, out, err = git(_impact._names_argv(names, False)
+                             + _impact._pathspec(()), root)
     error = _impact._grep_error(code, err)
     if code is None or error:
         return {}, error or err or "git grep did not run"
@@ -294,11 +323,12 @@ def candidates(root, paths, title, description, cap=None, git=None):
     cap = CAP if cap is None else cap
     declared = list(dict.fromkeys(_impact._norm(_vocab._strip_line_suffix(p))
                                   for p in paths or ()))
-    declared_defs = []
+    declared_defs, trees = [], {}
     for path in declared:
         source = _read(root, path) if path.endswith(".py") else None
-        if source is not None and _tree(source) is not None:
-            declared_defs += _impact.defined_names(source)
+        tree = _parsed(root, path, trees) if source is not None else None
+        if tree is not None:
+            declared_defs += _impact.defined_in(tree)
     terms = subject_terms(title, description, declared_defs)
     code, out, err = git(["ls-files", "-z", "--", "*.py"], root)
     if code != 0:
@@ -313,17 +343,23 @@ def candidates(root, paths, title, description, cap=None, git=None):
     same, error = _same_name(root, terms, declared, git)
     if error:
         return _result(terms, declared, [], scanned, error=error)
-    called, read = _already_called(root, terms, declared, modules)
-    found, trees = {}, {}
+    called, read = _already_called(root, terms, declared, modules, trees)
+    # The declared trees have answered all they are asked; let them go before
+    # every candidate module is parsed in turn.
+    trees.clear()
+    found, tops = {}, {}
     for path, name in called:
         found[(path, name)] = "already-called"
     for path, _, name in same:
         found.setdefault((path, name), "same-name")
     rows = []
     for (path, name), kind in found.items():
-        if path not in trees:
-            trees[path] = _top_level(_tree(_read(root, path) or ""))
-        line, doc = trees[path].get(name, (None, ""))
+        if path not in tops:
+            # Not kept in `trees`: a candidate's tree is read for its top
+            # level once, and holding every tracked module's tree at once
+            # makes each garbage collection walk all of them.
+            tops[path] = _top_level(_tree(_read(root, path) or ""))
+        line, doc = tops[path].get(name, (None, ""))
         if line is None:
             continue
         rows.append({"kind": kind, "name": name, "file": path, "line": line,
