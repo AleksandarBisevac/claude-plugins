@@ -801,6 +801,115 @@ def owner_only_refusal(what, env=None):
                 what, ", ".join("%s=%s" % pair for pair in held)))
 
 
+# --- owner evidence -------------------------------------------------------------
+# THE ROWS A READER TRUSTS AS THE OWNER'S OWN DECISION, and the one place that
+# names them. Each action maps to `(via, readers)`: the `actor.via` of the one
+# writer that appends it, and the functions that honour it as the owner's
+# answer, as `<module basename>.<function>`. The readers are read by
+# `_deps.owner_evidence_drift`, which holds every function that asks `owner_row`
+# to a row here and every row to a reader that asks it; nothing reads them at
+# run time.
+#
+# Every such row is written with actor kind OWNER_ACTOR_KIND and by its writer alone.
+# `_append` refuses the action under any other via or kind, and from inside a
+# runner-started session (`owner_only_refusal`); it refuses the owner kind on an
+# action this table does not hold, and a table writer's via on an action that
+# is not in the table. A writer that composes a row from a caller's words
+# (`audit-journal.py append`, a merge side) is refused every row here
+# (`generic_writer_refusal`), and a reader asks `owner_row`, which holds the
+# row to the same writer - so a row another plugin writer appended is not read
+# as the owner's. `hooks/_config` spells the prompt hook's actions and via;
+# the suite pins them to this table.
+OWNER_ACTOR_KIND = "owner"
+OWNER_EVIDENCE = {
+    "risk.confirmed": ("record-risk-confirmation",
+                       ("drive-phase._confirmed_ids",)),
+    "risk.standing.armed": ("owner-prompt", ("_config.standing_approval",
+                                             "_config.standing_sightings")),
+    "risk.standing.revoked": ("owner-prompt", ("_config.standing_approval",)),
+    "review.diverges.armed": ("owner-prompt", ("_config.standing_approval",
+                                               "_config.standing_sightings")),
+    "review.diverges.revoked": ("owner-prompt", ("_config.standing_approval",)),
+    "owner.prompt": ("owner-prompt", ("_config.owner_prompt_row",)),
+}
+
+
+def _spelled(value):
+    """`value` as an owner-evidence check compares it: every space removed and
+    the case folded, so a padded or recased spelling is the name."""
+    return re.sub(r"\s+", "", value if isinstance(value, str) else "").lower()
+
+
+def _owner_writer(action):
+    """The via of the one writer of owner-evidence `action`, or None when the
+    table holds no such action (compared through `_spelled`)."""
+    wanted = _spelled(action)
+    for name, (via, _readers) in OWNER_EVIDENCE.items():
+        if _spelled(name) == wanted:
+            return via
+    return None
+
+
+def _owner_vias():
+    return set(_spelled(via) for via, _readers in OWNER_EVIDENCE.values())
+
+
+def owner_evidence_refusal(action, via, kind, env=None):
+    """None when a row of `action`, `via` and actor `kind` may be appended,
+    else why not. `env` (else os.environ) is asked whether this process runs
+    inside a runner-started session."""
+    writer = _owner_writer(action)
+    if writer is None:
+        if kind == OWNER_ACTOR_KIND:
+            return ("refused: actor kind %r is carried only by an owner-evidence "
+                    "row (`_journal_io.OWNER_EVIDENCE`), and %r is none"
+                    % (OWNER_ACTOR_KIND, action))
+        if _spelled(via) in _owner_vias():
+            return ("refused: via %r writes owner-evidence rows only, and %r is "
+                    "none" % (via, action))
+        return None
+    if _spelled(via) != _spelled(writer) or kind != OWNER_ACTOR_KIND:
+        return ("refused: %r is the owner's decision, and only %s writes it, "
+                "as actor kind %r; this row names via %r and kind %r"
+                % (action, writer, OWNER_ACTOR_KIND, via, kind))
+    return owner_only_refusal("a %r row" % (action,), env)
+
+
+def generic_writer_refusal(action, via, kind=None):
+    """None when a writer that composes a row from a caller's words may write
+    one of `action`, `via` and `kind`, else why not. Such a writer is never
+    the writer of an owner-evidence row, so every table action, every table
+    via and the owner kind are refused outright."""
+    writer = _owner_writer(action)
+    if writer is not None:
+        return ("%r is the owner's decision, which only %s writes" % (
+            action, writer))
+    if _spelled(via) in _owner_vias():
+        return ("via %r is written only by an owner-evidence writer" % (via,))
+    if kind == OWNER_ACTOR_KIND:
+        return ("actor kind %r is carried only by an owner-evidence row"
+                % (OWNER_ACTOR_KIND,))
+    return None
+
+
+def owner_row(row, actions):
+    """True when `row` is an owner-evidence row of one of `actions` (a name or
+    several) written by that action's writer: its action is in
+    OWNER_EVIDENCE and among `actions`, its `actor.via` the table's writer and
+    its `actor.kind` OWNER_ACTOR_KIND. A row any other writer appended - or one
+    naming an action the table does not hold - is not the owner's."""
+    if not isinstance(row, dict):
+        return False
+    wanted = (actions,) if isinstance(actions, str) else tuple(actions or ())
+    action = row.get("action")
+    if action not in wanted:
+        return False
+    writer = OWNER_EVIDENCE.get(action, (None,))[0]
+    actor = row.get("actor") if isinstance(row.get("actor"), dict) else {}
+    return (writer is not None and actor.get("via") == writer
+            and actor.get("kind") == OWNER_ACTOR_KIND)
+
+
 def actor_kind(claimed, env=None):
     """(kind, role) for a row whose writer named `claimed` as its kind.
 
@@ -1898,6 +2007,12 @@ def _append(project, entry, config=None):
     if not enabled(config):
         raise IOError("journal disabled (journal.enabled false)")
     row = _normalise(entry, project=project)
+    # Every plugin writer appends through here, so an owner-evidence row is
+    # held to its one writer here (`owner_evidence_refusal`).
+    refused = owner_evidence_refusal(row["action"], row["actor"]["via"],
+                                     row["actor"].get("kind"))
+    if refused:
+        raise ValueError(refused)
     # Every string, but not `target`: an outside-repo one is `verify()`'s
     # drift-map key and `file_hash()`'s argument, and `_normalised_target`
     # says why it stays.

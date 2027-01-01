@@ -737,6 +737,18 @@ TABLE = (
   "def step_pointer_violations(repo_root=None, table=None):",
   "def step_pointer_violations(repo_root=None, table=None):\n    return []",
   DEP, "sp3"),
+ # A reader of owner evidence that no table row names: the check that holds a
+ # new reader to a row, switched off, lets a function trust a new kind of the
+ # owner's decision with nothing listing it, and `oe3` is that reader.
+ ("owner_evidence_drift", L + "_deps.py", "replace",
+  "                if where not in readers:\n",
+  "                if False:\n", DEP, "oe3"),
+ # ...and a reader counting a table action by name without asking the writer
+ # check - the shape that let any writer's confirmation through - and `oe5` is
+ # that reader, spelled two ways.
+ ("owner_evidence_drift", L + "_deps.py", "replace",
+  "                if held and not asks:\n",
+  "                if False:\n", DEP, "oe5"),
  # TWO CONSTRAINTS, and this row has now lost each of them once. The target must
  # be a file the rule APPLIES to (>= `_deps._NAV_MIN_LINES`) AND one carrying
  # EXACTLY the minimum non-selftest markers the rule allows (2), because `drop`
@@ -1679,6 +1691,13 @@ ALLOW = (
  ("register_citation_violations", L + "_deps.py", "replace",
   "        if before.endswith(_LIVE_GATE_MARKER):\n            continue",
   "        if False:\n            continue", DEP, "rc2"),
+ # The owner-evidence reading widened past the table: a reader counting an
+ # action the table does not hold - the trail's bookkeeping, the drive's
+ # re-open rows - would be convicted as trusting owner evidence, and `oe8` is
+ # such a reader.
+ ("owner_evidence_drift", L + "_deps.py", "replace",
+  "                held = sorted(names & set(table))\n",
+  "                held = sorted(names)\n", DEP, "oe8"),
  # The step-pointer scan's own exemption rows, ignored: a released changelog
  # entry naming the step its release changed would be convicted for a
  # renumbering that came after it, and `sp4` holds that entry quiet.

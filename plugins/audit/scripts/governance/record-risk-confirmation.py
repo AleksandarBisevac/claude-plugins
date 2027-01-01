@@ -60,6 +60,13 @@ it lets through, naming the task and its scope digest. A task this command cover
 is answered here first; the standing approval is read only for a task it does not
 cover, and this command's covered set is not widened or narrowed by it.
 
+ONLY THE OWNER'S SESSION WRITES IT. The row is owner evidence
+(`_journal_io.OWNER_EVIDENCE`): this command refuses to run inside a runner-started
+writer or reviewer session (`_journal_io.owner_only_refusal`, exit 1), writes the row
+as actor kind `owner` under its own via, and `_journal_io`'s append refuses the action
+from every other writer - `audit-journal.py append` included. The drive reads a row
+only when it carries that via and kind (`_journal_io.owner_row`).
+
 THE WORDS GO IN UNCHANGED -- `reference/manifest-conventions.md` -> *The operator's
 words go in unchanged*, the same rule `/audit:phase cancel --reason` follows, and for
 the same reason: the chain guarantees whatever sentence it is handed, so a paraphrase
@@ -75,8 +82,9 @@ Usage:
 
 Exit codes:
   0  recorded -- the row landed, and the covered ids are in the output
-  1  NOT recorded: the journal is disabled, or the append did not land. The run has no
-     pre-given answer and must ask per task
+  1  NOT recorded: the journal is disabled, the append did not land, or the command
+     ran inside a runner-started session. The run has no pre-given answer and must
+     ask per task
   2  usage: the manifest will not load, no such phase, blank words, or the phase has no
      open high-risk task for an answer to be about
 
@@ -122,6 +130,9 @@ E_OK, E_FAIL, E_USAGE = 0, 1, 2
 # trail is read by people asking "who authorised this commit", and a row borrowed from
 # another verb answers a different question under a familiar word.
 ACTION_RISK_CONFIRMED = "risk.confirmed"
+# The writer the owner-evidence table names for that action; `_journal_io`
+# refuses the action under any other via.
+RISK_VIA = "record-risk-confirmation"
 
 # The one spelling of the risk level this gate is about. `task.risk` is
 # `low|med|high|null` in the schema, so the comparison is against this and never
@@ -206,7 +217,7 @@ def record(project, phase_id, covered, words, config=None):
     config = _journal_io.load_config(project) if config is None else config
     return _journal_io.append_from_cli(project, {
         "action": ACTION_RISK_CONFIRMED,
-        "actor": {"via": "record-risk-confirmation"},
+        "actor": {"via": RISK_VIA, "kind": _journal_io.OWNER_ACTOR_KIND},
         "target": str(phase_id),
         "summary": "%s: high-risk commits confirmed in advance for %s"
                    % (phase_id, ", ".join(covered)),
@@ -259,6 +270,11 @@ def main(argv, out=print):
         args = parser.parse_args(argv)
     except SystemExit as exc:
         return E_USAGE if exc.code else E_OK
+
+    refused = _journal_io.owner_only_refusal("--confirm-high-risk")
+    if refused:
+        out("[risk-confirmation] %s. Nothing was recorded." % (refused,))
+        return E_FAIL
 
     words = args.words if isinstance(args.words, str) else ""
     if not words.strip():

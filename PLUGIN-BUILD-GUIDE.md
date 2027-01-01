@@ -1962,6 +1962,14 @@ was meant for, so a pointer landing in the wrong list of a document that holds t
 `STEP_POINTER_SCAN_EXEMPT` carries this scan's own reasons for leaving released and dated history
 alone. The task-execution steps moving out of `reference/orchestrator.md` into
 `reference/execute-task.md` while every pointer kept the old name is what it was built against.
+`owner_evidence_drift()` holds every reader of owner evidence to `_journal_io.OWNER_EVIDENCE`: a
+function asking `owner_row` must be a reader some row names, for actions the table holds; a
+function comparing a row's action against a table action must ask `owner_row`; no function outside
+`_journal_io` compares an actor's kind with the owner word by hand; and every row names readers
+that are defined and ask it (`oe1`-`oe8` in `tests/test__deps.py`). It cannot decide which rows are
+the owner's decision - a new reader trusting an action off the table by name reads like any
+bookkeeping reader of the trail - and its docstring's *WHAT IT CANNOT SEE* says so; the append's
+refusal of kind `owner` off the table is the other half.
 **One walk per scope, module and file.** The default-tree scans (`_scan_edges`,
 `config_key_reads`) are memoised per process; inside one scan, a fact a scope, a module or a file
 answers on its own is computed once into an index and looked up, never re-derived per question:
@@ -2283,6 +2291,19 @@ linked worktree's top - which its own per-root memo cannot key - asks once per p
 witness is `git_place`'s, the identity of the top's `.git` entry, and only the place is kept: the
 token file in the worktree's git dir is read again whenever that per-root memo does not answer
 (`wk18`-`wk20` in `tests/test__journal_io.py`).
+
+**Owner evidence has one writer each, named in one table.** `OWNER_EVIDENCE` maps every action a
+reader honours as the owner's own decision - the high-risk confirmation, the standing grants' arm
+and revoke, the word the owner typed at a drive stop - to the `actor.via` of its one writer and to
+the functions that read it. `_append`, which every plugin writer goes through, refuses such an
+action under any other via or without actor kind `owner`, and from inside a runner-started session
+(`owner_only_refusal`); it refuses kind `owner` on an action the table does not hold, and a table
+writer's via on one (`owner_evidence_refusal`). A writer composing a row from its caller's words -
+`audit-journal.py append`, a merge side - is refused every table action and via outright
+(`generic_writer_refusal`). A reader asks `owner_row(row, actions)`, which holds the row to the
+table's writer and kind, so a row another writer put there is not read as the owner's. `ow1`-`ow4`
+drive the append, the reader and the pin to the prompt hook's own names; `_deps.owner_evidence_drift`
+holds the readers to the table.
 
 **A row's actor answers "which agent", and absence there is a reading rather than a gap.**
 `actor.agent` carries the writer inside a session — a subagent's id, or the word the hooks
@@ -8607,8 +8628,11 @@ that reaches `_evidence_io` and nothing else. `--selftest`.
 `record-risk-confirmation.py <manifest> <phaseId> --confirm-high-risk "<their words>"` —
 **the human's answer to `reference/execute-task.md` step 4a, given before the run instead of during it.**
 `--project` names the directory holding `.claude/` and the journal, `--json` prints the answer.
-Exit 0 recorded, 1 NOT recorded (the journal is off, or the append did not land), 2 usage —
-including a phase with no open high-risk task.
+Exit 0 recorded, 1 NOT recorded (the journal is off, the append did not land, or the command ran
+inside a runner-started session - `_journal_io.owner_only_refusal`), 2 usage — including a phase
+with no open high-risk task. The row is owner evidence (`_journal_io.OWNER_EVIDENCE`): written as
+actor kind `owner` under this command's via, refused by the journal to every other writer, and
+read by the drive (`confirmed_in_advance`) only through `_journal_io.owner_row`.
 
 **The gap it closes, and it is a reported one.** Step 4a stops and asks a human before a
 `risk: "high"` task's commit, always. An operator running the pipeline unattended has nobody to

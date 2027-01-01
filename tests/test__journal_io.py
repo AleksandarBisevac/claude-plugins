@@ -1111,6 +1111,77 @@ def _cases(check):
               and all("owner's answer" in (_ak_refused[k] or "")
                       for k in ("marker", "subject"))
               and _ak_refused["blank"] is None and _ak_refused["none"] is None)
+        # OWNER EVIDENCE HAS ONE WRITER EACH. The append refuses a table action
+        # under any other via or kind, or inside a runner-started session; the
+        # owner kind on any other action; a table writer's via on any other
+        # action. The twins are the writer's own row and an ordinary row.
+        _ow_proj = os.path.join(tmp, "owner-evidence")
+        os.makedirs(_ow_proj)
+        _ow_cfg = {"journal": {"dir": "j"}}
+
+        def _ow_append(action, via, kind, extra=None):
+            return with_env("env-sid", lambda: M.append_why(_ow_proj, {
+                "action": action, "target": "P1", "summary": "s",
+                "actor": {"sessionId": "s1", "via": via, "kind": kind}},
+                config=_ow_cfg), extra=extra)
+
+        _ow_writer = M.OWNER_EVIDENCE["risk.confirmed"][0]
+        _ow_refused = dict((label, _ow_append(*argv)) for label, argv in (
+            ("other via", ("risk.confirmed", "cli", "owner")),
+            ("no owner kind", ("risk.confirmed", _ow_writer, None)),
+            ("padded action", (" Risk.Confirmed ", "cli", "owner")),
+            ("owner kind elsewhere", ("task.move", "cli", "owner")),
+            ("writer via elsewhere", ("task.move", "owner-prompt", None)),
+            ("in a session", ("risk.confirmed", _ow_writer, "owner",
+                              {"AUDIT_SESSION_SUBJECT": "P1.1"}))))
+        check("ow1 the append refuses an owner-evidence row under another "
+              "writer's via, without the owner kind, or spelled padded and "
+              "recased; the owner kind on an action the table does not hold; "
+              "an owner-evidence writer's via on one; and the writer's own row "
+              "from inside a runner-started session - each with a reason that "
+              "says refused, and no row written: %r" % (_ow_refused,),
+              all(path is False and "refused" in str(why)
+                  for path, why in _ow_refused.values())
+              and "owner's answer" in str(_ow_refused["in a session"][1])
+              and not os.path.isdir(os.path.join(_ow_proj, "j")))
+        _ow_ok = _ow_append("risk.confirmed", _ow_writer, "owner")
+        _ow_plain = _ow_append("task.move", "cli", None)
+        _ow_rows = M.read_all(_ow_proj, config=_ow_cfg)
+        check("ow2 THE TWINS: the table writer's own row, as the owner kind "
+              "outside a session, lands and reads as the owner's; an ordinary "
+              "row lands and does not: %r / %r"
+              % (_ow_ok, [(r.get("action"), r.get("actor")) for r in _ow_rows]),
+              bool(_ow_ok[0]) and bool(_ow_plain[0]) and len(_ow_rows) == 2
+              and [M.owner_row(r, "risk.confirmed") for r in _ow_rows]
+              == [True, False])
+        _ow_planted = [
+            {"action": "risk.confirmed", "actor": {"via": "cli", "kind": "owner"}},
+            {"action": "risk.confirmed", "actor": {"via": _ow_writer,
+                                                   "kind": "session"}},
+            {"action": "task.move", "actor": {"via": _ow_writer, "kind": "owner"}},
+            {"action": "risk.confirmed", "actor": {"via": _ow_writer,
+                                                   "kind": "owner"}}]
+        check("ow3 owner_row reads a row as the owner's only when the table "
+              "holds its action, its via is that action's writer and its kind "
+              "is the owner's - a hand-written row naming another via, the "
+              "session kind, or an action off the table is not: %r"
+              % ([M.owner_row(r, ("risk.confirmed", "task.move"))
+                  for r in _ow_planted],),
+              [M.owner_row(r, ("risk.confirmed", "task.move"))
+               for r in _ow_planted] == [False, False, False, True]
+              and M.owner_row(_ow_planted[3], "owner.prompt") is False)
+        import _config as _ow_hooks
+        _ow_hook_rows = set(a for g in _ow_hooks.STANDING_GRANTS.values()
+                            for a in g[2:4]) | set([_ow_hooks.OWNER_PROMPT_ACTION])
+        check("ow4 every row the prompt hook writes as the owner's - each "
+              "grant's arm and revoke, and the typed stop word - is a table row "
+              "naming the hook's via, so the hook's own append is not refused: "
+              "%r" % (sorted(_ow_hook_rows),),
+              all(M.OWNER_EVIDENCE.get(a, (None,))[0] == _ow_hooks.STANDING_VIA
+                  for a in _ow_hook_rows)
+              and M.owner_evidence_refusal(
+                  sorted(_ow_hook_rows)[0], _ow_hooks.STANDING_VIA,
+                  M.OWNER_ACTOR_KIND, env={}) is None)
         # THE CHAIN OVER A MIXED FILE. The field changes a row's BYTES, and the
         # hash covers whatever fields are present - so the question is not
         # whether a new row verifies but whether a file holding both generations

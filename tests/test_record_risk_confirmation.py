@@ -247,6 +247,34 @@ def _cases(check):
               code == 1 and "would leave no record" in out,
               "%r %r" % (code, out[:130]))
 
+        # --- the owner's answer, and only the owner's -------------------------
+        check("o1 the row is owner evidence by the table's own reading: its "
+              "writer's via and the owner kind, so the drive's reader honours it",
+              _journal_io.owner_row(rows(d)[0], M.ACTION_RISK_CONFIRMED)
+              and (rows(d)[0].get("actor") or {}).get("via") == M.RISK_VIA
+              == _journal_io.OWNER_EVIDENCE[M.ACTION_RISK_CONFIRMED][0],
+              repr(rows(d)[0].get("actor")))
+        refused = {}
+        for name in (_journal_io.WRITER_SESSION_ENV,
+                     _journal_io.SESSION_SUBJECT_ENV):
+            d9, mp9 = project()
+            held = os.environ.get(name)
+            os.environ[name] = "P1.1"
+            try:
+                refused[name] = run([mp9, "P1", "--confirm-high-risk", WORDS])
+            finally:
+                if held is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = held
+            refused[name] = refused[name] + (rows(d9),)
+        check("o2 inside a runner-started session - told by the writer marker or "
+              "by the session subject alone - the command refuses with exit 1, "
+              "says it is the owner's answer, and writes no row: %r" % (refused,),
+              len(refused) == 2
+              and all(code == 1 and "owner's answer" in out and got == []
+                      for code, out, got in refused.values()))
+
         # --- output ------------------------------------------------------------
         d8, mp8 = project()
         code, out = run([mp8, "P1", "--confirm-high-risk", WORDS])

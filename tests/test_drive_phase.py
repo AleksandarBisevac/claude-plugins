@@ -8962,17 +8962,19 @@ def _diverges_grant_cases(check):
         return said, ctx["did"]
 
     def row(action, via, reason):
-        _journal_io.append(root, {"action": action, "summary": action,
-                                  "details": {"reason": reason},
-                                  "actor": {"via": via, "kind": "owner"}})
+        return _journal_io.append(root, {"action": action, "summary": action,
+                                         "details": {"reason": reason},
+                                         "actor": {"via": via, "kind": "owner"}})
     try:
         never, _did = owed()
-        row("review.diverges.armed", "cli", words)
+        landed = row("review.diverges.armed", "cli", words)
         forged, _did2 = owed()
-        check("dg1 THE TWIN: with no grant, and with an armed row the journal's "
-              "command line wrote rather than the owner's prompt, the diverges "
-              "stop asks: %r" % ((never, forged),),
+        check("dg1 THE TWIN: with no grant the diverges stop asks, and an armed "
+              "row under the command line's via rather than the owner's prompt "
+              "is refused by the journal and arms nothing: %r"
+              % ((never, landed, forged),),
               never is not None and "review-answer" in str(never)
+              and landed is False
               and forged is not None and "review-answer" in str(forged))
         row("review.diverges.armed", "owner-prompt", words)
         said, did = owed()
@@ -13251,9 +13253,12 @@ def _same_moment_cases(check, M):
     again, which costs a question, where the other reading commits unasked."""
     tick, tick_after = "2026-10-30T19:07:52Z", "2026-10-30T19:07:53Z"
 
-    def confirm(ts, tid="P1.1"):
+    def confirm(ts, tid="P1.1", actor=None):
         return {"ts": ts, "action": M.RISK_CONFIRMED, "target": PHASE,
-                "summary": (M.RISK_COVERED % (PHASE,)) + tid}
+                "summary": (M.RISK_COVERED % (PHASE,)) + tid,
+                "actor": actor if actor is not None else {
+                    "via": M._journal_io.OWNER_EVIDENCE[M.RISK_CONFIRMED][0],
+                    "kind": M._journal_io.OWNER_ACTOR_KIND}}
 
     def reopen(ts, tid="P1.1"):
         return {"ts": ts, "action": M.TASK_REOPEN, "target": tid,
@@ -13297,6 +13302,21 @@ def _same_moment_cases(check, M):
                                                 reopen(tick)]})
     check("hr9 and inside one file a reopen appended after a same-second "
           "confirmation cancels it: %r" % (got,), got == [])
+    # A confirmation is the owner's answer, so only a row its one writer
+    # appended counts: a row planted in the file under another via, or
+    # without the owner kind, covers nothing.
+    planted = [covered({"2026-10.hand.jsonl": [confirm(tick, actor=actor)]})
+               for actor in ({"via": "cli", "kind": "owner"},
+                             {"via": "record-risk-confirmation",
+                              "kind": "session"},
+                             {})]
+    check("hr15 a confirmation row written into the journal by hand - under "
+          "the command line's via, as the session kind, or with no actor - "
+          "covers no task: %r" % (planted,), planted == [[], [], []])
+    got = covered({"2026-10.hand.jsonl": [confirm(tick, actor={
+        "via": "record-risk-confirmation", "kind": "owner"})]})
+    check("hr16 THE TWIN of hr15: the same row carrying its writer's via and "
+          "the owner kind covers its task: %r" % (got,), got == ["P1.1"])
     _same_moment_handback_cases(check, M, tick, tick_after)
 
 

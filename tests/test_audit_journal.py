@@ -677,9 +677,11 @@ def _cases(check):
         check("j11b a non-object --details is a usage error too", code == 2, txt)
         check("j11c neither wrote anything",
               M.verify(c2proj)["rows"] == 1, repr(M.verify(c2proj)))
-        # Rows only the prompt hook writes: the owner-prompt via and the
-        # standing grants' arm and revoke actions are refused from the CLI, while
-        # a near row - another via, the grant's `used` action - still lands.
+        # Owner-evidence rows (`_journal_io.OWNER_EVIDENCE`): each table action
+        # and each table writer's via are refused from the CLI - the standing
+        # grants' arm and revoke, the high-risk confirmation, the typed stop
+        # word - while a near row - another via, the grant's `used` action -
+        # still lands.
         c3proj = os.path.join(tmp, "cli3")
         os.makedirs(c3proj)
         owner_only = [
@@ -688,6 +690,11 @@ def _cases(check):
             ("oa3", ["--action", "risk.standing.revoked"]),
             ("oa4", ["--action", "review.diverges.armed", "--via", "owner-prompt"]),
             ("oa5", ["--action", "review.diverges.revoked"]),
+            ("oa8", ["--action", "risk.confirmed", "--via",
+                     "record-risk-confirmation"]),
+            ("oa9", ["--action", "owner.prompt", "--via", "cli"]),
+            ("oa10", ["--action", "task.move", "--via",
+                      "record-risk-confirmation"]),
         ]
         for cid, argv in owner_only:
             code, txt = run(["append"] + argv, c3proj)
@@ -695,6 +702,15 @@ def _cases(check):
                   code == 1 and "refused" in txt, txt)
         check("oa6 none of the refused appends wrote a row",
               M.verify(c3proj)["rows"] == 0, repr(M.verify(c3proj)))
+        # A merge side is rows, not arguments, so its refusal never reaches the
+        # journal's own append: the verbs' one predicate must refuse a table
+        # action under any via and kind, not only under a table via or the owner
+        # kind - the row a side written by hand would carry.
+        _oa_row = M._owner_only_refusal("risk.confirmed", "cli", "session")
+        check("oa11 the verbs' predicate refuses a table action under a via and "
+              "a kind that are neither the writer's: %r" % (_oa_row,),
+              _oa_row is not None and "risk.confirmed" in _oa_row
+              and M._owner_only_refusal("task.move", "cli", "session") is None)
         code, txt = run(["append", "--action", "risk.standing.used",
                          "--via", "owner-typed"], c3proj)
         check("oa7 THE TWIN: a near via and the grant's used action still append",
@@ -1615,14 +1631,14 @@ def _cases(check):
             return (root, live, os.path.basename(live), ours,
                     M.journal_files(M.journal_dir(side, mhcfg))[0])
 
-        def owner_side(tag, action, via):
+        def owner_side(tag, action, via, kind="owner"):
             """`diverged`, with one more row only the theirs side holds."""
             got = diverged(tag)
             side = os.path.dirname(os.path.dirname(got[4]))
             M.append(side, {"action": action, "target": "", "summary": "armed",
                             "ts": "2026-08-04T00:00:00Z",
                             "actor": {"sessionId": "s-hand", "via": via,
-                                      "kind": "owner"}}, config=mhcfg)
+                                      "kind": kind}}, config=mhcfg)
             return got
         oa, oafile, oaname, oaours, oatheirs = owner_side(
             "ownerarm", "risk.standing.armed", "owner-prompt")
@@ -1635,7 +1651,7 @@ def _cases(check):
               and "risk.standing.armed" in txt
               and open(oafile, "rb").read() == oabefore, txt)
         ob, obfile, obname, obours, obtheirs = owner_side(
-            "ownernear", "risk.standing.used", "owner-typed")
+            "ownernear", "risk.standing.used", "owner-typed", kind="session")
         code, txt = run(["merge", "--file", "j/" + obname, "--ours", obours,
                          "--theirs", obtheirs], ob)
         check("om2 THE TWIN: a near row - the grant's used action, another via "
@@ -1666,6 +1682,17 @@ def _cases(check):
               code == 0 and "REFUSED:" not in txt
               and [r.get("action") for r in M.read_file(btfile)[0]].count(
                   "risk.standing.armed") == 1, txt)
+        rc, rcfile, rcname, rcours, rctheirs = owner_side(
+            "ownerrisk", "risk.confirmed", "record-risk-confirmation")
+        rcbefore = open(rcfile, "rb").read()
+        code, txt = run(["merge", "--file", "j/" + rcname, "--ours", rcours,
+                         "--theirs", rctheirs], rc)
+        check("om6 merge refuses a theirs side carrying a high-risk "
+              "confirmation the target does not hold, written by its own "
+              "writer, and leaves the file as it was",
+              code == 1 and txt.count("REFUSED:") == 1
+              and "risk.confirmed" in txt
+              and open(rcfile, "rb").read() == rcbefore, txt)
         code, txt = run(["append", "--action", " risk.standing.armed ",
                          "--via", "cli"], oa)
         check("om3 append refuses a padded owner-only action",

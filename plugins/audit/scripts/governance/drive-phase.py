@@ -17741,9 +17741,13 @@ def confirmed_in_advance(ctx, phase_id):
 
 def _confirmed_ids(row, phase_id, head):
     """The task ids one `risk.confirmed` row of `phase_id` names, `[]` for any
-    other row. A clipped summary's last id may be cut, so it is left out."""
+    other row. A clipped summary's last id may be cut, so it is left out. Only
+    a row its one writer appended counts (`_journal_io.owner_row`): the answer
+    is the owner's, and a row another writer put there under that action is
+    not."""
     summary = str(row.get("summary") or "")
-    if row.get("action") != RISK_CONFIRMED or str(row.get("target")) != phase_id \
+    if not _journal_io.owner_row(row, RISK_CONFIRMED) \
+            or str(row.get("target")) != phase_id \
             or not summary.startswith(head):
         return []
     ids = summary[len(head):]
