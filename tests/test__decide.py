@@ -243,6 +243,25 @@ def _cases(check):
           and set(M.WITHHELD_WHY) == {"override", "resume", "redispatch",
                                       "re-review", "no-change", "accept"})
 
+    # A red at base's `override` binds to the run it goes over: open while the
+    # record's verdict names one, withheld - with words of its own - when it
+    # names none, on both decisions that offer it.
+    named = {"verdict": {"runId": "r-1"}}
+    bound = [M.withheld(dict(named, decision=k))
+             for k in M.GATE_OVERRIDE_DECISIONS]
+    unbound = [M.withheld({"decision": k, "verdict": v})
+               for k in M.GATE_OVERRIDE_DECISIONS
+               for v in ({}, {"runId": ""}, None)]
+    said = M.withheld_why({"decision": "gate-red-base"}, "override")
+    offered = [M.DECISIONS[k] for k in M.GATE_OVERRIDE_DECISIONS]
+    check("dc41 override of a red at base is offered and needs a reason on "
+          "both decisions, open while the verdict names its run and withheld, "
+          "saying why, when it names none: %r"
+          % ((bound, unbound, said, offered),),
+          bound == [(), ()] and unbound == [("override",)] * 6
+          and said == M.GATE_OVERRIDE_WHY
+          and all("override" in o[0] and "override" in o[1] for o in offered))
+
     # The refusal's kind decides which answers are open. A hook refusal is the
     # writer's to fix, so `rerun` is withheld and `resume` open while a session
     # has a round; its twin, a verdict refusal, keeps `rerun`. A kind with no

@@ -133,7 +133,8 @@ HUMAN_ANSWERS = {
     "gate-red": ("retry", "the gate is red with no writer round left; a retry "
                  "spends an attempt"),
     "gate-red-base": (None, "the gate is red at the task's base: no session "
-                      "can fix it, and committing over it is the owner's act"),
+                      "can fix it, and going on over it is the owner's act, "
+                      "with a reason"),
     "gate-cancelled": ("rerun", "the gate's runs came back with no verdict "
                        "twice in a row - a cause outside the work"),
     "phase-gate-cancelled": ("rerun", "the phase gate reached no verdict twice "

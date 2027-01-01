@@ -30,7 +30,8 @@ verb writes and refuses, and what the run commands leave behind, is
    (`make-tree` or `here`). `go-there` prints the `cd <tree> && next <phase>` chain, `make-tree`
    commits this checkout's uncommitted plan record first (a record-only state commit, so the
    tree it cuts from the parent's head holds what the drive acted on), then runs
-   `manage-worktrees.py add` and chains to the tree it made, `here` takes the branch cut in
+   `manage-worktrees.py add` and chains to the tree it made (under `auto`, the loop goes on in that
+   tree rather than ending, and says so on its first line), `here` takes the branch cut in
    this checkout, and `block` (which needs `--reason`) stops the drive. While the decision is open
    it writes nothing - no plan edit, no drive state, no commit - so no answer is recorded and the decision is
    asked again on the next `next`.
@@ -307,7 +308,12 @@ verb writes and refuses, and what the run commands leave behind, is
         record commit of the red does, is measured; one that moved anything else,
         or that git cannot compare with it, is not (`_verdict_binding.code_moved`).
         A red whose base commit fails every case it fails stops as
-        `gate-red-base`, with no session sent. It is worded the environment's
+        `gate-red-base`, with no session sent, offering `block`, `rerun` and `override`. The
+        owner goes on over the red by answering `override --reason "<why>"`: nothing is
+        committed then, the reason is noted on the start bound to that red run, and the drive
+        takes the task's ordinary way - whatever proof it owes, its reviewer, its close - with the close's
+        commit carrying the reason as its `Audit-Override` trailer. The drive never takes that
+        answer itself, and it is withheld while the red names no recorded run. It is worded the environment's
         only when the cases were compared at base and the declared
         `executor.worktreeSetup` built the base tree of a gate of more than one
         step; steps red at both runs whose runners name no case compare nothing,
@@ -330,8 +336,8 @@ verb writes and refuses, and what the run commands leave behind, is
         know - the base run left no reading, failed or was killed, or its reading
         was taken for another red run - stops as `gate-red-base-unknown`, with no
         session sent and no round spent: `measure-base` measures the base again,
-        `rerun` the gate, and the owner may commit over it with
-        `commit-task-work.py --override-verdict`; `resume` and `retry` are offered
+        `rerun` the gate, and the owner may go on over it with `override --reason`, as at
+        `gate-red-base`; `resume` and `retry` are offered
         for a base that can never be measured and never recommended. Its signal is
         `ask` (`SIGNAL_VERBS`), which every pipeline command puts to the human
         (AskUserQuestion) before its `next:`; nothing in the drive checks who

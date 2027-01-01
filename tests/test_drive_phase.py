@@ -22806,8 +22806,13 @@ def _auto_wave_member(M, step, subject, marks, word):
     for its subject - the members of a wave run at once (`_auto_marks`)."""
     own = os.path.join(marks, "%s.log" % (subject,))
     runs = [] if step == "follow-browser" else [_auto_command(own, 0, word)]
+    # A wait on a run: line carries its launch evidence; one that cannot tell
+    # is a wait somebody may be running, which auto never starts.
+    seen = ({"launch": M.LAUNCH_UNKNOWN}
+            if runs and M.SIGNAL_VERBS.get(step) == "wait" else {})
     return M.instruction("dispatch", ["%s %s: a member's line" % (step, subject)],
-                         M.signal_of(step, subject, "a basis", "wait", runs=runs))
+                         M.signal_of(step, subject, "a basis", "wait", runs=runs,
+                                     **seen))
 
 
 def _auto_wave_of(M, ctx, members):
@@ -42225,7 +42230,12 @@ STAGES = (("rwt-block", "_resource_wait_cases"),
           ("cid-block", "_comment_id_cases"),
           ("dh-block", "_diff_header_cases"),
           ("cis-block", "_comment_scope_cases"),
-          ("cdc-block", "_clause_declined_cases"))
+          ("cdc-block", "_clause_declined_cases"),
+          ("aul-block", "_auto_launch_cases"),
+          ("auc-block", "_human_continuation_cases"),
+          ("aue-block", "_auto_rerun_launch_cases"),
+          ("aum-block", "_auto_move_cases"),
+          ("gov-block", "_gate_override_cases"))
 
 
 def _clause_declined_cases(check):
@@ -45293,7 +45303,8 @@ def _base_wait_cases(check):
           and k_code == 0 and "gate-red-base-unknown" in (k_after or "")
           and "gate-red-writer" not in (k_after or "")
           and k_mark.get("unknowable") is True and k_mark.get("done") is True
-          and _bx_offered(k_after) == ["rerun", "measure-base", "block"]
+          and _bx_offered(k_after) == ["rerun", "measure-base", "block",
+                                       "override"]
           and rt_code == M.E_USAGE and "refused" in (rt_said or "")
           and rs_code == M.E_USAGE and "--resume" not in (rs_said or "")
           and still == "gate-red-base-unknown"
@@ -47316,7 +47327,8 @@ def _bz_stopped_cases(check, k02):
           "nothing spent until one is answered: %r"
           % ((first, again, block[-500:]),),
           "gate-red-base-unknown" in (first or "")
-          and _bx_offered(first) == ["rerun", "measure-base", "block"]
+          and _bx_offered(first) == ["rerun", "measure-base", "block",
+                                     "override"]
           and "gate-red-base-unknown" in (again or "")
           and "retry" in (_bx_offered(again) or [])
           and "resume" in (_bx_offered(again) or [])
@@ -48321,13 +48333,13 @@ def _bi_reading_cases(check, M):
     with_session = M.answer_refusal(ctx, dict(pend, session="s-1"), "resume",
                                     "", ())
     retry = M.answer_refusal(ctx, pend, "retry", "", ())
-    check("bi10 the unknown stop names the owner's commit-task-work.py "
-          "--override-verdict route and offers resume and retry, saying they "
+    check("bi10 the unknown stop names the owner's override answer, never "
+          "commit-task-work, and offers resume and retry, saying they "
           "are never recommended; resume is refused where no writer session "
           "is recorded for the red, and taken where one is: %r"
           % ((rule, options, no_session, with_session, retry),),
-          "commit-task-work.py --override-verdict" in rule
-          and "never recommended" in rule
+          M.GATE_OVERRIDE_RULE in rule and "commit-task-work" not in rule
+          and "override" in options and "never recommended" in rule
           and "resume" in options and "retry" in options
           and no_session is not None and with_session is None and retry is None)
 
@@ -51079,6 +51091,512 @@ def _bts_setup_survives_case(check, M):
               "setup"), kept, decided),),
           code == M.E_OK and before is None and folded.get("setup") == setup
           and kept == setup and decided == setup)
+
+
+# --- auto launches every hand-out nobody launched ----------------------------------
+# The waits on a hand-out the drive dispatched: each reads what its own run
+# writes as it begins, and carries that reading as the signal's `launch`.
+_LAUNCH_WAITS = ("wait-writer", "wait-gate", "wait-base", "wait-proof",
+                 "wait-attribution", "wait-reviewer-session", "wait-validation")
+
+
+def _launch_wait(M, step, own, state, subject="P1.1"):
+    """A wait on a command that marks `own`, carrying launch evidence `state`."""
+    return dict(_auto_said(M, step, subject=subject,
+                           runs=[_auto_command(own, 0, step)]), launch=state)
+
+
+def _auto_launch_cases(check):
+    """A hand-out `next` wrote and nobody launched - a session, a gate, a base
+    measurement, a red-first proof, a tracing - is launched by `auto` once, as
+    a dispatch is, on its own launch evidence; a wait whose evidence says it
+    runs, ran, or cannot tell starts nothing. A gate's evidence is the start
+    its run writes beside its receipt, and every wait on a run: line carries
+    its evidence as data."""
+    M, why = _load("drive_phase_auto_launch")
+    if M is None:
+        check("aul0 the driver loads: %r" % (why,), False)
+        return
+    root, mpath = _repo("auto-launch", task_ids=TASKS[:2])
+    marks = os.path.join(root, "launch-marks")
+    os.makedirs(marks)
+    launched = {}
+    for step in _LAUNCH_WAITS:
+        own = os.path.join(marks, "%s.log" % (step,))
+        wait = _launch_wait(M, step, own, M.LAUNCH_NOT_STARTED)
+        run = _auto_scripted(M, root, mpath, [wait, wait])
+        launched[step] = (run["code"], run["nexts"], _auto_marks(own),
+                          "auto-child-exited" in run["out"])
+    check("aul1 every wait on a hand-out whose evidence reads not-started - a "
+          "session's, a gate's, a base's, a proof's, a tracing's - is launched "
+          "by auto once: the child ran one time, and the same wait after it "
+          "exited is the child-exited stop: %r" % (launched,),
+          len(launched) == len(_LAUNCH_WAITS) and all(
+              v == (AUTO_STOP, 2, ["0 %s" % (s,)], True)
+              for s, v in launched.items()))
+    _auto_clear(marks)
+    told = {}
+    for step in _LAUNCH_WAITS:
+        for state in (M.LAUNCH_UNSEEN, M.LAUNCH_UNKNOWN, M.LAUNCH_STARTED):
+            own = os.path.join(marks, "%s-%s.log" % (step, state))
+            run = _auto_scripted(M, root, mpath, [_launch_wait(M, step, own,
+                                                               state)])
+            told["%s %s" % (step, state)] = (run["code"], run["nexts"],
+                                             _auto_marks(own))
+    check("aul2 THE TWIN: the same waits whose evidence says the run started, "
+          "cannot tell, or was not observed are the model's and start "
+          "nothing: %r" % (told,),
+          len(told) == 3 * len(_LAUNCH_WAITS) and all(
+              v == (AUTO_NEEDS_MODEL, 1, []) for v in told.values()))
+
+    _auto_clear(marks)
+    ctx = _step_ctx()
+
+    def member(step, subject, state):
+        own = os.path.join(marks, "%s.log" % (subject,))
+        extra = {"launch": state} if state is not None else {}
+        return M.instruction("dispatch", ["%s %s: a member's line" % (step,
+                                                                      subject)],
+                             M.signal_of(step, subject, "a basis", "wait",
+                                         runs=[_auto_command(own, 0, subject)],
+                                         **extra))
+    wave = _auto_wave_of(M, ctx, [member("dispatch-writer", "P1.1", None),
+                                  member("wait-writer", "P1.2",
+                                         M.LAUNCH_NOT_STARTED)])
+    both = _auto_scripted(M, root, mpath, [wave, _auto_said(M, "done-task")])
+    held = _auto_wave_of(M, ctx, [member("dispatch-writer", "P1.1", None),
+                                  member("wait-writer", "P1.2",
+                                         M.LAUNCH_UNKNOWN)])
+    _auto_clear(marks)
+    left = _auto_scripted(M, root, mpath, [held, _auto_said(M, "done-task")])
+    left_marks = _auto_marks(marks)
+    check("aul3 a wave member that waits on a hand-out nobody launched is the "
+          "loop's: the wave runs it beside the dispatch, each once; THE TWIN, a "
+          "member whose evidence cannot tell leaves the whole wave to the "
+          "model, nothing started: %r" % ((both, wave.get("members"), left,
+                                           left_marks),),
+          both["code"] == AUTO_DONE and both["nexts"] == 2
+          and [m.get("launch") for m in wave.get("members") or []]
+          == [None, M.LAUNCH_NOT_STARTED]
+          and left["code"] == AUTO_NEEDS_MODEL and left["nexts"] == 1
+          and left_marks == [])
+
+    receipt = os.path.join(_harness.fixture_root("drive-aul-receipt-"), "r-1")
+    argv = ["python3", "run-test-gate.py", "--task", "P1.1", M.LAUNCH_FLAG,
+            "tok", M.RECEIPT_FLAG, receipt]
+    started = receipt + M.STARTED_SUFFIX
+    read = {"none": M.gate_launch({"argv": argv}, "then")[0]}
+    with open(started, "w", encoding="utf-8") as fh:
+        json.dump({"pid": os.getpid()}, fh)
+    read["alive"] = M.gate_launch({"argv": argv}, "then")[0]
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    with open(started, "w", encoding="utf-8") as fh:
+        json.dump({"pid": gone.pid}, fh)
+    read["ended"] = M.gate_launch({"argv": argv}, "then")[0]
+    with open(started, "w", encoding="utf-8") as fh:
+        fh.write("not json")
+    read["unreadable"] = M.gate_launch({"argv": argv}, "then")[0]
+    read["no receipt"] = M.gate_launch({"argv": argv[:-2]}, "then")[0]
+    read["pid noted"] = M.gate_launch({"argv": argv[:-2],
+                                       M.GATE_RUN_PID: os.getpid()}, "then")[0]
+    check("aul4 a gate's launch is read off the start its run writes beside "
+          "its receipt: none there is not-started, a live pid started, an "
+          "ended one or an unreadable file cannot-tell, and a launch naming no "
+          "receipt is unobserved; a pid auto noted is read first: %r" % (read,),
+          read == {"none": M.LAUNCH_NOT_STARTED, "alive": M.LAUNCH_STARTED,
+                   "ended": M.LAUNCH_UNKNOWN, "unreadable": M.LAUNCH_UNKNOWN,
+                   "no receipt": M.LAUNCH_UNSEEN,
+                   "pid noted": M.LAUNCH_STARTED})
+
+    R = _loader.load_script("run-test-gate.py", "rtg_write_started")
+    wrote = os.path.join(_harness.fixture_root("drive-aul-write-"), "sub",
+                         "r-2")
+    R.write_started(argparse.Namespace(receipt=wrote))
+    body = json.loads(_read(wrote + R.STARTED_SUFFIX).decode("utf-8")) \
+        if os.path.exists(wrote + R.STARTED_SUFFIX) else {}
+    nothing = _harness.fixture_root("drive-aul-none-")
+    R.write_started(argparse.Namespace(receipt=None))
+    check("aul5 a gate run given --receipt writes its own pid beside it before "
+          "measuring, under the suffix the drive reads; THE TWIN, a run with "
+          "no receipt writes nothing: %r" % ((body, R.STARTED_SUFFIX,
+                                              M.STARTED_SUFFIX,
+                                              os.listdir(nothing)),),
+          body.get("pid") == os.getpid() and bool(body.get("at"))
+          and R.STARTED_SUFFIX == M.STARTED_SUFFIX
+          and os.listdir(nothing) == [])
+
+    refused = _caught(M.signal_of, "wait-gate", "P1.1", "a basis", "wait",
+                      runs=["python3 gate.py"])
+    carried = _caught(M.signal_of, "wait-gate", "P1.1", "a basis", "wait",
+                      runs=["python3 gate.py"], launch=M.LAUNCH_NOT_STARTED)
+    recipe = _caught(M.signal_of, "follow-browser", "P1.1", "a basis", "wait")
+    check("aul6 a wait on a run: line carrying no launch evidence is refused "
+          "where the step is built; THE TWINS, the same wait carrying it, and "
+          "a wait with no run: line, are built: %r" % ((refused, carried,
+                                                       recipe),),
+          isinstance(refused, tuple) and refused[0] == "raised"
+          and "launch evidence" in refused[1]
+          and isinstance(carried, dict)
+          and carried.get("launch") == M.LAUNCH_NOT_STARTED
+          and isinstance(recipe, dict))
+
+
+# What each answer a human gives hands the next `auto`, per decision kind of
+# `_autonomy.HUMAN_ANSWERS`, read off `apply_answer` and the step the drive
+# reaches after it: a wait on the hand-out the answering `next` wrote, a done,
+# a stop, or a decision asked again. `block` is left out - it stops the task,
+# which is the next human point by definition. A kind added to that table, or
+# an option added to a kind, has no row here until one is written, and
+# `auc2` names it.
+_HUMAN_CONTINUATIONS = {
+    "gate-red": {"retry": "wait-writer", "rerun": "wait-gate"},
+    "gate-red-base": {"rerun": "wait-gate", "override": "wait-reviewer-session"},
+    "gate-cancelled": {"rerun": "wait-gate"},
+    "phase-gate-cancelled": {"rerun": "wait-gate", "decline": "stopped"},
+    "proof-lost": {"rerun": "wait-proof"},
+    "no-executor-return": {"resume": "wait-writer", "retry": "wait-writer"},
+    "no-writer-result": {"retry": "wait-writer"},
+    "writer-committed": {"recheck": "decide-writer-committed"},
+    "head-moved": {"file": "wait-proof"},
+    "head-unknown": {"file": "wait-proof"},
+    "red-refused": {"retry": "wait-writer"},
+    "clauses-uncovered": {"retry": "wait-writer"},
+    "claim-unbound": {"retry": "wait-writer"},
+    "commit-refused": {"rerun": "wait-gate", "override": "done-task",
+                       "resume": "wait-writer", "reindex": "done-task"},
+    "no-reviewer-return": {"redispatch": "wait-reviewer-session",
+                           "not-asked": "done-task"},
+    "reviewer-return-unread": {"resume": "wait-reviewer-session",
+                               "redispatch": "wait-reviewer-session"},
+    "scope-changed": {"retry": "wait-writer", "close": "done-task"},
+    "review-high": {"fix": "wait-writer", "resume": "wait-writer"},
+    "high-risk": {"confirm": "done-task"},
+    "no-change": {"no-change": "done-task", "retry": "wait-writer"},
+    "integration-refused": {"redo": "wait-gate"},
+    "tree-not-moved": {},
+    "review-answer": {"continue": "done-task"},
+    "stalled": {},
+    "round-cap": {"carry": "done", "one-more-round": "wait-reviewer-session",
+                  "sign-off": "done"},
+    "no-phase-review-return": {"redispatch": "wait-reviewer-session"},
+    "phase-return-unread": {"resume": "wait-validation",
+                            "redispatch": "wait-reviewer-session"},
+    "invariant-breach": {"accept": "done", "decline": "stopped"},
+    "gate-coverage": {"accept": "done", "decline": "stopped"},
+    "runtime-boot": {"booted": "done", "not-reachable": "stopped",
+                     "decline": "stopped"},
+    "not-fast-forward": {"no-ff": "done", "leave": "done"},
+}
+
+
+def _human_continuation_cases(check):
+    """EVERY ANSWERED HUMAN DECISION LEAVES A STEP AUTO CARRIES ON FROM. For
+    each kind a human answers and each answer but `block`, the step the
+    answering `next` leaves is handed to `auto` as its first step - a wait on
+    the hand-out that `next` wrote, evidence reading not-started, or a done,
+    a stop, a decision asked again - followed by the next decision: `auto`
+    launches the hand-out once and ends on that decision, or ends on the
+    done, the stop or the decision itself, never on the hand-out."""
+    M, why = _load("drive_phase_continuation")
+    A = _loader.load_script("_autonomy.py", "autonomy_continuation")
+    if M is None:
+        check("auc1 the driver loads: %r" % (why,), False)
+        return
+    placed = set(_HUMAN_CONTINUATIONS)
+    owed = []
+    for kind in sorted(A.HUMAN_ANSWERS):
+        options = [o for o in M.DECISIONS[kind][0] if o != "block"]
+        rows = _HUMAN_CONTINUATIONS.get(kind)
+        if rows is None or sorted(rows) != sorted(options):
+            owed.append((kind, options, sorted(rows or {})))
+    check("auc2 the table places every kind of _autonomy.HUMAN_ANSWERS and "
+          "every answer each offers but block, and nothing else: %r"
+          % ((owed, sorted(placed - set(A.HUMAN_ANSWERS))),),
+          owed == [] and placed == set(A.HUMAN_ANSWERS))
+    root, mpath = _repo("auto-continue", task_ids=TASKS[:1])
+    marks = os.path.join(root, "continue-marks")
+    os.makedirs(marks)
+    nxt = _auto_said(M, "decide-gate-red")
+    wrong = []
+    ran = 0
+    for kind in sorted(_HUMAN_CONTINUATIONS):
+        for answer, step in sorted(_HUMAN_CONTINUATIONS[kind].items()):
+            own = os.path.join(marks, "%s-%s.log" % (kind, answer))
+            verb = M.SIGNAL_VERBS[step]
+            if verb == "wait":
+                first = _launch_wait(M, step, own, M.LAUNCH_NOT_STARTED)
+                want = (AUTO_NEEDS_MODEL, 2, ["0 %s" % (step,)])
+            else:
+                first = _auto_said(M, step)
+                want = ({"done": AUTO_DONE, "stop": AUTO_STOP}.get(
+                    verb, AUTO_NEEDS_MODEL), 1, [])
+            run = _auto_scripted(M, root, mpath, [first, nxt])
+            got = (run["code"], run["nexts"], _auto_marks(own))
+            ran += 1
+            if got != want:
+                wrong.append((kind, answer, step, got, want))
+    check("auc1 after every answer a human gives, auto carries the drive on "
+          "from the step it leaves - launching the hand-out once and ending "
+          "on the next decision, or ending on the done, stop or decision - "
+          "with no human or script step between: %d answer(s) walked, "
+          "wrong %r" % (ran, wrong),
+          ran > 0 and wrong == [])
+
+
+def _auto_rerun_launch_cases(check):
+    """A GATE RERUN A HUMAN ANSWERED IS LAUNCHED BY AUTO: a red at base
+    answered `rerun` hands the gate out as a run: line the answering `next`
+    does not run, and the next `auto` launches it itself - the gate's run is
+    recorded and the drive reaches the decision over it - rather than ending
+    on a wait that asks somebody to run the line."""
+    M, why = _load("drive_phase_rerun_launch", real_gate_choice=True)
+    if M is None:
+        check("aue1 the driver loads", False, why)
+        return
+    import test_run_test_gate as _rtg_cases
+    k02 = _rtg_cases.sweep_red(_rtg_cases.K03R_FAILS)
+    root, mpath, _log, _line, _block = _base_measure_repo(
+        M, "rerun-launch", k02, k02, seed_ms=10 * 60 * 1000)
+    argv = _base_run_argv(M, root, mpath)
+    _signal_next(M, root, mpath)
+    played = _play_base(root, argv) if argv else (None, "no base run")
+    _c, decided = _signal_next(M, root, mpath)
+    def last_run():
+        return ((tasks_of(mpath).get("P1.1") or {}).get("lastRun") or {}).get(
+            "runId")
+    rows_before = last_run()
+    a_code, answered = _signal_raw(M, root, mpath, "--answer", "rerun")
+    with _Env(root), contextlib.redirect_stderr(io.StringIO()) as err:
+        said = []
+        code = M.main(["auto", PHASE, mpath, "--project-dir", root],
+                      out=said.append)
+    out = "\n".join(said)
+    rows_after = last_run()
+    check("aue1 a red at base answered rerun: the answering next hands the "
+          "gate out and runs nothing, and auto launches that hand-out itself - "
+          "a gate run is recorded - and ends on the decision over it, not on "
+          "a wait for somebody to run the line: %r"
+          % ((played[0], decided, a_code, answered, code, out[-600:],
+              err.getvalue()[-400:], rows_before, rows_after),),
+          played[0] == 0 and "gate-red-base" in (decided or "")
+          and a_code == 0 and " dispatch P1.1" in (answered or "")
+          and code == AUTO_NEEDS_MODEL and bool(rows_before)
+          and bool(rows_after) and rows_after != rows_before
+          and "launch not observed" not in out
+          and "gate-red-base" in out)
+
+
+def _auto_move_cases(check):
+    """A PHASE TREE THE DRIVE MAKES IS NO END OF AUTO. Under
+    `executor.autonomy`, with waves on and no phase branch yet, `auto` makes
+    the phase's tree and goes on driving the task in it - to the task's close -
+    with its output opening on the line naming the tree; before, it answered
+    done right after the tree was made, the task still pending. A scripted
+    move to the same tree twice is a stop, never a loop."""
+    M, why = _load("drive_phase_auto_move")
+    if M is None:
+        check("aum1 the driver loads: %r" % (why,), False)
+        return
+    bindir, log, _stubs = _auto_stub("auto-move")
+    root, mpath = _repo("auto-move", task_ids=TASKS[:1], per_task="phase",
+                        executor=dict(WRITER_EXECUTOR, waveWidth=2))
+    made = []
+    try:
+        _autonomy_config(root, True)
+        code, out, err = _auto_process(
+            root, mpath, PHASE, bindir, log,
+            edit={"src/f1.txt": "changed by the writer\n"}, tools=3,
+            results=[_said("the session is done")])
+        listed = M._worktrees.list_worktrees(root)
+        made = [t["path"] for t in listed["trees"] if not t["isMain"]
+                and (t.get("ref") or "").startswith("refs/heads/audit/")]
+        tplan = os.path.join(made[0], "docs", "audit", "audit-plan.json") \
+            if made else ""
+        task = (tasks_of(tplan).get("P1.1") or {}) if tplan and \
+            os.path.isfile(tplan) else {}
+        check("aum1 auto under executor.autonomy makes the phase tree and goes "
+              "on in it: the writer session ran there, the task is past "
+              "pending in the tree's plan, the answer is not the done the tree "
+              "alone would be, and the output opens on the line naming the "
+              "tree: %r" % ((code, out[-500:], err[-500:], made,
+                             task.get("status"), len(_stub_runs(log))),),
+              len(made) == 1 and task.get("status") not in (None, "pending")
+              and len(_stub_runs(log)) >= 1
+              and code != AUTO_DONE
+              and out.startswith(M.AUTO_MOVED % (made[0],)))
+    finally:
+        for tree in made:
+            _harness.git(root, "worktree", "remove", "--force", tree)
+            _harness.remove_tree(tree)
+        _harness.remove_tree(root)
+
+    root, mpath = _repo("auto-move-twice", task_ids=TASKS[:1])
+    tree = os.path.realpath(_harness.fixture_root("drive-aum-tree-"))
+    _harness.remove_tree(tree)
+    _harness.git(root, "worktree", "add", "-q", "-b", "audit/aum", tree)
+    try:
+        moved = dict(_auto_said(M, "done-chain-next", subject=PHASE),
+                     **{M.MOVED_FIELD: tree})
+        seen = []
+        real = M.auto_move
+
+        def noting(args, ctx, where):
+            real(args, ctx, where)
+            seen.append(args.project_dir)
+        M.auto_move = noting
+        try:
+            once = _auto_scripted(M, root, mpath, [moved, _auto_said(
+                M, "done-task", explain="done-task P1.1: closed there")])
+            twice = _auto_scripted(M, root, mpath, [moved, moved])
+            plain = _auto_scripted(M, root, mpath, [_auto_said(
+                M, "done-chain-next", subject=PHASE)])
+        finally:
+            M.auto_move = real
+        check("aum2 a done that names the checkout it moves to is no end: the "
+              "loop asks next again there, and its ending opens on the line "
+              "naming it; a second move to the same tree is the no-progress "
+              "stop; THE TWIN, a done naming none ends as done: %r"
+              % ((once, twice, plain, seen),),
+              once["code"] == AUTO_DONE and once["nexts"] == 2
+              and once["out"].startswith(M.AUTO_MOVED % (tree,))
+              and "closed there" in once["out"]
+              and seen[:1] == [tree]
+              and twice["code"] == AUTO_STOP
+              and "auto-no-progress" in twice["out"]
+              and plain["code"] == AUTO_DONE and plain["nexts"] == 1
+              and M.AUTO_MOVED.split("%s")[0] not in plain["out"])
+    finally:
+        _harness.git(root, "worktree", "remove", "--force", tree)
+        _harness.remove_tree(tree)
+        _harness.remove_tree(root)
+
+
+def _gate_override_cases(check):
+    """A RED AT BASE IS GONE ON OVER BY AN ANSWER, NOT BY A COMMIT. The
+    decision offers `override`, which needs the human's reason, is never the
+    drive's own, and commits nothing: the start notes it bound to the red
+    run, the gate step reads that run as passed over, and the drive goes its
+    ordinary way to the close, whose commit and close carry the reason. The
+    rule that sent the owner to commit out of band is gone."""
+    M, why = _load("drive_phase_gate_override")
+    A = _loader.load_script("_autonomy.py", "autonomy_gate_override")
+    if M is None:
+        check("gov1 the driver loads", False, why)
+        return
+    rules = "\n".join(list(M.STEPS["decide-gate-red-base"]["rule"])
+                      + list(M.STEPS["decide-gate-red-base-unknown"]["rule"])
+                      + list(M.RECORDS_RED_STEP["rule"]))
+    check("gov1 no gate-red-base rule sends anybody to commit-task-work, and "
+          "each names the override answer: %r" % (rules,),
+          "commit-task-work" not in rules
+          and rules.count(M.GATE_OVERRIDE_RULE) == 3)
+    said = {k: A.verdict({"decision": k, "task": "P1.1"},
+                         M.DECISIONS[k][0], {"enabled": True})
+            for k in ("gate-red-base", "gate-red-base-unknown")}
+    check("gov2 the drive never takes override itself: gate-red-base is a "
+          "human's with no default, and gate-red-base-unknown's own answer is "
+          "measure-base: %r" % (said,),
+          said["gate-red-base"]["human"] is True
+          and said["gate-red-base"]["default"] is None
+          and said["gate-red-base-unknown"]["default"] == "measure-base")
+
+    import test_run_test_gate as _rtg_cases
+    k02 = _rtg_cases.sweep_red(_rtg_cases.K03R_FAILS)
+    root, mpath, log, line, block = _base_measure_repo(M, "override", k02, k02)
+    _c, body = _signal_json_of(M, root, mpath)
+    rec = body.get("decision") or {}
+    no_reason = _signal_raw(M, root, mpath, "--answer", "override")
+    run_id = ((tasks_of(mpath).get("P1.1") or {}).get("lastRun") or {}).get(
+        "runId")
+    check("gov3 the red at base offers override beside block and rerun, it "
+          "needs --reason, and an answer without one is refused with nothing "
+          "written: %r" % ((line, rec, no_reason, run_id),),
+          "gate-red-base" in (line or "")
+          and "override" in (rec.get("options") or [])
+          and "override" in (rec.get("needsReason") or [])
+          and no_reason[0] == M.E_USAGE and "--reason" in no_reason[1]
+          and bool(run_id))
+    reason = "the base is red for a host reason"
+    o_code, answered = _signal_next(M, root, mpath, "--answer", "override",
+                                    "--reason", reason)
+    task = tasks_of(mpath).get("P1.1") or {}
+    noted = _fr.start_marks(task, M.GATE_OVERRIDE)
+    _c, again = _signal_next(M, root, mpath)
+    check("gov4 override --reason is noted on the start bound to the red run, "
+          "commits nothing, and the drive goes on its own way - the task's "
+          "reviewer is handed out - with no gate-red-base asked again: %r"
+          % ((o_code, noted, answered, again, task.get("commit")),),
+          o_code == 0 and noted[-1:] == [{"runId": run_id, "reason": reason}]
+          and not task.get("commit")
+          and " dispatch P1.1" in answered and "--role reviewer" in answered
+          and " wait P1.1" in again
+          and "gate-red-base" not in answered + again)
+    described = (tasks_of(mpath).get("P1.1") or {}).get("description") or ""
+    review = json.dumps({"findings": [], "verdict": "clean",
+                         "intent": {"answer": "matches",
+                                    "note": "as asked: %s" % (described,)}})
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    argv = _run_argv(block) or []
+    # A drive that did not reach the reviewer prints no session to play, and
+    # that is this case's red, not the block's crash.
+    played = _play_session(root, argv, _writer_stub(
+        os.path.realpath(_harness.fixture_root("drive-gov-stub-"))), log,
+        "0.2", session=SECOND_SESSION, tools=3, reads=["src/f1.txt"],
+        result="The task read.\n%s" % (review,)) \
+        if "run-agent-session.py" in " ".join(argv) else (None, block)
+    closing = []
+    for _n in range(4):
+        _c, step = _signal_next(M, root, mpath)
+        closing.append(step)
+        if " done " in step or " stop " in step or " decide " in step \
+                or " ask " in step:
+            break
+    task = tasks_of(mpath).get("P1.1") or {}
+    message = _git_out(root, "log", "-1", "--format=%B",
+                       str(task.get("commit") or "HEAD"))
+    check("gov7 past the review the task closes on a commit over the red run "
+          "it was overridden on, the commit carrying the human's reason as "
+          "its override, with no decision asked on the way: %r"
+          % ((played[0], closing, task.get("status"), message),),
+          played[0] == 0 and task.get("status") == "done"
+          and "Audit-Override: %s" % (reason,) in message
+          and "Audit-Run: " in message
+          and all("decide" not in c for c in closing))
+    gate_ctx = {"project": root, "manifest": mpath, "config": {},
+                "stateDir": os.path.join(root, ".claude", "state"),
+                "phase": PHASE}
+    found = (M.gate_override(gate_ctx, task, run_id),
+             M.gate_override(gate_ctx, task, "another-run"),
+             M.gate_override(gate_ctx, task, None))
+    check("gov5 the override binds the run it names: that run reads the "
+          "reason, another run of the gate - red again - reads none, and so "
+          "does no run: %r" % (found,),
+          found == ("the base is red for a host reason", None, None))
+    journal = _harness.fixture_root("drive-gov-journal-")
+    J = M._journal_io
+    real_read = J.read_all
+    nonce = M._invariants.NONCE_KEY
+    rows = [{"action": M.VERDICT_OVERRIDDEN_ACTION,
+             "details": {"taskId": "P1.1", "runId": "r-7", nonce: "n1",
+                         "reason": "by hand"}},
+            {"action": M.VERDICT_OVERRIDDEN_ACTION,
+             "details": {"taskId": "P1.1", "runId": "r-8", nonce: "n2",
+                         "reason": "withdrawn"}},
+            {"action": M._invariants.ACTION_COMMIT_WITHDRAWN,
+             "details": {"taskId": "P1.1", nonce: "n2"}}]
+    J.read_all = lambda project, config=None: list(rows)
+    try:
+        read = (M.journal_override({"project": journal}, "P1.1", "r-7"),
+                M.journal_override({"project": journal}, "P1.1", "r-8"),
+                M.journal_override({"project": journal}, "P1.2", "r-7"))
+    finally:
+        J.read_all = real_read
+    check("gov6 a commit-task-work --override-verdict commit over the red run "
+          "is read by the drive as the same override, off the journal row it "
+          "leaves; THE TWINS, a row whose commit was withdrawn and a row of "
+          "another task read none: %r" % (read,),
+          read == ("by hand", None, None))
 
 
 if __name__ == "__main__":

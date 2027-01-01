@@ -1000,6 +1000,11 @@ INDEX_HEADER = "chore(audit-index): "
 # keyed by a withdrawn nonce instead of reporting a commit that does not exist.
 ACTION_COMMIT_WITHDRAWN = "audit.commit.withdrawn"
 
+# The row `commit-task-work.py --override-verdict` leaves for a commit made over
+# the verdict that would have refused it, keyed by the commit's nonce and naming
+# the run it went over; `drive-phase.py` reads it as that run's override.
+ACTION_VERDICT_OVERRIDDEN = "audit.task.verdict-overridden"
+
 
 def _last_paragraph(body):
     """The lines of `body`'s last paragraph, each stripped of its indent."""
