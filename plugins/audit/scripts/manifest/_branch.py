@@ -488,6 +488,12 @@ def phase_entry(git_root, meta, phase):
                 % (name, pid, parent, answer["parentBasis"]))}
         return {"state": "adopt", "refusal": None, "branch": name,
                 "parent": parent, "baseRef": fork}
+    if here != parent and branch_missing(git_root, parent):
+        return {"state": "refused", "refusal": missing_parent_refusal(
+            pid, parent, answer["parentBasis"], here,
+            "Set meta.developmentBranch to the branch phases fork from, or "
+            "`audit-task.py retarget %s --parent-branch %s` to fork this phase "
+            "from the branch HEAD is on, then start again" % (pid, here))}
     if here != parent:
         return {"state": "refused", "refusal": fork_refusal(
             pid, parent, answer["parentBasis"], here,
@@ -503,6 +509,26 @@ def phase_entry(git_root, meta, phase):
             "check it out and start from there, then start again" % (name, pid))}
     return {"state": "cut", "refusal": None, "branch": name, "parent": parent,
             "baseRef": head}
+
+
+def branch_missing(git_root, name):
+    """Whether no branch `name` exists here - no local one, and no remote-
+    tracking one `git switch` would create it from."""
+    if _git_answer(git_root, "rev-parse", "--verify", "-q",
+                   "refs/heads/" + name)[0] == 0:
+        return False
+    code, listed = _git_answer(git_root, "for-each-ref", "--format=%(refname)",
+                               "refs/remotes/*/" + name)
+    return not (code == 0 and listed)
+
+
+def missing_parent_refusal(pid, parent, parent_basis, here, remedy):
+    """The sentence a phase is refused with when the branch it forks from
+    (`parent`, `parent_basis` saying why) does not exist in the repository:
+    switching to it cannot be the remedy, so the key that names it is."""
+    return ("[audit-task] phase %s forks from %s (%s), and no branch %s exists "
+            "in this repository; HEAD is on %s. %s"
+            % (pid, parent, parent_basis, parent, here, remedy))
 
 
 def fork_refusal(pid, parent, parent_basis, here, remedy):
@@ -525,8 +551,10 @@ def mint_refusal(git_root, meta, pid, parent_given):
     the one it forks from is refused by `start` there (`phase_entry`), so it
     is refused here first, with the same sentence and the remedies `add-phase`
     offers: switch to the parent, name the branch HEAD is on as the parent, or
-    park it. Only that case: no git, a detached HEAD and a branch with no
-    commit yet are left to `start`, which names each, so a first plan in a
+    park it. A parent no branch of the repository carries is refused by both
+    with `missing_parent_refusal`, whose remedy names the key to set rather
+    than a branch to switch to. Only those cases: no git, a detached HEAD
+    and a branch with no commit yet are left to `start`, which names each, so a first plan in a
     repository with no commit is still written."""
     if _git_answer(git_root, "rev-parse", "--show-toplevel")[0] != 0:
         return None
@@ -541,6 +569,15 @@ def mint_refusal(git_root, meta, pid, parent_given):
                            if parent_given else None)
     if here == parent["branch"]:
         return None
+    basis = "--parent-branch" if parent_given else parent["basis"]
+    if branch_missing(git_root, parent["branch"]):
+        return missing_parent_refusal(
+            pid, parent["branch"], basis, here,
+            "%s, or pass --parent-branch %s to fork it from the branch HEAD is "
+            "on, or --park to park it as a proposal -- nothing written" % (
+                "Name an existing branch with --parent-branch" if parent_given
+                else "Set meta.developmentBranch to the branch phases fork "
+                "from", here))
     return fork_refusal(
         pid, parent["branch"], "--parent-branch" if parent_given
         else parent["basis"], here,

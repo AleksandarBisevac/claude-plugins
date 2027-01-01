@@ -120,8 +120,13 @@ DECISIONS = {
     # the session while a round is left, else a fresh retry. A message with no
     # readable JSON answer is resumed with no model turn, once per start
     # (`_clause_gap_turn`); a readable answer's gap is always asked, and a
-    # clause declined again after a declined round is asked of a human.
-    "clauses-uncovered-writer": (("resume", "block"), ("block",)),
+    # clause declined again after a round that sent that clause back is asked
+    # of a human. There `accept` waives those clauses on the human's reason -
+    # the clause is not owed, or contradicts the task - and the filing goes on
+    # without them; it is withheld everywhere else (`withheld`), and
+    # `_autonomy` never takes it, since no row of `DRIVE_ANSWERS` names it.
+    "clauses-uncovered-writer": (("resume", "accept", "block"),
+                                 ("accept", "block")),
     # A writer's claim the drive's own act left bound to no tree - a widen, or
     # an integration that merged a sibling's bytes - whose own files no longer
     # hash to its digest in the tree the writer wrote: the drive cannot file it
@@ -471,7 +476,13 @@ WITHHELD_WHY = {
                  "unresolved, and a fresh session would replace them unread",
     "no-change": "the task is the fix task of a bug, and `done --no-change` "
                  "refuses one: cancel the task, then record the verdict on "
-                 "the bug with /audit:bug close"}
+                 "the bug with /audit:bug close",
+    "accept": "no clause the writer declined again after a round sent it "
+              "back is asked of a human here, so accept waives nothing"}
+# The key a `clauses-uncovered-writer` marked for a human names the clauses
+# `accept` may waive under (the drive's `WAIVABLE_KEY`); read here, where the
+# answers offered are decided.
+WAIVABLE_KEY = "waivable"
 # The `redispatch` of a `phase-return-unread` over a validation pass is
 # withheld for a different cause than a session that stated findings: no fresh
 # session replaces a validation pass's.
@@ -514,8 +525,9 @@ def withheld(pending):
     (`statedFindings`) and `resume` when it did not; of a
     `phase-return-unread`, `redispatch` unless the record says its `scope` is
     the phase `review` and `statedFindings` is false; of a `no-change`,
-    `no-change` when the record names the bugs the task fixes (`bugs`). A
-    record that does
+    `no-change` when the record names the bugs the task fixes (`bugs`); of a
+    `clauses-uncovered-writer`, `accept` unless the record names the clauses
+    it may waive (`WAIVABLE_KEY`). A record that does
     not say is read as the answer not open, so it fails closed; any other
     decision withholds nothing. Pure: the one reading both the printed offer
     and the refusal of an answer ask."""
@@ -551,6 +563,10 @@ def withheld(pending):
     # A fix task's no-change close would store its bug fixed with no fix commit.
     if decision == "no-change":
         return ("no-change",) if pending.get("bugs") else ()
+    # A waiver is a human's word on a clause the writer declined twice; with
+    # no such clause named there is nothing for it to waive.
+    if decision == "clauses-uncovered-writer":
+        return () if pending.get(WAIVABLE_KEY) else ("accept",)
     return ()
 
 
@@ -639,12 +655,12 @@ def _clause_gap_turn(facts):
     the way on.
 
     A CLAUSE THE WRITER DECLINED GETS ONE ROUND BACK, THEN A HUMAN. `declined`
-    says a gap is a `delivered: false` answer; the first such gap of a start
+    says a gap is a `delivered: false` answer; the first decline of a clause
     is asked of the writer like any other (and under `executor.autonomy` the
-    drive answers it `resume`), while one coming back after a declined round
-    was already dispatched (`declinedSpent`) is `ask-human`: the writer has
-    said twice it will not deliver the clause, and a third round would only
-    hear the same reason."""
+    drive answers it `resume`), while a clause declined again after a round
+    that sent that same clause back (`declinedSpent`, counted per clause by
+    the caller) is `ask-human`: the writer has said twice it will not deliver
+    the clause, and a third round would only hear the same reason."""
     if not (facts["session"] and facts["roundsLeft"]):
         return {"arm": "ask"}
     if facts["noJson"] and not facts["autoSpent"]:

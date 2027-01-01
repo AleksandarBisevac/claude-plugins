@@ -66,7 +66,8 @@ never read as covered, because the one reading that would let it through is the
 one a writer that says nothing relies on. A declined clause is a gap because a
 task closed over one ships without a requirement its writer said it skipped;
 its reason travels with the gap (`declined`, the reason in `detail`), so the
-session resumed over it, or the human asked, reads why. What the writer WRITES
+session resumed over it, or the human asked, reads why; a declined clause the
+human then waives is no gap (`without_waived`). What the writer WRITES
 is not graded: that a cited line delivers the clause is the recorded gate's and
 the reviewer's to judge. A task that numbers no clause owes none; the result
 says `owed: 0` rather than that everything was answered.
@@ -1435,6 +1436,26 @@ def declined_gaps(result):
     """The gaps of `result` the writer answered `delivered: false`, in clause
     order - each carrying the writer's reason as its `detail`."""
     return [g for g in result["gaps"] if g["reason"] == DECLINED]
+
+
+def without_waived(result, waived):
+    """`result` with every `declined` gap a human waived taken out - `waived`
+    is `[{n, text}]`, and a gap is waived only when both its number and its
+    words match, so a clause reworded since the waiver is owed again - and
+    `covered` read again off what is left. The waived gaps are kept under
+    `waived`. Only a declined gap is ever waived: a clause the writer left
+    unanswered, or answered with a file the diff does not touch, was never the
+    human's word to settle."""
+    keys = set((w.get("n"), w.get("text")) for w in waived or []
+               if isinstance(w, dict))
+    if not keys:
+        return result
+    gone = [g for g in result["gaps"]
+            if g["reason"] == DECLINED and (g["n"], g["text"]) in keys]
+    if not gone:
+        return result
+    left = [g for g in result["gaps"] if g not in gone]
+    return dict(result, gaps=left, covered=not left, waived=gone)
 
 
 def gap_summary(result):

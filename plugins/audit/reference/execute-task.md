@@ -28,9 +28,11 @@ verb writes and refuses, and what the run commands leave behind, is
    phase's branch (`go-there` or `block`), or the branch is still to be cut while
    `executor.waveWidth` or `executor.worktreeRoot` puts the tasks in trees of their own
    (`make-tree` or `here`). `go-there` prints the `cd <tree> && next <phase>` chain, `make-tree`
-   runs `manage-worktrees.py add` and chains to the tree it made, `here` takes the branch cut in
+   commits this checkout's uncommitted plan record first (a record-only state commit, so the
+   tree it cuts from the parent's head holds what the drive acted on), then runs
+   `manage-worktrees.py add` and chains to the tree it made, `here` takes the branch cut in
    this checkout, and `block` (which needs `--reason`) stops the drive. While the decision is open
-   it writes nothing - no plan edit, no drive state - so no answer is recorded and the decision is
+   it writes nothing - no plan edit, no drive state, no commit - so no answer is recorded and the decision is
    asked again on the next `next`.
 2. **Promote the task — through the script, not by hand:**
    ```
@@ -862,9 +864,13 @@ verb writes and refuses, and what the run commands leave behind, is
      `clauses-uncovered-writer` decision sends the clause back to the same session with the
      writer's own reason and the instruction to deliver it, or to name its file under `scope`
      instead of skipping it - under `executor.autonomy` the drive answers that `resume` itself.
-     Declined again after that round, the decision is marked for a human with the writer's
-     reasons, and autonomy never answers it; with no writer round left it is the plain
-     `clauses-uncovered`. The writer prompt says the declared files are where the plan expects
+     Declines are counted per clause: a clause declined again after a round that sent that
+     same clause back marks the decision for a human with the writer's reasons, and autonomy
+     never answers it; a clause declined for the first time is still the writer's, whatever
+     other clause a round sent back. At that human stop `accept --reason <why>` waives those
+     clauses - not owed, or contradicting the task - noted on the start and journaled with
+     the answer, and the filing goes on without them; `accept` is offered nowhere else. With
+     no writer round left it is the plain `clauses-uncovered`. The writer prompt says the declared files are where the plan expects
      the change, not a cage for the requirement, and that Tests to add is a minimum.
    - **The writer session must NEVER run `git stash`** (a stash in a shared working tree destroys sibling tasks' work).
      To read a baseline it should use `git diff`/`git show HEAD:<file>` to stdout instead, never redirected
