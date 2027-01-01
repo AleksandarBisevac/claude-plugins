@@ -1164,6 +1164,40 @@ def phase_timeline_lines(pid, steps, lines, tids):
     return out
 
 
+# How many of a gate step's blocks the timeline names.
+GATE_BLOCKS_SHOWN = 3
+
+
+def gate_time_lines(task):
+    """Where the task's last recorded gate run spent its time, off its record
+    (`_evidence_io.RECORD_KEY`): per step its length, the longest files its
+    sweep printed (`SWEEP_BASIS_KEY`) and its longest blocks
+    (`SWEEP_BLOCKS_KEY`) - a suite run block by block prints its blocks' sum,
+    which cannot say whether one block held the wall clock. The record is read
+    through the one projection (`_evidence_io.held_record`), so a record that
+    is not the writer's shows nothing here. A step keeping neither shows its
+    length alone; a task with no readable recorded run, nothing."""
+    record = _evidence_io.held_record(task, task)[0]
+    steps = [s for s in (record or {}).get("steps") or [] if isinstance(s, dict)]
+    if not steps:
+        return []
+    out = ["  GATE TIME, run %s" % (record.get("runId") or "-",)]
+    for step in steps:
+        out.append("    %s  %s" % (_held(step.get("durationMs")),
+                                   _clip(_one_line(str(step.get("name") or "?")),
+                                         80)))
+        if step.get(_evidence_io.SWEEP_BASIS_KEY):
+            out.append("      %s" % (step[_evidence_io.SWEEP_BASIS_KEY],))
+        blocks = [b for b in step.get(_evidence_io.SWEEP_BLOCKS_KEY) or []
+                  if isinstance(b, dict)][:GATE_BLOCKS_SHOWN]
+        if blocks:
+            out.append("      longest blocks by their own seconds: %s" % (
+                "; ".join("%s %s %.1fs" % (b.get("path"), b.get("label"),
+                                           b.get("seconds") or 0)
+                          for b in blocks),))
+    return out
+
+
 def render_timeline(manifest, summary, ident):
     """`(text, None)` - the `--timeline` render of task or phase `ident` off
     the rollup's `timing` block - or `(None, why)` when the plan has no such
@@ -1183,7 +1217,10 @@ def render_timeline(manifest, summary, ident):
             if ident not in lines:
                 return None, ("task %s carries no timing record, so there is "
                               "no timeline to print" % (ident,))
-            return "\n".join(task_timeline_lines(ident, lines[ident])), None
+            task = [t for t in phase.get("tasks") or []
+                    if isinstance(t, dict) and str(t.get("id")) == ident][0]
+            return "\n".join(task_timeline_lines(ident, lines[ident])
+                             + gate_time_lines(task)), None
     return None, "no task or phase %r in the plan" % (ident,)
 
 

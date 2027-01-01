@@ -1465,6 +1465,40 @@ def slot_takes(path, takes_sources):
     return ext in takes_sources
 
 
+# --- the suites a task declares to answer a reading -----------------------------
+# The note key a reader is recorded under: `scope --files +`, or `add` over a
+# `files` list holding one, writes a dated note naming the declared file that
+# reads another the task edits, and `start` reads them back.
+READER_NOTE_KEY = "reader"
+
+
+def reader_paths(task):
+    """The files `task`'s dated notes record under `READER_NOTE_KEY`, in the
+    order first recorded, once each."""
+    paths = []
+    for note in (task.get("notes") or []) if isinstance(task, dict) else []:
+        path = note.get(READER_NOTE_KEY) if isinstance(note, dict) else None
+        if isinstance(path, str) and path not in paths:
+            paths.append(path)
+    return paths
+
+
+def reader_suites(task):
+    """The suites `task`'s `files` declare (`slot_takes` for a slot taking
+    suites alone) that it declared to answer a reading (`reader_paths`), line
+    suffixes taken off, in `files` order, once each: what its derived gate
+    leaves out, and so what its run has to owe when nothing else runs them."""
+    readers = set(_vocab._strip_line_suffix(r) for r in reader_paths(task))
+    out = []
+    for path in (task.get("files") or []) if isinstance(task, dict) else []:
+        if not isinstance(path, str) or not slot_takes(path, False):
+            continue
+        bare = _vocab._strip_line_suffix(path)
+        if bare in readers and bare not in out:
+            out.append(bare)
+    return out
+
+
 # --- what an open finding is ----------------------------------------------------
 # A finding is SETTLED when it names a status from this table or a fix commit; an
 # entry that is neither is open, and a sign-off must say what became of it.
@@ -1870,7 +1904,7 @@ def gate_reach_gaps(asked, runs, answers):
     the caller, which hands it in.
 
     `runs` is the paths the gate runs the cases of: those its entries name
-    (`_affected_tests.gate_runs`), and the suites a step running the whole tree
+    (`_affected_tests.gate_named_paths`), and the suites a step running the whole tree
     runs (`run-test-gate.py`'s `whole_tree_suites`), which no entry names. The
     suites are compared and named as the derivation hands them, never re-rooted:
     the derivation reads them off the tree, so they sit where its suites live.

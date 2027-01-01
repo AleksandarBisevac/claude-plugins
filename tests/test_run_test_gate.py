@@ -12486,6 +12486,11 @@ def _deferred_cases(check):
              reach + "import pkg.engine\nassert pkg.engine.X != 3\n"),
             ("tests/test_other.py", "pass\n"), ("tests/test_own.py", "pass\n"),
             ("tests/test_far.py", "pass\n"), ("tests/_support.py", "Y = 1\n"),
+            # Reads the engine by path, through no import: no arm selects it.
+            ("tests/test_lint.py",
+             "import ast\n\n\ndef parsed():\n"
+             "    return ast.parse(open('pkg/engine.py').read())\n\n\n"
+             "parsed()\n"),
             ("assets/logo.svg", "<svg/>\n")):
         with open(os.path.join(root, rel), "w") as fh:
             fh.write(body)
@@ -12586,6 +12591,15 @@ def _deferred_cases(check):
           "it: exit=%r steps=%r said=%r" % (code, names, said),
           code == M.E_OK and names == [far] and len(said) == 1
           and len(deferred_line(lines, "tests/test_core.py", "python")) == 1)
+    # A REQUIRED SUITE THE TASK'S OWN ENTRY ALREADY RUNS joins no second step:
+    # the gate would run it twice.
+    write_cfg(dict(plain_cfg, executor={
+        "taskGateRequired": ["tests/test_own.py", "tests/test_far.py"]}))
+    code, lines, row, names = run("P1.1")
+    check("tgr5 ...and a taskGateRequired suite the task's own entry already "
+          "runs joins no step of its own - only the one nothing runs does: "
+          "exit=%r steps=%r" % (code, names),
+          code == M.E_OK and names == [far])
     for value in ([], None):
         write_cfg(plain_cfg if value is None
                   else dict(plain_cfg, executor={"taskGateRequired": value}))
@@ -12602,6 +12616,120 @@ def _deferred_cases(check):
           % (code, lines[-2:]),
           code == M.E_ASK
           and any("executor.taskGateRequired is" in ln for ln in lines))
+
+    # A SUITE THE TASK EDITED, WHICH ITS OWN ENTRY DOES NOT RUN, runs in its
+    # gate: the related arm names `tests/test_other.py`, far from the change,
+    # so the deferral alone would leave the edit to the phase gate.
+    write_cfg(plain_cfg)
+
+    def shard_tasks(edit):
+        # The shard as the gate left it - each task's recorded run included -
+        # edited in place, so the records later cases bind stay.
+        with open(shard) as fh:
+            held = json.load(fh)
+        edit(held["tasks"])
+        with open(shard, "w") as fh:
+            json.dump(held, fh)
+    shard_tasks(lambda tasks: tasks.append({
+        "id": "P1.5", "title": "tdd, edits a reader", "status": "in_progress",
+        "files": ["tests/test_other.py", "tests/test_own.py"],
+        "tests": dict(tdd)}))
+    other = os.path.join(root, "tests", "test_other.py")
+    with open(other, "w") as fh:
+        fh.write("pass  # edited\n")
+    try:
+        code, lines, row, names = run("P1.5")
+    finally:
+        with open(other, "w") as fh:
+            fh.write("pass\n")
+        shard_tasks(lambda tasks: tasks.pop())
+    check("ed1 a suite the task edited runs in its own gate though the "
+          "selection would defer it, said as edited: exit=%r steps=%r"
+          % (code, names),
+          code == M.E_OK
+          and names == [own + " + affected/walk: tests/test_other.py"]
+          and any("tests/test_other.py (edited by this task" in ln
+                  for ln in lines))
+
+    # A SUITE DECLARED TO ANSWER A READING THAT NO ARM SELECTS - it parses the
+    # engine by path, which no import and no listing here reaches - is left
+    # out of the derived gate, so the run owes it to the phase gate by name,
+    # and sign-off refuses while no run has run it.
+    lint = "tests/test_lint.py"
+    reader_note = {"at": "2027-01-01T00:00:00Z", "reader": lint,
+                   "reads": "pkg/engine.py",
+                   "text": "declared to answer a reading"}
+    shard_tasks(lambda tasks: tasks.append({
+        "id": "P1.6", "title": "tdd, declares a reader",
+        "status": "in_progress",
+        "files": ["pkg/engine.py", "tests/test_own.py", lint],
+        "notes": [reader_note], "tests": dict(tdd)}))
+    try:
+        code, lines, row, names = run("P1.6")
+        owed = M._affected.deferred_owed(
+            [M._mio.load_manifest(mpath)["phases"][0]])
+        refused = M._affected.deferred_signoff_refusal(
+            owed, plan["meta"], phase, "", None)
+    finally:
+        shard_tasks(lambda tasks: tasks.pop())
+    check("rdr1 a reader suite no arm selects is listed under the run's "
+          "deferred, owed to the phase gate by the task, and sign-off backed "
+          "by no run refuses naming it: exit=%r steps=%r deferred=%r by=%r "
+          "refused=%r"
+          % (code, names, row.get("deferred"), owed["by"].get(lint), refused),
+          code == M.E_OK and names == [own]
+          and lint in (row.get("deferred") or [])
+          and owed["by"].get(lint) == ["P1.6"]
+          and refused is not None and lint in refused)
+    # ...AND ONE THE SELECTION PICKS runs in the task's own gate and is owed
+    # nothing more: a task whose gate defers nothing runs the python arm's
+    # pick, a declared reader among them, and its record lists none.
+    core = "tests/test_core.py"
+    shard_tasks(lambda tasks: tasks.append({
+        "id": "P1.7", "title": "regression, declares a picked reader",
+        "status": "in_progress",
+        "files": ["pkg/engine.py", "tests/test_own.py", core],
+        "notes": [dict(reader_note, reader=core)],
+        "tests": {"mode": "regression", "gate": [own]}}))
+    try:
+        code, lines, row, names = run("P1.7")
+    finally:
+        shard_tasks(lambda tasks: tasks.pop())
+    check("rdr2 ...while a reader the affected selection picked runs in the "
+          "task's gate and is not listed as owed: exit=%r steps=%r "
+          "deferred=%r" % (code, names, row.get("deferred")),
+          code == M.E_FAIL and names == [joined]
+          and not row.get("deferred"))
+
+    # A SUITE THE TASK'S ENTRY RUNS ONLY IN PART IS NOT LEFT OUT OF THE
+    # SELECTION: the task edits `tests/test_own.py` while its entry runs one
+    # case of it, so the python arm's pick of the edited suite joins as a
+    # whole-suite step; the same entry running the suite whole joins none.
+    own_path = os.path.join(root, "tests", "test_own.py")
+
+    def own_steps(entry):
+        shard_tasks(lambda tasks: tasks.append({
+            "id": "P1.8", "title": "regression, edits its own suite",
+            "status": "in_progress", "files": ["tests/test_own.py"],
+            "tests": {"mode": "regression", "gate": [entry]}}))
+        with open(own_path, "w") as fh:
+            fh.write("pass  # edited again\n")
+        try:
+            steps, _pub, _info = M.affected_steps(
+                root, False, M._mio.load_manifest(mpath), "P1", "P1.8",
+                [(entry, entry)])
+        finally:
+            with open(own_path, "w") as fh:
+                fh.write("pass\n")
+            shard_tasks(lambda tasks: tasks.pop())
+        return [name for name, _c in steps]
+    part = own_steps(own + "::one")
+    whole = own_steps(own)
+    check("ptw1 a suite the task's entry runs only in part (a node id) is "
+          "still selected and joins as a whole-suite step; the entry running "
+          "it whole joins none: part=%r whole=%r" % (part, whole),
+          any(n.endswith("tests/test_own.py") for n in part)
+          and not any("tests/test_own.py" in n for n in whole))
 
     # A WIDENING IS THE SELECTION PICKING EVERY SUITE. A deferring task whose
     # change is test support defers the widening; a suite taskGateAlways names
@@ -15413,7 +15541,7 @@ def _selection_code_cases(check):
             return got + "!" if got and os.path.basename(path) == bump else got
         _journal_io.file_hash = hashed
         try:
-            return M.selection_key("p", "m", "t", {}, ["a.py"], ["unit"])
+            return M.selection_key("p", "m", "t", {}, ["a.py"], ["unit"], [])
         finally:
             _journal_io.file_hash = real_hash
     M._tree_stamp.content_digest = lambda tree, excluded=None: ("c0", "basis")
@@ -15421,6 +15549,11 @@ def _selection_code_cases(check):
     try:
         base = keyed(None)
         moved = dict((name, keyed(name)) for name in needed)
+        # The same change and the same entry names, leaving out a different
+        # set of suites the entries run whole: a sibling's entry moved the
+        # spelling `run_whole` reads, and nothing else in the key holds it.
+        owns = [M.selection_key("p", "m", "t", {}, ["a.py"], ["unit"], own)
+                for own in ([], ["tests/test_a.py"], ["tests/test_a.py"])]
     finally:
         M._tree_stamp.content_digest = real_digest
         M._ev.recorded_paths = real_recorded
@@ -15431,6 +15564,11 @@ def _selection_code_cases(check):
           "would disable the keeping without a word): base %r / modules whose "
           "change the key did not see: %r" % (base, unread),
           base is not None and None not in moved.values() and unread == [])
+    check("scd3 ...and with the suites the task's entries run whole: a "
+          "selection kept leaving out one set is never served to a run "
+          "leaving out another, while the same set keys the same: %r"
+          % (owns,),
+          None not in owns and owns[0] != owns[1] and owns[1] == owns[2])
     listed = [n for n in M.SELECTION_CODE] \
         + list(getattr(M, "SELECTION_HOOK_CODE", ()))
     check("scd2 ...and every name the code lists is a file the plugin holds, "
@@ -20364,6 +20502,37 @@ def _sweep_cases_cases(check):
               res_q["steps"][0].get("sweepBasis")),),
           "sweepBasis" not in plain["steps"][0]
           and "sweepBasis" not in res_q["steps"][0])
+    # Fixture: six blocks, the longest neither first by path nor by label and
+    # one of them in a second suite, so a reader keeping the first five by
+    # either order keeps the wrong ones.
+    figs = (("tests/test_a.py", "a1-block", 3.0),
+            ("tests/test_a.py", "a2-block", 240.2),
+            ("tests/test_a.py", "a3-block", 1.0),
+            ("tests/test_a.py", "a4-block", 88.0),
+            ("tests/test_a.py", "a5-block", 12.5),
+            ("tests/test_b.py", "b1-block", 150.0))
+    lines = timed.split("\n")
+    lines[1:1] = ["  block   %-58s %s  [%.1fs]" % f for f in figs]
+    res_b = M.run_gate(root, [("sweep", cmd)],
+                       runner=_scripted({cmd: (0, "\n".join(lines))}))
+    got_b = res_b["steps"][0].get("sweepBlocks")
+    row_b = _ev_io.row_for(root, res_b, "phase", {"phaseId": "P1"}, _ident)
+    stored_b = _ev_io.stored_record({"steps": row_b["steps"]})
+    check("swc10 THE STEP KEEPS THE LONGEST BLOCKS by the seconds their own "
+          "lines printed, longest first, cut at SWEEP_BLOCKS_NAMED - and the "
+          "row and the plan's record keep them: %r" % (got_b,),
+          [(b["label"], b["seconds"]) for b in got_b or []]
+          == [("a2-block", 240.2), ("b1-block", 150.0), ("a4-block", 88.0),
+              ("a5-block", 12.5), ("a1-block", 3.0)]
+          and (row_b["steps"][0] or {}).get("sweepBlocks") == got_b
+          and ((stored_b.get("steps") or [{}])[0]).get("sweepBlocks")
+          == got_b)
+    check("swc11 OVER-FIRE GUARD: a sweep that printed no block line, and a "
+          "step that is not a sweep's, carry no block list - absent, never "
+          "empty: %r" % ((res_t["steps"][0].get("sweepBlocks"),
+                          plain["steps"][0].get("sweepBlocks")),),
+          "sweepBlocks" not in res_t["steps"][0]
+          and "sweepBlocks" not in plain["steps"][0])
     _sweep_keep_run_cases(check)
 
 
