@@ -630,6 +630,21 @@ def load_manifest(path, as_base=False):
     return out
 
 
+def plan_files(path):
+    """The files the plan at `path` is assembled from, in the order
+    `load_manifest` reads them: the index, then each shard a stub names.
+    Only the index is parsed, through the door (`read_plan`); a shard is
+    listed, never opened. Raises like `read_plan` on an index that will not
+    read or parse, or that writes a key twice."""
+    index = read_plan(path)
+    files = [path]
+    if is_sharded(index):
+        base = os.path.dirname(os.path.abspath(path))
+        files += [shard_file(base, stub["shard"])
+                  for stub in index.get("phases") or []
+                  if isinstance(stub, dict) and isinstance(stub.get("shard"), str)]
+    return files
+
 def index_only_in_bodies(path):
     """`[(phase id, field)]` for every `INDEX_ONLY_FIELDS` value sitting in a shard.
 
