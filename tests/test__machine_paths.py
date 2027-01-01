@@ -575,15 +575,16 @@ def _memo_cases(check):
         check("mc3 the roots are resolved ONCE for many strings: the first "
               "redaction against a new project resolves them (%d realpath "
               "calls) and %d more strings through both redactions add %d, "
-              "each string kept as written: %r"
+              "each string kept as written: %s"
               % (len(one), len(free_lines) + len(plain_lines), len(many),
-                 many[:4]),
+                 _output.some_of(many, render=repr)),
               len(one) > 0 and many == [] and free == free_lines
               and plain == plain_lines)
         check("mc5 resolving many paths against one project resolves each PATH "
               "and the project ONCE: the project asked %d time(s) over %d "
-              "paths, every answer repo-relative: %r"
-              % (rel.count(fresh), len(spelled), spelled[:2]),
+              "paths, every answer repo-relative: %s"
+              % (rel.count(fresh), len(spelled),
+                 _output.some_of(spelled, render=repr)),
               rel.count(fresh) == 1 and len(rel) > len(spelled)
               and spelled == ["src/f%d.py" % (i,) for i in range(len(spelled))])
     finally:

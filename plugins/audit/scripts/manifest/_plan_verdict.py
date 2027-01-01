@@ -62,7 +62,7 @@ import _output  # noqa: E402  (the anchor: install_path, py_files, safe_stdio)
 
 _output.install_path()
 import _loader  # noqa: E402  (load_hooks_config: git_place)
-import _manifest_io as _mio  # noqa: E402  (is_sharded, shard_file, atomic_write_text)
+import _manifest_io as _mio  # noqa: E402  (plan_files, atomic_write_text)
 import _manifest_vocab as _vocab  # noqa: E402  (mute_today)
 
 # The directory under the git common directory the verdicts live in.
@@ -100,20 +100,6 @@ def validator_digest():
     return digest.hexdigest()
 
 
-def plan_files(mpath):
-    """The files the plan at `mpath` is assembled from, in the order
-    `_manifest_io.load_manifest` reads them: the index, then each shard its
-    stubs name. Raises when the index will not read or parse."""
-    index = json.loads(_file_bytes(mpath).decode("utf-8"))
-    files = [mpath]
-    if _mio.is_sharded(index):
-        base = os.path.dirname(os.path.abspath(mpath))
-        files += [_mio.shard_file(base, stub["shard"])
-                  for stub in index.get("phases") or []
-                  if isinstance(stub, dict) and isinstance(stub.get("shard"), str)]
-    return files
-
-
 def verdict_key(mpath, today=None):
     """The key a verdict on the plan at `mpath` is kept under, or None when a
     file of the plan cannot be read: the validator's digest, the day, and
@@ -123,7 +109,7 @@ def verdict_key(mpath, today=None):
         digest = hashlib.sha256()
         digest.update(validator_digest().encode("ascii"))
         digest.update(b"\0%s\0" % (str(today or _vocab.mute_today()).encode("ascii"),))
-        for path in plan_files(mpath):
+        for path in _mio.plan_files(mpath):
             data = _file_bytes(path)
             digest.update(b"%s\0%d\0" % (os.path.basename(path).encode("utf-8"),
                                          len(data)))
