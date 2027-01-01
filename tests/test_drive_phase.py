@@ -6692,9 +6692,9 @@ def _writer_scope_request_cases(check):
           code == 0 and _wsr_asked(mpath, line) and _WSR_REASON in block
           and "--answer widen|block" in block)
 
-    # Red before: with no reading of the request the round is proved and gated
-    # as it stands, and its declined clause is filed - the work undelivered,
-    # the asked file never declared. The same predicate must fail on it.
+    # Red before: with no reading of the request the asked file is never
+    # declared. The same predicate must fail on it - and the declined clause
+    # is then a clause gap sent back to the writer, never filed undelivered.
     mutant, why_m = _load("drive_phase_scope_request_mutant")
     mutant_said = None
     if mutant is not None:
@@ -6702,10 +6702,12 @@ def _writer_scope_request_cases(check):
         _r, m_path, _mc, m_line = _wsr_first_round(mutant, "wsr-mut", bindir, log)
         mutant_said = (m_line, _filed_body(m_path, "P1.1") is not None,
                        _wsr_asked(m_path, m_line))
-    check("wsr2 a driver that does not read the request files the round with "
-          "its clause declined instead of asking - the predicate wsr1 holds "
-          "fails on it: %r" % ((why_m, mutant_said),),
-          mutant_said is not None and mutant_said[1] and not mutant_said[2])
+    check("wsr2 a driver that does not read the request asks no scope-gap - "
+          "the predicate wsr1 holds fails on it - and files nothing: the "
+          "declined clause is the clauses-uncovered-writer decision: %r"
+          % ((why_m, mutant_said),),
+          mutant_said is not None and not mutant_said[1] and not mutant_said[2]
+          and "clauses-uncovered-writer: clause 1: declined" in mutant_said[0])
 
     # An operator note made while the scope request waits, stamped after the
     # round's hand-out and before the widen's: the widen's own hand-out note
@@ -19479,7 +19481,7 @@ def _writer_answer_cases(check):
 
     # Newest, not first: two readable answers before the notice. The fixture's
     # two answers disagree (declined, delivered), so taking the first reads
-    # as a declined clause.
+    # as a declined clause - a gap.
     ctx, task = _wan_rig(M, [[_WAN_EARLY, _WAN_ANSWER, _WAN_NOTICE]])
     claim, said = M.writer_claim(ctx, task)
     covered = _wan_covered(M, task, claim)
@@ -19487,7 +19489,7 @@ def _writer_answer_cases(check):
           "writer's answer - not the first the stream holds: %r"
           % ((claim, covered),),
           claim == _WAN_ANSWER and covered["covered"]
-          and covered["declined"] == [])
+          and covered["gaps"] == [])
 
     # A round that answered nothing: the fallback is the LAST result, and the
     # reader names every clause `no-json`. The two texts differ so the
@@ -30241,7 +30243,7 @@ def _rbs_filing(M, ctx, task_u, phase, row, claim="c"):
     M.held_green_moved = lambda *a, **k: None
     M.writer_answer = lambda ctx_, manifest, phase_, task_, tree=None: ({
         "paths": ["src/f1.txt"], "claim": claim, "why": None,
-        "covered": {"covered": True, "declined": []}, "left": []}, None)
+        "covered": {"covered": True}, "left": []}, None)
     M.take_stamp = lambda ctx_, task_, tree=None: ("stamp", None)
     M.put_claim_digest = lambda ctx_, task_, body, tree=None: body.__setitem__(
         _fr.TREE_DIGEST_FIELD, "sha256:" + "d" * 64)
@@ -30428,7 +30430,7 @@ def _beside_stubs(M, plan_u, phase, src, rel):
     M.carried_paths = lambda ctx, phase_, task_, tree=None: ([], [], None)
     M._cc = types.SimpleNamespace(
         task_clauses=lambda task_: [],
-        check=lambda *a, **k: {"covered": True, "declined": []},
+        check=lambda *a, **k: {"covered": True},
         parse_answer=lambda message: (None, "no answer object"))
     M.beside_fits = lambda cmd, environ=None, cpus=None: (True, None)
     # A proof launched alone writes a journal row saying why; these cases
@@ -31803,7 +31805,7 @@ def _fix_by_gate_moved_filings(check, M, proj, task_u, phase, plan_u):
     M.carried_paths = lambda ctx, phase_, task_, tree=None: ([], [], None)
     M._cc = types.SimpleNamespace(
         task_clauses=lambda task_: [],
-        check=lambda *a, **k: {"covered": True, "declined": []},
+        check=lambda *a, **k: {"covered": True},
         parse_answer=lambda message: (None, "no answer object"))
     block = {"status": "proved", "basis": "new1 red; no fix run made here",
              "at": "y", "head": "abc1234", "source": _fr.HELPER_SOURCE,
@@ -31922,7 +31924,7 @@ def _fix_by_gate_filing_units(check, M, task_u, phase, plan_u, full):
     M.writer_test_text = lambda manifest, phase_, task_, project=None: ("true", None)
     M._cc = types.SimpleNamespace(
         task_clauses=lambda task_: [],
-        check=lambda *a, **k: {"covered": True, "declined": []},
+        check=lambda *a, **k: {"covered": True},
         parse_answer=lambda message: (None, "no answer object"))
     # The proof's own step, passing over more checks than the task leg
     # collected (`fixLegOwes` below), so only the field a case changes decides.
@@ -42019,7 +42021,81 @@ STAGES = (("rwt-block", "_resource_wait_cases"),
           ("frb-block", "_fix_base_red_cases"),
           ("cid-block", "_comment_id_cases"),
           ("dh-block", "_diff_header_cases"),
-          ("cis-block", "_comment_scope_cases"))
+          ("cis-block", "_comment_scope_cases"),
+          ("cdc-block", "_clause_declined_cases"))
+
+
+def _clause_declined_cases(check):
+    """A clause the writer answered `delivered: false` never lets the task
+    file: the first such answer of a start is the writer's decision, resumed
+    as a declined round (which `executor.autonomy` answers itself), and one
+    coming back after that round is marked for a human with the writer's
+    reason."""
+    M, why = _unit_driver("drive_phase_cdc")
+    if M is None:
+        check("cdc1 the driver loads", False, why)
+        return
+    clauses = M._cc.task_clauses({"tests": {"add": []},
+                                  "description": _WC_DESCRIPTION})
+    answer = json.dumps({"1": {"delivered": True, "file": _WF_SRC, "line": 1},
+                         "2": {"delivered": False,
+                               "reason": "the doc that names it is not mine"}})
+    covered = M._cc.check(clauses, answer, [_WF_SRC])
+    held = {"resumes": 0, "dispatches": []}
+    asked, drove = [], []
+    M.recorded_session = lambda task: WRITER_SESSION
+    M.writer_state = lambda ctx, task: held
+    M.decision = lambda ctx, name, task, why, extra=None: asked.append(
+        (name, why, dict(extra or {}))) or "parked"
+    M.answered_by_drive = lambda *a, **k: drove.append(a) or "driven"
+    task = _step_task()
+    M.clauses_uncovered(_step_ctx(), task, covered, clauses)
+    held["dispatches"] = [{"seq": 1, "kind": M.DECLINED_KIND}]
+    held["resumes"] = 1
+    M.clauses_uncovered(_step_ctx(), task, covered, clauses)
+    facts = {"enabled": True, "count": 0}
+    said = [M._autonomy.verdict(dict(extra, decision=name, task="P1.1"),
+                                ("resume", "block"), facts)
+            for name, _why, extra in asked]
+    first = asked[0] if asked else ("", "", {})
+    # Red before: a declined answer was covered, so the filing went ahead and
+    # neither round asked anything.
+    check("cdc1 the first declined clause asks the writer's decision, not "
+          "covered: the resume is a declined round whose prompt carries the "
+          "writer's reason and the deliver-or-ask line, and autonomy answers "
+          "it resume: %r" % ((covered["covered"], first, said[:1]),),
+          covered["covered"] is False and len(asked) == 2 and not drove
+          and first[0] == "clauses-uncovered-writer"
+          and first[2].get(M.RESUME_KIND_KEY) == M.DECLINED_KIND
+          and M._autonomy.HUMAN_KEY not in first[2]
+          and M._cc.DECLINED_RESUME_LINE in first[2].get("failing", [])
+          and any("the doc that names it is not mine" in ln
+                  for ln in first[2].get("failing", []))
+          and "clause 2: declined" in first[1]
+          and said[0]["human"] is False and said[0]["default"] == "resume")
+    second = asked[1] if len(asked) > 1 else ("", "", {})
+    check("cdc2 declined again after a declined round: the same decision, now "
+          "marked for a human with the writer's reason, so autonomy leaves it: "
+          "%r" % ((second, said[1:]),),
+          second[0] == "clauses-uncovered-writer"
+          and "the doc that names it is not mine" in str(
+              second[2].get(M._autonomy.HUMAN_KEY))
+          and said[1]["human"] is True
+          and "the doc that names it is not mine" in said[1]["reason"])
+    # THE QUIET TWIN: a round spent on a red gate is not a declined round, so
+    # a first decline after it still goes back to the writer.
+    asked[:] = []
+    held["dispatches"] = [{"seq": 1, "kind": "red gate"}]
+    M.clauses_uncovered(_step_ctx(), task, covered, clauses)
+    check("cdc3 a decline after a round of another kind is still the writer's "
+          "first: no human mark: %r" % (asked,),
+          len(asked) == 1 and asked[0][0] == "clauses-uncovered-writer"
+          and M._autonomy.HUMAN_KEY not in asked[0][2])
+    gapless = M._cc.check(clauses, json.dumps(
+        {"1": {"delivered": True, "file": _WF_SRC, "line": 1},
+         "2": {"delivered": True, "file": _WF_SRC, "line": 2}}), [_WF_SRC])
+    check("cdc4 THE ALLOW CASE: both clauses delivered in the diff is covered, "
+          "nothing to ask: %r" % (gapless,), gapless["covered"] is True)
 
 
 def _ewr_no_json_cases(check):
@@ -49220,7 +49296,7 @@ def _own_judge(M, root, mpath, rows, judged):
 
     def check_paths(clauses, claim, paths, root=None):
         judged.append(list(paths))
-        return {"covered": "src/f1.txt" in paths, "declined": []}
+        return {"covered": "src/f1.txt" in paths}
 
     M._cc = types.SimpleNamespace(
         task_clauses=lambda task_: ["1"], check=check_paths,

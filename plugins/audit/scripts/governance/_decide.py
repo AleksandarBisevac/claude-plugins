@@ -119,7 +119,8 @@ DECISIONS = {
     # task gate is launched and again at the filing (`writer_answer`): back to
     # the session while a round is left, else a fresh retry. A message with no
     # readable JSON answer is resumed with no model turn, once per start
-    # (`_clause_gap_turn`); a readable answer's gap is always asked.
+    # (`_clause_gap_turn`); a readable answer's gap is always asked, and a
+    # clause declined again after a declined round is asked of a human.
     "clauses-uncovered-writer": (("resume", "block"), ("block",)),
     # A writer's claim the drive's own act left bound to no tree - a widen, or
     # an integration that merged a sibling's bytes - whose own files no longer
@@ -563,8 +564,8 @@ def _clause_gap_turn(facts):
     """A writer's last message that leaves acceptance clauses uncovered, read
     before the task gate is launched and again at the filing (`writer_answer`):
     `auto-resume` sends it back to the session that wrote it with no model turn,
-    `ask-writer` asks `clauses-uncovered-writer`, `ask` asks the plain
-    `clauses-uncovered`.
+    `ask-writer` asks `clauses-uncovered-writer`, `ask-human` asks it marked
+    for a human, `ask` asks the plain `clauses-uncovered`.
 
     WHY ONE CAUSE IS ANSWERED HERE AND THE OTHER IS ASKED. A message holding no
     readable JSON answer (`noJson`) has graded nothing - the writer answered no
@@ -575,11 +576,21 @@ def _clause_gap_turn(facts):
     taken once per start (`autoSpent` once one was dispatched) and inside the
     writer's resume budget (`session` recorded, `roundsLeft`): a second message
     with no JSON says the session is not going to produce one, and asking is
-    the way on."""
+    the way on.
+
+    A CLAUSE THE WRITER DECLINED GETS ONE ROUND BACK, THEN A HUMAN. `declined`
+    says a gap is a `delivered: false` answer; the first such gap of a start
+    is asked of the writer like any other (and under `executor.autonomy` the
+    drive answers it `resume`), while one coming back after a declined round
+    was already dispatched (`declinedSpent`) is `ask-human`: the writer has
+    said twice it will not deliver the clause, and a third round would only
+    hear the same reason."""
     if not (facts["session"] and facts["roundsLeft"]):
         return {"arm": "ask"}
     if facts["noJson"] and not facts["autoSpent"]:
         return {"arm": "auto-resume"}
+    if facts["declined"] and facts["declinedSpent"]:
+        return {"arm": "ask-human"}
     return {"arm": "ask-writer"}
 
 

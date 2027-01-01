@@ -4580,7 +4580,7 @@ def _scope_request_cases(check):
     shape = ('"scope": {"files": ["<path>"], '
              '"reason": "<why the work needs them>"}')
     judged = ("An edit outside the declared files without a request is "
-              "judged as an undeclared change.")
+              "judged as an undeclared change")
     man = _wp_manifest(add=("tests/test_refund.py: sums exactly",))
     phase = man["phases"][0]
     task = phase["tasks"][0]
@@ -4715,6 +4715,73 @@ def _review_shape_cases(check):
           and "never by claiming a run you did not make" in floor)
 
 
+def _requirement_home_cases(check):
+    """The driven writer brief says the declared files are not a cage: a
+    requirement whose home is undeclared is asked for, a clause declined
+    without a request comes back, and Tests to add is a minimum; the
+    per-task reviewer brief carries the edge probe, once, after the intent
+    question, while the writer brief carries none of it."""
+    man = _wp_manifest(add=("tests/test_refund.py: sums exactly",))
+    man["phases"][0]["tasks"][0]["tests"].update(mode="tdd")
+    driven = _driven(man)
+    text = " ".join(" ".join(driven).split())
+    cage = ("a requirement whose right home is an undeclared file is asked "
+            "for (below), never dropped")
+    back = ("the drive sends a clause answered not delivered without one "
+            "back to you, then to a human")
+    minimum = ("Tests to add is a minimum: every refusal and edge the "
+               "description names gets its own case")
+    check("rh1 the driven writer brief says once each that an undeclared home "
+          "is asked for and never dropped, that a clause declined without a "
+          "request comes back, and that Tests to add is a minimum naming the "
+          "edges the change creates: %r"
+          % ((text.count(cage), text.count(back), text.count(minimum)),),
+          text.count(cage) == 1 and text.count(back) == 1
+          and text.count(minimum) == 1 and "a cycle" in text)
+    gate_only = _wp_manifest(add=())
+    gate_only["phases"][0]["tasks"][0]["tests"].update(mode="gate-only",
+                                                       expectRedFirst=False)
+    bare = " ".join(" ".join(_driven(gate_only)).split())
+    phase = man["phases"][0]
+    plain = " ".join(" ".join(M.compose_writer_prompt(
+        man, phase, phase["tasks"][0])).split())
+    check("rh2 THE QUIET TWINS: a gate-only task, which adds no test, is told "
+          "no minimum, and the plain composition carries none of the three: "
+          "%r" % ((bare.count(minimum), plain.count(cage), plain.count(back),
+                   plain.count(minimum)),),
+          bool(bare) and bare.count(minimum) == 0 and bare.count(cage) == 1
+          and plain.count(cage) == plain.count(back) == plain.count(minimum) == 0)
+
+    probe = list(getattr(M, "EDGE_PROBE_LINES", None) or ())
+    title = "## %s" % (getattr(M, "EDGE_PROBE_TITLE", "no EDGE_PROBE_TITLE"),)
+    root = _harness.fixture_root("audit-lookup-rh-")
+    proj, mpath = _di_project(root, "rh", man, _DI_FILES)
+    rpath = os.path.join(proj, "docs", "audit", "evidence", "returns",
+                         "P1.1", "20260101T000000Z.executor.json")
+    os.makedirs(os.path.dirname(rpath))
+    with open(rpath, "w", encoding="utf-8") as fh:
+        fh.write(_BF_EXEC)
+    code, brief = _di_brief(proj, mpath, "reviewer")
+    lines = brief.split("\n")
+    section = _md_section(brief, title) or []
+    intent = lines.index("## The intent question") if "## The intent question" in lines else -1
+    at = lines.index(title) if title in lines else -1
+    words = " ".join(" ".join(probe).split())
+    check("rh3 the per-task reviewer brief carries the edge-probe section once, "
+          "after the intent question, holding every probe line: clause by "
+          "clause, a cycle, empty and duplicate input, refused state, and the "
+          "med and low severities: code=%r at=%r intent=%r section=%r"
+          % (code, at, intent, section),
+          code == M.E_OK and len(probe) >= 2 and lines.count(title) == 1
+          and 0 <= intent < at and section[:len(probe)] == probe
+          and all(w in words for w in ("clause by clause", "a cycle",
+                                       "empty and duplicate input",
+                                       "must refuse", "med when", "low when")))
+    check("rh4 THE QUIET TWIN: the writer brief carries no edge-probe line: %r"
+          % (_shape_counts(driven, probe),),
+          bool(probe) and _shape_counts(driven, probe) == [0] * len(probe))
+
+
 def _comment_rule_cases(check):
     """Every driven writer prompt, in every tests mode, carries the comment
     rule's lines once each while the plain baseline carries none, and the per-task reviewer brief asks the
@@ -4766,6 +4833,7 @@ def _selftest():
         _harness.stage(check, "ce-block", _ceiling_cases)
         _harness.stage(check, "sq-block", _scope_request_cases)
         _harness.stage(check, "rv-block", _review_shape_cases)
+        _harness.stage(check, "rh-block", _requirement_home_cases)
         _harness.stage(check, "cr-block", _comment_rule_cases)
         _harness.stage(check, "al-block", _cases)
         _harness.stage(check, "sl-block", _success_line_cases)

@@ -57,17 +57,19 @@ work (`executor.writerModel` set). A task run on any other route is asked for
 no clause and checked against none; the line `reading_line` prints
 says which route it is true of.
 
-WHAT IS CHECKED, AND WHAT IS NOT. Four things make a clause a gap: no entry for
+WHAT IS CHECKED, AND WHAT IS NOT. Five things make a clause a gap: no entry for
 its number, an entry that is not shaped as the closing line asks, a `delivered`
-entry whose cited file the diff does not touch, and - for every clause at once -
+entry whose cited file the diff does not touch, a `delivered: false` entry (the
+writer's own word that the clause is not done), and - for every clause at once -
 a message that ends with no JSON object at all. A missing or unreadable answer is
 never read as covered, because the one reading that would let it through is the
-one a writer that says nothing relies on. What the writer WRITES is not graded:
-that a cited line delivers the clause is the recorded gate's and the reviewer's
-to judge, and `delivered: false` with a reason is an answer, reported as
-`declined` so the drive can say so rather than file it unmentioned. A task that
-numbers no clause owes none; the result says `owed: 0` rather than that
-everything was answered.
+one a writer that says nothing relies on. A declined clause is a gap because a
+task closed over one ships without a requirement its writer said it skipped;
+its reason travels with the gap (`declined`, the reason in `detail`), so the
+session resumed over it, or the human asked, reads why. What the writer WRITES
+is not graded: that a cited line delivers the clause is the recorded gate's and
+the reviewer's to judge. A task that numbers no clause owes none; the result
+says `owed: 0` rather than that everything was answered.
 
 This module carries no `--selftest` of its own; its cases live in
 `tests/test__clause_coverage.py`.
@@ -117,6 +119,16 @@ SCOPE_REQUEST_KEY = "scope"
 # How much of the text after a JSON object a refusal quotes: enough to be
 # recognised as the writer's own note, short enough for a one-line reason.
 QUOTE_CHARS = 40
+# The gap reason of a clause the writer answered `delivered: false`.
+DECLINED = "declined"
+# What a session resumed over a declined clause is told after the clause list:
+# the requirement is still owed, and a file outside the task is asked for
+# under `SCOPE_REQUEST_KEY` rather than a reason to skip the clause.
+DECLINED_RESUME_LINE = (
+    "A clause answered not delivered does not close the task. Deliver it; if "
+    "its right home is a file outside the declared files, name that file in "
+    "the closing object's \"%s\" key instead of skipping the clause."
+    % (SCOPE_REQUEST_KEY,))
 # The labels a joined bug or finding report prints its own fields under, each at
 # the start of a line (`_filed_returns._report_text`): the first one after a
 # marker, outside a fence, ends that marker's body (`_body`), so the Repro,
@@ -1278,7 +1290,8 @@ def _slashed(path, root):
 
 def _shape(entry, root):
     """`(state, detail, path)` of one answer: `state` is `delivered`,
-    `declined`, or `malformed` with what was wrong."""
+    `declined` with the writer's reason as `detail`, or `malformed` with what
+    was wrong."""
     if not isinstance(entry, dict):
         return "malformed", "the answer is not a JSON object", None
     flag = entry.get("delivered")
@@ -1293,7 +1306,7 @@ def _shape(entry, root):
     if flag is False:
         reason = entry.get("reason")
         if isinstance(reason, str) and reason.strip():
-            return "declined", "", None
+            return DECLINED, " ".join(reason.split()), None
         return "malformed", "a not-delivered answer gives no reason", None
     return "malformed", "`delivered` is neither true nor false", None
 
@@ -1360,30 +1373,29 @@ def _gap(clause, reason, detail, path=None):
 
 
 def check(clauses, message, changed, root=None):
-    """`{"covered", "owed", "gaps", "declined", "unknown"}` - `clauses` (from
+    """`{"covered", "owed", "gaps", "unknown"}` - `clauses` (from
     `task_clauses`) read against the JSON object `message` ends with and the
     paths the diff touches (`changed`; `root` is the directory those paths are
     relative to, for a writer that cites an absolute one).
 
     `gaps` is one record per clause with no answer (`no-answer`), a malformed
-    one (`malformed`), a delivered one citing a file the diff does not touch
+    one (`malformed`), one the writer answered `delivered: false`
+    (`declined`, its reason as the `detail`), a delivered one citing a file
+    the diff does not touch
     (`path-not-in-diff`, with the `path`), a delivered clause that
     forbids an edit of the very file it cites (`forbids_edit_of`) when the diff
     DOES touch that file (`path-in-diff`, with the `path`), or - for
-    every clause at once - no readable JSON object (`no-json`). `declined` is the numbers the writer says
-    it did not deliver, with a reason: answered, so not a gap. `unknown` is the
-    keys the object holds that no clause carries. `covered` is True only with
+    every clause at once - no readable JSON object (`no-json`). `unknown` is
+    the keys the object holds that no clause carries. `covered` is True only with
     no gap, and a task that owes nothing is covered with `owed` 0."""
     touched = set(_slashed(p, root) for p in changed or [])
     if not clauses:
-        return {"covered": True, "owed": 0, "gaps": [], "declined": [],
-                "unknown": []}
+        return {"covered": True, "owed": 0, "gaps": [], "unknown": []}
     answer, problem = parse_answer(message)
     if answer is None:
-        return {"covered": False, "owed": len(clauses), "declined": [],
-                "unknown": [], "gaps": [_gap(c, "no-json", problem)
-                                        for c in clauses]}
-    gaps, declined = [], []
+        return {"covered": False, "owed": len(clauses), "unknown": [],
+                "gaps": [_gap(c, "no-json", problem) for c in clauses]}
+    gaps = []
     for clause in clauses:
         key = str(clause["n"])
         if key not in answer:
@@ -1391,10 +1403,8 @@ def check(clauses, message, changed, root=None):
                              "has no entry for this clause"))
             continue
         state, detail, cited = _shape(answer[key], root)
-        if state == "malformed":
-            gaps.append(_gap(clause, "malformed", detail))
-        elif state == "declined":
-            declined.append(clause["n"])
+        if state in ("malformed", DECLINED):
+            gaps.append(_gap(clause, state, detail))
         elif is_prohibition(clause["text"]):
             if cited in touched and forbids_edit_of(clause["text"], cited):
                 gaps.append(_gap(clause, "path-in-diff", "the clause forbids "
@@ -1406,7 +1416,6 @@ def check(clauses, message, changed, root=None):
                              cited))
     owed = set(str(c["n"]) for c in clauses)
     return {"covered": not gaps, "owed": len(clauses), "gaps": gaps,
-            "declined": declined,
             "unknown": sorted((k for k in answer if k not in owed),
                               key=lambda k: (len(k), k))}
 
@@ -1422,17 +1431,25 @@ def no_json_reason(result):
     return None
 
 
+def declined_gaps(result):
+    """The gaps of `result` the writer answered `delivered: false`, in clause
+    order - each carrying the writer's reason as its `detail`."""
+    return [g for g in result["gaps"] if g["reason"] == DECLINED]
+
+
 def gap_summary(result):
     """One clause per gap, for a decision's one-line reason: the clause number,
-    the gap's reason word (`no-answer`, `malformed`, `path-not-in-diff`,
-    `path-in-diff`) and the cited path where there is one, in clause order. When every gap is `no-json` the cause is the message's, so it is said
+    the gap's reason word (`no-answer`, `malformed`, `declined`,
+    `path-not-in-diff`, `path-in-diff`) and the cited path where there is one,
+    in clause order; a declined clause carries the start of the writer's reason. When every gap is `no-json` the cause is the message's, so it is said
     once with the parser's reason instead of once per clause without it. Short
     on purpose - the full words go to the writer in `resume_text`."""
     why = no_json_reason(result)
     if why is not None:
         return "no-json (every clause): %s" % (why,)
-    return "; ".join("clause %d: %s%s" % (g["n"], g["reason"], (" " + g["path"])
-                                            if "path" in g else "")
+    return "; ".join("clause %d: %s%s" % (g["n"], g["reason"], (
+        " " + g["path"] if "path" in g else
+        " " + _prose_quote(g["detail"]) if g["reason"] == DECLINED else ""))
                      for g in result["gaps"])
 
 
@@ -1441,8 +1458,10 @@ def resume_text(result, clauses):
     and what was wrong with its answer - the gap's `detail`, which for
     `path-in-diff` says the clause forbids the change its cited file shows. A message no answer could be read from
     leads with the parser's reason, ahead of the clause list, since it is the
-    one thing the writer has to change. `""` when nothing is uncovered, so a
-    caller testing the text cannot resume a session with nothing to say."""
+    one thing the writer has to change. A declined clause's line carries the
+    writer's own reason, and `DECLINED_RESUME_LINE` closes the text whenever
+    one is among the gaps. `""` when nothing is uncovered, so a caller testing
+    the text cannot resume a session with nothing to say."""
     if not result["gaps"]:
         return ""
     lines = []
@@ -1455,5 +1474,9 @@ def resume_text(result, clauses):
         # would bury the clause list under the same sentence.
         lines.append("clause %d: %s" % (gap["n"], " ".join(gap["text"].split()))
                      if why is not None else "clause %d: %s - %s" % (
-                         gap["n"], " ".join(gap["text"].split()), gap["detail"]))
+                         gap["n"], " ".join(gap["text"].split()),
+                         "you answered it not delivered: " + gap["detail"]
+                         if gap["reason"] == DECLINED else gap["detail"]))
+    if declined_gaps(result):
+        lines.append(DECLINED_RESUME_LINE)
     return "\n".join(lines)

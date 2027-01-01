@@ -21,9 +21,10 @@ task owes, and whether the path an answer cites is one the diff touches.
   three ways (`./x`, an absolute path under the tree, backslashes) and asserts all
   three are the file the diff touches, because a spelling that made a delivered
   clause look undelivered would resume a writer that had done the work.
-- **`delivered: false` with a reason is an answer.** The writer's own words stay a
-  claim; `cc7` asserts the clause is covered AND is reported as declined, so the
-  drive can print it rather than let it pass unmentioned.
+- **`delivered: false` is a gap, with its reason.** `cc7` asserts the declined
+  clause is exactly the gap and carries the writer's reason; `cc7c` that the
+  resume hands the reason back with the deliver-or-ask instruction, and `cc7e`
+  is its quiet twin - an unanswered clause gets no such line.
 - **The reading drops nothing unsaid, and the expectation is not the reader's.**
   `cq8` builds descriptions from segments whose role it knows - items, parts left
   out, marker and numbering text, disturbances - and compares the reading and the
@@ -148,10 +149,10 @@ def _verdict_cases(check):
 
     whole = M.check(clauses, _answer(**_full(PATHS)), PATHS)
     check("cc2 an answer covering all five clauses with every cited path in the "
-          "diff is covered, with no gap and nothing declined (the allow case: a "
-          "check that always reported a gap goes red here): %r" % (whole,),
+          "diff is covered, with no gap (the allow case: a check that always "
+          "reported a gap goes red here): %r" % (whole,),
           whole["covered"] is True and whole["gaps"] == []
-          and whole["declined"] == [] and whole["owed"] == 5)
+          and whole["owed"] == 5)
 
     partial = _full(PATHS)
     del partial["4"]
@@ -263,13 +264,37 @@ def _verdict_cases(check):
           _gap_ns(M.check(clauses, _answer(**zero_line), PATHS)) == [1])
 
     declined = _full(PATHS)
-    declined["3"] = {"delivered": False, "reason": "needs the browser"}
+    declined["3"] = {"delivered": False, "reason": "needs  the\nbrowser"}
     said = M.check(clauses, _answer(**declined), PATHS)
-    check("cc7 a not-delivered answer that gives its reason is an answer: the "
-          "clause is covered, and it is listed as declined so the drive can say "
-          "so (the mutation this is for: declined counted as a gap resumes a "
-          "writer that already told the truth): %r" % (said,),
-          said["covered"] is True and said["gaps"] == [] and said["declined"] == [3])
+    check("cc7 a not-delivered answer is a gap of exactly that clause, reason "
+          "`declined`, carrying the writer's reason on one line as its detail - "
+          "a task closed over it would ship without a requirement its writer "
+          "said it skipped: %r" % (said,),
+          said["covered"] is False and _gap_ns(said) == [3]
+          and said["gaps"][0]["reason"] == "declined"
+          and said["gaps"][0]["detail"] == "needs the browser"
+          and M.declined_gaps(said) == said["gaps"])
+    told = M.resume_text(said, clauses).splitlines()
+    check("cc7c a declined clause's resume line carries the writer's reason, "
+          "and the text ends on the instruction to deliver it or name its file "
+          "under the scope key - once: %r" % (told,),
+          any(ln.startswith("clause 3: ") and ln.endswith(
+              " - you answered it not delivered: needs the browser") for ln in told)
+          and told[-1] == M.DECLINED_RESUME_LINE
+          and told.count(M.DECLINED_RESUME_LINE) == 1
+          and '"%s" key' % (M.SCOPE_REQUEST_KEY,) in M.DECLINED_RESUME_LINE)
+    check("cc7d gap_summary names the declined clause with the start of its "
+          "reason: %r" % (M.gap_summary(said),),
+          M.gap_summary(said) == 'clause 3: declined "needs the browser"')
+    # THE QUIET TWIN: a gap that is not a decline carries no decline line.
+    partial_only = _full(PATHS)
+    del partial_only["3"]
+    plain_gap = M.resume_text(M.check(clauses, _answer(**partial_only), PATHS),
+                              clauses)
+    check("cc7e a resume over an unanswered clause, none declined, carries no "
+          "decline instruction: %r" % (plain_gap,),
+          bool(plain_gap) and M.DECLINED_RESUME_LINE not in plain_gap
+          and "not delivered" not in plain_gap)
 
     extra = _full(PATHS)
     extra["9"] = _delivered("src/z.py")

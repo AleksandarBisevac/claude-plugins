@@ -148,7 +148,7 @@ HUMAN_ANSWERS = {
                      "against"),
     "red-refused": (None, "the red-first proof did not hold and no writer "
                     "round is left"),
-    "clauses-uncovered": ("retry", "the writer left clauses unanswered and no "
+    "clauses-uncovered": ("retry", "the writer left clauses uncovered and no "
                           "round is left"),
     "claim-unbound": ("retry", "the writer's claim is bound to no tree and no "
                       "round is left"),

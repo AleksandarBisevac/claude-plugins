@@ -708,6 +708,10 @@ verb writes and refuses, and what the run commands leave behind, is
        gate instead when the task declares none, saying which — an unbounded question is one
        the reviewer answers `not-asked`, which is the honest outcome and not a free one.
 
+     The computed brief also asks it to go through the description clause by clause and to
+     probe, by reading, the edges the change creates - a cycle, empty and duplicate input, a
+     state the change must refuse - each mishandled edge a finding with its severity.
+
      It returns `intent.answer` — `matches` / `diverges` / `cannot-tell` — beside its ordinary
      `findings`, and the two are **routed apart** because they are different classes of
      problem: a finding names a file:line an executor can fix, a divergence names a
@@ -853,6 +857,15 @@ verb writes and refuses, and what the run commands leave behind, is
      the request's example is built from `_clause_coverage.SCOPE_REQUEST_KEY`, the key
      `scope_request` parses, and it says an edit outside the declared files without a request
      is judged as an undeclared change. The plain composition does not carry it.
+   - **A clause answered `delivered: false` never closes the task.** With no `scope` request
+     beside it, it is a clause gap (`_clause_coverage.check`, reason `declined`): the
+     `clauses-uncovered-writer` decision sends the clause back to the same session with the
+     writer's own reason and the instruction to deliver it, or to name its file under `scope`
+     instead of skipping it - under `executor.autonomy` the drive answers that `resume` itself.
+     Declined again after that round, the decision is marked for a human with the writer's
+     reasons, and autonomy never answers it; with no writer round left it is the plain
+     `clauses-uncovered`. The writer prompt says the declared files are where the plan expects
+     the change, not a cage for the requirement, and that Tests to add is a minimum.
    - **The writer session must NEVER run `git stash`** (a stash in a shared working tree destroys sibling tasks' work).
      To read a baseline it should use `git diff`/`git show HEAD:<file>` to stdout instead, never redirected
      over a file; a red against HEAD is `stamp-verification.py red`'s job. Put this in every subagent prompt.
