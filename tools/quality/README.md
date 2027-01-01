@@ -64,6 +64,12 @@ not apply as not run, never as killed.
 An optional key that is absent makes every criterion that needs it return value
 `null` with a basis naming the missing key.
 
+`project_state` holds the copies at their repo-relative paths:
+`state/docs/audit/...` and `state/.claude/state/...`. The K criteria read the
+phase the run drove from an optional `"phase": "<id>"` key; without it, from the
+one phase the commits' `Audit-Task` trailers name, else the plan's one
+`in_progress` phase, and otherwise they are not computed.
+
 ## Output
 
 `python3 tools/quality/quality.py score <case dir> <candidate dir>` prints one JSON
