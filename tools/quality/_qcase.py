@@ -140,10 +140,15 @@ def fresh_tree(case, patch_path=None, scratch=None):
 
 
 def remove_tree(tree):
-    """Remove a tree `fresh_tree` built, read-only git objects included."""
+    """Remove a tree `fresh_tree` built, read-only git objects included.
+
+    A failed removal makes both the path and its directory writable before the
+    retry: windows refuses to delete a read-only file, and posix refuses to
+    unlink any entry of a directory it may not write."""
     root = os.path.dirname(tree)
 
     def _writable(func, path, _exc):
+        os.chmod(os.path.dirname(path), 0o700)
         os.chmod(path, 0o700)
         func(path)
     shutil.rmtree(root, onerror=_writable)
@@ -154,23 +159,32 @@ _HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 def parse_patch(text):
     """`{path: {"added": [line numbers in the new file], "removed": [line
-    numbers in the old file], "binary": bool, "status": "A"|"M"|"D"}}` for a
-    unified git diff. Renames are read as the new path."""
+    numbers in the old file], "binary": bool, "status": "A"|"M"|"D",
+    "hunks": count of `@@` hunks}}` for a unified git diff. Renames are read
+    as the new path.
+
+    The `+++` / `---` file headers are read only between a file's `diff --git`
+    line and its first hunk: inside a hunk, a removed line whose text is `--`
+    (a markdown rule) or an added one whose text is `++` is a content line
+    and is counted."""
     files = {}
     current = None
+    in_header = False
     old_line = new_line = 0
     for line in text.splitlines():
         if line.startswith("diff --git "):
             parts = line.split(" b/", 1)
             path = parts[1] if len(parts) == 2 else line.split()[-1]
             current = files.setdefault(path, {"added": [], "removed": [],
-                                              "binary": False, "status": "M"})
+                                              "binary": False, "status": "M",
+                                              "hunks": 0})
+            in_header = True
             continue
         if current is None:
             continue
-        if line.startswith("new file mode"):
+        if in_header and line.startswith("new file mode"):
             current["status"] = "A"
-        elif line.startswith("deleted file mode"):
+        elif in_header and line.startswith("deleted file mode"):
             current["status"] = "D"
         elif line.startswith("Binary files ") or line.startswith("GIT binary patch"):
             current["binary"] = True
@@ -178,7 +192,9 @@ def parse_patch(text):
             m = _HUNK.match(line)
             if m:
                 old_line, new_line = int(m.group(1)), int(m.group(3))
-        elif line.startswith("+++") or line.startswith("---"):
+                current["hunks"] += 1
+                in_header = False
+        elif in_header and (line.startswith("+++") or line.startswith("---")):
             continue
         elif line.startswith("+"):
             current["added"].append(new_line)
