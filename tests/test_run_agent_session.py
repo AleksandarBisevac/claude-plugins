@@ -52,6 +52,7 @@ import time
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
 from _output import REPO_ROOT, safe_stdio          # noqa: E402
+from _suite import remove_tree                     # noqa: E402
 import _loader                                     # noqa: E402
 import _config                                     # noqa: E402  (the name the hooks read)
 import _journal_io                                 # noqa: E402  (read_all: the rows a run left)
@@ -976,7 +977,7 @@ def _cases(check):
               % (len(parents), left),
               len(parents) > 10 and not left)
     finally:
-        shutil.rmtree(root, ignore_errors=True)
+        remove_tree(root)
 
 
 def _sandbox_fixture(root):
