@@ -1868,6 +1868,20 @@ per session (`detect-plan-skip`) and blocks `/audit` at preflight.
    wrote it, not that the owner did. The residual is the one above: a session that
    strips both marks from its environment is refused by nothing here.
 
+   **A kept answer is judged by the process that gave it, and a file is not a
+   process.** An `--answer` outlives its `next` as a file under the drive's state
+   directory (`drive-phase.py`'s `keep_answer`), so a `next` that waited on the plan's
+   index lock or on CI does not lose it. The file carries the two marks as the giving
+   process held them, and a later `next` judges the answer by those when it applies it,
+   so a session's answer stays a session's; a `next` that itself runs inside a
+   runner-started session carries no kept answer at all. What it does not hold is a
+   process writing the file directly: the state directory is exempt from the plan gate,
+   and a kept answer written there by hand, naming the identity of a decision that comes
+   out, is applied by the next `next` the main session runs as if that session had
+   given it. That is the standing of the drive's hand-outs and launch marks beside it,
+   and one step short of the stripped environment above, since it needs a file write
+   rather than a `next`.
+
    **Owner evidence has one writer.** A journal row some reader honours as the owner's
    own decision is owner evidence, and `_journal_io.OWNER_EVIDENCE` is the whole list:
    the high-risk confirmation (`risk.confirmed`, written by `record-risk-confirmation.py`,

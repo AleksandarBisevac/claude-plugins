@@ -7064,9 +7064,32 @@ computed again writes nothing, `kept_stop`). An `--answer` is carried to the ope
 (`open_stop`) and applied only where the drive computes that same decision again: `park` asks
 `answer_meets`, which asks `_decide.decide` at its `answer` point and raises `AnswerMet`, caught in
 `drive_locked`, where the answer is refused or applied over the decision computed now
-(`drive_answering`). An answer the drive does not meet - it computed another decision, or none - is
-not applied, and one did-line says so (`answer_not_applied`); the drive goes on and exits as its
-print does. An applied answer writes `drive.answer` - `word`, `reason`, `at` - and drops `parked`
+(`drive_answering`). An answer the drive met for another decision is not applied, and one did-line
+says so (`answer_not_applied`); the drive goes on and exits as its print does.
+
+**An answer lasts until it is applied or another decision replaces it, not until its `next`
+ends.** `drive_locked` writes it, with the identity it answers, as the phase's kept answer under the
+drive's state directory (`keep_answer`, `kept_answer_path`) before anything else the `next` does -
+a file no plan lock guards, so another run holding the index lock cannot refuse it - and a `next`
+given no `--answer` carries the kept one (`read_kept_answer`) to `answer_meets` exactly as a fresh
+one. It is dropped once it is applied (`settle_applied_answer`), once another decision is computed
+in its place, once it is refused, and once a `next` ends on anything but a wait or a stop whose
+condition the next `next` reads again - its environment, an owed decision (`settle_unmet_answer`,
+`KEEPS_ANSWER`, `KEEPS_ANSWER_STOPS`): the drive went past the decision, or stopped on an edit, a
+defect or an outcome that is answered anew. A stop over a task tree that
+moved, or holds a copy of its work, marks `FACTS_MOVED` and drops it whatever its kind, since what the
+decision was computed over is gone. A `next` that waits or stops that way before the decision comes
+out - the busy index lock, a CI run still going or red - keeps it and says so (`say_answer_kept`), and
+so does an application stopped by the index
+lock, which notes on the kept answer that its application began (`mark_answer_begun`): what it wrote
+before the lock may carry the phase past the decision, and the `next` that then goes on says the
+earlier run began applying it rather than that none was made. An answer given to a decision that
+has since changed is never applied to the new one. The kept answer carries the runner-started
+session's marks the giving process held (`session_marks`) and is judged by them when applied
+(`session_answer_refusal`), and a `next` inside a session carries none; `SECURITY.md` says what a
+file under the state directory does not hold. The `ka-block` stage of
+`tests/test_drive_phase.py` drives each shape. A drive's own answer is computed again each time and
+never kept. An applied answer writes `drive.answer` - `word`, `reason`, `at` - and drops `parked`
 (`unpark`); a `next` that did not come to the open stop's decision again drops it too
 (`set_aside_unmet`), so the record holds no stop open past the facts that gave it. `--answer
 sign-off` given in advance waits on no decision and writes none. Both writes go through
@@ -7074,11 +7097,15 @@ sign-off` given in advance waits on no decision and writes none. Both writes go 
 takes - with the plan revalidated with the record in place, through `write_waiting_index_lock`: a
 write refused for the busy index lock (`_evidence_io.index_lock_busy`, the one refusal that clears by
 waiting) is tried again after `INDEX_BUSY_PAUSE_SECONDS`, up to `INDEX_BUSY_ATTEMPTS` writes in all,
-and the did-line names the wait; any other refusal, an unwritable claim included, and a busy lock
-past the bound, raises, and `drive` stops on it. A deleted `.claude/state` loses no answer, since the
-identity is on the phase: the `dsr-block` stage of `tests/test_drive_phase.py` deletes it between a
-stop and each answer, and `dsr6` is the plan-writer case `_deps.PLAN_WRITERS` cites for
-`write_drive_record`. The record is written already scrubbed (`_manifest_io.scrubbed_plan`), which
+each waiting the lock's own bound (`_locks.default_wait`), and the did-line names the wait. A busy
+lock past the bound raises `IndexLockBusy`, which `drive` reads as the `stop-index-lock` wait
+(`index_lock_wait`) - a state the next `next` resumes from, the refusal saying how long each try
+waited - never a stop that drops the record: a writer session's entry, for one, is written from the
+session's own record by the next `next`. Any other refusal, an unwritable claim included, raises
+ValueError, and `drive` stops on it. A deleted `.claude/state` loses no open stop, since the
+identity is on the phase, but it loses a kept answer, and the decision is then asked again: the
+`dsr-block` stage of `tests/test_drive_phase.py` deletes it between a stop and each answer, and
+`dsr6` is the plan-writer case `_deps.PLAN_WRITERS` cites for `write_drive_record`. The record is written already scrubbed (`_manifest_io.scrubbed_plan`), which
 costs the drive nothing: nothing it sends on is ever taken off the record.
 
 **The record keeps the newest stop and answer; the journal keeps each one.** `write_drive_record`

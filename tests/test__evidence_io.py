@@ -6591,6 +6591,27 @@ def _uw_rejudge_cases(check, root, mpath, ids, rec):
           again.get("written") is False and M.index_lock_busy(reason)
           and "took it during the wait" in reason and answers == [])
 
+    # The refusal names the wait `acquire` made. A caller naming no wait waits
+    # the index lock's own bound (`default_wait`), not `WAIT_SECONDS`, and a
+    # caller naming one waits that one.
+    said = {}
+    M._locks.acquire = lambda *_a, **_k: M._locks.E_LIVE
+    M.shard_lock_state = lambda *_a, **_k: ("held", "held by another run")
+    try:
+        for label, wait in (("default", None), ("named", 0.2)):
+            said[label] = M.write_plan_file(
+                root, mpath, lambda body: (None, None, None), "uw8",
+                wait=wait).get("reason") or ""
+    finally:
+        M.shard_lock_state, M._locks.acquire = real_state, real_acquire
+    bound = M._locks.default_wait(M.SHARD_LOCK)
+    check("uw8 a busy refusal names the wait it made: the index lock's own "
+          "bound (%gs) for a caller naming none - not WAIT_SECONDS - and the "
+          "named wait for one that names it: %r" % (bound, said),
+          bound != M._locks.WAIT_SECONDS
+          and "%s %gs " % (M.INDEX_BUSY_HEAD, bound) in said["default"]
+          and "%s 0.2s " % (M.INDEX_BUSY_HEAD,) in said["named"])
+
 
 def _unwritable_lock_cases(check):
     """(uw) A lock claim that cannot be WRITTEN is said as that, and refuses the

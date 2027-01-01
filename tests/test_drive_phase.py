@@ -40805,13 +40805,18 @@ def _index_busy_cases(check):
           and "stopped" not in text.split("\n")[0] and wave)
     code, text, tried, pauses, _tasks = _busy_wave_run(
         M, "ib-spent", [busy] * M.INDEX_BUSY_ATTEMPTS)
-    check("ib2 a lock busy for every try stops once the bound is spent, after "
-          "exactly that many writes and one fewer pauses, and says so: %r"
-          % ((code, text[-400:], len(tried), pauses),),
-          code == 1 and len(tried) == M.INDEX_BUSY_ATTEMPTS
+    bound = M._locks.default_wait(M._evio.SHARD_LOCK)
+    check("ib2 a lock busy for every try is, once the bound is spent, the "
+          "stop-index-lock wait - exit 0, no stop - after exactly that many "
+          "writes and one fewer pauses, saying how long each try waited and "
+          "that it gave up: %r" % ((code, text[-400:], len(tried), pauses),),
+          code == 0 and len(tried) == M.INDEX_BUSY_ATTEMPTS
           and len(pauses) == M.INDEX_BUSY_ATTEMPTS - 1
-          and "stopped" in text and M._evio.INDEX_BUSY_HEAD in text
-          and "giving up" in text)
+          and "%s %s: waiting on the plan index lock - " % (M.PREFIX, PHASE)
+              in text and ": stopped - " not in text
+          and M._evio.INDEX_BUSY_HEAD in text and "giving up" in text
+          and "tried %d times, each waiting up to %g s for the lock"
+              % (M.INDEX_BUSY_ATTEMPTS, bound) in text)
     code, text, tried, pauses, tasks = _busy_wave_run(M, "ib-claim", [unwritable])
     check("ib3 an unwritable claim still stops on the first try: one write, no "
           "pause, the claim's own words and no member started: %r"
@@ -40819,6 +40824,293 @@ def _index_busy_cases(check):
           code == 1 and len(tried) == 1 and not pauses
           and "claim could not be written" in text
           and not [t for t in tasks.values() if t.get("status") == "in_progress"])
+
+
+# --- an answer outlives a `next` that waited or stopped before applying it --------
+def _at_triage(M, prefix):
+    """A one-task phase under per-phase review, driven to its triage and no
+    further: `(root, mpath)`, or `(None, last print)` when the drive stopped
+    at something else."""
+    root, mpath = _repo(prefix, task_ids=TASKS[:1], per_task="phase")
+    run = drive(M, root, mpath, answer=lambda _kind, _text: False)
+    if run["steps"][-1:] != [("decide", "triage", None)]:
+        return None, run["prints"][-1:]
+    return root, mpath
+
+
+def _refusing_writes(M, notes, busy):
+    """Make every plan write whose note starts with one of `notes` answer the
+    busy index lock `busy`, and the drive's pause between tries cost nothing:
+    `(tried, undo)`, `tried` the refused notes and `undo()` the restore."""
+    evio = M._evio
+    real_write, real_pause = evio.write_plan_file, M.pause_between_writes
+    tried = []
+
+    def write(project, path, change, note, **kwargs):
+        if str(note).startswith(tuple(notes)):
+            tried.append(note)
+            return evio._unwritten(busy)
+        return real_write(project, path, change, note, **kwargs)
+
+    def undo():
+        evio.write_plan_file = real_write
+        M.pause_between_writes = real_pause
+    evio.write_plan_file = write
+    M.pause_between_writes = lambda _seconds: None
+    return tried, undo
+
+
+def _kept_path(root):
+    """The fixture phase's kept answer, where the drive keeps it."""
+    return os.path.join(root, ".claude", "state", "sessions", "drive",
+                        "%s.phase.answer.json" % (PHASE,))
+
+
+def _kept_answer_cases(check):
+    """An answer is bound to the decision it answers and consumed only where
+    that decision is applied: a `next` that waited on the plan index lock or
+    stopped on CI before applying it keeps it for the next run of the same
+    decision; a record the index lock refused is the named `stop-index-lock`
+    wait, resumed by the next `next`; an answer whose decision changed, or
+    that a `next` went past, is not applied to what comes out after."""
+    M, why = _load("drive_phase_kept_answer")
+    if M is None:
+        check("ka1 the driver loads", False, why)
+        return
+    busy = "%s 30s (held by another live run)" % (M._evio.INDEX_BUSY_HEAD,)
+    answer = ("--answer", "sign-off", "--reason", SUMMARY)
+
+    # (1) The answer given while another run holds the index lock: its record
+    # is refused on every try, so the application is a wait, and the answer
+    # waits with it instead of being lost.
+    root, mpath = _at_triage(M, "ka-lock")
+    if root is None:
+        check("ka1 the fixture reaches its triage", False, mpath)
+        return
+    tried, undo = _refusing_writes(M, ["recording the answer sign-off"], busy)
+    try:
+        code, line = _signal_raw(M, root, mpath, *answer)
+    finally:
+        undo()
+    kept = os.path.isfile(_kept_path(root))
+    check("ka1 an answer whose record the busy index lock refuses on every try "
+          "is the stop-index-lock wait - exit 0, verb wait, every try made - "
+          "and the answer is kept for the triage it was given to, said on the "
+          "line: %r" % ((code, line, len(tried), kept),),
+          code == 0 and _signal_head(line) == ("wait", PHASE)
+          and len(tried) == M.INDEX_BUSY_ATTEMPTS and kept
+          and "--answer sign-off kept for the triage" in line
+          and "waiting on the plan index lock" in line)
+    code, text = _next_plain(M, root, mpath)
+    check("ka2 the next `next`, given no answer, applies the kept one where the "
+          "triage comes out again - the phase is signed off, the triage is not "
+          "asked again - and the kept copy is gone: %r"
+          % ((code, text[-600:], os.path.isfile(_kept_path(root))),),
+          code == 0 and _signed(mpath) and "decide triage" not in text
+          and "kept from an earlier next, applied to the triage" in text
+          and not os.path.isfile(_kept_path(root)))
+
+    # ...and the same when it is a verb the application runs that meets the
+    # lock: the sign-off verb exits 3 on the index lock another run holds.
+    root, mpath = _at_triage(M, "ka-verb")
+    real_verb = M.run_verb
+    refused = []
+
+    def verb(ctx, script, args, stdin=None):
+        if script == "audit-task.py" and list(args)[:1] == ["signoff"] \
+                and not refused:
+            refused.append(args[0])
+            return 3, "", "[audit-lock] the index lock is held by a live run\n"
+        return real_verb(ctx, script, args, stdin=stdin)
+    M.run_verb = verb
+    try:
+        code, text = _next_plain(M, root, mpath, *answer)
+    finally:
+        M.run_verb = real_verb
+    kept = os.path.isfile(_kept_path(root))
+    code2, text2 = _next_plain(M, root, mpath)
+    check("ka2b a verb the application runs, refused by the index lock, leaves "
+          "the answer kept and says so beside the verb's words; the next "
+          "`next` signs the phase off without asking the triage again, and says "
+          "the earlier run began applying the answer rather than that none was "
+          "made: %r" % ((refused, code, text[-500:], kept, code2, text2[-400:]),),
+          refused == ["signoff"] and code == 0
+          and "--answer sign-off kept for the triage" in text
+          and "applying it met the plan index lock" in text
+          and "audit-task.py refused (exit 3)" in text and kept
+          and code2 == 0 and _signed(mpath) and "decide triage" not in text2
+          and "an earlier next began applying it" in text2
+          and not os.path.isfile(_kept_path(root)))
+
+    # THE TWIN: an answer bound to a decision that is no longer the one the
+    # drive computes is not applied to the one it computes now.
+    root, mpath = _at_triage(M, "ka-moved")
+    tried, undo = _refusing_writes(M, ["recording the answer sign-off"], busy)
+    try:
+        _signal_raw(M, root, mpath, *answer)
+    finally:
+        undo()
+    kept = os.path.isfile(_kept_path(root))
+    if kept:
+        with open(_kept_path(root), encoding="utf-8") as fh:
+            body = json.load(fh)
+        body["asked"] = dict(body["asked"], decision="round-cap")
+        with open(_kept_path(root), "w", encoding="utf-8") as fh:
+            json.dump(body, fh)
+    code, text = _next_plain(M, root, mpath)
+    code2, text2 = _next_plain(M, root, mpath)
+    check("ka3 THE TWIN: a kept answer given to another decision is not applied "
+          "to the triage computed now - the triage is asked, the line says the "
+          "answer was not applied, the kept copy is dropped, and the next "
+          "`next` asks the triage again rather than signing off: %r"
+          % ((kept, code, text[-500:], code2, text2[-300:]),),
+          kept and code == 0 and "decide triage" in text and not _signed(mpath)
+          and "--answer sign-off not applied" in text
+          and not os.path.isfile(_kept_path(root))
+          and code2 == 0 and "decide triage" in text2 and not _signed(mpath))
+
+    # (2) A writer session's record refused by the busy index lock is the
+    # named wait, not a stop: the session's own record stays under the state
+    # directory and the next `next` writes the entry from it.
+    stubs = os.path.realpath(_harness.fixture_root("drive-ka-stub-"))
+    bindir = _writer_stub(stubs)
+    log = os.path.join(stubs, "runs.jsonl")
+    root, mpath = _tdd_writer_repo("ka-session", (_wf_gate(),))
+    _signal_next(M, root, mpath)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    _play_session(root, _run_argv(block) or [], bindir, log, WRITER_COSTS[0],
+                  edit={_WF_SRC: "v = 3\n", _WF_TEST: _WF_NEW_TEST},
+                  result=_said("first try"))
+    tried, undo = _refusing_writes(
+        M, ["recording P1.1's writer session record"], busy)
+    try:
+        code, line = _signal_raw(M, root, mpath)
+    finally:
+        undo()
+    check("ka4 a writer session record the busy index lock refuses on every try "
+          "is the stop-index-lock wait - exit 0, verb wait - naming the record, "
+          "and nothing is on the task yet: %r"
+          % ((code, line, len(tried), _sessions_of(mpath, "P1.1")),),
+          code == 0 and _signal_head(line) == ("wait", PHASE)
+          and len(tried) == M.INDEX_BUSY_ATTEMPTS
+          and "writer session record" in line
+          and _sessions_of(mpath, "P1.1") is None)
+    code, line = _signal_next(M, root, mpath)
+    held = _sessions_of(mpath, "P1.1") or []
+    check("ka5 ...and the next `next`, the lock free, records the session from "
+          "its own record and goes on to the step it owed: %r"
+          % ((code, line, held),),
+          code == 0 and "gate-red-writer" in line and len(held) == 1
+          and held[0].get("sessionId") == WRITER_SESSION)
+
+    # (3) A sign-off answer given while CI still runs, held next by a red CI,
+    # and applied once CI is green: the CI steps come before the triage, so no
+    # decision comes out while they hold it.
+    root, mpath = _at_triage(M, "ka-ci")
+    real_red = M.ci_red_stop
+    states = ["running", "red", "green"]
+
+    def ci_state(ctx, phase, what):
+        if what != "sign-off" or states[0] == "green":
+            return None
+        if states[0] == "running":
+            return M.ci_wait_said(phase["id"], what, "run 778 ended failure",
+                                  "the run at the head is out")
+        return M._stopped(ctx, "owed-decision", "%s is held: CI is red at the "
+                          "phase head - run 779 ended failure" % (what,))
+    M.ci_red_stop = ci_state
+    try:
+        runs = [_next_plain(M, root, mpath, *answer)]
+        states.pop(0)
+        kept_running = os.path.isfile(_kept_path(root))
+        runs.append(_next_plain(M, root, mpath))
+        states.pop(0)
+        kept_red = os.path.isfile(_kept_path(root))
+        runs.append(_next_plain(M, root, mpath))
+    finally:
+        M.ci_red_stop = real_red
+    (c1, t1), (c2, t2), (c3, t3) = runs
+    check("ka6 a sign-off answer given while CI still runs is kept, not spent: "
+          "the wait says so; the red that holds the next `next` keeps it too; "
+          "once CI is green the triage comes out and the kept answer signs the "
+          "phase off, the triage not asked again: %r"
+          % ((c1, t1[-300:], kept_running, c2, t2[-300:], kept_red, c3,
+              t3[-400:]),),
+          c1 == 0 and "--answer sign-off kept for the triage" in t1
+          and kept_running and c2 == 1 and "CI is red" in t2
+          and "--answer sign-off kept for the triage" in t2 and kept_red
+          and c3 == 0 and _signed(mpath) and "decide triage" not in t3
+          and not os.path.isfile(_kept_path(root)))
+
+    # THE SECOND TWIN: a `next` that ends on a step that is neither a wait nor
+    # a stop went on past the decision, so the kept answer is dropped there.
+    root, mpath = _at_triage(M, "ka-past")
+    states[:] = ["running"]
+    M.ci_red_stop = ci_state
+    try:
+        _next_plain(M, root, mpath, *answer)
+    finally:
+        M.ci_red_stop = real_red
+    real_drive_on = M.drive_on
+    M.drive_on = lambda ctx: (M.E_OK, M.done_said(ctx, "moved on", None))
+    try:
+        code, text = _next_plain(M, root, mpath)
+    finally:
+        M.drive_on = real_drive_on
+    check("ka7 THE SECOND TWIN: a kept answer a `next` went past - it ended on "
+          "`done`, no decision computed - is dropped and said not applied, "
+          "never kept for a later decision: %r" % ((code, text[-400:]),),
+          code == 0 and "--answer sign-off not applied" in text
+          and not os.path.isfile(_kept_path(root)) and not _signed(mpath))
+
+    # A kept answer is judged as the process that gave it: one a runner-started
+    # session gave stays that session's answer when the main session's `next`
+    # carries it, and a `next` inside a session carries none. The twin that
+    # applies the main session's own kept answer is ka6.
+    marker = M._journal_io.WRITER_SESSION_ENV
+
+    def in_session(call):
+        had = os.environ.get(marker)
+        os.environ[marker] = "ka-writer"
+        try:
+            return call()
+        finally:
+            if had is None:
+                os.environ.pop(marker, None)
+            else:
+                os.environ[marker] = had
+    root, mpath = _at_triage(M, "ka-session-kept")
+    M.ci_red_stop = ci_state
+    try:
+        states[:] = ["running"]
+        in_session(lambda: _next_plain(M, root, mpath, *answer))
+        with open(_kept_path(root), encoding="utf-8") as fh:
+            marks = json.load(fh).get("session")
+        states[:] = ["green"]
+        code, text = _next_plain(M, root, mpath)
+    finally:
+        M.ci_red_stop = real_red
+    check("ka8 an answer a writer session gave, kept while CI ran, is refused "
+          "as that session's when the main session's `next` carries it to the "
+          "triage - exit 2, not signed off, the kept copy dropped: %r"
+          % ((marks, code, text[-400:]),),
+          marks == {marker: "ka-writer"} and code == 2 and "refused" in text
+          and "given from a runner-started session" in text
+          and not _signed(mpath) and not os.path.isfile(_kept_path(root)))
+    root, mpath = _at_triage(M, "ka-session-carry")
+    M.ci_red_stop = ci_state
+    try:
+        states[:] = ["running"]
+        _next_plain(M, root, mpath, *answer)
+        states[:] = ["green"]
+        code, text = in_session(lambda: _next_plain(M, root, mpath))
+    finally:
+        M.ci_red_stop = real_red
+    check("ka9 ...and a `next` run inside a session carries no kept answer: "
+          "the triage is asked, nothing is signed off, and the main session's "
+          "kept answer stays for the main session: %r" % ((code, text[-400:]),),
+          code == 0 and "decide triage" in text and not _signed(mpath)
+          and os.path.isfile(_kept_path(root)))
 
 
 # --- a wait says whether the session it waits on was started ------------------
@@ -42329,6 +42621,7 @@ STAGES = (("rwt-block", "_resource_wait_cases"),
           ("brp-block", "_bracket_path_cases"),
           ("bts-block", "_base_tree_setup_cases"),
           ("ib-block", "_index_busy_cases"),
+          ("ka-block", "_kept_answer_cases"),
           ("ewr-block", "_ewr_cases"),
           ("frb-block", "_fix_base_red_cases"),
           ("cid-block", "_comment_id_cases"),
