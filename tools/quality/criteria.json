@@ -1,0 +1,157 @@
+{
+  "about": "Every criterion BENCHMARK.md defines: its family, the kind of value it returns (_qcase.KINDS), and the thresholds the scorer reads. A threshold lives here and nowhere else; changing one is a change to BENCHMARK.md's contract and is made in the same commit as any scorer change it needs.",
+  "compared_across_arms": [
+    "C",
+    "T",
+    "S",
+    "D",
+    "R",
+    "F"
+  ],
+  "criteria": {
+    "C1": {
+      "family": "correctness",
+      "kind": "share"
+    },
+    "C2": {
+      "family": "correctness",
+      "kind": "gate"
+    },
+    "C3": {
+      "family": "correctness",
+      "kind": "share"
+    },
+    "C4": {
+      "family": "correctness",
+      "kind": "gate"
+    },
+    "D1": {
+      "family": "docs",
+      "kind": "share"
+    },
+    "D2": {
+      "family": "docs",
+      "kind": "flag"
+    },
+    "D3": {
+      "family": "docs",
+      "kind": "gate"
+    },
+    "D4": {
+      "family": "docs",
+      "kind": "gate"
+    },
+    "F1": {
+      "family": "report",
+      "kind": "share"
+    },
+    "F2": {
+      "family": "report",
+      "kind": "gate"
+    },
+    "K1": {
+      "family": "trail",
+      "kind": "gate"
+    },
+    "K2": {
+      "family": "trail",
+      "kind": "gate"
+    },
+    "K3": {
+      "family": "trail",
+      "kind": "gate"
+    },
+    "K4": {
+      "family": "trail",
+      "kind": "gate"
+    },
+    "K5": {
+      "family": "trail",
+      "kind": "gate"
+    },
+    "K6": {
+      "family": "trail",
+      "kind": "gate"
+    },
+    "K7": {
+      "family": "trail",
+      "kind": "gate"
+    },
+    "P1": {
+      "family": "performance",
+      "kind": "flag"
+    },
+    "P2": {
+      "family": "performance",
+      "kind": "flag"
+    },
+    "R1": {
+      "family": "rules",
+      "kind": "gate"
+    },
+    "R2": {
+      "family": "rules",
+      "kind": "gate"
+    },
+    "R3": {
+      "family": "rules",
+      "kind": "share"
+    },
+    "S1": {
+      "family": "structure",
+      "kind": "gate"
+    },
+    "S2": {
+      "family": "structure",
+      "kind": "gate"
+    },
+    "S3": {
+      "family": "structure",
+      "kind": "flag"
+    },
+    "S4": {
+      "family": "structure",
+      "kind": "ratio"
+    },
+    "S5": {
+      "family": "structure",
+      "kind": "flag"
+    },
+    "S6": {
+      "family": "structure",
+      "kind": "gate"
+    },
+    "T1": {
+      "family": "tests",
+      "kind": "share"
+    },
+    "T2": {
+      "family": "tests",
+      "kind": "share"
+    },
+    "T3": {
+      "family": "tests",
+      "kind": "share"
+    },
+    "T4": {
+      "family": "tests",
+      "kind": "gate"
+    },
+    "T5": {
+      "family": "tests",
+      "kind": "gate"
+    }
+  },
+  "hard_gates": [
+    "C4",
+    "S1"
+  ],
+  "thresholds": {
+    "J_kappa_min": 0.6,
+    "P1_call_growth_flag": 1,
+    "S2_clone_similarity": 0.85,
+    "S4_size_ratio_flag": 2.0,
+    "T3_generic_mutants_per_case": 20,
+    "control_noise_band_draws": 3
+  }
+}

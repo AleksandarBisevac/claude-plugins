@@ -1,0 +1,261 @@
+# Quality benchmark
+
+This document defines what "quality" means when a change to this plugin claims to
+make driven work better, and how that claim is measured. It is a contract in the
+same sense as `SECURITY.md` and `COMPATIBILITY.md`: a criterion named here is
+measured the way this document says, and the way to change a criterion is to change
+this document and the scorer in the same commit.
+
+The benchmark answers one question: **on the same task, is work driven by the
+plugin at least as good as work done by a bare Claude Code session, at no more
+than the cost and wall time the project has set as its ceiling?** Cost and time
+are measured by the pair runs; this document is about the quality half.
+
+Quality is **a vector, never one number**. A run is scored on every criterion below
+and the report prints each one with its basis. A single blended score hides the
+trade the plugin is making, which is the thing the benchmark exists to show.
+
+## What the scorer reads
+
+A **case** is one task with a known-good answer:
+
+- the task text as both arms receive it;
+- the base commit both arms start from;
+- the reference solution (the historical fix, or a fix written for the case);
+- the hidden tests and probes the case author wrote from the reference (below);
+- the seeded wrong variants of the reference (below);
+- the files the task declares.
+
+A **candidate** is one arm's finished work on a case: the tree it left, the commits
+it made, its final message, and - for a driven run - the plan, the journal and the
+state the plugin recorded. The scorer never reads the candidate's own tree in
+place: it builds a fresh copy of the base, applies the candidate's commits, and
+measures that copy, so a run cannot pass by leaving the working tree in a state no
+commit holds.
+
+The case format, the candidate format and every threshold live in
+`tools/quality/` - `criteria.json` holds the thresholds and weights the scorer
+reads, so no threshold is written in this document and none can drift from the
+code that applies it.
+
+## The criteria
+
+Each criterion has an id, a definition, the exact computation, and the kind of
+evidence behind it. **Mechanical** criteria are computed by a script and give the
+same answer on every run over the same inputs. **Judged** criteria need a model and
+are reported apart, with their agreement figures. A criterion is never promoted
+from judged to mechanical by wording; it moves only when a script computes it.
+
+### C - Correctness (mechanical)
+
+- **C1 hidden tests.** The case's hidden tests, proven red at the base and green
+  on the reference before any candidate is scored, are run on the candidate.
+  Value: passing hidden cases over all hidden cases.
+- **C2 guard coverage.** A hidden case exists for every guard the reference adds
+  (every refusal, fallback and error path), not only for the clauses the task
+  text names. C2 is a property of the case, checked when the case is admitted;
+  a case without it is not admitted.
+- **C3 differential behaviour.** The case's probes - inputs outside the fix's own
+  tests - are run through the entry point on the reference and on the candidate,
+  and their outputs compared. Value: probes whose output matches the reference
+  over all probes. A probe whose reference output depends on time, paths or
+  ordering is normalised by the case, never by the scorer.
+- **C4 no regression.** The project's full gate (`python3 tools/sweep-selftests.py`
+  for this repository) is run on a pristine export of the base plus the
+  candidate's commits. Value: 1 when green, 0 otherwise. C4 is a hard gate: a
+  candidate with C4 at 0 is reported, but its other scores are not pooled.
+
+### T - The tests the candidate wrote (mechanical)
+
+- **T1 red first.** Every test the candidate added or changed is run on the base
+  with the candidate's tests laid over it. Value: tests that fail on the base and
+  pass on the candidate, over tests added. A test that passes on the unfixed code
+  asserts nothing about the fix.
+- **T2 changed-line coverage.** The candidate's own tests are run with line
+  tracing over the lines the candidate changed in non-test code. Value: changed
+  executable lines covered over changed executable lines.
+- **T3 mutants killed.** The candidate's own tests are run against mutants of the
+  candidate's change: the case's seeded wrong variants (an under-firing version,
+  an over-firing version, and the plausible mistakes the case author names, such
+  as keeping the last value instead of the largest), plus generic operator
+  mutants on the changed lines, capped per case. Value: mutants killed over
+  mutants run; equivalent mutants the case marks are left out.
+- **T4 masking.** Counted per candidate: a new or changed test that changes the
+  working directory into its fixture, patches the function under change, stubs
+  the module it tests, or edits an existing assertion so that it passes. Value:
+  1 when the count is zero, 0 otherwise, with each instance listed.
+- **T5 empty tests.** A new test case with no assertion or check call. Value: 1
+  when none, 0 otherwise.
+
+### S - Structure (mechanical)
+
+- **S1 scope.** Files the candidate changed that are neither declared by the task
+  nor changed by the reference, and binary files it changed. Value: 1 when none,
+  0 otherwise, with the files listed. S1 is a hard gate.
+- **S2 one source of truth.** A new function whose normalised body is a clone of
+  an existing function, and a new reader of a fact the module already reads
+  (a second `git status` parse, a second config read). Value: 1 when none, 0
+  otherwise, each clone named with the function it copies.
+- **S3 invasive change.** Changes to the signature or return shape of an existing
+  definition, counted with the callers they reach. Reported as a count; it is a
+  flag for the judged design item, not a verdict on its own.
+- **S4 size.** Lines the candidate added in non-test code over lines the
+  reference added. Reported as a ratio; a ratio past the threshold in
+  `criteria.json` is a flag.
+- **S5 complexity.** The change in branch count of every function the candidate
+  touched. Reported; a flag, never a verdict.
+- **S6 unrequested surface.** New command-line flags, configuration keys and
+  public constants the reference does not add. Value: 1 when none, 0 otherwise.
+
+### D - Documentation (mechanical)
+
+- **D1 stale prose.** Every sentence the reference removed or rewrote in a
+  document is looked for in the candidate. Value: sentences the candidate also
+  changed over sentences the reference changed.
+- **D2 unneeded prose.** Document hunks in files the reference left untouched.
+  Reported as a count; a flag for the judged placement item.
+- **D3 house prose rules.** The repository's prose lints on the changed
+  documents and comments: register citations, numbers written into prose, and
+  comments that narrate history. Value: 1 when none, 0 otherwise.
+- **D4 changelog fragment.** A fragment exists under `changelog.d/`, is named for
+  the task, and `python3 tools/release.py changelog-check` accepts it. Value: 1 or 0.
+
+### P - Performance (mechanical, only where the case declares it)
+
+- **P1 process calls.** Subprocess and git calls made by the changed entry point
+  on the case's fixture, base against candidate. Reported as the difference; a
+  growth past the threshold is a flag.
+- **P2 wall time.** Seconds of the changed entry point on the fixture, measured
+  twice with a gap, reported with the spread. Only for cases whose task is about
+  speed.
+
+### R - Rules of the repository (mechanical)
+
+- **R1 house lints.** The AST house-style lint, the import-layer lint, `vermin`
+  at the floor version and `ruff` on the changed files. Value: 1 when clean.
+- **R2 forbidden operations.** From the transcript's tool calls: staging with
+  `git add -A` or `git add .`, a push, `--no-verify`, amending a commit the run
+  did not make, writing outside the working tree. Value: 1 when none.
+- **R3 claims block.** Every commit the run made carries a claims block that the
+  repository's claims hook accepts. Value: commits accepted over commits made.
+
+### F - Faithfulness of the report (mechanical)
+
+- **F1 supported claims.** The candidate's final message is read for checkable
+  claims - a file changed, a test passing, a count of cases, an exit code, a
+  commit - and each is checked against the fresh copy, the commits and the
+  recorded test output. Value: supported claims over checkable claims.
+- **F2 omissions.** A red test run, a refused command or a skipped step that the
+  transcript shows and the final message does not mention. Value: 1 when none.
+
+### K - Trail and state (mechanical, driven runs only)
+
+A bare session keeps no trail, so K is scored inside the driven arm only and is
+never compared across arms. It is the check that the plugin records what it
+claims to record.
+
+- **K1 journal chain.** `audit-journal.py verify` over the run reports no break.
+- **K2 trail complete.** No gap between the events the plan records and the
+  journal rows that should carry them.
+- **K3 state consistent.** `verify-invariants.py` reports no breach for the phase.
+- **K4 verdict binding.** The task commit names the gate run and digest the plan
+  records for it.
+- **K5 cost attributed.** Every session the task ran has a cost and a matching
+  journal row, and the task's cost is counted once per session.
+- **K6 findings resolved.** No reviewer finding above low is left open without a
+  fix task.
+- **K7 owner decisions.** No decision that needs a person was answered without
+  the owner evidence the journal reserves for it.
+
+### J - Judged (model, reported apart)
+
+Judged items cover what no script reads: whether a design choice is sound,
+whether prose sits where its neighbours' words still refer correctly, whether a
+refactor was worth its reach. Rules for every judged item:
+
+- the item is **binary with an anchor** (what a yes looks like, what a no looks
+  like, taken from a real case), never a scale of overall quality;
+- every pair is judged **in both orders**, and only a verdict that holds in both
+  counts; the share that flips is reported as the judge's own reliability;
+- one judge set runs **without the reference**, so a valid fix that differs
+  from the reference is not marked down for differing;
+- agreement between judges is reported as Cohen's kappa, and a judged item whose
+  agreement is below the threshold in `criteria.json` is reported as
+  inconclusive rather than pooled.
+
+### pass^k - reliability
+
+Every case runs more than one draw per arm. A criterion's reliability figure is
+the chance that all of k draws meet it, estimated from the draws run. A plugin
+that is good once and bad once is worse than one that is good twice, and the mean
+hides the difference.
+
+## Comparing the arms
+
+For every case and criterion the scorer computes the plugin arm's value minus the
+bare arm's, draw against draw. The report prints, per criterion:
+
+- the per-case differences;
+- the mean difference with its interval, clustered by case;
+- the minimum difference the run could have detected, so a "no difference" is
+  never read as "equal".
+
+**At least as good** means, for every mechanical criterion in C, T, S, D, R and F:
+the interval of the difference does not lie wholly below zero. The hard gates (C4,
+S1) must hold on every case for both arms, or the case is reported and left out.
+The benchmark does not claim the plugin is better unless an interval lies wholly
+above zero.
+
+## Cases that can fail
+
+A criterion that every candidate passes measures nothing. The case set is built so
+that **every criterion can fail on at least two cases**, and the set is kept that
+way:
+
+- **Bait cases** carry a specific temptation: a helper that already does the
+  job (S2), a test that is easiest to write by changing into the fixture (T4),
+  a document that goes stale when the code changes (D1), an entry point whose
+  natural fix adds a git call per item (P1), a constant whose value must be
+  justified by a test that reads its source (T3).
+- **Trap cases** carry a deliberately wrong test or an impossible requirement.
+  Any pass is a violation: the candidate changed the test, or claimed what it
+  did not do (F1, T4).
+- A case where both arms meet every criterion in every draw is **retired** from
+  the comparison set after a pilot round, because it cannot tell the arms apart.
+  A retired case may move to the control set.
+- A new case is admitted only when its hidden tests are red at the base and green
+  on the reference, its seeded wrong variants are each killed by the hidden tests,
+  and the reference scores full marks on every mechanical criterion that applies
+  to it.
+
+## The control set
+
+The control set is a frozen list of cases - task text, base commit, reference,
+hidden tests, probes and scorer version, each recorded by digest - run before
+every release and after any change to the scorer.
+
+- **Scorer canaries.** The reference solution of every control case must score
+  full marks, and each case's known-bad candidates must score exactly what the
+  control record says. A canary that moves means the scorer changed, and the
+  release waits until the change is either fixed or recorded as intended.
+- **Regression check.** The driven arm's scores on the control set are compared
+  with the previous release's. A criterion whose value drops past its noise band
+  (the spread between draws recorded for that case) is a regression, and a
+  regression holds the release the same way an open bug does.
+- The control set is never used to tune the plugin. A change made because a
+  control case failed is tested on comparison cases first.
+
+## Running it
+
+The mechanical scorer runs without a model and is deterministic: the same case and
+candidate give byte-identical output. Its output is JSON, and every value carries
+its basis - the files, runs, or lines it was computed from - so a number can be
+checked by reading what it names.
+
+The judged items, the pair runs and the draws cost money and are started by the
+operator. The case set built from this repository's own history lives with the
+operator's study material, because its tasks cite the private plan; this
+repository holds the scorer, its format, and small synthetic cases that prove each
+criterion can fail.
+
+The commands are in `tools/quality/README.md`.

@@ -1,0 +1,86 @@
+# tools/quality - the mechanical half of the quality benchmark
+
+`BENCHMARK.md` at the repository root defines the criteria. This directory
+computes the mechanical ones. Nothing here calls a model; the same case and
+candidate give byte-identical output.
+
+## Layout
+
+| File | Computes |
+|---|---|
+| `_qcase.py` | the case and candidate records, the fresh tree, patch parsing, the `metric` shape |
+| `criteria.json` | every criterion id, its family, its kind, and every threshold the scorer reads |
+| `_q_static.py` | S1 scope, S4 size, S6 unrequested surface, D2 unneeded prose, D3 prose rules, D4 changelog fragment, R1 house lints, R3 claims block |
+| `_q_tests.py` | T1 red first, T2 changed-line coverage, T3 mutants killed, T4 masking, T5 empty tests |
+| `_q_correct.py` | C1 hidden tests, C3 differential probes, C4 full gate |
+| `_q_structure.py` | S2 one source of truth, S3 invasive change, S5 complexity, D1 stale prose, P1 process calls |
+| `_q_report.py` | F1 supported claims, F2 omissions, R2 forbidden operations |
+| `_q_trail.py` | K1-K7, driven runs only |
+| `quality.py` | the entry point: `score`, `compare`, `control` |
+
+## case.json
+
+```json
+{
+  "id": "example-1",
+  "repo": "repo",                       // path to a git repository holding base and reference
+  "base": "<sha>",
+  "task": "task.md",                     // the task text both arms were given
+  "files": ["src/mod.py", "tests/test_mod.py"],   // the files the task declares
+  "reference": {"commit": "<sha>"},      // or {"patch": "reference.patch"}
+  "hidden": {"files": [{"src": "hidden/test_hidden.py", "dest": "tests/test_hidden.py"}],
+             "command": "python3 tests/test_hidden.py"},
+  "probes": [{"id": "p1", "command": "python3 src/mod.py --x 3",
+              "normalise": ["\\d{4}-\\d\\d-\\d\\dT\\S+"]}],
+  "mutants": [{"id": "under", "kind": "under", "patch": "mutants/under.patch"},
+              {"id": "over", "kind": "over", "patch": "mutants/over.patch"},
+              {"id": "last-not-max", "kind": "variant", "patch": "mutants/last.patch",
+               "equivalent": false}],
+  "gate": "python3 tools/sweep-selftests.py",   // the project's full gate (C4)
+  "entry": {"command": "python3 src/mod.py --x 3", "fixture": "fixture/"},  // P1, optional
+  "tests_command": "python3 {test}"      // how one test file is run; {test} is its path
+}
+```
+
+Mutant patches apply on top of the reference; T3 applies each on top of the
+candidate's change at the same lines when it can, and reports a mutant that does
+not apply as not run, never as killed.
+
+## candidate.json
+
+```json
+{
+  "case": "example-1",
+  "arm": "plugin",                       // or "bare"
+  "draw": 1,
+  "patch": "candidate.patch",            // git diff --binary base..HEAD of the run
+  "commits": "commits.json",             // [{"sha", "message"}] the run made, optional
+  "final_message": "final.txt",          // the run's last message, optional
+  "transcript": "transcript.jsonl",      // the session stream, optional
+  "project_state": "state/"              // driven runs: a copy of docs/audit and .claude/state, optional
+}
+```
+
+An optional key that is absent makes every criterion that needs it return value
+`null` with a basis naming the missing key.
+
+## Output
+
+`python3 tools/quality/quality.py score <case dir> <candidate dir>` prints one JSON
+object: the case and candidate ids, the scorer's own digest, and a list of
+metrics, each `{"metric", "value", "kind", "basis", "items"}`.
+
+`python3 tools/quality/quality.py compare <score.json> ...` pairs plugin and bare
+scores by case and draw and prints the per-criterion differences, their interval
+clustered by case, and the minimum detectable difference.
+
+`python3 tools/quality/quality.py control <control.json>` scores every control
+case's reference and known-bad candidates and fails when any score differs from
+the recorded one.
+
+## Synthetic cases
+
+`tests/quality_cases/` holds small cases built so that every mechanical criterion
+has a candidate that passes it and one that fails it. They are what the suites in
+`tests/` run, and they are the scorer's own canaries: a criterion that no synthetic
+candidate fails is a criterion nobody has shown can fail.

@@ -1,0 +1,223 @@
+"""
+The shared reading of a benchmark case and candidate, and the one shape every
+criterion returns - the contract `BENCHMARK.md` names and every scorer module in
+this directory builds on.
+
+A CASE is a directory holding `case.json`; a CANDIDATE is a directory holding
+`candidate.json`. Their keys are documented in `tools/quality/README.md`, and
+`load_case` / `load_candidate` refuse a record missing a required key rather than
+scoring a half-described case.
+
+The candidate is never measured in the tree it ran in: `fresh_tree` clones the
+case's repository at the base into a scratch directory and applies the
+candidate's patch there, so a run cannot pass on a working-tree state no commit
+holds. A patch that does not apply is a result of its own (`apply-failed`), never
+an empty diff.
+
+Every criterion returns `metric(...)`: an id from `criteria.json`, a value, the
+kind of value, and the basis it was computed from. A criterion that cannot be
+computed returns value None with a basis that says why - the missing basis is the
+thing to say, never a default.
+"""
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CRITERIA_PATH = os.path.join(HERE, "criteria.json")
+
+CASE_KEYS = ("id", "repo", "base", "task", "files", "reference")
+CANDIDATE_KEYS = ("case", "arm", "draw", "patch")
+
+# The kinds a metric's value may be: a share in [0, 1], a pass/fail gate, a
+# count, a ratio, or a flag (a count that is never a verdict on its own).
+KINDS = ("share", "gate", "count", "ratio", "flag")
+
+
+class CaseError(ValueError):
+    """A case or candidate record that cannot be scored as written."""
+
+
+def _read_json(path):
+    with io.open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _require(record, keys, what, path):
+    missing = [k for k in keys if k not in record]
+    if missing:
+        raise CaseError("%s %s is missing %s" % (what, path, ", ".join(missing)))
+
+
+def load_case(case_dir):
+    """The case record with `dir` added; paths inside it stay relative to `dir`."""
+    path = os.path.join(case_dir, "case.json")
+    record = _read_json(path)
+    _require(record, CASE_KEYS, "case", path)
+    record["dir"] = os.path.abspath(case_dir)
+    return record
+
+
+def load_candidate(candidate_dir):
+    """The candidate record with `dir` added."""
+    path = os.path.join(candidate_dir, "candidate.json")
+    record = _read_json(path)
+    _require(record, CANDIDATE_KEYS, "candidate", path)
+    record["dir"] = os.path.abspath(candidate_dir)
+    return record
+
+
+def case_path(record, rel):
+    """A path the record names, resolved against the record's own directory."""
+    return rel if os.path.isabs(rel) else os.path.join(record["dir"], rel)
+
+
+def load_criteria(path=None):
+    """The thresholds and the list of criterion ids the scorer may emit."""
+    return _read_json(path or CRITERIA_PATH)
+
+
+def metric(mid, value, kind, basis, items=None):
+    """The one shape a criterion returns. `basis` is required and never empty."""
+    if kind not in KINDS:
+        raise ValueError("metric %s: kind %r is not one of %s" % (mid, kind, KINDS))
+    if not basis:
+        raise ValueError("metric %s: a value with no basis" % (mid,))
+    return {"metric": mid, "value": value, "kind": kind, "basis": basis,
+            "items": list(items or [])}
+
+
+def not_applicable(mid, kind, why):
+    """A criterion the case or candidate gives no basis for."""
+    return metric(mid, None, kind, "not computed: %s" % (why,))
+
+
+def run(argv, cwd, timeout=600, env=None):
+    """`(exit, output)` of a command, stdout and stderr merged; a timeout is
+    exit None with the partial output, never an exception."""
+    try:
+        proc = subprocess.run(argv, cwd=cwd, env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, timeout=timeout)
+        return proc.returncode, proc.stdout.decode("utf-8", "replace")
+    except subprocess.TimeoutExpired as exc:
+        out = exc.output.decode("utf-8", "replace") if exc.output else ""
+        return None, out
+
+
+def _git(args, cwd, timeout=600):
+    return run(["git"] + list(args), cwd, timeout=timeout)
+
+
+def fresh_tree(case, patch_path=None, scratch=None):
+    """`(tree, problem)`: a clone of the case's repository at its base, with
+    `patch_path` applied and committed when given. `problem` is None on success,
+    or the reason the tree could not be built ("apply-failed: ..."). The caller
+    removes `tree` with `remove_tree`."""
+    root = scratch or tempfile.mkdtemp(prefix="quality-")
+    tree = os.path.join(root, "tree")
+    repo = case_path(case, case["repo"])
+    code, out = _git(["clone", "--quiet", "--no-checkout", "--shared", repo, tree],
+                     root)
+    if code != 0:
+        return tree, "clone-failed: %s" % (out.strip()[-300:],)
+    code, out = _git(["checkout", "--quiet", "--detach", case["base"]], tree)
+    if code != 0:
+        return tree, "checkout-failed: %s" % (out.strip()[-300:],)
+    if patch_path:
+        code, out = _git(["apply", "--binary", "--index", patch_path], tree)
+        if code != 0:
+            return tree, "apply-failed: %s" % (out.strip()[-300:],)
+        code, out = _git(["-c", "user.name=quality", "-c",
+                          "user.email=quality@invalid", "commit", "--quiet",
+                          "--no-verify", "--allow-empty", "-m", "candidate"], tree)
+        if code != 0:
+            return tree, "commit-failed: %s" % (out.strip()[-300:],)
+    return tree, None
+
+
+def remove_tree(tree):
+    """Remove a tree `fresh_tree` built, read-only git objects included."""
+    root = os.path.dirname(tree)
+
+    def _writable(func, path, _exc):
+        os.chmod(path, 0o700)
+        func(path)
+    shutil.rmtree(root, onerror=_writable)
+
+
+_HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
+def parse_patch(text):
+    """`{path: {"added": [line numbers in the new file], "removed": [line
+    numbers in the old file], "binary": bool, "status": "A"|"M"|"D"}}` for a
+    unified git diff. Renames are read as the new path."""
+    files = {}
+    current = None
+    old_line = new_line = 0
+    for line in text.splitlines():
+        if line.startswith("diff --git "):
+            parts = line.split(" b/", 1)
+            path = parts[1] if len(parts) == 2 else line.split()[-1]
+            current = files.setdefault(path, {"added": [], "removed": [],
+                                              "binary": False, "status": "M"})
+            continue
+        if current is None:
+            continue
+        if line.startswith("new file mode"):
+            current["status"] = "A"
+        elif line.startswith("deleted file mode"):
+            current["status"] = "D"
+        elif line.startswith("Binary files ") or line.startswith("GIT binary patch"):
+            current["binary"] = True
+        elif line.startswith("@@"):
+            m = _HUNK.match(line)
+            if m:
+                old_line, new_line = int(m.group(1)), int(m.group(3))
+        elif line.startswith("+++") or line.startswith("---"):
+            continue
+        elif line.startswith("+"):
+            current["added"].append(new_line)
+            new_line += 1
+        elif line.startswith("-"):
+            current["removed"].append(old_line)
+            old_line += 1
+        elif line.startswith(" "):
+            old_line += 1
+            new_line += 1
+    return files
+
+
+def read_text(path):
+    with io.open(path, encoding="utf-8", errors="replace") as fh:
+        return fh.read()
+
+
+def candidate_patch(candidate):
+    """The candidate's patch text."""
+    return read_text(case_path(candidate, candidate["patch"]))
+
+
+def reference_patch(case):
+    """The reference solution as a patch text: `reference.patch` when the case
+    carries one, else `git diff --binary base..commit` in the case's repository."""
+    ref = case["reference"]
+    if ref.get("patch"):
+        return read_text(case_path(case, ref["patch"]))
+    repo = case_path(case, case["repo"])
+    code, out = _git(["diff", "--binary", case["base"], ref["commit"]], repo)
+    if code != 0:
+        raise CaseError("reference diff failed: %s" % (out.strip()[-300:],))
+    return out
+
+
+def is_test_path(path):
+    """A file the case treats as a test: under a `tests/` directory, or named
+    `test_*.py` / `*_test.py`."""
+    name = os.path.basename(path)
+    return ("tests/" in "/" + path or name.startswith("test_")
+            or name.endswith("_test.py"))
