@@ -10241,8 +10241,14 @@ stale is answered as having nothing to settle (`wgt1`-`wgt7`). This is the call
 which `_proposals.plan_for` re-mints by the append rule and `apply_materialize` renames across
 the whole plan through `_id_refs` - two branches parking one each both reserved the next plain
 `P<n>` before, and the merged plan carried a clash the driver reported as a conflict), because phases are minted on the development
-branch: a phase id is the one id that carries no branch suffix. A live `add-phase` on a side
-branch is never refused; the first one on a branch prints a WARNING naming `--park`, read
+branch: a phase id is the one id that carries no branch suffix. A live `add-phase` (or `add
+--from-file` minting a phase) with HEAD on a branch other than the one the phase would fork from
+is refused with the sentence its first `start` would refuse it with (`_branch.fork_refusal`,
+through `_branch.mint_refusal`), and the remedies are one flag each: `--parent-branch <that
+branch>`, `--park`, or a switch to the parent - naming the parent is left to the caller because a
+branch a phase forks from is a trunk that mints unsuffixed ids (`_id_shape.trunk_branches`). No
+git, a detached HEAD and a branch with no commit are left to `start`. The first live phase on a
+side branch, parent named, prints a WARNING naming `--park`, read
 back from the `phase.add` rows, which now record the branch (`_journal_io.DETAILS_KEYS`
 carries `branch`). `_journal_cfg` is the one answer to which journal config a CLI row is
 written and read with.

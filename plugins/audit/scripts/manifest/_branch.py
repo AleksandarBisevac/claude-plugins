@@ -489,12 +489,11 @@ def phase_entry(git_root, meta, phase):
         return {"state": "adopt", "refusal": None, "branch": name,
                 "parent": parent, "baseRef": fork}
     if here != parent:
-        return {"state": "refused", "refusal": (
-            "[audit-task] phase %s forks from %s (%s), and HEAD is on %s -- a phase "
-            "branch is cut from its parent. `git switch %s`, or `audit-task.py "
-            "retarget %s --parent-branch <branch>` to set the phase's parentBranch, "
-            "then start again" % (pid, parent, answer["parentBasis"], here, parent,
-                                  pid))}
+        return {"state": "refused", "refusal": fork_refusal(
+            pid, parent, answer["parentBasis"], here,
+            "`git switch %s`, or `audit-task.py retarget %s --parent-branch "
+            "<branch>` to set the phase's parentBranch, then start again"
+            % (parent, pid))}
     code, _sha = _git_answer(git_root, "rev-parse", "--verify", "-q",
                              "refs/heads/" + name)
     if code == 0:
@@ -504,3 +503,47 @@ def phase_entry(git_root, meta, phase):
             "check it out and start from there, then start again" % (name, pid))}
     return {"state": "cut", "refusal": None, "branch": name, "parent": parent,
             "baseRef": head}
+
+
+def fork_refusal(pid, parent, parent_basis, here, remedy):
+    """The one sentence a phase is refused with when HEAD stands on `here`
+    and the phase forks from `parent` (`parent_basis` saying why): `start`
+    says it at the first cut (`phase_entry`), `add-phase` at the mint
+    (`mint_refusal`), each with the `remedy` its own verb offers."""
+    return ("[audit-task] phase %s forks from %s (%s), and HEAD is on %s -- a "
+            "phase branch is cut from its parent. %s"
+            % (pid, parent, parent_basis, here, remedy))
+
+
+def mint_refusal(git_root, meta, pid, parent_given):
+    """Why a phase `pid` minted now, forking from `parent_given` (its
+    `--parent-branch`) or else the development branch, could never be
+    started from this checkout - the refusal `phase_entry` would give its
+    first start - or None.
+
+    THE MINT AGREES WITH THE START. A phase written on a branch that is not
+    the one it forks from is refused by `start` there (`phase_entry`), so it
+    is refused here first, with the same sentence and the remedies `add-phase`
+    offers: switch to the parent, name the branch HEAD is on as the parent, or
+    park it. Only that case: no git, a detached HEAD and a branch with no
+    commit yet are left to `start`, which names each, so a first plan in a
+    repository with no commit is still written."""
+    if _git_answer(git_root, "rev-parse", "--show-toplevel")[0] != 0:
+        return None
+    code, here = _git_answer(git_root, "symbolic-ref", "-q", "--short", "HEAD")
+    if code != 0 or not here:
+        return None
+    if _git_answer(git_root, "rev-parse", "--verify", "-q",
+                   "refs/heads/" + here)[0] != 0:
+        return None
+    meta = meta or {}
+    parent = parent_branch(meta, {"parentBranch": parent_given}
+                           if parent_given else None)
+    if here == parent["branch"]:
+        return None
+    return fork_refusal(
+        pid, parent["branch"], "--parent-branch" if parent_given
+        else parent["basis"], here,
+        "`git switch %s`, or pass --parent-branch %s to fork it from the branch "
+        "HEAD is on, or --park to park it as a proposal to materialize on %s "
+        "-- nothing written" % (parent["branch"], here, parent["branch"]))
