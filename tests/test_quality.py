@@ -21,7 +21,6 @@ import json
 import math
 import os
 import random
-import shutil
 import statistics
 import sys
 
@@ -470,7 +469,7 @@ def _cases(check):
     _harness.stage(check, "qy1 score", lambda c: _score_cases(c, root, fx))
     _harness.stage(check, "qy10 compare", _compare_cases)
     _harness.stage(check, "qy22 command line", lambda c: _cli_cases(c, root, fx))
-    shutil.rmtree(os.path.join(root, "fake"), ignore_errors=True)
+    _harness.remove_tree(os.path.join(root, "fake"))
 
 
 def _selftest():
