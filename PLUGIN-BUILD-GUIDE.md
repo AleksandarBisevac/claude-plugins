@@ -161,6 +161,7 @@ claude-plugins/                           # this repo (personal, public)
           _manifest_typos.py              # did-you-mean: a model id / skill name one slip from another
           _manifest_crossrefs.py          # ids, refs, cycles, fileIndex, bug links, parked proposals
           _id_shape.py                    # what an id looks like and which to mint next: max+1 plus a branch suffix
+          _plan_verdict.py                # a clean validation kept per plan bytes: a writing verb's check before its write is not made twice
           _id_refs.py                     # an id renamed everywhere the plan points at it, from one list of fields
           _warning_groups.py              # the SHAPE those warnings print in: many that differ only in the item they name, as one line
           validate-manifest.py            # the command over those rules: read a file, print, exit 0/1/2
@@ -10736,6 +10737,20 @@ the file is found on every call by git's own discovery walk - a `.git` directory
 answer is kept only when it is the name those bytes spell; a walk meeting no repository keeps git's
 None until one appears on the way up; a `GIT_DIR`-family variable keeps nothing. Cases:
 `tests/test__id_shape.py` (`is16b`, `is18`-`is27` for the memo, both directions).
+
+### `plugins/audit/scripts/manifest/_plan_verdict.py`
+**The check before a write is not made twice over the same bytes.** Every writing verb of
+`audit-task.py` validates the whole plan before its write - so a change is never blamed for
+findings it did not make - and again after it. A drive call runs several such verbs in a row, each
+its own process, and each one's check before its write re-graded exactly the bytes the previous
+verb's check after its write had just found clean. A validation that finds nothing is now kept,
+under a key of every byte the plan is assembled from, the digest of the plugin's `scripts/` and
+`schema/`, and the day mute expiries are graded against - the only inputs `validate()` has - as
+one file under `<git common dir>/audit-plan-verdicts/`, the newest `KEEP` of them. `_read_plan`
+skips its check when the verdict is found; the check after the write is always made, so a verdict
+that lies can only change which refusal an invalid plan meets, never let one through. A plan git
+cannot place, or a file that will not read, keeps nothing and is validated as before. Cases:
+`tests/test__plan_verdict.py` (`pv4` is the forged verdict refused by the check after the write).
 
 ### `plugins/audit/scripts/manifest/_id_refs.py`
 **One id renamed everywhere the plan points at it.** `materialize` rewrote the references inside

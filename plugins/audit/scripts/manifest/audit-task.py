@@ -420,6 +420,8 @@ _output.install_path()
 import _utc_stamp  # noqa: E402  (utc_stamp: the one spelling of this moment)
 import _claude_home  # noqa: E402  (a usage error names this copy and a newer installed one)
 import _manifest_io as _mio   # noqa: E402  (dual-format loader; single-file OR index+shards)
+import _plan_verdict          # noqa: E402  (was_clean, keep_clean: the check before a write
+#                               not made twice over bytes a clean check already graded)
 import _manifest_vocab as _vocab  # noqa: E402  (_strip_line_suffix: one reading of a
 #                                            `files` entry's `:line-range` suffix -- a
 #                                            downward edge, the same reading
@@ -9727,6 +9729,9 @@ def _read_plan(mpath, out):
 
     The read and the refusal of an already-invalid plan that every verb below
     starts with: a write laid on top of findings would be blamed for them.
+    Bytes a clean validation already graded are not validated again
+    (`_plan_verdict.was_clean`) - the check after the write still is, so
+    that skip can only change which refusal an invalid plan meets.
     """
     try:
         raw_index = _mio.read_json(mpath)
@@ -9735,6 +9740,8 @@ def _read_plan(mpath, out):
         out("[audit-task] cannot read/assemble manifest: %s" % exc)
         return E_USAGE
     vm = _validator()
+    if not vm.unreadable and _plan_verdict.was_clean(mpath):
+        return raw_index, assembled, vm
     pre_findings, _w = vm.validate(assembled)
     if pre_findings:
         out("[audit-task] the manifest is already invalid -- nothing written; "
@@ -9742,6 +9749,7 @@ def _read_plan(mpath, out):
         for line in pre_findings:
             out("FINDING: " + line)
         return E_INVALID
+    _plan_verdict.keep_clean(mpath)
     return raw_index, assembled, vm
 
 
@@ -9789,6 +9797,8 @@ def _write_plan(project, mpath, raw_index, assembled, vm, phase_ids, what, out,
         for line in findings:
             out("FINDING: " + line)
         return E_INVALID
+    # The next verb's check before its write reads these bytes.
+    _plan_verdict.keep_clean(mpath)
     return written, written_manifest, warnings
 
 
