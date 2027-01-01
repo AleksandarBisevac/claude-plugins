@@ -2084,6 +2084,11 @@ GIT_PATH_BASE_EXEMPT = (
      "the git grep output _impact reads there and as the declared entries the "
      "caller hands in; they are compared only with those entries and with "
      "each other, and no path is ever turned into a plan entry"),
+    ("run-agent-session.py", "work_listing",
+     "lists the working state of the reviewed tree from its checkout's top, "
+     "where `ls-files` runs, so each path is spelled from the top it is "
+     "joined to for the copy into the reviewer's sandbox; no path is compared "
+     "with a plan entry or turned into one"),
     ("_output_lints.py", "tracked_files",
      "this repository's own lint over its own tree: a repository-relative "
      "listing compared with repository-relative paths, no plan entry"),
@@ -3328,6 +3333,24 @@ OTHER_WRITERS = (
      "run-agent-session._in_session",
      "the spawned session's stream and its stderr file, both under "
      "`<state-dir>/sessions/` - `_in_session` hands both to `run_session`"),
+    ("scripts/governance/run-agent-session.py", "write_refusing_dir",
+     "run-agent-session._write_text",
+     "the refusing claude, gh and az scripts a contained session's PATH opens "
+     "on, under `refused-cli/` in the session's own TMPDIR - never a plan "
+     "file"),
+    ("scripts/governance/run-agent-session.py", "build_sandbox",
+     "run-agent-session._copy_entry",
+     "one file, link or submodule checkout of the reviewed tree's working "
+     "state, copied into the reviewer's sandbox under the session's own "
+     "TMPDIR - outside every checkout, removed when the run ends; a plan file "
+     "among them lands as a copy no reader of the plan opens"),
+    ("scripts/governance/run-agent-session.py", "_prepare",
+     "run-agent-session.build_sandbox",
+     "the reviewer's sandbox - a copy of the reviewed tree's working state and "
+     "the repository `git init` makes around it - under `sandbox/` in the "
+     "session's own TMPDIR, which lies outside every checkout and is removed "
+     "when the run ends; the tree's plan files travel as copies no reader of "
+     "the plan opens"),
     ("scripts/governance/run-agent-session.py", "main",
      "run-agent-session.write_record",
      "the JSON line `--record` names, one per run - the caller's file"),

@@ -101,7 +101,7 @@ record = {
     "env": {k: v for k, v in os.environ.items()
             if k.startswith(("CLAUDE", "AUDIT_"))
             or k in ("PATH", "HOME", "ORCH_KEEP_Q81Z", "TEMP", "TMP",
-                     "TRACEPARENT")},
+                     "TRACEPARENT", "GIT_CEILING_DIRECTORIES", "GIT_DIR")},
 }
 argv = sys.argv[1:]
 if "--agents" in argv:
@@ -115,6 +115,35 @@ if "--append-system-prompt-file" in argv:
     if os.path.isfile(target):
         with open(target, encoding="utf-8") as fh:
             record["skills_file"] = fh.read()
+# The sandbox a contained reviewer's prompt names, as the session finds it while
+# it runs: there, a directory, its `.git` a directory and never a link file, and
+# what it holds.
+import re, shutil, subprocess
+named = re.findall(r"^run it here: (.+)$", record["stdin"], re.M)
+record["sandbox"] = None
+if named:
+    here = named[-1]
+    dot_git = os.path.join(here, ".git")
+    record["sandbox"] = {
+        "path": here, "isdir": os.path.isdir(here),
+        "git_is_dir": os.path.isdir(dot_git) and not os.path.islink(dot_git),
+        "files": sorted(os.listdir(here)) if os.path.isdir(here) else []}
+# Where each CLI a contained session must not reach resolves on this session's
+# PATH, and - when the case asks - what running it does.
+record["clis"] = {}
+for name in ("claude", "gh", "az"):
+    found = shutil.which(name + ".cmd" if os.name == "nt" else name)
+    seen = {"path": found}
+    if found and os.environ.get("STUB_PROBE_CLIS"):
+        try:
+            ran = subprocess.run([found, "--version"], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 timeout=60)
+            seen.update(exit=ran.returncode,
+                        stderr=ran.stderr.decode("utf-8", "replace"))
+        except OSError as exc:
+            seen.update(exit=None, stderr=str(exc))
+    record["clis"][name] = seen
 # A session's suites build fixtures in their TMPDIR, nested and non-empty, so a
 # removal that only takes an empty directory leaves this behind.
 tmp = os.environ.get("TMPDIR", "")
@@ -253,7 +282,7 @@ def _install_stub(root):
 
 def _run(root, bindir, role, extra=(), mode="ok", exit_code=0, model=MODEL, tag="r",
          budget="2.5", state_is_file=False, env_extra=None, scratch_dir=None,
-         stop=None, cwd=None):
+         stop=None, cwd=None, tree=None):
     """Run the script once. Returns (exit, stdout, stderr, record-or-None, dirs).
 
     `stop` names a signal (`"SIGTERM"`, `"SIGINT"`) sent to the script once the
@@ -276,8 +305,11 @@ def _run(root, bindir, role, extra=(), mode="ok", exit_code=0, model=MODEL, tag=
     be the one these cases run from.
 
     `state_is_file` puts a regular FILE where the state dir should be, which no
-    platform lets a directory be created under - the portable unwritable path."""
-    tree = os.path.join(root, "tree-" + tag)
+    platform lets a directory be created under - the portable unwritable path.
+
+    `tree` is the session's tree when a case built one (a real checkout); else a
+    plain directory of the run's own is made."""
+    tree = tree or os.path.join(root, "tree-" + tag)
     scratch = scratch_dir or os.path.join(root, "scratch-" + tag)
     state = os.path.join(root, "state-" + tag)
     parent_tmp = os.path.join(root, "tmp-" + tag)
@@ -386,6 +418,17 @@ def _tmpdir_records(scratch):
             with open(os.path.join(scratch, name), encoding="utf-8") as fh:
                 found.append(fh.read().strip())
     return found
+
+
+def _reviewed_prompt(M, rec):
+    """The exact stdin a task-review session must be handed: the prompt, then the
+    runner's sandbox section naming the path the stub found there - or None when
+    the stub saw no sandbox, which no stdin equals."""
+    seen = (rec or {}).get("sandbox") or {}
+    if not seen.get("path"):
+        return None
+    where = {"root": seen["path"], "here": seen["path"]}
+    return PROMPT.rstrip("\n") + M.sandbox_section(where)
 
 
 def _fields(line):
@@ -522,8 +565,9 @@ def _cases(check):
               and "description: '%s" % defn.get("description", "")[:40] in front
               and defn.get("tools") == ["Read", "Glob", "Grep", "Bash", "Skill"],
               repr(sorted(defn)) + " " + repr(defn.get("tools")))
-        check("ras13 the reviewer's prompt arrives on stdin and is absent from argv too",
-              rec is not None and rec["stdin"] == PROMPT
+        check("ras13 the reviewer's prompt arrives on stdin, closed by the sandbox "
+              "section its runner appends, and is absent from argv too",
+              rec is not None and rec["stdin"] == _reviewed_prompt(M, rec)
               and not any("PROMPT-SENTINEL" in a for a in argv),
               repr((rec or {}).get("stdin")))
         check("ras14 the reviewer shares the writer's model, effort, mode and budget",
@@ -918,6 +962,7 @@ def _cases(check):
         _cleanup_cases(check, root, bindir, e_io)
         _skill_cases(check, M, root, bindir, e_io)
         _purpose_cases(check, M, root, bindir)
+        _containment_cases(check, M, root, bindir, e_io)
 
         # Every parent temp directory this suite handed the script, after every exit
         # path it drove - success, a failing exit, no result, a budget stop, a usage
@@ -932,6 +977,243 @@ def _cases(check):
               len(parents) > 10 and not left)
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+
+def _sandbox_fixture(root):
+    """A real repository and a linked worktree of it, its working state holding
+    every kind of change a task leaves before its commit: a modified tracked file,
+    an untracked new one, a deleted tracked one, and an ignored one that must not
+    travel. The worktree's `.git` is a `gitdir:` FILE, the link a plain copy
+    carries into the real repository. Returns the paths and the real state."""
+    main = os.path.join(root, "sb-main")
+    wt = os.path.join(root, "sb-wt")
+    os.makedirs(os.path.join(main, "sub"))
+    for rel, text in (("a.txt", "base\n"), ("gone.txt", "tracked, then deleted\n"),
+                      (os.path.join("sub", "keep.txt"), "kept\n"),
+                      (".gitignore", "ignored.log\n")):
+        with open(os.path.join(main, rel), "w", encoding="utf-8") as fh:
+            fh.write(text)
+    for argv in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "base"],
+                 ["worktree", "add", "-q", wt, "-b", "task"]):
+        _harness.git(main, *argv)
+    with open(os.path.join(wt, "a.txt"), "w", encoding="utf-8") as fh:
+        fh.write("changed by the task\n")
+    with open(os.path.join(wt, "new.txt"), "w", encoding="utf-8") as fh:
+        fh.write("new in the task\n")
+    os.remove(os.path.join(wt, "gone.txt"))
+    with open(os.path.join(wt, "ignored.log"), "w", encoding="utf-8") as fh:
+        fh.write("ignored\n")
+    return {"main": main, "wt": wt}
+
+
+def _real_state(fx):
+    """What a commit through a leaked link would move: the task branch, the
+    worktree's HEAD and its index, and the task's modified file."""
+    with open(os.path.join(fx["wt"], "a.txt"), encoding="utf-8") as fh:
+        text = fh.read()
+    return (_harness.git(fx["main"], "rev-parse", "refs/heads/task").strip(),
+            _harness.git(fx["wt"], "rev-parse", "HEAD").strip(),
+            _harness.git(fx["wt"], "ls-files", "-s"), text)
+
+
+def _commit_in(where):
+    """Change a file in `where` and commit it there, as a verb under review or a
+    reviewer would; True when git accepted the commit."""
+    with open(os.path.join(where, "a.txt"), "w", encoding="utf-8") as fh:
+        fh.write("written in the copy\n")
+    try:
+        _harness.git(where, "add", "-A")
+        _harness.git(where, "commit", "-qm", "made in the copy")
+        return True
+    except RuntimeError:
+        return False
+
+
+def _dot_gits(top):
+    """Every entry named `.git` under `top` except `top/.git` itself, and whether
+    any file there opens with `gitdir:` - the two shapes a link takes."""
+    found = []
+    for here, dirs, files in os.walk(top):
+        for name in dirs + files:
+            path = os.path.join(here, name)
+            if name == ".git" and path != os.path.join(top, ".git"):
+                found.append(path)
+            if name in files and os.path.isfile(path) and not os.path.islink(path):
+                with open(path, "rb") as fh:
+                    if fh.read(7) == b"gitdir:":
+                        found.append(path)
+    return found
+
+
+def _containment_cases(check, M, root, bindir, e_io):
+    """The reviewer's containment: the sandbox the runner makes is a repository
+    of its own, so a commit in it moves nothing real, and the PATH of every
+    contained purpose refuses claude, gh and az - with the writer as the twin
+    whose PATH and prompt stay as handed."""
+    fx = _sandbox_fixture(root)
+    before = _real_state(fx)
+    dest = os.path.join(root, "sb-dest")
+    ok, sb = _harness.attempt(M.build_sandbox, fx["wt"], dest)
+    sb = sb if ok else {}
+    links = _dot_gits(dest) if ok else ["not built: %r" % (sb,)]
+
+    def held(rel):
+        path = os.path.join(dest, rel)
+        if not os.path.isfile(path):
+            return None
+        with open(path, encoding="utf-8") as fh:
+            return fh.read()
+    state = (held("a.txt"), held("new.txt"), held("gone.txt"), held("ignored.log"),
+             held(os.path.join("sub", "keep.txt")))
+    status = _harness.git(dest, "status", "--porcelain") if ok else "unbuilt"
+    check("ras100 the sandbox holds the worktree's working state - the modified file "
+          "as modified, the untracked file, the deleted file absent, the ignored file "
+          "left out - committed whole in a repository whose .git is a directory of "
+          "its own, with no link into the real one anywhere in it: %r"
+          % ((ok, sb, state, status, links),),
+          ok and sb.get("root") == dest and sb.get("here") == dest
+          and state == ("changed by the task\n", "new in the task\n", None, None,
+                        "kept\n")
+          and status == "" and not links
+          and os.path.isdir(os.path.join(dest, ".git"))
+          and os.path.realpath(_harness.git(dest, "rev-parse", "--absolute-git-dir")
+                               .strip())
+          == os.path.realpath(os.path.join(dest, ".git")))
+    committed = ok and _commit_in(dest)
+    after = _real_state(fx)
+    check("ras101 a commit made inside the sandbox leaves the real task branch, the "
+          "worktree's HEAD and index and the task's file exactly as they were: "
+          "committed=%r before=%r after=%r" % (committed, before[:2], after[:2]),
+          committed and after == before)
+    # THE DEFECT, SHOWN ON THE SAME FIXTURE: a plain recursive copy of the worktree
+    # carries its `gitdir:` file, and the same commit made there moves the real
+    # branch. A case that could not tell the two copies apart would pass both.
+    old = os.path.join(root, "sb-cp")
+    shutil.copytree(fx["wt"], old, symlinks=True)
+    leaked = _commit_in(old)
+    moved = _real_state(fx)
+    check("ras102 THE PREMISE: a plain copy of the worktree keeps its .git link, and "
+          "the same commit made in it moves the real task branch and index - the "
+          "change ras101 proves the sandbox does not make: leaked=%r before=%r "
+          "after=%r" % (leaked, before[:2], moved[:2]),
+          leaked and moved[0] != before[0] and moved[2] != before[2])
+    sub = os.path.join(root, "sb-dest-sub")
+    ok2, sb2 = _harness.attempt(M.build_sandbox, os.path.join(fx["main"], "sub"), sub)
+    check("ras103 a tree below its checkout's top is copied from the top, and the "
+          "sandbox names the copy of that directory as where to run: %r" % (sb2,),
+          ok2 and sb2.get("root") == sub
+          and sb2.get("here") == os.path.join(sub, "sub")
+          and os.path.isfile(os.path.join(sub, "sub", "keep.txt"))
+          and os.path.isfile(os.path.join(sub, "a.txt")))
+
+    # --- the runner hands the sandbox and the refusals to a task review ---------
+    fx2 = _sandbox_fixture(os.path.join(root, "sb-run"))
+    code, out, err, rec, dirs = _run(root, bindir, "reviewer", tag="sbv",
+                                     tree=fx2["wt"], env_extra={"STUB_PROBE_CLIS": "1"})
+    rec = rec or {}
+    seen = rec.get("sandbox") or {}
+    tmp = rec.get("tmpdir") or ""
+    stdin = rec.get("stdin") or ""
+    check("ras104 a task-review session's prompt closes with one sandbox section "
+          "naming a directory in its own TMPDIR, there while it ran, a repository of "
+          "its own holding the tree's files, and gone once the run ended: %r"
+          % ((code, seen, tmp, stdin[-300:], err[-300:]),),
+          code == 0 and stdin.count("## %s" % (M.SANDBOX_TITLE,)) == 1
+          and stdin == _reviewed_prompt(M, rec)
+          and bool(tmp) and _under(seen.get("path", ""), tmp)
+          and seen.get("isdir") is True and seen.get("git_is_dir") is True
+          and {"a.txt", "new.txt", ".git"} <= set(seen.get("files") or [])
+          and "gone.txt" not in (seen.get("files") or [])
+          and not os.path.exists(seen.get("path", "")))
+    clis = rec.get("clis") or {}
+    refused = dict((n, (c.get("path") or "", c.get("exit"), c.get("stderr") or ""))
+                   for n, c in clis.items())
+    check("ras105 on a task review's PATH claude, gh and az each resolve to the "
+          "runner's refusing script in the session's TMPDIR, which exits %r and "
+          "says who refused it: %r" % (M.REFUSED_EXIT, refused),
+          sorted(refused) == ["az", "claude", "gh"]
+          and all(_under(p, tmp) and os.path.basename(os.path.dirname(p))
+                  == M.REFUSING_DIR and x == M.REFUSED_EXIT
+                  and "refused by the audit plugin" in e
+                  for p, x, e in refused.values()))
+    env = rec.get("env") or {}
+    check("ras106 ...and git below that TMPDIR stops there: GIT_CEILING_DIRECTORIES "
+          "is the session's TMPDIR, resolved: %r"
+          % ((env.get("GIT_CEILING_DIRECTORIES"), tmp),),
+          bool(tmp) and env.get("GIT_CEILING_DIRECTORIES") == os.path.realpath(tmp))
+
+    handed_path = bindir + os.pathsep + os.environ.get("PATH", "")
+    code, out, err, rec, dirs = _run(root, bindir, "writer", tag="sbw",
+                                     tree=fx2["wt"])
+    rec = rec or {}
+    wenv = rec.get("env") or {}
+    check("ras107 THE WRITER TWIN: in the same tree the writer is handed its prompt "
+          "byte for byte, no sandbox, the PATH it was given unchanged - its claude "
+          "is the one on that PATH - and the parent's GIT_CEILING_DIRECTORIES: %r"
+          % ((code, wenv.get("PATH", "")[:200], (rec.get("clis") or {}).get("claude"),
+              wenv.get("GIT_CEILING_DIRECTORIES")),),
+          code == 0 and rec.get("stdin") == PROMPT and rec.get("sandbox") is None
+          and wenv.get("PATH") == handed_path
+          and M.REFUSING_DIR not in wenv.get("PATH", "")
+          and _under(((rec.get("clis") or {}).get("claude") or {}).get("path") or "",
+                     bindir)
+          and wenv.get("GIT_CEILING_DIRECTORIES")
+          == os.environ.get("GIT_CEILING_DIRECTORIES"))
+    code, out, err, rec, dirs = _run(root, bindir, "reviewer", tag="sbp",
+                                     tree=fx2["wt"], extra=["--purpose", "phase-review"],
+                                     env_extra={"STUB_PROBE_CLIS": "1"})
+    rec = rec or {}
+    gh = (rec.get("clis") or {}).get("gh") or {}
+    check("ras108 a phase review is contained - gh refuses on its PATH - but is "
+          "handed no sandbox, its brief asking for no run: %r"
+          % ((code, gh, (rec.get("stdin") or "")[-120:]),),
+          code == 0 and rec.get("stdin") == PROMPT and rec.get("sandbox") is None
+          and gh.get("exit") == M.REFUSED_EXIT)
+
+    # --- pure parts -------------------------------------------------------------
+    parent = {"PATH": "/usr/bin", "GIT_DIR": "/real/.git", "GIT_WORK_TREE": "/real",
+              "GIT_INDEX_FILE": "/real/.git/index", "KEEP_Q81Z": "kept"}
+    got = M.contained_env(parent, root, "/refusing")
+    check("ras109 a contained environment drops every variable that points git at "
+          "another repository, opens PATH with the refusing directory and keeps "
+          "the rest: %r" % (got,),
+          got.get("PATH") == "/refusing" + os.pathsep + "/usr/bin"
+          and not any(k in got for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"))
+          and got.get("KEEP_Q81Z") == "kept"
+          and got.get("GIT_CEILING_DIRECTORIES") == os.path.realpath(root))
+    posix, nt = M.refusing_scripts("posix"), M.refusing_scripts("nt")
+    check("ras110 the refusing scripts are one sh script per CLI, and on windows a "
+          ".cmd beside each, every one exiting %r: %r"
+          % (M.REFUSED_EXIT, (sorted(posix), sorted(nt))),
+          sorted(posix) == ["az", "claude", "gh"]
+          and sorted(nt) == ["az", "az.cmd", "claude", "claude.cmd", "gh", "gh.cmd"]
+          and all(("exit %d" % M.REFUSED_EXIT) in t or
+                  ("exit /b %d" % M.REFUSED_EXIT) in t for t in nt.values()))
+
+    # --- a sandbox that cannot be made starts no session --------------------------
+    # A mode-000 file is unreadable only where mode bits bind the reader: not on
+    # windows, and not for root.
+    unbound = not hasattr(os, "geteuid") or os.geteuid() == 0
+    if unbound:
+        _harness.skip(check, "ras111 an unreadable file in the tree stops a task "
+                      "review before claude starts",
+                      "a mode-000 file its owner cannot read", unbound)
+        return
+    fx3 = _sandbox_fixture(os.path.join(root, "sb-bad"))
+    locked = os.path.join(fx3["wt"], "new.txt")
+    os.chmod(locked, 0)
+    try:
+        code, out, err, rec, dirs = _run(root, bindir, "reviewer", tag="sbx",
+                                         tree=fx3["wt"])
+    finally:
+        os.chmod(locked, 0o644)
+    check("ras111 a tree whose working state cannot be copied stops a task review "
+          "with io-error naming the copy, before claude starts, and leaves no "
+          "session directory behind: %r"
+          % ((code, out, _session_dirs(dirs["parent_tmp"])),),
+          code == e_io and rec is None and out.startswith("io-error:")
+          and "copy the working state" in out
+          and _session_dirs(dirs["parent_tmp"]) == [])
 
 
 def _cleanup_cases(check, root, bindir, e_io):
@@ -1361,7 +1643,7 @@ def _skill_cases(check, M, root, bindir, e_io):
           and defn.get("prompt", "").strip() == body.strip()
           and "USER-ONLY-" not in (rec.get("agents_file") or "")
           and "USER-ONLY-DESC-k3v9" in (rec.get("skills_file") or "")
-          and rec["stdin"] == PROMPT)
+          and rec["stdin"] == _reviewed_prompt(M, rec))
 
     # --- Claude Code's documented precedence: personal over project -------------
     # (code.claude.com/docs/en/skills, "Resolve skills that share a name": "Enterprise
@@ -1575,7 +1857,8 @@ def _precedence_cases(check, M, root, bindir, pinned):
               and held.count(RULE_ANCHOR) == 1 and held.count("closing answer") == 1
               and "conflict" in rule and "closing answer" in rule
               and bool(rule) and rule in preamble
-              and rec["stdin"] == PROMPT)
+              and rec["stdin"] == (PROMPT if role == "writer"
+                                   else _reviewed_prompt(M, rec)))
     # The baseline every measured run of a task with no skill was taken on: the
     # mutation this guards is the rule moved where a skill-less session reads it.
     code, out, err, rec, dirs = _run(root, bindir, "writer", tag="spn", env_extra=pinned)

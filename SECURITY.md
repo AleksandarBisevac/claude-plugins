@@ -1022,6 +1022,51 @@ the release command's own effective working directory — never `CLAUDE_PROJECT_
 time. A release typed from a linked worktree is judged against that worktree's own plan, which may
 carry a bug or a held phase the project's copy does not.
 
+## What a review session can reach
+
+A reviewer session runs under `--permission-mode auto` with Bash, and the task reviewer's brief
+asks it to run each changed behaviour through its real entry point. **Where those runs happen is
+decided by `run-agent-session.py`, not by the reviewer.** A copy the reviewer made itself
+(`cp -R` of the task's tree) carried the worktree's `.git` file, a `gitdir:` link into the real
+repository, so a commit inside the copy - the reviewer's own, or one the verb under review makes -
+moved the real task branch and index after the gate had graded them.
+
+- **The sandbox.** Before a task-review session starts, the runner copies the tree's working
+  state - its tracked files as the working tree holds them and its untracked files git does not
+  ignore; never a `.git` entry, never an ignored file - into `sandbox/` in the session's own
+  TMPDIR, runs `git init` there and commits the copy, so git inside it works on a repository of
+  its own. The prompt ends on a `## The sandbox` section naming the path, and the brief's
+  entry-point section sends the reviewer there; a brief read by path has no sandbox behind it and
+  asks for no run. The copy is removed with the TMPDIR, however the run ends (the same `finally`
+  that removes the TMPDIR). **It fails loud:** a working state that cannot be copied or committed
+  is `io-error`, and no session starts without its sandbox. `tests/test_run_agent_session.py`
+  shows a commit in the sandbox leaving the real branch and index unchanged, beside a plain copy
+  of the same worktree moving both.
+- **The PATH.** Every purpose but the writer - a task review, a phase review, a validation -
+  starts with PATH opening on a directory of refusing `claude`, `gh` and `az` scripts in its
+  TMPDIR, so a verb under review that starts one reaches no nested session its budget does not
+  cap, no CI dispatch and no cloud write on the operator's credentials. The variables that point
+  git at another repository (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE` and the rest of
+  `GIT_LOCATION_VARS`) are dropped, and `GIT_CEILING_DIRECTORIES` is the session's TMPDIR, so git
+  below it finds no repository above it. The writer's environment is untouched: it keeps its
+  tools.
+
+**What this does not hold, stated rather than hidden.** It is containment against a reviewer
+following its brief, not against one working around it:
+
+- A write outside the sandbox is refused by nothing. The reviewer's cwd is still the real tree
+  (it reads the task's files there, and the plugin's hooks resolve the project from it), and no
+  PreToolUse hook can read a Bash command's write targets - an interpreter, or the verb under
+  review, writes wherever it opens - so a guard over the command's text would be the spelling
+  guard this document refuses elsewhere. `agents/audit-reviewer.md` forbids the write, and that
+  rule is prose.
+- A CLI called by its absolute path is the real one, and the refusing directory lies in a TMPDIR
+  the reviewer can write.
+- HOME is the operator's. The CLI reads its login and settings under HOME, so a scratch HOME
+  would start the session without them (not probed here); a tool run inside the session can read
+  and write the operator's home directory.
+- No network tool is refused, and the reviewer file's rule against one is prose.
+
 ## What the usage ledger records
 
 `meter-usage` reads the session transcript to recover token counts, which Claude

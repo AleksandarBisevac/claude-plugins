@@ -4204,19 +4204,23 @@ verb, CLI or hook) from a context the tests did not set up - another working dir
 project given by flag, a path with a space - and no test may pass only because it chdirs into its
 fixture, patches the function under change or stubs the module it tests. The plain composition
 carries none of it, so the measured baseline keeps its bytes. After the edge probe the task
-reviewer's brief carries `ENTRY_POINT_REVIEW_LINES` under `ENTRY_POINT_REVIEW_TITLE`, once: run
-each changed behaviour through its real entry point from such a context, against a copy under a
-temp directory and never the tree, a fix that does not hold there being a `med` finding quoting
-the command and what it printed; and read each new or changed test for environment masking - a
-chdir into its fixture, a patched global or function the production path does not have, a stub
-replacing the code under change - `med` when the behaviour does not hold without it. The
-reviewer's own rules (`agents/audit-reviewer.md`, *What you may run*) permit "runs your brief asks
-for" and refuse a write to the tree, so the section is not an instruction the rules forbid. Both
-halves are prose: nothing checks that the writer ran its change from elsewhere or that a reviewer
-ran anything - the per-task reviewer, where `review.taskReviewRisk` dispatches one, is the only
-second reader of the writer's half. `ep1`-`ep5` in `tests/test_audit_lookup.py`
-pin the rule in every driven mode and none in the plain, the prompt's growth to the rule's own
-bytes, the section's place in the brief, the quiet twins and the agent's permission.
+reviewer session's brief carries `ENTRY_POINT_REVIEW_LINES` under `ENTRY_POINT_REVIEW_TITLE`, once:
+run each changed behaviour through its real entry point from such a context, in the sandbox the
+session's runner names under `## The sandbox` (`SANDBOX_TITLE`, mirrored in `run-agent-session.py`)
+and never the tree, a fix that does not hold there being a `med` finding quoting the command and
+what it printed; and read each new or changed test for environment masking - a chdir into its
+fixture, a patched global or function the production path does not have, a stub replacing the code
+under change - `med` when the behaviour does not hold without it. A brief read by path has no
+sandbox behind it, so its section is `ENTRY_POINT_READ_LINES`: the same question judged by reading,
+no run. The reviewer's own rules (`agents/audit-reviewer.md`, *What you may run*) permit "runs your
+brief asks for, in its sandbox" and refuse a write to the tree, so the section is not an instruction
+the rules forbid. Both halves are prose: nothing checks that the writer ran its change from
+elsewhere or that a reviewer ran anything - the per-task reviewer, where `review.taskReviewRisk`
+dispatches one, is the only second reader of the writer's half. What is enforced is where a
+reviewer's run lands: the runner's sandbox and refusing PATH (`run-agent-session.py`).
+`ep1`-`ep6` in `tests/test_audit_lookup.py` pin the rule in every driven mode and none in the
+plain, the prompt's growth to the rule's own bytes, the section's place in the brief and its by-path
+twin, the quiet twins, the agent's permission and the heading the two files share.
 
 The task reviewer's brief opens, after the desired outcome and ahead of the intent question and
 every provenance section, with `Names the task text spells`: `named_split` takes the backticked
@@ -9883,7 +9887,24 @@ session is for, which `_config.session_subject` reads. `--traceparent` sets `TRA
 parent's (`_task_timing.TRACEPARENT_ENV`): the drive passes the task's W3C trace, so the spans the
 CLI exports when the operator has turned its telemetry on join one trace per task; without the flag
 the variable passes through like any other, and a malformed value is a usage refusal. The runner
-never turns telemetry on. The journal row names the session from the
+never turns telemetry on.
+
+**A reviewer is contained; the writer is not.** Every purpose in `CONTAINED_PURPOSES` - a task
+review, a phase review, a validation - starts with PATH opening on `refused-cli/` in its TMPDIR,
+where `refusing_scripts` writes a `claude`, `gh` and `az` that each print who refused them and
+exit `REFUSED_EXIT` (an sh script everywhere, and a `.cmd` beside it on windows), with the
+variables that point git at another repository dropped (`GIT_LOCATION_VARS`) and
+`GIT_CEILING_DIRECTORIES` set to the TMPDIR, resolved (`contained_env`). A task review
+(`SANDBOXED_PURPOSES`) is also handed a sandbox: `build_sandbox` copies the tree's working state -
+`git ls-files --cached --others --exclude-standard` from its checkout's top, a link as a link, a
+deleted file left absent, a `.git` entry never copied; a directory no checkout holds is copied whole
+- to `sandbox/` in the TMPDIR, then `git init`s it and commits the copy under an identity of its
+own, with no template, no hook and no automatic housekeeping, so git inside it works on a
+repository of its own. `sandbox_section` closes the prompt on `## The sandbox` naming the copy of
+the session's tree, which the brief's entry-point section sends the reviewer to. The copy goes with
+the TMPDIR; one that cannot be made is `io-error` and no session starts. The writer's environment
+and prompt are as before. `SECURITY.md`'s *What a review session can reach* says what this does not
+hold. The journal row names the session from the
 first stream event carrying a `session_id`, so an interrupted or failed run's row names it too. Its stream is saved under
 `<state-dir>/sessions/`, one file per run, with stderr beside it.
 

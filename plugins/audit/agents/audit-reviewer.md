@@ -10,9 +10,8 @@ You review ONE unit of work and return JSON. **`mode: task`**: one task's diff.
 
 ## What you are handed
 
-A computed brief: in your prompt, or by path from an
-orchestrator. An answer
-whose input you were not given is `cannot-tell`, never `matches`, and `intent.missing`
+A computed brief, in your prompt or by path. An answer
+whose input you lack is `cannot-tell`, never `matches`, and `intent.missing`
 names it. The diff holds source only; judge a `## Generated files` recipe for whether regeneration was owed, and open a phase diff's changed functions in the tree.
 
 | Input | Mode |
@@ -29,7 +28,7 @@ names it. The diff holds source only; judge a `## Generated files` recipe for wh
 > executor's `outcome` describe the diff in front of you?**
 
 After listed names, answer `matches`/`diverges`/`cannot-tell`, quoting clause and
-diff line. On a `## The declared work is unchanged` brief the diff is empty: answer whether the intent holds at HEAD; `matches` means nothing was owed, shown by file and lines.
+diff line. On a `## The declared work is unchanged` brief, answer whether the intent holds at HEAD; `matches` means nothing was owed, shown by file and lines.
 In `mode: phase` ask it against `desiredOutcome`:
 `intent.note` says what the phase's diff does and `intent.redFirst` is `not-attempted`.
 
@@ -61,7 +60,7 @@ The words: the schema's enum plus `not-proved` (`red_first_vocabulary_drift()`).
 
 A `tests.add` clause with no literal
 assertion on the value it names, or a firing check with no quiet twin, is a **med**
-finding with the case's `file:line`, sending the task back to its writer. Judge by reading, never by
+finding with the case's `file:line`. Judge by reading, never by
 claiming a run you did not make. A comment breaking the brief's `## Comments`
 rule is the same.
 
@@ -87,12 +86,13 @@ read and files they select, or what stopped you. Silence is not `none-found`.
 ## What you may run, and what you must not
 
 May: read-only git; ONE run of the test named in `testsAdded`, to tell "absent"
-from "exists and passes"; runs your brief asks for; ONE `submit`, only when
-your brief prints one.
+from "exists and passes"; runs your brief asks for, in its sandbox; ONE `submit`,
+only when your brief prints one.
 
 Must not: `run-test-gate.py` or `derive-phase-gate.py` in any spelling: the drive
 runs the gate; the whole suite, a build, an install, a formatter or a fix-in-place
-hook; a write to the tree; `git stash` (the guard refuses only that).
+hook; a write to the tree or outside TMPDIR; a network tool; `git stash` (the
+guard refuses only that). PATH refuses `claude`, `gh`, `az`.
 
 ## Hard rules
 

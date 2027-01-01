@@ -4014,12 +4014,12 @@ def _di_project(root, name, manifest, files):
     return proj, mpath
 
 
-def _di_brief(proj, mpath, role):
+def _di_brief(proj, mpath, role, extra=()):
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
             code = M.main([mpath, "brief", "P1.1", "--role", role,
-                           "--project", proj])
+                           "--project", proj] + list(extra))
         except SystemExit as exc:
             code = exc.code
     name = {"writer": "writer", "executor": "executor",
@@ -4881,23 +4881,37 @@ def _entry_point_cases(check):
     os.makedirs(os.path.dirname(rpath))
     with open(rpath, "w", encoding="utf-8", newline="") as fh:
         fh.write(_BF_EXEC)
-    code, brief = _di_brief(proj, mpath, "reviewer")
+    code, brief = _di_brief(proj, mpath, "reviewer", ["--session"])
     blines = brief.split("\n")
     section = _md_section(brief, title) or []
     at = blines.index(title) if title in blines else -1
     after = blines.index(edge) if edge in blines else -1
     said = " ".join(" ".join(lines_).split())
-    check("ep3 the per-task reviewer brief carries the entry-point section "
+    sandbox = "## %s" % (getattr(M, "SANDBOX_TITLE", "no SANDBOX_TITLE"),)
+    check("ep3 the reviewer SESSION's brief carries the entry-point section "
           "once, after the edge probe, holding every line: the real entry "
-          "point, a copy under a temp directory, the chdir, patched global and "
-          "stub it reads tests for, and a med finding: code=%r at=%r edge=%r "
-          "section=%r" % (code, at, after, section),
+          "point, run in the sandbox its runner names under %r and never the "
+          "tree, the chdir, patched global and stub it reads tests for, and a "
+          "med finding: code=%r at=%r edge=%r section=%r"
+          % (sandbox, code, at, after, section),
           code == M.E_OK and len(lines_) == 2 and blines.count(title) == 1
           and 0 <= after < at and section[:len(lines_)] == lines_
-          and all(w in said for w in ("real entry point", "temp directory",
-                                      "never the tree", "a chdir",
-                                      "a patched global", "a stub",
+          and sandbox in lines_[0]
+          and all(w in said for w in ("real entry point", "never the tree",
+                                      "a chdir", "a patched global", "a stub",
                                       "med finding", "med when")))
+    read_ = list(getattr(M, "ENTRY_POINT_READ_LINES", None) or ())
+    os.remove(os.path.join(proj, ".claude", "state", "briefs", "P1.1",
+                           "20260101T000000Z.reviewer.md"))
+    pcode, by_path = _di_brief(proj, mpath, "reviewer")
+    psection = _md_section(by_path, title) or []
+    check("ep3b THE TWIN: a brief read by path has no sandbox behind it, so its "
+          "entry-point section asks for no run and names no sandbox, while "
+          "keeping the masking line: code=%r section=%r" % (pcode, psection),
+          pcode == M.E_OK and len(read_) == 2 and psection[:2] == read_
+          and by_path.count(title) == 1 and sandbox not in by_path
+          and "run no entry point" in read_[0] and read_[1] == lines_[1]
+          and lines_[0] not in by_path)
     check("ep4 THE QUIET TWINS: the writer prompt carries no reviewer line and "
           "the reviewer brief carries no writer rule line: %r"
           % ((_shape_counts(_driven(man), lines_),
@@ -4907,10 +4921,19 @@ def _entry_point_cases(check):
     with open(_REVIEWER_MD, "r", encoding="utf-8") as fh:
         may = " ".join(" ".join(_md_section(
             fh.read(), "## What you may run, and what you must not") or []).split())
-    check("ep5 the reviewer's own rules permit the runs its brief asks for and "
-          "still refuse a write to the tree, so the section is not an "
-          "instruction the rules forbid: %r" % (may,),
-          "runs your brief asks for" in may and "a write to the tree" in may)
+    check("ep5 the reviewer's own rules permit the runs its brief asks for only "
+          "in its sandbox, still refuse a write to the tree, and name what refuses "
+          "the CLIs, so the section is not an instruction the rules forbid: %r"
+          % (may,),
+          "runs your brief asks for, in its sandbox" in may
+          and "a write to the tree" in may
+          and "PATH refuses `claude`, `gh`, `az`" in may)
+    runner = _loader.load_script("run-agent-session.py", modname="ep_runner")
+    check("ep6 the heading the brief sends the reviewer to is the one the session "
+          "runner appends: lookup=%r runner=%r"
+          % (getattr(M, "SANDBOX_TITLE", None), getattr(runner, "SANDBOX_TITLE", None)),
+          getattr(M, "SANDBOX_TITLE", None) is not None
+          and M.SANDBOX_TITLE == getattr(runner, "SANDBOX_TITLE", None))
 
 
 def _selftest():
