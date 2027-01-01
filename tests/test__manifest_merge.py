@@ -1449,8 +1449,8 @@ _CO_WRITES_APART = {
         "the panel's settings view, built to show",
     ("plan.meta", ("ado", "buildCommands", "reviewSkill")): "the panel's settings view",
     ("plan.meta", ("areas", "reviewSkill")): "help text naming settings",
-    ("plan.meta", ("branchPrefix", "buildCommands", "createdISO", "developmentBranch",
-                   "gitRoot", "repo", "version")): "a plan being created, every key new",
+    ("plan.meta", ("branchPrefix", "buildCommands", "createdISO", "gitRoot", "repo",
+                   "version")): "a plan being created, every key new",
     ("plan.meta", ("buildCommands", "nodePreamble")):
         "a gate run reading two settings, never writing them",
     ("task", ("attempts", "risk", "status", "title")):
