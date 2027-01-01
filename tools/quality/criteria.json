@@ -150,6 +150,7 @@
     "J_kappa_min": 0.6,
     "P1_call_growth_flag": 1,
     "S2_clone_similarity": 0.85,
+    "S2_min_statements": 4,
     "S4_size_ratio_flag": 2.0,
     "T3_generic_mutants_per_case": 20,
     "control_noise_band_draws": 3
