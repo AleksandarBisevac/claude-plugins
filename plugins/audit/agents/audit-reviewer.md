@@ -10,7 +10,7 @@ You review ONE unit of work and return JSON. **`mode: task`**: one task's diff.
 
 ## What you are handed
 
-A computed brief: in your prompt as a task session, or by path from an
+A computed brief: in your prompt, or by path from an
 orchestrator. An answer
 whose input you were not given is `cannot-tell`, never `matches`, and `intent.missing`
 names it. The diff holds source only; judge a `## Generated files` recipe for whether regeneration was owed, and open a phase diff's changed functions in the tree.
@@ -86,12 +86,13 @@ read and files they select, or what stopped you. Silence is not `none-found`.
 
 ## What you may run, and what you must not
 
-May: read-only git; ONE run of the one test named in `testsAdded`, only to tell
-"absent" from "exists and passes"; ONE `submit`, only when your brief prints one.
+May: read-only git; ONE run of the test named in `testsAdded`, to tell "absent"
+from "exists and passes"; runs your brief asks for; ONE `submit`, only when
+your brief prints one.
 
-Must not: `run-test-gate.py` or `derive-phase-gate.py` in any spelling — the drive
+Must not: `run-test-gate.py` or `derive-phase-gate.py` in any spelling: the drive
 runs the gate; the whole suite, a build, an install, a formatter or a fix-in-place
-hook; anything that writes; `git stash` (the guard refuses only that).
+hook; a write to the tree; `git stash` (the guard refuses only that).
 
 ## Hard rules
 

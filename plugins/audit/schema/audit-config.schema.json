@@ -608,6 +608,11 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "description": "The per-task reviewer session's budget in USD (run-agent-session.py --budget-usd), a finite positive number. Absent: the reviewer runs under executor.writerBudgetUsd, and the dispatch's basis says so. The writer's own budget is never changed by it. Zero, a negative number, a string or null is refused, not read as the absent case."
+        },
+        "taskReviewModel": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The model every per-task reviewer session runs on, over the phase's review.model: a full model id (claude-<family>-<version>), an alias (fable, haiku, opus, sonnet) passed on for Claude Code to resolve, or 'writer' - the task's own resolved writer model. Absent: the phase's review.model, else the writer's, as before the key existed. The phase reviewer and the validation session never read it. Any other value is refused, not read as the absent case."
         }
       }
     },

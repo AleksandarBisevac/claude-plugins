@@ -50,6 +50,7 @@ import _config_rules as M                          # noqa: E402
 # --- cases --------------------------------------------------------------------
 def _cases(check):
     _review_budget_cases(check)
+    _task_review_model_cases(check)
     _task_review_risk_cases(check)
     _task_gate_paths_cases(check)
     _gate_resources_cases(check)
@@ -935,6 +936,83 @@ def _review_budget_cases(check):
     check("rb7 a dispatch whose setting carries no budgetBasis prints no "
           "budget-source note: %r" % (plain["signal"]["notes"],),
           not any("is read from" in n for n in plain["signal"]["notes"]))
+
+
+def _task_review_model_cases(check):
+    """(trm) `review.taskReviewModel`: the per-task reviewer's model over the
+    phase's `review.model`, `writer` meaning the task's own writer model; absent
+    leaves the phase's `review.model` deciding; refused - by the reading and by
+    the validator - when it names no model; and never read for the phase
+    reviewer."""
+    driver = _loader.load_script("drive-phase.py", modname="dp_for_trm",
+                                 cache=False)
+    session = {"model": "claude-opus-5-5", "budget": "2.5",
+               "basis": "task P1.1 model opus", "effort": "high"}
+    # Every phase this plugin adds names `review.model: sonnet`, so a key that
+    # lost to it would never take effect; the fixture phase names it too.
+    phase = {"id": "P1", "review": {"model": "sonnet"}}
+
+    def model_of(config, on=None):
+        setting, problem = driver.reviewer_session_setting(
+            phase, on or session, config)
+        return ((setting or {}).get("model"), (setting or {}).get("basis"), problem)
+    got = dict((k, model_of(c)) for k, c in (
+        ("absent", {}), ("other", {"review": {"perTask": "always"}}),
+        ("writer", {"review": {"taskReviewModel": "writer"}}),
+        ("alias", {"review": {"taskReviewModel": "opus"}}),
+        ("full", {"review": {"taskReviewModel": "claude-fable-5-1"}})))
+    check("trm1 absent, the per-task reviewer runs on the phase's review.model "
+          "as before; set, it wins over it: writer is the task's own model "
+          "with the task's basis kept beside the key, an alias and a full id "
+          "are passed as written: %r" % (got,),
+          got["absent"][0] == got["other"][0] == "sonnet"
+          and "review.model" in got["absent"][1]
+          and got["writer"][0] == "claude-opus-5-5"
+          and "review.taskReviewModel writer" in got["writer"][1]
+          and "task P1.1 model opus" in got["writer"][1]
+          and got["alias"][0] == "opus"
+          and "review.taskReviewModel" in got["alias"][1]
+          and got["full"][0] == "claude-fable-5-1"
+          and all(v[2] is None for v in got.values()))
+    for _bad in ("", None, "opus-4", 3, ["opus"], "Writer",
+                 "claude-3-5-sonnet-20241022"):
+        cfg = {"review": {"taskReviewModel": _bad}}
+        got = model_of(cfg)
+        f, _w = M.validate_config(cfg)
+        check("trm2 review.taskReviewModel %r is refused by name - by the "
+              "reading and by the validator - never read as the phase's "
+              "review.model: %r" % (_bad, (got, f)),
+              got[0] is None and "review.taskReviewModel" in (got[2] or "")
+              and any("review.taskReviewModel" in x for x in f))
+    f, w = M.validate_config({"review": {"taskReviewModel": "writer"}})
+    f2, w2 = M.validate_config({"review": {"taskReviewModel": "haiku"}})
+    check("trm3 writer and an alias validate clean as a known key: %r"
+          % ((f, w, f2, w2),), not f and not w and not f2 and not w2)
+    # The phase reviewer and the validation session pass no config, so the key
+    # cannot reach them: the phase's review.model still names their model.
+    setting, problem = driver.reviewer_session_setting(phase, session)
+    check("trm4 without a config the setting is the phase's review.model, "
+          "whatever review.taskReviewModel would say: %r" % ((setting, problem),),
+          problem is None and setting["model"] == "sonnet")
+    writer = {"review": {"taskReviewModel": "writer"}}
+    bare = model_of(writer, dict(session, model=None))
+    check("trm5 writer with no resolved writer model is a refusal naming the "
+          "key, not a fall back to the phase's model: %r" % (bare,),
+          bare[0] is None and "review.taskReviewModel" in (bare[2] or ""))
+    # The preflight reads the phase reviewer's setting as well, whose session
+    # has no task model when executor.writerModel is unset: reading the key
+    # there too would refuse every run that set `writer`.
+    driver.task_writer = lambda ctx, task: (session, None)
+    driver.load_phase = lambda ctx: ({}, phase)
+    base = {"executor": {"writerBudgetUsd": 2.5}}
+    said = dict((v, driver.preflight_problem(
+        {"config": dict(base, review={"taskReviewModel": v})}, {"id": "P1.1"}))
+        for v in ("writer", "opus", "opus-4"))
+    check("trm6 the preflight takes writer and an alias with no "
+          "executor.writerModel set, and still refuses a value naming no "
+          "model: %r" % (said,),
+          said["writer"] is None and said["opus"] is None
+          and "review.taskReviewModel" in (said["opus-4"] or ""))
 
 
 def _task_review_risk_cases(check):

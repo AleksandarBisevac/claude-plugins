@@ -4193,6 +4193,30 @@ cycle through its own input. The reviewer's model and budget are unchanged, and
 `compose_phase_brief` does not add the section. `rh3` in `tests/test_audit_lookup.py` pins it in
 the task reviewer's brief and `rh4` that the writer prompt holds none of it.
 
+One class gets a rule on both sides: a fix that holds only inside its test's environment. A fix
+resolved a path against the working directory instead of the project, its own test `chdir`ed into
+the fixture first and passed, and from anywhere else the fixed path was still refused - the writer
+and the per-task reviewer both missed it while a plain session, which ran the verb from elsewhere,
+caught it. The driven writer prompt carries `ENTRY_POINT_RULE` right after the comment rule, in
+every tests mode: run the change end to end through the entry point its user or caller runs (the
+verb, CLI or hook) from a context the tests did not set up - another working directory, the
+project given by flag, a path with a space - and no test may pass only because it chdirs into its
+fixture, patches the function under change or stubs the module it tests. The plain composition
+carries none of it, so the measured baseline keeps its bytes. After the edge probe the task
+reviewer's brief carries `ENTRY_POINT_REVIEW_LINES` under `ENTRY_POINT_REVIEW_TITLE`, once: run
+each changed behaviour through its real entry point from such a context, against a copy under a
+temp directory and never the tree, a fix that does not hold there being a `med` finding quoting
+the command and what it printed; and read each new or changed test for environment masking - a
+chdir into its fixture, a patched global or function the production path does not have, a stub
+replacing the code under change - `med` when the behaviour does not hold without it. The
+reviewer's own rules (`agents/audit-reviewer.md`, *What you may run*) permit "runs your brief asks
+for" and refuse a write to the tree, so the section is not an instruction the rules forbid. Both
+halves are prose: nothing checks that the writer ran its change from elsewhere or that a reviewer
+ran anything - the per-task reviewer, where `review.taskReviewRisk` dispatches one, is the only
+second reader of the writer's half. `ep1`-`ep5` in `tests/test_audit_lookup.py`
+pin the rule in every driven mode and none in the plain, the prompt's growth to the rule's own
+bytes, the section's place in the brief, the quiet twins and the agent's permission.
+
 The task reviewer's brief opens, after the desired outcome and ahead of the intent question and
 every provenance section, with `Names the task text spells`: `named_split` takes the backticked
 identifiers and paths of the task's text (a span holding whitespace is not one) and splits them
@@ -6939,7 +6963,14 @@ on `executor.writerModel` when it is set, else on its task's own `model` resolve
 model; a reviewer runs on the phase's `review.model` - a full id, or an alias through the same
 table - else on the writer's model: the task's resolved model for a per-task reviewer,
 `executor.writerModel` at phase scope, so with neither the phase reviewer has no model and that is
-a refusal (`reviewer_session_setting`). A per-task reviewer's `--budget-usd` is `review.budgetUsd` when
+a refusal (`reviewer_session_setting`). A per-task reviewer reads `review.taskReviewModel` first
+(`_task_reviewer_model_setting`, over `_config_rules.task_review_model_setting`): set, it names that
+reviewer's model over the phase's `review.model` - a full id, an alias, or `writer` for the task's
+own resolved writer model, whose basis is kept beside the key's - and a value naming no model, or
+`writer` with no writer model resolved, is a refusal rather than a fall back. Unset, the phase's
+`review.model` decides as above. Every phase `audit-task.py` adds starts with `review.model:
+sonnet`, so without the key the per-task reviewer runs on sonnet whatever its task's writer ran on.
+The phase reviewer and the validation session pass no config and never read the key. A per-task reviewer's `--budget-usd` is `review.budgetUsd` when
 that is set (`_config_rules.review_budget_setting`), else the writer's own and the setting's `budgetBasis`,
 which `--explain` prints as a note of the dispatch, says `review.budgetUsd absent`; the writer's argv keeps `executor.writerBudgetUsd` either way, and a
 value that is no positive number (zero, a string, `null`) is refused by the validator and by the
@@ -6947,8 +6978,10 @@ reading rather than read as the writer's budget. The phase reviewer and the vali
 pass no config and keep the writer's budget.
 Every session the drive starts runs at `executor.writerEffort` (`_config_rules.writer_effort`, `high` when unset), and the dispatch line's why names that basis beside the model's; a value outside `run-agent-session.EFFORTS` is a `validate-config` finding and a preflight stop. `start_task` asks `writer_preflight` first, which resolves
 the writer and both reviewer settings (`preflight_problem`), so a config naming no
-`executor.writerBudgetUsd`, a task model or a `review.model` the table lacks, or no model for the
-phase reviewer, stops before the task starts and spends no attempt; a wave asks it of every
+`executor.writerBudgetUsd`, a task model, a `review.model` or a `review.taskReviewModel` the table
+lacks, or no model for the phase reviewer, stops before the task starts and spends no attempt -
+only the per-task reviewer's setting is read with the config, so `writer` is not asked of the phase
+reviewer, whose session has no task model; a wave asks it of every
 unstarted member before any starts (`wave_preflight`). The executor and reviewer Agent dispatches are still in the file and no config
 reaches them; the suite drives them through a seam in its own loader (`_agent_writer_setting`)
 until they are deleted.

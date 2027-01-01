@@ -662,7 +662,8 @@ verb writes and refuses, and what the run commands leave behind, is
    - **Where it is due, ask the reviewer the intent question — one call per task, and only when
      the gate you just ran came back green.** A red gate already has its answer and the task goes
      back through step 2; there is nothing to bind a claim to yet. Spawn
-     `subagent_type: "audit:audit-reviewer"`, `model = phase.review.model`, `description`
+     `subagent_type: "audit:audit-reviewer"`, `model = review.taskReviewModel` when the config
+     sets it (`writer`: the task's own model), else `phase.review.model`, `description`
      starting with the task id, and **`mode: task`** in the prompt. **Its brief is computed
      too** —
      ```
@@ -719,7 +720,13 @@ verb writes and refuses, and what the run commands leave behind, is
 
      The computed brief also asks it to go through the description clause by clause and to
      probe, by reading, the edges the change creates - a cycle, empty and duplicate input, a
-     state the change must refuse - each mishandled edge a finding with its severity.
+     state the change must refuse - each mishandled edge a finding with its severity. Then,
+     under *Outside the test's environment*, to run each changed behaviour through its real
+     entry point (the verb, CLI or hook) from a context the tests did not set up, against a
+     copy under a temp directory, and to read each new test for environment masking - a chdir
+     into its fixture, a patched global the production path lacks, a stub of the code under
+     change - a fix that does not hold outside the test's setup being a `med` finding. The
+     writer the drive dispatches is told the same rule in its prompt.
 
      It returns `intent.answer` — `matches` / `diverges` / `cannot-tell` — beside its ordinary
      `findings`, and the two are **routed apart** because they are different classes of
