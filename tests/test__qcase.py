@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""
+The cases for `tools/quality/_qcase.py` - the case and candidate records, the
+fresh tree, the patch reader and the one metric shape every scorer module
+builds on.
+
+The patch reader is checked against a diff git itself wrote over a scratch
+repository rather than a hand-typed one: a modification, a deletion, a new
+file and a binary change in one patch, plus the two content lines that look
+like file headers - a markdown rule removed (`----` on the wire) and a line
+`++x` added (`+++x`). A reader that took those for headers would under-count
+exactly the documents the docs criteria read.
+
+Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
+"""
+
+import json
+import os
+import stat
+import sys
+
+import _harness                                    # sets sys.path for scripts/ + hooks/
+from _output import safe_stdio                     # noqa: E402
+
+sys.path.insert(0, os.path.join(_harness.TOOLS_DIR, "quality"))
+import _qcase as M                                 # noqa: E402
+
+
+def _write(path, data):
+    parent = os.path.dirname(path)
+    if parent and not os.path.isdir(parent):
+        os.makedirs(parent)
+    with open(path, "wb") as fh:
+        fh.write(data)
+
+
+def _repo(root):
+    """`(repo, base, patch_text)`: a repository whose base holds four files
+    and a patch over it touching each in a different way."""
+    repo = os.path.join(root, "repo")
+    os.makedirs(repo)
+    _harness.git(repo, "init", "-q")
+    _harness.git(repo, "config", "user.name", "fixture")
+    _harness.git(repo, "config", "user.email", "fixture@invalid")
+    _harness.git(repo, "config", "core.autocrlf", "false")
+    _write(os.path.join(repo, "a.py"), b"one\ntwo\nthree\n")
+    _write(os.path.join(repo, "doc.md"), b"# T\n\n---\n\ntext\n")
+    _write(os.path.join(repo, "img.bin"), b"x\0y")
+    _write(os.path.join(repo, "gone.txt"), b"bye\n")
+    _harness.git(repo, "add", "-A")
+    _harness.git(repo, "commit", "-q", "--no-verify", "-m", "base")
+    base = _harness.git(repo, "rev-parse", "HEAD").strip()
+    _write(os.path.join(repo, "a.py"), b"one\nTWO\nthree\nfour\n")
+    _write(os.path.join(repo, "doc.md"), b"# T\n\n\ntext\n++x\n")
+    _write(os.path.join(repo, "img.bin"), b"x\0z")
+    os.remove(os.path.join(repo, "gone.txt"))
+    _write(os.path.join(repo, "new.py"), b"n\n")
+    _harness.git(repo, "add", "-A")
+    patch = _harness.git(repo, "diff", "--cached", "--binary", base)
+    _harness.git(repo, "commit", "-q", "--no-verify", "-m", "ref")
+    return repo, base, patch
+
+
+def _record_cases(check, root):
+    d = os.path.join(root, "records")
+    os.makedirs(d)
+    with open(os.path.join(d, "case.json"), "w") as fh:
+        json.dump({"id": "x", "repo": "r", "base": "b", "task": "t"}, fh)
+    ok, err = _harness.attempt(M.load_case, d)
+    check("q1 a case missing required keys is refused, naming each missing key",
+          not ok and err.startswith("CaseError")
+          and "files, reference" in err, err)
+    with open(os.path.join(d, "candidate.json"), "w") as fh:
+        json.dump({"case": "x", "arm": "bare", "draw": 1}, fh)
+    ok, err = _harness.attempt(M.load_candidate, d)
+    check("q2 a candidate without a patch is refused, naming it",
+          not ok and err.startswith("CaseError") and err.endswith("patch"), err)
+    with open(os.path.join(d, "case.json"), "w") as fh:
+        json.dump({"id": "x", "repo": "r", "base": "b", "task": "t",
+                   "files": [], "reference": {"commit": "c"}}, fh)
+    rec = M.load_case(os.path.relpath(d))
+    check("q3 a complete case loads with its directory made absolute, and a "
+          "relative path it names resolves against that directory",
+          rec["dir"] == os.path.abspath(d)
+          and M.case_path(rec, "r") == os.path.join(os.path.abspath(d), "r"), rec)
+
+
+def _tree_cases(check, root, repo, base, patch):
+    case = {"dir": root, "repo": repo, "base": base}
+    good = os.path.join(root, "good.patch")
+    with open(good, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(patch)
+    tree, problem = M.fresh_tree(case, good)
+    try:
+        with open(os.path.join(tree, "a.py"), "rb") as fh:
+            body = fh.read()
+        message = _harness.git(tree, "log", "-1", "--format=%s").strip()
+        status = _harness.git(tree, "status", "--porcelain")
+        gone = os.path.exists(os.path.join(tree, "gone.txt"))
+    finally:
+        M.remove_tree(tree)
+    check("q4 a patch that applies gives a clean tree holding it, committed",
+          problem is None and body == b"one\nTWO\nthree\nfour\n"
+          and message == "candidate" and status == "" and not gone,
+          (problem, body, message, status))
+    check("q5 remove_tree removes the scratch root, read-only git objects "
+          "included", not os.path.exists(os.path.dirname(tree)))
+
+    bad = os.path.join(root, "bad.patch")
+    with open(bad, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(patch.replace(" three\n", " THREE\n", 1))
+    tree, problem = M.fresh_tree(case, bad)
+    M.remove_tree(tree)
+    check("q6 a patch that does not apply is its own result, apply-failed - "
+          "never an empty diff scored as a clean one",
+          problem is not None and problem.startswith("apply-failed: "), problem)
+    tree, problem = M.fresh_tree(case, None)
+    try:
+        head = _harness.git(tree, "rev-parse", "HEAD").strip()
+    finally:
+        M.remove_tree(tree)
+    check("q7 with no patch the tree is the base itself", problem is None
+          and head == base, (problem, head))
+    tree, problem = M.fresh_tree({"dir": root, "repo": repo, "base": "0" * 40},
+                                 None)
+    M.remove_tree(tree)
+    check("q8 a base the repository does not hold is checkout-failed",
+          problem is not None and problem.startswith("checkout-failed: "), problem)
+
+
+def _patch_cases(check, patch):
+    got = M.parse_patch(patch)
+    check("q9 a modification: added and removed line numbers, one hunk",
+          got["a.py"] == {"added": [2, 4], "removed": [2], "binary": False,
+                          "status": "M", "hunks": 1}, got.get("a.py"))
+    check("q10 a new file is status A, a deleted one D",
+          got["new.py"]["status"] == "A" and got["new.py"]["added"] == [1]
+          and got["gone.txt"]["status"] == "D"
+          and got["gone.txt"]["removed"] == [1], (got["new.py"], got["gone.txt"]))
+    check("q11 a binary change is flagged and carries no line",
+          got["img.bin"] == {"added": [], "removed": [], "binary": True,
+                             "status": "M", "hunks": 0}, got.get("img.bin"))
+    check("q12 a removed markdown rule and an added `++x` line are content, "
+          "not file headers: each is counted",
+          got["doc.md"]["removed"] == [3] and got["doc.md"]["added"] == [5],
+          got.get("doc.md"))
+    check("q13 every file of the patch is read, and no other",
+          sorted(got) == ["a.py", "doc.md", "gone.txt", "img.bin", "new.py"],
+          sorted(got))
+
+
+def _reference_cases(check, root, repo, base, patch):
+    ref = _harness.git(repo, "rev-parse", "HEAD").strip()
+    from_commit = M.reference_patch({"dir": root, "repo": repo, "base": base,
+                                     "reference": {"commit": ref}})
+    check("q14 a reference commit is read as the diff from the base",
+          from_commit == patch, len(from_commit))
+    p = os.path.join(root, "ref.patch")
+    with open(p, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("PATCH TEXT\n")
+    from_file = M.reference_patch({"dir": root, "repo": repo, "base": base,
+                                   "reference": {"patch": "ref.patch"}})
+    check("q15 a reference patch file is read as written", from_file == "PATCH TEXT\n",
+          from_file)
+    ok, err = _harness.attempt(M.reference_patch,
+                               {"dir": root, "repo": repo, "base": base,
+                                "reference": {"commit": "0" * 40}})
+    check("q16 a reference commit the repository lacks is refused, not read "
+          "as an empty reference", not ok and err.startswith("CaseError"), err)
+
+
+def _metric_cases(check):
+    ok, err = _harness.attempt(M.metric, "S1", 1, "gate", "")
+    check("q17 a metric with an empty basis is refused", not ok
+          and "no basis" in err, err)
+    ok, err = _harness.attempt(M.metric, "S1", 1, "score", "basis")
+    check("q18 a metric with a kind outside KINDS is refused", not ok
+          and "kind" in err, err)
+    na = M.not_applicable("S1", "gate", "no patch")
+    check("q19 not_applicable is value None with the reason as its basis",
+          na == {"metric": "S1", "value": None, "kind": "gate",
+                 "basis": "not computed: no patch", "items": []}, na)
+    check("q20 is_test_path: under tests/, test_*.py and *_test.py are tests; "
+          "a module with test in its name is not",
+          [M.is_test_path(p) for p in ("tests/a.py", "x/tests/b.md", "test_c.py",
+                                       "d_test.py", "src/contest.py",
+                                       "src/attest.py")]
+          == [True, True, True, True, False, False])
+    code, out = M.run([sys.executable, "-c",
+                       "import sys, time; sys.stdout.write('partial');"
+                       "sys.stdout.flush(); time.sleep(30)"], None, timeout=2)
+    check("q21 a command past its timeout is exit None with its partial output, "
+          "never an exception", code is None and out == "partial", (code, out))
+    code, out = M.run([sys.executable, "-c",
+                       "import sys; sys.stderr.write('e'); sys.exit(3)"], None)
+    check("q22 a failing command keeps its exit code and its stderr",
+          code == 3 and out == "e", (code, out))
+    crit = M.load_criteria()
+    kinds = set(v["kind"] for v in crit["criteria"].values())
+    check("q23 every kind criteria.json declares is one metric accepts",
+          kinds <= set(M.KINDS), sorted(kinds))
+
+
+def _readonly_cases(check, root):
+    scratch = os.path.join(root, "ro")
+    os.makedirs(os.path.join(scratch, "tree", "objects"))
+    leaf = os.path.join(scratch, "tree", "objects", "pack")
+    _write(leaf, b"x")
+    os.chmod(leaf, stat.S_IREAD)
+    os.chmod(os.path.dirname(leaf), stat.S_IREAD | stat.S_IEXEC)
+    M.remove_tree(os.path.join(scratch, "tree"))
+    check("q24 remove_tree clears a directory it cannot write into",
+          not os.path.exists(scratch))
+
+
+def _cases(check):
+    root = _harness.fixture_root("q-case-")
+    repo, base, patch = _repo(root)
+    _harness.stage(check, "q1 records", lambda c: _record_cases(c, root))
+    _harness.stage(check, "q4 trees", lambda c: _tree_cases(c, root, repo, base,
+                                                              patch))
+    _harness.stage(check, "q9 patches", lambda c: _patch_cases(c, patch))
+    _harness.stage(check, "q14 references",
+                   lambda c: _reference_cases(c, root, repo, base, patch))
+    _harness.stage(check, "q17 metrics", _metric_cases)
+    _harness.stage(check, "q24 read-only", lambda c: _readonly_cases(c, root))
+
+
+def _selftest():
+    return _harness.run(_cases)
+
+
+if __name__ == "__main__":
+    safe_stdio()
+    if "--selftest" in sys.argv[1:]:
+        raise SystemExit(_selftest())
+    sys.stderr.write("usage: test__qcase.py --selftest\n")
+    raise SystemExit(2)

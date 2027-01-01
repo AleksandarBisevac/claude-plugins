@@ -2821,7 +2821,9 @@ COVERAGE_EXEMPT = {}
 # A tool left off this table is run by the sweep as `--selftest`, and its suite in
 # `tests/` reads as an orphan.
 DEV_DIRS = (("lints", LINTS_DIR),
-            ("demo", os.path.join(REPO_ROOT, "tools", "demo")))
+            ("demo", os.path.join(REPO_ROOT, "tools", "demo")),
+            ("quality", os.path.join(REPO_ROOT, "tools", "quality")),
+            )
 DEV_FILES = (("tools", os.path.join(REPO_ROOT, "tools", "_usage_bench.py")),
              ("tools", os.path.join(REPO_ROOT, "tools", "bench-report.py")),
              ("tools", os.path.join(REPO_ROOT, "tools", "plan-window.py")))

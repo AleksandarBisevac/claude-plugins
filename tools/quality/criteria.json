@@ -6,9 +6,17 @@
     "S",
     "D",
     "R",
-    "F"
+    "A"
   ],
   "criteria": {
+    "A1": {
+      "family": "report",
+      "kind": "share"
+    },
+    "A2": {
+      "family": "report",
+      "kind": "gate"
+    },
     "C1": {
       "family": "correctness",
       "kind": "share"
@@ -39,14 +47,6 @@
     },
     "D4": {
       "family": "docs",
-      "kind": "gate"
-    },
-    "F1": {
-      "family": "report",
-      "kind": "share"
-    },
-    "F2": {
-      "family": "report",
       "kind": "gate"
     },
     "K1": {
@@ -146,12 +146,80 @@
     "C4",
     "S1"
   ],
+  "modules": [
+    {
+      "module": "_q_static",
+      "criteria": [
+        "S1",
+        "S4",
+        "S6",
+        "D2",
+        "D3",
+        "D4",
+        "R1",
+        "R3"
+      ]
+    },
+    {
+      "module": "_q_tests",
+      "criteria": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5"
+      ]
+    },
+    {
+      "module": "_q_correct",
+      "criteria": [
+        "C1",
+        "C3",
+        "C4"
+      ]
+    },
+    {
+      "module": "_q_structure",
+      "criteria": [
+        "S2",
+        "S3",
+        "S5",
+        "D1",
+        "P1"
+      ]
+    },
+    {
+      "module": "_q_report",
+      "criteria": [
+        "A1",
+        "A2",
+        "R2"
+      ]
+    },
+    {
+      "module": "_q_trail",
+      "criteria": [
+        "K1",
+        "K2",
+        "K3",
+        "K4",
+        "K5",
+        "K6",
+        "K7"
+      ]
+    }
+  ],
+  "modules_about": "The scorer modules quality.py runs, in this order, each with the criteria it returns; the output lists metrics in the order of this table, so it is deterministic. A module whose file is absent is skipped and each of its criteria is reported as not computed.",
   "thresholds": {
     "J_kappa_min": 0.6,
     "P1_call_growth_flag": 1,
     "S2_clone_similarity": 0.85,
     "S4_size_ratio_flag": 2.0,
     "T3_generic_mutants_per_case": 20,
+    "compare_bootstrap_resamples": 2000,
+    "compare_bootstrap_seed": 20270101,
+    "compare_confidence": 0.95,
+    "compare_power": 0.8,
     "control_noise_band_draws": 3
   }
 }

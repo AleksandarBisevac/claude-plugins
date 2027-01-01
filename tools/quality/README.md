@@ -38,7 +38,8 @@ candidate give byte-identical output.
                "equivalent": false}],
   "gate": "python3 tools/sweep-selftests.py",   // the project's full gate (C4)
   "entry": {"command": "python3 src/mod.py --x 3", "fixture": "fixture/"},  // P1, optional
-  "tests_command": "python3 {test}"      // how one test file is run; {test} is its path
+  "tests_command": "python3 {test}",     // how one test file is run; {test} is its path
+  "task_id": "T-12"                      // optional: the id a changelog.d/ fragment is named for
 }
 ```
 
@@ -76,7 +77,51 @@ clustered by case, and the minimum detectable difference.
 
 `python3 tools/quality/quality.py control <control.json>` scores every control
 case's reference and known-bad candidates and fails when any score differs from
-the recorded one.
+the recorded one. The file is a JSON list of
+`{"case": <case dir>, "candidate": <candidate dir>, "expected": {<criterion>: <value>}}`,
+paths relative to the file; the command exits 1 and prints one `DIFFERS` line per
+criterion whose value moved or is no longer reported.
+
+`score` writes `"tree": "ok"`, or the reason the fresh tree could not be built
+(`apply-failed: ...`), in which case every criterion is reported as not computed.
+The tree's path never reaches the output: it reads as `<tree>`, and its
+scratch directory as `<scratch>`.
+`compare` leaves out of every criterion a case where either arm's tree did not
+build or a hard gate is 0; `quality.py`'s docstring states the interval and the
+minimum detectable difference it prints, with the formula.
+
+## Adding a scorer module
+
+`criteria.json` holds a `modules` table: an ordered list of
+`{"module": "_q_name", "criteria": [ids]}`. `quality.py score` builds the fresh
+tree once and, for each row in order, loads `tools/quality/<module>.py` and calls
+
+```python
+score(case, candidate, tree, criteria)   # -> [metric, ...]
+```
+
+- `case` and `candidate` are the records `_qcase.load_case` / `load_candidate`
+  return (each with `dir` added; resolve a path they name with
+  `_qcase.case_path(record, rel)`);
+- `tree` is the absolute path of the fresh tree: the base with the candidate's
+  patch applied and committed. It is shared by every module, so a module only
+  reads it - children run with `PYTHONDONTWRITEBYTECODE=1`, tools that keep a
+  cache run without one, and scratch files go under a `tempfile.mkdtemp()` the
+  module removes before it returns. Nothing in `quality.py` checks this; each
+  module's suite does, as `tests/test__q_static.py`'s `sc3` case does for
+  `_q_static`;
+- `criteria` is `criteria.json` as loaded; every threshold comes from its
+  `thresholds`, never from the module's code;
+- the return value is one `_qcase.metric(...)` per criterion the row names, with
+  the kind `criteria.json` declares for it. A criterion the case or candidate
+  gives no basis for is `_qcase.not_applicable(id, kind, why)`, never a default.
+
+`quality.py` refuses loudly a metric whose id `criteria.json` does not define,
+whose kind differs from the declared one, or that a module returns twice. The
+output lists metrics in the table's order whatever order a module returns them
+in. A row whose file is absent is skipped with a `skipped:` line on stderr and
+its criteria are reported as not computed, so the table may name a module
+before it exists. A module's suite is `tests/test_<module>.py`.
 
 ## Synthetic cases
 
