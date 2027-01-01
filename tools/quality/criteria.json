@@ -153,6 +153,7 @@
     "S2_min_statements": 4,
     "S4_size_ratio_flag": 2.0,
     "T3_generic_mutants_per_case": 20,
+    "T_run_timeout_s": 300,
     "control_noise_band_draws": 3
   }
 }
