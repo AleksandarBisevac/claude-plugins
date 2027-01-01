@@ -775,6 +775,32 @@ def process_actor(env=None):
     return "shell", None
 
 
+# A MIRROR of `hooks/_config.SESSION_SUBJECT_ENV`, pinned equal by the suite as
+# the marker is: the runner sets it beside the marker, to the task or phase the
+# session was started for.
+SESSION_SUBJECT_ENV = "AUDIT_SESSION_SUBJECT"
+
+
+def owner_only_refusal(what, env=None):
+    """The refusal of `what` - an answer only the owner gives - when this
+    process runs inside a runner-started writer or reviewer session, or None
+    outside one. A session is told by the marker (`WRITER_SESSION_ENV`) or
+    the subject (`SESSION_SUBJECT_ENV`) the runner sets, either non-blank, in
+    `env` (else os.environ) - the environment a session's commands inherit,
+    never a payload. Both are read, so dropping the one does not make a
+    session the owner."""
+    source = os.environ if env is None else env
+    held = [(name, str(source.get(name) or "").strip())
+            for name in (WRITER_SESSION_ENV, SESSION_SUBJECT_ENV)]
+    held = [(name, value) for name, value in held if value]
+    if not held:
+        return None
+    return ("refused: %s is the owner's answer, and this call runs inside a "
+            "runner-started session (%s) - a writer or reviewer session never "
+            "gives it; the owner gives it from the main session" % (
+                what, ", ".join("%s=%s" % pair for pair in held)))
+
+
 def actor_kind(claimed, env=None):
     """(kind, role) for a row whose writer named `claimed` as its kind.
 

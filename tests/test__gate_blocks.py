@@ -8,10 +8,12 @@ Every case is texts in and data out: no repository, no temp directory.
 Exit codes (as a command): 0 selftest pass - 1 selftest fail - 2 usage error.
 """
 import sys
+import tempfile
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
 from _output import safe_stdio                     # noqa: E402
 import _gate_blocks as M                           # noqa: E402
+import _output_lints                               # noqa: E402  (PATH_PREAMBLE, the pinned text)
 
 MODULE = ("import os\n\nLIMIT = 3\n\n\n"
           "def alpha():\n    return 1\n\n\n"
@@ -73,6 +75,14 @@ def _changed_cases(check):
           why is None and names == set(
               ["LIMIT", "alpha", "beta", "main", "Box", "size"]),
           repr((names, why)))
+    otherwise = M.reading("import reg\n\nif __name__ == '__main__':\n    pass\n"
+                          "else:\n    reg.HANDLERS['x'] = 0\n")
+    check("gc9 a main guard with an `else` runs that branch on import, so a "
+          "new file holding one cannot be placed, said",
+          M.changed_names(M.NEW, otherwise)[0] is None
+          and "main guard nor the pinned" in (
+              M.changed_names(M.NEW, otherwise)[1] or ""),
+          repr(M.changed_names(M.NEW, otherwise)))
     rebound = M.reading("import os\nos = None\n")
     check("gc8 a name an import binds and a statement rebinds is the file's "
           "own, so a new file names it",
@@ -245,21 +255,27 @@ def _reach_cases(check):
               "a-block (reaches gamma via caller alpha)")), repr(got))
 
 
-# A module new at HEAD, shaped like a script beside `_output.py`: imports, a
-# path bootstrap of bare statements, its own `_here`, and the one function its
-# importer calls.
-FRESH = ("import os\nimport sys\n\n"
-         "_here = os.path.dirname(os.path.abspath(__file__))\n"
-         "if _here not in sys.path:\n    sys.path.insert(0, _here)\n\n\n"
+# A module new at HEAD, shaped like a script beside `_output.py`: imports, the
+# pinned path preamble, and the one function its importer calls.
+PREAMBLE = _output_lints.PATH_PREAMBLE
+FRESH = ("import os\nimport sys\n\n" + PREAMBLE + "\n\n"
          "def cite():\n    return 1\n")
+# The same module with a bootstrap of its own instead of the pinned one, and
+# with a registration into another module's table - each a statement binding
+# no name that acts outside the file.
+OWN_BOOT = ("import os\nimport sys\n\n"
+            "_here = os.path.dirname(os.path.abspath(__file__))\n"
+            "if _here not in sys.path:\n    sys.path.insert(0, _here)\n\n\n"
+            "def cite():\n    return 1\n")
+REGISTERS = FRESH + "\n\nimport reg  # noqa: E402\n\nreg.HANDLERS['x'] = 0\n"
 # The suite's own module before and after the change moving `alpha` onto the
-# new module; it holds a `_here` of its own that its main guard reads.
-MOD3 = ("import os\n\n_here = 1\nLIMIT = 3\n\n\n"
+# new module; it holds an `_anchor_dir` of its own that its main guard reads.
+MOD3 = ("import os\n\n_anchor_dir = 1\nLIMIT = 3\n\n\n"
         "def alpha():\n    return 1\n\n\n"
         "def beta():\n    return alpha() + LIMIT\n\n\n"
         "def main(argv):\n    return beta()\n\n\n"
         "class Box(object):\n    def size(self):\n        return 1\n\n\n"
-        "if __name__ == '__main__':\n    main([_here])\n")
+        "if __name__ == '__main__':\n    main([_anchor_dir])\n")
 MOD3_MOVED = _edit(_edit(MOD3, "import os\n", "import os\nfrom fresh import cite\n"),
                    "def alpha():\n    return 1\n",
                    "def alpha():\n    return cite()\n")
@@ -272,20 +288,45 @@ def _new_file_cases(check):
     moved = ("pkg/mod.py", MOD3, MOD3_MOVED)
     fresh = ("pkg/fresh.py", None, FRESH)
     got = M.select_blocks("tests/test_mod.py", SUITE, SUITE, [moved, fresh],
-                          owners=["pkg/mod.py"])
+                          owners=["pkg/mod.py"], preamble=PREAMBLE)
     check("gn1 a new module the suite's own module imports is cut, not run "
-          "whole: its bootstrap, its imports (`sys` the suite's driver reads) "
-          "and a word its importer also binds (`_here`, read by that module's "
-          "main guard) relate no block, and the blocks are those reaching its "
-          "names and its importer's changed names",
+          "whole: its pinned preamble, its imports (`sys` the suite's driver "
+          "reads) and a word its importer also binds (`_anchor_dir`, read by "
+          "that module's main guard) relate no block, and the blocks are "
+          "those reaching its names and its importer's changed names",
           got["whole"] is None and got["blocks"] == ["a-block"]
           and "a-block (names alpha" in got["lines"][0]
-          and any("pkg/fresh.py changed _here" in ln for ln in got["lines"]),
+          and any("pkg/fresh.py changed _anchor_dir" in ln
+                  for ln in got["lines"]),
           repr(got))
-    twin = ("pkg/fresh.py", FRESH, _edit(FRESH, "insert(0, _here)",
-                                         "insert(1, _here)"))
+    for label, text in (("a bootstrap of its own", OWN_BOOT),
+                        ("a registration into another module's table",
+                         REGISTERS)):
+        loud = M.select_blocks("tests/test_mod.py", SUITE, SUITE,
+                               [moved, ("pkg/fresh.py", None, text)],
+                               owners=["pkg/mod.py"], preamble=PREAMBLE)
+        check("gn5 a new module with %s - a statement binding no name that "
+              "acts outside the file, on code that never names it - runs the "
+              "suite whole, said, where the preamble-only module is cut (gn1)"
+              % (label,),
+              loud["blocks"] is None and "pkg/fresh.py: a top-level statement "
+              "of the new file binds no name" in (loud["whole"] or ""),
+              repr(loud))
+    bare = M.select_blocks("tests/test_mod.py", SUITE, SUITE, [moved, fresh],
+                           owners=["pkg/mod.py"], preamble="")
+    check("gn6 where no pinned preamble can be read (an installed plugin "
+          "carries no lints) the preamble is a statement like any other and "
+          "the new module runs the suite whole; read from the lints it is "
+          "the text `_output_lints` pins",
+          bare["blocks"] is None and "neither its main guard nor the pinned "
+          "path preamble" in (bare["whole"] or "")
+          and M.pinned_preamble() == PREAMBLE
+          and M.pinned_preamble(lints_dir=tempfile.gettempdir()) == "",
+          repr(bare))
+    twin = ("pkg/fresh.py", FRESH, _edit(FRESH, "insert(0, _anchor_dir)",
+                                         "insert(1, _anchor_dir)"))
     got = M.select_blocks("tests/test_mod.py", SUITE, SUITE, [moved, twin],
-                          owners=["pkg/mod.py"])
+                          owners=["pkg/mod.py"], preamble=PREAMBLE)
     check("gn2 the same module held at HEAD with its bootstrap changed runs "
           "the suite whole, said",
           got["blocks"] is None and "pkg/fresh.py: a top-level statement that "
@@ -295,7 +336,7 @@ def _new_file_cases(check):
                                           "    cite()\n")
     got = M.select_blocks("tests/test_mod.py", runs, runs,
                           [("pkg/mod.py", MODULE, MODULE), alone],
-                          owners=["pkg/mod.py"])
+                          owners=["pkg/mod.py"], preamble=PREAMBLE)
     check("gn3 a block naming a new file - running it as a program - is "
           "selected for it, and only that block",
           got["blocks"] == ["d-block"]
@@ -315,11 +356,52 @@ def _new_file_cases(check):
           repr(got))
 
 
+# The suite's own module reading `cite` from a module the change deletes, and
+# from the module that replaces it; the deleted one registers into another
+# module's table at import, or holds a name no block names.
+MOD3_OLD = MOD3_MOVED.replace("from fresh import cite", "from oldlib import cite")
+OLDLIB_REG = ("import reg\n\nreg.HANDLERS['x'] = 4\n\n\n"
+              "def cite():\n    return 1\n")
+OLDLIB_DEF = "def cite():\n    return 1\n\n\ndef spare():\n    return 2\n"
+
+
+def _deleted_file_cases(check):
+    """A module the change deletes is never set aside, and what it held that
+    nothing relates runs the suite whole."""
+    moved = ("pkg/mod.py", MOD3_OLD, MOD3_MOVED)
+    fresh = ("pkg/fresh.py", None, FRESH)
+    for label, gone in (("deleted", None), ("emptied", "")):
+        got = M.select_blocks("tests/test_mod.py", SUITE, SUITE,
+                              [moved, fresh, ("pkg/oldlib.py", OLDLIB_REG, gone)],
+                              owners=["pkg/mod.py"], preamble=PREAMBLE)
+        check("gd1 a %s module whose import-time registration went with it - "
+              "its importer now reads a new module - runs the suite whole, "
+              "said, never set aside as imported by neither" % (label,),
+              got["blocks"] is None and "pkg/oldlib.py: a top-level statement "
+              "that binds no name changed" in (got["whole"] or "")
+              and not any("imported by neither" in ln for ln in got["lines"]),
+              repr(got))
+    got = M.select_blocks("tests/test_mod.py", SUITE, SUITE,
+                          [moved, fresh, ("pkg/oldlib.py", OLDLIB_DEF, None)],
+                          owners=["pkg/mod.py"], preamble=PREAMBLE)
+    check("gd2 a deleted module holding names no block names runs the suite "
+          "whole, said - what read them did so at HEAD, which the reading "
+          "does not walk",
+          got["blocks"] is None and "pkg/oldlib.py is deleted by the change "
+          "and held cite, spare" in (got["whole"] or ""), repr(got))
+    got = M.select_blocks("tests/test_mod.py", SUITE, SUITE, [moved, fresh],
+                          owners=["pkg/mod.py"], preamble=PREAMBLE)
+    check("gd3 the same change with the old module left in place is cut "
+          "(the twin of gd1 and gd2)",
+          got["blocks"] == ["a-block"], repr(got))
+
+
 def _cases(check):
     _changed_cases(check)
     _select_cases(check)
     _reach_cases(check)
     _new_file_cases(check)
+    _deleted_file_cases(check)
 
 
 def _selftest():

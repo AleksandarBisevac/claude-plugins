@@ -8738,7 +8738,10 @@ def write_receipt(args, run_id, digest, out=print):
 # The file a run given `--receipt` writes beside that path as it begins,
 # `{"pid", "at"}`: the drive's wait reads it to tell a launch nobody started
 # from one that runs or ran (`drive-phase.py`'s `gate_started`, which mirrors
-# the suffix, since an entry point may not import another).
+# the suffix, since an entry point may not import another). Whether the run
+# may be started at all is its launcher's claim, made before this process
+# exists (`drive-phase.py`'s `claim_run_launch`); this file is the run's own word
+# that it began.
 STARTED_SUFFIX = ".started"
 
 
@@ -8746,7 +8749,8 @@ def write_started(args):
     """Write this run's start beside `--receipt`'s path when one was given,
     before anything is measured. One that could not be written is said on
     stderr, which keeps `--json`'s stdout whole, and goes past: the drive
-    then reads the launch as not started."""
+    then reads the launch as not started, or - when a launcher claimed it -
+    as launched and not started, which it never launches again."""
     path = getattr(args, "receipt", None)
     if not path:
         return

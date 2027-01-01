@@ -1782,8 +1782,27 @@ def _verdict_cases(check, repos):
           and red.get("runId") in text and _head(fx) == before
           and _index_entries(fx) == found)
 
-    # ...OVERRIDDEN ON THE RECORD.
+    # ...NEVER OVERRIDDEN FROM INSIDE A WRITER OR REVIEWER SESSION.
     reason = "the red step is a known flake outside this task"
+    marker = _journal_io.WRITER_SESSION_ENV
+    held_marker = os.environ.get(marker)
+    os.environ[marker] = "writer"
+    try:
+        code, text = _run(fx, TASK, "--override-verdict", reason)
+    finally:
+        if held_marker is None:
+            os.environ.pop(marker, None)
+        else:
+            os.environ[marker] = held_marker
+    check("ctw87 --override-verdict given from inside a runner-started writer "
+          "session is a USAGE refusal - going on over a gate is the owner's "
+          "answer - with nothing committed and no override row; THE TWIN is "
+          "ctw40, the same call with no session mark: %r" % ((code, text),),
+          code == 2 and _head(fx) == before and not [
+              r for r in _journal_io.read_all(fx["root"])
+              if r.get("action") == _const('ACTION_VERDICT_OVERRIDDEN')])
+
+    # ...OVERRIDDEN ON THE RECORD.
     code, text = _run(fx, TASK, "--override-verdict", reason)
     after = _head(fx)
     rows = [r for r in _journal_io.read_all(fx["root"])

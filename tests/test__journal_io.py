@@ -1093,6 +1093,24 @@ def _cases(check):
               == _ak_cfg.WRITER_SESSION_ENV
               and tuple(getattr(M, "WRITER_ROLES", ()) or ())
               == tuple(_ak_cfg.WRITER_ROLES))
+        _ak_refused = dict(
+            (label, M.owner_only_refusal("--answer override", env=env))
+            for label, env in (
+                ("marker", {M.WRITER_SESSION_ENV: "writer"}),
+                ("subject", {M.SESSION_SUBJECT_ENV: "P1.1"}),
+                ("blank", {M.WRITER_SESSION_ENV: " ",
+                           M.SESSION_SUBJECT_ENV: ""}),
+                ("none", {})))
+        check("ak11 an answer only the owner gives is refused inside a "
+              "runner-started session - told by the writer marker or by the "
+              "session subject alone, the subject's name the one the runner "
+              "sets and the hooks read - and the refusal says it is the "
+              "owner's; THE TWINS, blank marks and no marks, refuse nothing: %r"
+              % (_ak_refused,),
+              M.SESSION_SUBJECT_ENV == _ak_cfg.SESSION_SUBJECT_ENV
+              and all("owner's answer" in (_ak_refused[k] or "")
+                      for k in ("marker", "subject"))
+              and _ak_refused["blank"] is None and _ak_refused["none"] is None)
         # THE CHAIN OVER A MIXED FILE. The field changes a row's BYTES, and the
         # hash covers whatever fields are present - so the question is not
         # whether a new row verifies but whether a file holding both generations

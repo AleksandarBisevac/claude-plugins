@@ -3272,6 +3272,10 @@ OTHER_WRITERS = (
      _PW_DRIVE_FILE),
     ("scripts/governance/drive-phase.py", "recut_tree",
      "drive-phase.keep_redo_work", _PW_DRIVE_FILE),
+    ("scripts/governance/drive-phase.py", "claim_run_launch",
+     "drive-phase.write_json_atomic",
+     "a launcher's claim on one background run, beside the run's receipt "
+     "under the drive's `<state-dir>/gate-receipts/` - never a plan file"),
     ("scripts/governance/drive-phase.py", "reopen_integration",
      "_manifest_io.atomic_write_text",
      "the wave's integration state file, in the phase tree's git directory"),
