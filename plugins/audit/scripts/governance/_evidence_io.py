@@ -1130,6 +1130,16 @@ def _sweep_cases_row(project, kept):
 # something the gate caught. Kept to suite, bug and day, cut at `MAX_PATHS`
 # and each suite path redacted as `failingSuites` is.
 #
+# `unattributed` (`UNATTRIBUTED_KEY`) IS WHY A RED STEP'S CAUSE IS OPEN: a sweep
+# or house red that names no failing check - a suite killed at its timeout, a
+# block that did not report, the checkout's `.claude/` changed with no suite to
+# name, a crash out of the project's code before the summary - with the rows
+# that make it (`run-test-gate.unattributed_red`). The step is still a red and
+# counts as one everywhere; the key is a sentence built out of the runner's own
+# printed bytes, so `_step` redacts and bounds it as `outcomeBasis`, and the
+# drive reads its presence as the fact a rerun and the base must settle.
+UNATTRIBUTED_KEY = "unattributed"
+#
 # `reusedFrom` (`STEP_REUSED_KEY`) IS THE RUN A REPEATED STEP COPIES, kept to
 # its `runId` and `ts`; `_step` writes no `durationMs` beside it.
 #
@@ -1149,7 +1159,7 @@ STEP_KEYS = ("name", "exit", "ran", "measured", "durationMs", "outcome",
              "failingSuites", "failingSuitesBasis", "suiteReader",
              "retriedAfterSignal", "retryBasis", "outcomeBasis", "derivedGap",
              "flaky", "flakyBasis", "muted", STEP_REUSED_KEY, SWEEP_CASES_KEY,
-             SWEEP_BASIS_KEY, SWEEP_BLOCKS_KEY, "waited")
+             SWEEP_BASIS_KEY, SWEEP_BLOCKS_KEY, "waited", UNATTRIBUTED_KEY)
 
 
 def step_repeated(step):
@@ -1323,8 +1333,9 @@ def _step(project, step, published):
                         for b in step[key][:SWEEP_BLOCKS_NAMED]
                         if isinstance(b, dict) and _is_number(b.get("seconds"))]
             continue
-        if key == "outcomeBasis":
-            # WHY THIS `could-not-run` STEP HAS NO VERDICT, bounded and
+        if key in ("outcomeBasis", UNATTRIBUTED_KEY):
+            # WHY THIS `could-not-run` STEP HAS NO VERDICT, or why a red
+            # step's cause is open, bounded and
             # redacted exactly as `failing`'s lines are: a no-verdict
             # signature or a derived-gap sentence is built out of a runner's
             # own printed bytes or a phase's own suite names, and this row is
@@ -4941,7 +4952,7 @@ STEP_GRAMMAR = _object((
     ("flakyBasis", _TEXT), ("muted", ("list", _MUTE, 0)),
     (STEP_REUSED_KEY, _RUN_NAMED), (SWEEP_CASES_KEY, _SWEEP_CASES),
     (SWEEP_BASIS_KEY, _TEXT), (SWEEP_BLOCKS_KEY, _SWEEP_BLOCKS),
-    ("waited", _WAITED), ("command", _TEXT),
+    ("waited", _WAITED), (UNATTRIBUTED_KEY, _TEXT), ("command", _TEXT),
     ("commandBytes", _COUNT), ("commandSha256", _NAMED), ("program", _TEXT)),
     ("name",))
 TESTED_STATE_GRAMMAR = _object((

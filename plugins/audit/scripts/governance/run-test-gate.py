@@ -2065,56 +2065,87 @@ def sweep_usage_refusal(code, body, command):
 
 
 # --- a red that names no failing check -----------------------------------------
-# A RED IS A VERDICT ON THE WORK ONLY WHEN IT NAMES WHAT FAILED: a failing case,
-# a suite that crashed or printed no contract, a leak. A sweep or house red that
-# names none of those reports the run: a suite the hang detector killed, a block
-# that did not report, the sweep's deadline, a runner that died before its
-# summary, a change in the checkout's `.claude/` no single suite can be blamed
-# for. Graded `failed`, such a red sent the drive's writer back over work
-# nothing had found wrong, and the writer re-ran the same sweep on the same
-# loaded machine for hours. So it is `could-not-run`, the class of "no verdict,
-# for a reason that is not known to be the work's", and the drive measures it
-# again rather than resuming anybody. A hang the work itself brought looks the
-# same as a starved machine here; it reaches a human as `gate-unmeasured` once
-# the drive's own run hangs too, never a writer unasked.
+# A SWEEP OR HOUSE RED THAT NAMES NO FAILING CHECK IS STILL A RED, AND ITS CAUSE
+# IS UNATTRIBUTED: a suite the hang detector killed, a block that did not report,
+# the sweep's deadline, a change in the checkout's `.claude/` no single suite can
+# be blamed for, a sweep the project's own code crashed before its summary. The
+# work makes every one of these - a block that calls `sys.exit` or hangs, a
+# suite that writes into `.claude/`, a syntax error in a module the sweep imports
+# - and so does a starved machine or another process. The output cannot tell
+# them apart, so the step stays a red (`failed`, readable at base like any other)
+# and carries `UNATTRIBUTED_KEY` with the rows that make it; the drive settles
+# whose it is by measuring again and, if the shape holds, against the base.
+# Graded `could-not-run` instead, the work's own hang or stray write could only
+# ever be overridden or blocked, never sent back to be fixed.
 #
-# Only for output of those two shapes. Any other command that exits non-zero is
-# still a red of that command, structured output or not: nothing says its red is
-# not a finding, and reading silence as "unmeasured" would excuse every linter.
+# A sweep that dies before its summary with NO traceback out of the project's
+# own code is different: nothing of the project was seen failing - a kill, a
+# refusal to start - so it is `could-not-run` (`sweep_died_unseen`).
+#
+# Only for output of those shapes. Any other command that exits non-zero is a
+# red of that command like any other, structured output or not.
+UNATTRIBUTED_KEY = _ev.UNATTRIBUTED_KEY
 
 
-def unmeasured_red(exit_code, text, command=None):
-    """The basis for reading a non-zero sweep or house-suite step as
-    `could-not-run` because its red names no failing check, or None.
-
-    A sweep step: every red row is one `_runner_output.sweep_unmeasured`
-    reads as naming no check, or the sweep printed no summary at all. A house
-    suite's own run: every failing label is a block that did not report
-    (`_runner_output.house_unmeasured`). `command` is the step's."""
+def _sweep_step(code, text, command):
+    """`(body, sweep)` for a non-zero step that is neither green nor a
+    wrapper's: its plain text, and whether its command is the project's sweep
+    alone. None for any other step."""
     try:
-        code = int(exit_code)
+        code = int(code)
     except (TypeError, ValueError):
         return None
-    body = _ro.plain_text(text or "")
     if code == 0 or wrapper_words(command):
         return None
     words = _phases.gate_entry_commands(command) if command else []
-    sweep = len(words) == 1 and _suite_cmd._runs_sweep(words[0])
+    return (_ro.plain_text(text or ""),
+            len(words) == 1 and _suite_cmd._runs_sweep(words[0]))
+
+
+def sweep_died_unseen(exit_code, text, command=None, root=None):
+    """The basis for reading a non-zero sweep step that printed no summary
+    line and no traceback out of the project at `root`
+    (`_runner_output.project_traceback`) as `could-not-run`, or None."""
+    step = _sweep_step(exit_code, text, command)
+    if step is None or not step[1] or _ro.sweep_summary(step[0]) is not None \
+            or _ro.project_traceback(step[0], root) is not None:
+        return None
+    said = [ln.strip() for ln in step[0].splitlines() if ln.strip()]
+    return ("the project's sweep exited %s with no summary line and no "
+            "traceback out of the project's own code - it ended before it "
+            "graded its files, and nothing of the project was seen failing%s"
+            % (exit_code, " (%r)" % (said[-1][:160],) if said else ""))
+
+
+def unattributed_red(exit_code, text, command=None, root=None):
+    """The basis naming why a non-zero sweep or house-suite step's red is
+    unattributed (`UNATTRIBUTED_KEY`), or None.
+
+    A sweep step: every red row is one `_runner_output.sweep_unattributed`
+    reads as naming no check, or the sweep printed no summary after a
+    traceback out of the project at `root` (`_runner_output.project_traceback`).
+    A house suite's own run: every failing label is a block that did not
+    report (`_runner_output.house_unattributed`). `command` is the step's."""
+    step = _sweep_step(exit_code, text, command)
+    if step is None:
+        return None
+    body, sweep = step
     if sweep and _ro.sweep_summary(body) is None:
-        said = [ln.strip() for ln in body.splitlines() if ln.strip()]
-        return ("the project's sweep exited %d with no summary line - it ended "
-                "before it graded its files, so no check was named%s"
-                % (code, " (%r)" % (said[-1][:160],) if said else ""))
-    rows = _ro.sweep_unmeasured(body) if sweep else None
+        crash = _ro.project_traceback(body, root)
+        if crash is None:
+            return None
+        return ("the project's sweep exited %s with no summary line, after a "
+                "traceback out of the project's own code at %s:%d - %s"
+                % (exit_code, crash[0], crash[1], crash[2][:160]))
+    rows = _ro.sweep_unattributed(body) if sweep else None
     if rows:
-        return ("the sweep's red names no failing check - %s; each is a fact "
-                "about the run (a kill at a timeout, a refusal at the "
-                "deadline, a block that did not report, a change in the "
-                "checkout's .claude/ no one suite's window holds), not a "
-                "verdict on the work" % (_output.some_of(
+        return ("the sweep's red names no failing check - %s; the run does not "
+                "show whether the work caused it (a hang, a block that exits "
+                "before it reports, a write into .claude/) or the machine or "
+                "another process did" % (_output.some_of(
                     ["%s: %s" % (path, why) for path, why in rows],
                     budget=SAMPLE_BUDGET),))
-    labels = None if sweep else _ro.house_unmeasured(body, _argv_of(command))
+    labels = None if sweep else _ro.house_unattributed(body, _argv_of(command))
     if labels:
         return ("the suite's red names no failing case - every failing line "
                 "is a block that did not report: %s" % (_output.some_of(
@@ -6261,14 +6292,21 @@ def observed_step(name, command, code, text, facts, duration_ms, sweep_keep=(),
         if said:
             step["outcome"] = CANNOT_RUN
             step["outcomeBasis"] = said
+    root = report_at[0] if report_at else None
     if not step.get("outcome"):
-        # A sweep or house red that names no failing check. Asked apart from
-        # `no_verdict_signature`, whose guard is a report at the end of the
-        # run: a sweep prints one whether or not its red names anything.
-        said = unmeasured_red(step["exit"], text, command)
+        # A sweep that died before grading anything, with nothing of the
+        # project seen failing. Asked apart from `no_verdict_signature`, whose
+        # guard is a report at the end of the run.
+        said = sweep_died_unseen(step["exit"], text, command, root)
         if said:
             step["outcome"] = CANNOT_RUN
             step["outcomeBasis"] = said
+    if not step.get("outcome"):
+        # A red that names no failing check stays a red; the marker says why
+        # its cause is open, and the drive reads it (`UNATTRIBUTED_KEY`).
+        said = unattributed_red(step["exit"], text, command, root)
+        if said:
+            step[UNATTRIBUTED_KEY] = said
     # AFTER the wrapper's own facts, never instead of them: `_shell` observed the
     # failure to spawn directly, and an inference must not overwrite an
     # observation. No basis key is written beside this because the step already
@@ -7092,6 +7130,8 @@ def _render_steps(res, out, quiet):
             for line in step["failing"]:
                 out("      %s" % (line,))
             out("      basis: %s" % (step["failingBasis"],))
+        if step.get(UNATTRIBUTED_KEY):
+            out("      no failing check named: %s" % (step[UNATTRIBUTED_KEY],))
         for mute in step.get("muted") or ():
             out("      muted: %s failed (bug %s, until %s)"
                 % (mute["test"], mute["bugId"], mute["until"]))
@@ -9210,6 +9250,55 @@ def unattended_mark(unattended):
             os.environ[UNATTENDED_ENV] = held
 
 
+# THE DRIVE'S SUBJECTS, and this is their source: what the drive that launched
+# this run writes its own files under while it runs - the phase, the task and
+# the launch's receipt, each spelled the ways the drive spells a file name. The
+# project's sweep excuses a change in the checkout's `.claude/` under one of
+# them (`CLAUDE_DRIVE_WRITES` in `tools/sweep-selftests.py`, which mirrors the
+# name) and no other, so a suite that reaches the real checkout and writes
+# there with subjects of its own is still a finding. Set only for a run the
+# drive launched (`--launch` or `--receipt`, as `marks_unattended` reads).
+DRIVE_WRITES_ENV = "AUDIT_GATE_DRIVE_WRITES"
+
+
+def drive_subjects(args):
+    """The words `DRIVE_WRITES_ENV` carries for this run, sorted, or `()`
+    when no drive launched it: the phase and the task, each as given and
+    with every character a file name may not hold replaced by the drive's
+    two spellings (`_` in a task's hand-out name, `-` in the phase's), and
+    the receipt's own file name."""
+    if args.launch is None and args.receipt is None:
+        return ()
+    words = set()
+    for subject in (args.phase, args.task):
+        if subject:
+            words.update((str(subject),
+                          re.sub(r"[^A-Za-z0-9._-]", "_", str(subject)),
+                          re.sub(r"[^A-Za-z0-9._-]", "-", str(subject))))
+    if args.receipt:
+        words.add(os.path.basename(str(args.receipt)))
+    return tuple(sorted(w for w in words if w.strip() and " " not in w))
+
+
+@contextlib.contextmanager
+def environ_word(name, value):
+    """`name` set to `value` in this process's environment for the block
+    when `value` is not empty, so every command the run starts inherits it,
+    and put back as it was afterwards."""
+    if not value:
+        yield
+        return
+    held = os.environ.get(name)
+    os.environ[name] = value
+    try:
+        yield
+    finally:
+        if held is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = held
+
+
 def gate_resources_of(args):
     """`executor.gateResources` of the project `args` names, read by
     `gate_resources_setting`; a value of the wrong shape stops the run with
@@ -9231,7 +9320,8 @@ def main(argv, out=print):
     if args.refusal_only:
         return refusal_only(args, out)
     write_started(args)
-    with unattended_mark(marks_unattended(args)):
+    with unattended_mark(marks_unattended(args)), \
+            environ_word(DRIVE_WRITES_ENV, " ".join(drive_subjects(args))):
         return _answer(args, out)
 
 

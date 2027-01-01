@@ -426,11 +426,14 @@ _LINE_END_EXTRA = (
     "visible)\n\n1/2 Flow Failed\n",
     "PASS pl1 first case\nFAIL pl-block DID NOT REPORT - its process ended "
     "without writing its cases\nSELFTEST FAILED: 1/2 cases passed\n",
+    "Traceback (most recent call last):\n  File \"tools/sweep.py\", line 3, "
+    "in <module>\n    import broken\n  File \"lib/broken.py\", line 1\n"
+    "    def x(:\n          ^\nSyntaxError: invalid syntax\n",
 )
 # The readers the line-end case must find, written out: a derivation that read
 # nothing would otherwise compare nothing and pass.
-_LINE_END_FLOOR = ("failing_cases", "house_case_lines", "house_unmeasured",
-                   "jest_failures",
+_LINE_END_FLOOR = ("failing_cases", "house_case_lines", "house_unattributed",
+                   "jest_failures", "project_traceback",
                    "playwright_line_cases",
                    "playwright_line_tally", "read_run_tally", "read_tally",
                    "run_failing_cases", "summary_count", "summary_reader",
@@ -721,7 +724,42 @@ def _maestro_debug_cases(check):
         shutil.rmtree(home, ignore_errors=True)
 
 
+def _traceback_cases(check):
+    """A traceback is the project's when a frame of it is a file under the
+    project - read by where the file is, never by the error's words."""
+    import os
+    import tempfile
+    root = tempfile.mkdtemp()
+    try:
+        mine = os.path.join(root, "lib", "broken.py")
+        body = ("Traceback (most recent call last):\n"
+                "  File \"%s\", line 9, in <module>\n    import broken\n"
+                "  File \"%s\", line 2\n    def x(:\n          ^\n"
+                "SyntaxError: invalid syntax\n"
+                % (os.path.join(root, "tools", "sweep.py"), mine))
+        stdlib = body.replace(root, "/usr/lib/python3.8")
+        frozen = ("Traceback (most recent call last):\n  File \"<frozen "
+                  "importlib._bootstrap>\", line 1, in _find\n"
+                  "KeyboardInterrupt\n")
+        got = (M.project_traceback(body, root),
+               M.project_traceback(stdlib, root),
+               M.project_traceback(frozen, root),
+               M.project_traceback("exit 1, no traceback\n", root),
+               M.project_traceback(body.replace("SyntaxError: invalid syntax\n",
+                                                ""), root))
+    finally:
+        _harness.remove_tree(root)
+    check("tb1 a traceback with a frame inside the project is the project's: "
+          "its innermost such frame, relative to the project, and the error it "
+          "ends on; THE TWINS - the same traceback out of the stdlib only, a "
+          "frozen frame, no traceback, and one cut before its error line - "
+          "are none of the project's: %r" % (got,),
+          got[0] == ("lib/broken.py", 2, "SyntaxError: invalid syntax")
+          and got[1:] == (None, None, None, None))
+
+
 def _cases(check):
+    _traceback_cases(check)
     _maestro_console_cases(check)
     _maestro_debug_cases(check)
     _house_tally_cases(check)

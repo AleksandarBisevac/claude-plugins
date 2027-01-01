@@ -5507,15 +5507,16 @@ _GS_STATUSES = (("gs1", "no-checks"), ("gs4", "gate-mutated"),
 _GU_STATUSES = (("gun1", "timed-out"), ("gun2", "could-not-run"))
 
 
-def _gs_row(M, root, mpath, run_id, status, steps):
+def _gs_row(M, root, mpath, run_id, status, steps, extra=None):
     """Record `run_id` of `status` for P1.1 as the launched run would: its
     ledger row, the record beside it carrying the launch's token, and the
     receipt naming the run, which is what makes it a run the drive measured
-    on later calls too."""
+    on later calls too. `extra` adds fields to the row."""
     project, config = _evio.project_config_for(mpath, root)
-    row = {"runId": run_id, "ts": _now_stamp(), "scope": "task",
-           "taskId": "P1.1", "phaseId": PHASE, "status": status,
-           "steps": steps, "machine": "4 other gate runs shared the machine"}
+    row = dict({"runId": run_id, "ts": _now_stamp(), "scope": "task",
+                "taskId": "P1.1", "phaseId": PHASE, "status": status,
+                "steps": steps, "machine": "4 other gate runs shared the "
+                                           "machine"}, **(extra or {}))
     _evio.append_row(project, row, writer="gs-rows", config=config)
     token = _lt_mark(M, root).get("launch")
     _put_phase_record(mpath, _evio.run_record(row, launch=token),
@@ -5632,6 +5633,183 @@ def _gate_status_cases(check):
               and "gu-run-gun1-3" in line6 + block6
               and "run-test-gate.py" not in " ".join(_run_argv(block6) or [])
               and "--role writer" not in block6)
+
+
+# What the gate writes beside a red that names no failing check, for each
+# shape: a staged block that ended its process before reporting, a suite the
+# sweep killed at its timeout, a sweep the project's own code crashed at its
+# start - each a shape the work can make.
+_GNA_SHAPES = (
+    ("exit", "the suite's red names no failing case - every failing line is a "
+     "block that did not report: b-block DID NOT REPORT - its process ended "
+     "without writing its cases"),
+    ("hang", "the sweep's red names no failing check - tests/test_probe.py: did "
+     "not finish within 300s; the run does not show whether the work caused "
+     "it"),
+    ("crash", "the project's sweep exited 1 with no summary line, after a "
+     "traceback out of the project's own code at plugins/_broken.py:2 - "
+     "SyntaxError: invalid syntax"))
+
+
+def _gna_step(basis):
+    """A red step whose red names no failing check, carrying `basis`."""
+    return {"name": "python3 tests/test_probe.py --selftest", "exit": 1,
+            "failing": [], "failingBasis": "no failing case readable from "
+            "step probe", _evio.UNATTRIBUTED_KEY: basis}
+
+
+def _gna_reading(verdict):
+    """A base reading standing on a base run, of `verdict`: `introduced` -
+    the base green where the work is red - or `base-only`, red there too."""
+    return {_evio.BASE_RED_KEY: {
+        "run": "gna-base-run", "head": "a" * 40, "verdict": verdict,
+        "introduced": ["tests/test_probe.py"] if verdict == "introduced" else [],
+        "atBase": ["tests/test_probe.py"] if verdict == "base-only" else [],
+        "unknown": [], "basis": "read against run gna-base-run at base"}}
+
+
+def _gna_first(M, prefix, basis):
+    """A writer fixture whose first background gate came back red naming no
+    failing check, and the next step taken over it: `(root, mpath, calls,
+    (code, line, block), first token)`."""
+    root, mpath, calls = _bg_writer_exited(M, prefix, ("true",))
+    _signal_raw(M, root, mpath)
+    token = _lt_mark(M, root).get("launch")
+    _gs_row(M, root, mpath, "%s-red-1" % (prefix,), "failed",
+            [_gna_step(basis)])
+    code, line = _signal_raw(M, root, mpath)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    return root, mpath, calls, (code, line, block), token
+
+
+def _gna_bound_case(check, M):
+    """`settle_unmeasured` measuring a gate whose every measurement brings
+    back the same no-verdict run: bounded by its attempts, it asks, never
+    loops on a run id that does not grow. Its helpers are replaced for the
+    call, and a measurement past a handful raises, so a loop is a red case
+    rather than a hang."""
+    calls, marks = [], []
+
+    def measure(ctx, phase, task, tree=None, manifest=None):
+        calls.append(1)
+        if len(calls) > 6:
+            raise RuntimeError("measured %d times over one run" % (len(calls),))
+        return None, (1, "evidence: recorded u-1\n", "")
+
+    class _Marks(object):
+        @staticmethod
+        def start_marks(task, kind):
+            return list(marks)
+    patches = {
+        "gate_row": lambda ctx, text: {"runId": "u-1", "status": "timed-out",
+                                       "steps": []},
+        "gate_override": lambda ctx, task, run_id: None,
+        "plan_task": lambda ctx, task: task,
+        "open_mark": lambda ctx, task, value: None,
+        "note_mark": lambda ctx, task, kind, value=None: marks.append(value),
+        "warn": lambda ctx, text: None,
+        "measure_fresh": lambda ctx, task: None,
+        "chosen_task_gate": measure,
+        "queue_row": lambda ctx, task, got: None,
+        "gate_row_read": lambda ctx, text: (None, None),
+        "verdict_taken": lambda ctx, text, tree=None: {"runId": "u-1"},
+        "decision": lambda ctx, name, task, why, extra=None: (name, why),
+        "_fr": _Marks,
+    }
+    held = dict((k, getattr(M, k)) for k in patches)
+    try:
+        for name, value in patches.items():
+            setattr(M, name, value)
+        try:
+            got = M.settle_unmeasured({"did": []}, {}, {}, {"id": "P1.1"}, None,
+                                      "red", (1, "evidence: recorded u-1\n", ""))
+        except RuntimeError as exc:
+            got = ("raised", str(exc))
+    finally:
+        for name, value in held.items():
+            setattr(M, name, value)
+    said = got[0] if isinstance(got[0], tuple) else got
+    check("gna5 a re-measurement that brings back the run the drive already "
+          "went past asks gate-unmeasured at once, saying so - one "
+          "measurement, never a loop waiting for the run id to change: %r"
+          % ((got, len(calls)),),
+          len(calls) == 1 and said[0] == "gate-unmeasured"
+          and "brought this run back again" in said[1])
+
+
+def _gate_unattributed_cases(check):
+    """A red naming no failing check is measured again by the drive, never
+    sent to a writer on its shape: green then is a flake, noted, and the task
+    goes on; the same shape again is compared with the base - green there,
+    the writer is sent with the shape named; red there too, a human is asked
+    with both readings."""
+    M, why = _load("drive_phase_gate_unattributed", real_gate_choice=True)
+    if M is None:
+        check("gna1 the driver loads", False, why)
+        return
+    _gna_bound_case(check, M)
+    for label, basis in _GNA_SHAPES:
+        prefix = "gna-%s" % (label,)
+        root, mpath, calls, (code, line, block), first = _gna_first(
+            M, prefix, basis)
+        again = _run_argv(block) or []
+        check("gna1-%s a background gate red naming no failing check (%s) is "
+              "MEASURED AGAIN BY THE DRIVE before anything is charged - a fresh "
+              "launch, --no-reuse, a new token - and no writer round or "
+              "decision is taken over it: %r"
+              % (label, label, (code, line, block[-400:], calls),),
+              code == 0 and _signal_head(line) == ("dispatch", "P1.1")
+              and "gate-red" not in line and "gate-unmeasured" not in line
+              and "measured again by the drive before anything is charged"
+              in block
+              and "--no-reuse" in again
+              and _lt_mark(M, root).get("launch") not in (None, first)
+              and not calls)
+        _gs_row(M, root, mpath, "%s-red-2" % (prefix,), "failed",
+                [_gna_step(basis)], _gna_reading("introduced"))
+        code2, line2 = _signal_raw(M, root, mpath)
+        pending = _computed(M)
+        failing = "\n".join(pending.get("failing") or [])
+        check("gna2-%s ...and the same shape again, where the base ran the "
+              "suite GREEN, is a red of the work: the writer is sent "
+              "(gate-red-writer) with what the red named as its failure - "
+              "never a human's override: %r"
+              % (label, (code2, line2, pending.get("decision"), failing),),
+              code2 == 0 and "gate-red-writer" in line2
+              and pending.get("decision") == "gate-red-writer"
+              and "no failing check named: %s" % (basis[:60],) in failing
+              and "gate-unmeasured" not in line2)
+    root, mpath, calls, _said, _first = _gna_first(M, "gna-twin",
+                                                   _GNA_SHAPES[0][1])
+    _gs_row(M, root, mpath, "gna-twin-red-2", "failed",
+            [_gna_step(_GNA_SHAPES[0][1])], _gna_reading("base-only"))
+    code, line = _signal_raw(M, root, mpath)
+    pending = _computed(M)
+    check("gna3 THE TWIN: the same shape again where the base shows it too is "
+          "asked as gate-unmeasured - no writer - and its line states what "
+          "the work's run and the base each showed and that both readings "
+          "stand, rather than blaming either: %r"
+          % ((code, line, pending.get("decision"), pending.get("why")),),
+          code == 0 and _signal_head(line) == ("ask", "P1.1")
+          and pending.get("decision") == "gate-unmeasured"
+          and "b-block DID NOT REPORT" in str(pending.get("why"))
+          and "Both readings stand" in str(pending.get("why"))
+          and "gna-twin-red-2" in line + str(pending)
+          and "gate-red-writer" not in line)
+    root, mpath, calls, _said, _first = _gna_first(M, "gna-flake",
+                                                   _GNA_SHAPES[0][1])
+    _gs_row(M, root, mpath, "gna-flake-green-2", "passed",
+            [{"name": "python3 tests/test_probe.py --selftest", "exit": 0}])
+    code, line = _signal_raw(M, root, mpath)
+    _c, block = _explain_of(M, root, mpath, "P1.1")
+    check("gna4 the drive's measurement coming back GREEN makes the red a "
+          "flake, noted by name with both runs and what the red named, and "
+          "the task goes on - no writer round, no decision: %r"
+          % ((code, line, block[-400:]),),
+          code == 0 and "gate-red" not in line and "gate-unmeasured" not in line
+          and "flake: run gna-flake-red-1" in line + block
+          and "b-block DID NOT REPORT" in line + block
+          and "--role writer" not in block)
 
 
 def _wave_rule_cases(check):
@@ -42615,6 +42793,7 @@ STAGES = (("rwt-block", "_resource_wait_cases"),
           ("gc8-block", "_gate_choice_signoff_cases"),
           ("rd-block", "_readback_cases"),
           ("gs-block", "_gate_status_cases"),
+          ("gna-block", "_gate_unattributed_cases"),
           ("ge-block", "_empty_gate_cases"),
           ("ga-block", "_gate_reach_cases"),
           ("gl-block", "_red_line_cases"),
