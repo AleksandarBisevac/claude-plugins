@@ -2246,6 +2246,136 @@ def _driven_phase_gate_only_cases(check):
           _items_of(free).count("- %s" % (cut,)) == 1)
 
 
+def _hs_brief(man, listing, reuse=None, head_start=True):
+    """`(code, lines, runs)` of `brief P1.1 --role writer` over `man` in a
+    project of its own, the listing runner replaced by `listing(command)` and,
+    when given, the reuse read by `reuse(real, ctx, task)`; `head_start` False
+    puts the listing back in line, as the brief read it before it ran ahead.
+    `code` is "interrupted" when the brief raised KeyboardInterrupt. `runs`
+    holds `(command, on the main thread)` for every listing run."""
+    import threading
+    root = _harness.fixture_root("audit-lookup-hs-")
+    proj = os.path.join(root, "proj")
+    os.makedirs(os.path.join(proj, ".claude"))
+    # A checkout holding the suite the listing names, so the selection finds
+    # it in the tree and the listing's answer reaches the brief.
+    for rel in ("tests/test_billing.py", "tests/test_refund.py", "src/refund.py"):
+        os.makedirs(os.path.dirname(os.path.join(proj, rel)), exist_ok=True)
+        with open(os.path.join(proj, rel), "w", encoding="utf-8") as fh:
+            fh.write("x = 1\n")
+    subprocess.run(["git", "init", "-q", proj], stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL)
+    with open(os.path.join(proj, ".claude", "audit.config.json"), "w",
+              encoding="utf-8") as fh:
+        json.dump({"manifestPath": "docs/audit/audit-plan.json"}, fh)
+    mpath = os.path.join(proj, "docs", "audit", "audit-plan.json")
+    os.makedirs(os.path.dirname(mpath))
+    with open(mpath, "w", encoding="utf-8") as fh:
+        json.dump(man, fh)
+    runs = []
+
+    def run(project, meta, command, timeout):
+        runs.append((command, threading.current_thread() is threading.main_thread()))
+        return listing(command)
+    saved = (M._affected.run_listing, M.reuse_lines, M.affected_head_start)
+    M._affected.run_listing = run
+    if reuse is not None:
+        M.reuse_lines = lambda ctx, task: reuse(saved[1], ctx, task)
+    if not head_start:
+        M.affected_head_start = lambda *a, **k: (lambda stop=False: None)
+    out, err = io.StringIO(), io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = M.main([mpath, "brief", "P1.1", "--role", "writer",
+                               "--project", proj])
+            except KeyboardInterrupt:
+                code = "interrupted"
+        written = os.path.join(proj, ".claude", "state", "briefs", "P1.1",
+                               "20260101T000000Z.writer.md")
+        try:
+            with open(written, "r", encoding="utf-8", newline="") as fh:
+                lines = fh.read().split("\n")
+        except OSError:
+            lines = []
+    finally:
+        M._affected.run_listing, M.reuse_lines, M.affected_head_start = saved
+        shutil.rmtree(root, ignore_errors=True)
+    return code, lines, runs
+
+
+def _head_start_cases(check):
+    """(hs) The project's related listing runs while the writer brief's other
+    reads do, and is joined before the selection reads it: run once, off the
+    main thread, with the brief byte for byte the one the brief wrote with the
+    listing in line; an interrupt in those reads stops the listing."""
+    import threading
+    import time
+    man = _wp_manifest(gate=("onesuite",))
+    man["phases"][0]["testGate"] = ["onesuite", "lint"]
+    man["meta"]["phaseGate"] = {"derived": {
+        "listing": {"related": "list-related {paths}"},
+        "spelling": "python3 tools/sweep-selftests.py {paths}",
+        "verifiedOn": {"command": "echo v1", "answer": "v1"}}}
+    related = "list-related src/refund.py tests/test_refund.py"
+    reading = threading.Event()
+    seen_reading = []
+
+    def waits_for_reuse(command):
+        if command == related:
+            seen_reading.append(reading.wait(20))
+            return {"exit": 0, "output": "tests/test_billing.py\n"}
+        return {"exit": 0, "output": "v1\n"}
+
+    def reuse_marks(real, ctx, task):
+        reading.set()
+        return real(ctx, task)
+    code, lines, runs = _hs_brief(man, waits_for_reuse, reuse_marks)
+    listed = [on_main for command, on_main in runs if command == related]
+    check("hs1 the related listing runs once, off the main thread, while the "
+          "brief's other reads run - it saw the reuse read start before it "
+          "answered: code=%r runs=%r saw=%r" % (code, runs, seen_reading),
+          code == M.E_OK and listed == [False] and seen_reading == [True])
+
+    def answers(command):
+        return {"exit": 0, "output": "tests/test_billing.py\n"
+                if command == related else "v1\n"}
+    ahead = _hs_brief(man, answers)
+    in_line = _hs_brief(man, answers, head_start=False)
+    check("hs2 THE TWIN: the brief with the listing run ahead is byte for byte "
+          "the brief with it run in line, and either runs it once: %r"
+          % ((ahead[0], in_line[0], [c for c, _m in ahead[2]],
+              [c for c, _m in in_line[2]]),),
+          ahead[0] == in_line[0] == M.E_OK and ahead[1] == in_line[1]
+          and len(ahead[1]) > 10
+          and [c for c, _m in ahead[2]].count(related) == 1
+          and [c for c, _m in in_line[2]].count(related) == 1
+          and sum(1 for ln in ahead[1] if "tests/test_billing.py" in ln) == 1)
+
+    stopped, begun = [], threading.Event()
+
+    def waits_for_stop(command):
+        if command != related:
+            return {"exit": 0, "output": "v1\n"}
+        begun.set()
+        stop = M._affected._LISTING_STOP.get()
+        deadline = time.time() + 20
+        while time.time() < deadline and not (stop and stop.is_set()):
+            time.sleep(0.02)
+        stopped.append(bool(stop and stop.is_set()))
+        return {"exit": 130, "output": "stopped"}
+
+    def interrupted(real, ctx, task):
+        # Raised once the listing runs, so the case judges a started listing.
+        begun.wait(20)
+        raise KeyboardInterrupt()
+    code, _lines, _runs = _hs_brief(man, waits_for_stop, interrupted)
+    check("hs3 an interrupt in the brief's other reads stops the listing that "
+          "runs ahead before the interrupt goes on - the listing saw its stop "
+          "set by then: code=%r stopped=%r" % (code, stopped),
+          code == "interrupted" and stopped == [True])
+
+
 def _gate_command_refused_cases(check):
     """(al1) `--gate-command` is no option of `audit-lookup brief` any more:
     the drive hands a writer no recorder command, so the flag is refused as
@@ -2953,6 +3083,7 @@ def _writer_prompt_cases(check):
     _own_suite_command_cases(check)
     _driven_phase_gate_only_cases(check)
     _affected_brief_cases(check)
+    _head_start_cases(check)
     _gate_command_refused_cases(check)
     man = _wp_manifest()
     text = _wp_text(man)

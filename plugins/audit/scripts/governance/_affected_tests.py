@@ -2254,6 +2254,20 @@ def prefetch_listings(project, meta, paths, seen, workers=PREFETCH_WORKERS):
         for path in paths) - set(ran))
     if not commands:
         return
+    stop, pool, futures = _started_listings(project, meta, commands, workers)
+    try:
+        _awaited_listings(stop, pool, futures)
+        answers = [(cmd, fut.result()) for cmd, fut in zip(commands, futures)]
+    except BaseException:
+        _stopped_listings(stop, pool, futures)
+        raise
+    for command, res in answers:
+        ran[command] = dict(_gate_derive.listing_fact(res), command=command)
+
+
+def _started_listings(project, meta, commands, workers):
+    """`(stop, pool, futures)` - each of `commands` submitted to a pool of
+    threads, every one run under the one `stop` (`_LISTING_STOP`)."""
     stop = threading.Event()
 
     def under_stop(cmd):
@@ -2267,20 +2281,76 @@ def prefetch_listings(project, meta, paths, seen, workers=PREFETCH_WORKERS):
     futures = []
     try:
         futures = [pool.submit(under_stop, cmd) for cmd in commands]
+    except BaseException:
+        _stopped_listings(stop, pool, futures)
+        raise
+    return stop, pool, futures
+
+
+def _awaited_listings(stop, pool, futures):
+    """Wait for every one of `futures`, then shut `pool` down. The wait looks
+    up every `_STOP_POLL_SECONDS` (`prefetch_listings` says why); an
+    interrupt on the way is every listing stopped before it goes on."""
+    try:
         pending = set(futures)
         while pending:
             _done, pending = concurrent.futures.wait(
                 pending, timeout=_STOP_POLL_SECONDS)
-        answers = [(cmd, fut.result()) for cmd, fut in zip(commands, futures)]
     except BaseException:
-        stop.set()
-        for fut in futures:
-            fut.cancel()
+        _stopped_listings(stop, pool, futures)
         raise
-    finally:
-        pool.shutdown(wait=True)
-    for command, res in answers:
-        ran[command] = dict(_gate_derive.listing_fact(res), command=command)
+    pool.shutdown(wait=True)
+
+
+def _stopped_listings(stop, pool, futures):
+    """Every started listing torn down, those not yet started never started,
+    and the pool shut down once its threads are out."""
+    stop.set()
+    for fut in futures:
+        fut.cancel()
+    pool.shutdown(wait=True)
+
+
+def listings_in_background(project, meta, changed, seen, workers=PREFETCH_WORKERS):
+    """Start every listing `gather_facts(project, meta, changed, seen=seen)`
+    will ask (`listing_asks`) side by side, and answer `join`: `join()` waits
+    for them and puts each answer into `seen`, where that gathering reads it
+    instead of running the command; `join(stop=True)` tears them down and
+    keeps none. The caller does its other work between the two, so a listing
+    that takes seconds costs it the longer of the two rather than their sum.
+    A listing whose thread raised is left out of `seen`, so the gathering
+    runs it itself, exactly as it would have with no head start. An interrupt
+    reaches the caller's thread alone, so a caller stopped before it joins
+    calls `join(stop=True)` on its way out (`prefetch_listings` says why)."""
+    ran = seen.setdefault("listings", {})
+    commands = sorted(set(command for _key, command in listing_asks(meta, changed))
+                      - set(ran))
+    if not commands:
+        return lambda stop=False: None
+    stop_event, pool, futures = _started_listings(project, meta, commands, workers)
+
+    def join(stop=False):
+        if stop:
+            _stopped_listings(stop_event, pool, futures)
+            return
+        _awaited_listings(stop_event, pool, futures)
+        for command, fut in zip(commands, futures):
+            if fut.cancelled() or fut.exception() is not None:
+                continue
+            ran[command] = dict(_gate_derive.listing_fact(fut.result()),
+                                command=command)
+    return join
+
+
+def listing_asks(meta, changed):
+    """`[(fact key, command)]` - every listing `gather_facts(changed)` runs,
+    in its order: each recorded `{paths}` listing over `changed`, then the
+    all-runners listing under `all`, asked only when a suite changed - it is
+    what the walk arm reads its runners from, and nothing else here reads it."""
+    asks = [(key, _gate_derive.listing_command(template, changed))
+            for key, template in sorted(listing_templates(meta).items())]
+    every = all_template(meta) if changed_suites(changed) else None
+    return asks + ([("all", every)] if every else [])
 
 
 def gather_facts(project, meta, changed, seen=None, sources=True):
@@ -2296,24 +2366,18 @@ def gather_facts(project, meta, changed, seen=None, sources=True):
     meta = meta if isinstance(meta, dict) else {}
     seen = {} if seen is None else seen
     derived = _derived(meta)
-    templates = listing_templates(meta)
-    # The all-runners listing is asked only when a suite changed: it is what
-    # the walk arm reads its runners from, and nothing else here reads it.
     edited = changed_suites(changed)
-    every = all_template(meta) if edited else None
+    asks = listing_asks(meta, changed)
     facts = {}
-    if "related" in templates or every:
+    if any(key in ("related", "all") for key, _command in asks):
         if "version" not in seen:
             seen["version"] = _gate_derive.version_facts(
                 derived, lambda cmd: run_listing(project, meta, cmd,
                                                  GIT_TIMEOUT_SECONDS))
         facts.update(seen["version"])
     ran = seen.setdefault("listings", {})
-    for key, template in sorted(templates.items()):
-        facts[key] = _listing_into(ran, project, meta,
-                                   _gate_derive.listing_command(template, changed))
-    if every:
-        facts["all"] = _listing_into(ran, project, meta, every)
+    for key, command in asks:
+        facts[key] = _listing_into(ran, project, meta, command)
     if "files" not in seen:
         seen["files"] = tree_files(project)
     files = seen["files"]

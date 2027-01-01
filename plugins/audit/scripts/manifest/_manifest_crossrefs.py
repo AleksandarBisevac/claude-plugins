@@ -584,7 +584,11 @@ def _check_file_index(manifest, index):
     if not isinstance(file_index, dict):
         return (f, [])
 
-    task_ids = index["task_ids"]
+    # A set: every entry of an index naming thousands of tasks asks it, and a
+    # list answers each ask by reading the ids one by one. A task id is never a
+    # list or an object (`_manifest_phases._walk_phases` keeps none), so a ref
+    # that is one names no task, as the list's answer said.
+    task_ids = set(index["task_ids"])
     stripped_index = {}
     for fpath, refs in file_index.items():
         key = _strip_line_suffix(fpath)
@@ -596,7 +600,7 @@ def _check_file_index(manifest, index):
         for ref in refs:
             if isinstance(ref, str):
                 bucket.add(ref)  # only hashable str ids enter the set
-            if ref not in task_ids:
+            if isinstance(ref, (list, dict)) or ref not in task_ids:
                 f.append(_output.finding(
                     "crossrefs.file_index.task-does-exist",
                     "fileIndex['%s']: task '%s' does not exist - %s"

@@ -24529,7 +24529,8 @@ def strip_note_lines(text, task=None):
 
 
 def findings_dispatch(ctx, task, writer, brief, lines, head, last, tree=None,
-                      fresh=None, mark=None, what="", step=None, kind=None):
+                      fresh=None, mark=None, what="", step=None, kind=None,
+                      compose=None):
     """THE ONE ROUTE FINDINGS TAKE TO A TASK'S WRITER - the phase review's
     hand-back (`review_fix_dispatch`) and the task reviewer's send-back
     (`sendback_dispatch`) both. `lines` are the findings as the prompt lists
@@ -24542,23 +24543,35 @@ def findings_dispatch(ctx, task, writer, brief, lines, head, last, tree=None,
     session resumed and the did-line: a hand-out that failed leaves no mark
     to read as a send-back made, and one whose note was then refused is
     still on disk, so the next step waits on it (`writer_wait`) rather than
-    handing the same findings out twice."""
+    handing the same findings out twice.
+
+    ONLY A FRESH SESSION READS THE BRIEF. A resume is prompted with the
+    findings alone, so the brief is neither read nor written for one. `brief`
+    is its path, or None with `compose` the function that writes it and
+    answers `(path, stop)` - asked only once a fresh session is chosen, since
+    writing a writer's brief waits on the project's related listing."""
     if fresh:
         session, why = None, fresh
     else:
         session, why = warm_session(ctx, task, last, tree)
     prompt = session_record(ctx, task, writer_state(ctx, task)["seq"])[
         :-len(".jsonl")] + ".prompt.md"
-    try:
-        with open(brief, "r", encoding="utf-8") as fh:
-            text = fh.read()
-    except OSError as exc:
-        return _stopped(ctx, "environment", paths_last("the writer brief could not be read",
-                                        [("why", exc), ("brief", brief)]))
+    if session:
+        text = resume_prompt(lines, head, resumed_corrections(ctx, task, session))
+    else:
+        if brief is None:
+            brief, stop = compose()
+            if stop is not None:
+                return stop
+        try:
+            with open(brief, "r", encoding="utf-8") as fh:
+                text = cold_prompt(fh.read(), task, head, lines)
+        except OSError as exc:
+            return _stopped(ctx, "environment", paths_last(
+                "the writer brief could not be read", [("why", exc), ("brief", brief)]))
     os.makedirs(os.path.dirname(prompt), exist_ok=True)
     with open(prompt, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(resume_prompt(lines, head, resumed_corrections(ctx, task, session))
-                 if session else cold_prompt(text, task, head, lines))
+        fh.write(text)
     said = "%s go to %s (%s)" % (what, "a resume of session %s" % (
         session,) if session else "a fresh writer session", why)
     _record, argv = open_dispatch(ctx, task, 0, lambda record: writer_argv(
@@ -24618,26 +24631,32 @@ def sendback_dispatch(ctx, phase, task, reviewer, owed, tree=None):
         if stop is not None:
             return stop
         ctx["did"].append("%d low finding(s) of %s filed" % (len(lows), task["id"]))
-    out, stop = _verb_or_stop(ctx, "audit-lookup.py", [
-        ctx["manifest"], "brief", task["id"], "--role", "writer", "--project",
-        ctx["project"]])
-    if stop is not None:
-        return stop
-    found = re.search(r"written: (.+)$", out.strip())
-    if not found:
-        return relay_refusal(ctx, "audit-lookup.py", 0,
-                             "%s\n(the driver found no `written:` path in this)"
-                             % (out,))
     sent = ["%s %s" % (f.get("severity"), f.get("file")) for f in findings]
     what = "%s's task review (%s)" % (task["id"], "; ".join(
         sent + ([intent] if intent else [])))
     return findings_dispatch(
-        ctx, task, writer, os.path.abspath(os.path.join(
-            ctx["project"], found.group(1).strip())),
+        ctx, task, writer, None,
         sendback_lines(findings, intent, reviewer), TASK_REVIEW_FIX_HEAD,
         last_writer_session(ctx, task) or {}, tree,
         mark=(REVIEW_SENT_BACK, {"findings": len(findings), "intent": intent}),
-        what=what, step=SENDBACK_STEP, kind=SENDBACK_KIND)
+        what=what, step=SENDBACK_STEP, kind=SENDBACK_KIND,
+        compose=lambda: sendback_brief(ctx, task))
+
+
+def sendback_brief(ctx, task):
+    """`(path, stop)` - the writer's brief written afresh for a send-back to a
+    fresh session (`findings_dispatch`), its absolute path, or the stop."""
+    out, stop = _verb_or_stop(ctx, "audit-lookup.py", [
+        ctx["manifest"], "brief", task["id"], "--role", "writer", "--project",
+        ctx["project"]])
+    if stop is not None:
+        return None, stop
+    found = re.search(r"written: (.+)$", out.strip())
+    if not found:
+        return None, relay_refusal(ctx, "audit-lookup.py", 0,
+                                   "%s\n(the driver found no `written:` path in this)"
+                                   % (out,))
+    return os.path.abspath(os.path.join(ctx["project"], found.group(1).strip())), None
 
 
 # --- a review past its send-back that still holds a high finding ------------

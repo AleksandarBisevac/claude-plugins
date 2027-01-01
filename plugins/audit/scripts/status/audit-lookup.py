@@ -1181,7 +1181,7 @@ def _bulleted_commands(lines):
     return [ln[2:] for ln in lines if ln.startswith("- ")]
 
 
-def affected_commands(ctx, manifest, phase, task):
+def affected_commands(ctx, manifest, phase, task, seen=None):
     """`(commands, unread, deferred)` - the commands of the suites the task's
     declared files can break (`_affected_tests.select` over those files,
     spelled by `steps_for`), for the writer to run, None, and whether the rest
@@ -1223,30 +1223,17 @@ def affected_commands(ctx, manifest, phase, task):
     with neither key set nothing is gathered for it: `([], None, True)`. With
     either key set the selection still runs, as the gate's does for any diff,
     so the suites `executor.taskGateRequired` names are listed for a task that
-    declares only documents."""
-    files = _unique(_vocab._strip_line_suffix(f).strip()
-                    for f in task.get("files") or [] if isinstance(f, str))
-    if not files:
-        return [], None, False
-    meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
-    names = _fr.task_gate_entries(phase, task)[0]
-    if _affected.already_wide(names, _mio.gate_entries(phase, None)[0]):
-        return [], None, False
-    commands = [command for _name, command in _evio.resolved_commands(manifest, names)]
-    deferred = _affected.defers_arms(task, commands) \
-        and _affected.defers_everything(
-            _evio.phase_gate_steps(manifest, phase), phase, meta)
-    always, problem = _config_rules.task_gate_always_setting(ctx.get("config"))
-    required, required_problem = \
-        _config_rules.task_gate_required_setting(ctx.get("config"))
-    if problem or required_problem:
-        return [], problem or required_problem, deferred
-    if deferred and not (always or required) \
-            and not any(f.endswith(".py") and not _phases.is_suite_path(f)
-                        for f in files):
-        return [], None, True
+    declares only documents.
+
+    `seen` is `_affected_tests.gather_facts`' own: listings a caller already
+    has answers for (`affected_gathering` says which it will run) are read
+    from it rather than run again."""
+    answer, asked = affected_gathering(ctx, manifest, phase, task)
+    if answer is not None:
+        return answer
+    files, meta, names, deferred, always, required = asked
     try:
-        facts = _affected.gather_facts(ctx["project"], meta, files)
+        facts = _affected.gather_facts(ctx["project"], meta, files, seen=seen)
         own = _affected.run_whole(_affected.gate_named_paths(names), phase,
                                   meta, ctx["project"], names)
         info = _affected.select(files, meta, facts, exclude=own)
@@ -1265,6 +1252,50 @@ def affected_commands(ctx, manifest, phase, task):
     except Exception as exc:                                   # noqa: BLE001
         return [], "%s: %s" % (exc.__class__.__name__, exc), deferred
     return _unique(command for _name, command in steps), None, deferred
+
+
+def affected_gathering(ctx, manifest, phase, task):
+    """`(answer, None)` when `affected_commands` answers without a selection
+    (its docstring says when), else `(None, (files, meta, names, deferred,
+    always, required))` - what the selection is gathered over and cut by."""
+    files = _unique(_vocab._strip_line_suffix(f).strip()
+                    for f in task.get("files") or [] if isinstance(f, str))
+    if not files:
+        return ([], None, False), None
+    meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
+    names = _fr.task_gate_entries(phase, task)[0]
+    if _affected.already_wide(names, _mio.gate_entries(phase, None)[0]):
+        return ([], None, False), None
+    commands = [command for _name, command in _evio.resolved_commands(manifest, names)]
+    deferred = _affected.defers_arms(task, commands) \
+        and _affected.defers_everything(
+            _evio.phase_gate_steps(manifest, phase), phase, meta)
+    always, problem = _config_rules.task_gate_always_setting(ctx.get("config"))
+    required, required_problem = \
+        _config_rules.task_gate_required_setting(ctx.get("config"))
+    if problem or required_problem:
+        return ([], problem or required_problem, deferred), None
+    if deferred and not (always or required) \
+            and not any(f.endswith(".py") and not _phases.is_suite_path(f)
+                        for f in files):
+        return ([], None, True), None
+    return None, (files, meta, names, deferred, always, required)
+
+
+def affected_head_start(ctx, manifest, phase, task, seen):
+    """`join` from `_affected_tests.listings_in_background` over the listings
+    `affected_commands` will gather for `task`, started now into `seen`; a
+    `join` that does nothing when it gathers none, or when starting them
+    raised - advisory, so the gathering then runs them itself, as it always
+    did."""
+    try:
+        answer, asked = affected_gathering(ctx, manifest, phase, task)
+        if answer is None:
+            return _affected.listings_in_background(ctx["project"], asked[1],
+                                                    asked[0], seen)
+    except Exception:                                          # noqa: BLE001
+        pass
+    return lambda stop=False: None
 
 
 # Said to the driven writer right after the declared files: a writer handed a
@@ -3465,22 +3496,34 @@ def write_brief(manifest, manifest_path, project_arg, node_id, role,
         left, problem = _config_rules.phase_gate_only_setting(ctx["config"])
         if problem:
             return E_CONFIG, problem
-        entries, _whose = _task_gate(manifest, phase, task)
+        # The project's related listing is the slowest read here and waits on
+        # none of the others, so it runs while they do and is joined last.
+        seen = {}
+        join = affected_head_start(ctx, manifest, phase, task, seen)
         try:
-            rows = recorded_runs(ctx)["rows"]
-        except Exception:                                      # noqa: BLE001
-            # Advisory: a ledger that cannot be read measured nothing, and
-            # every step then says it is unmeasured rather than passing as fast.
-            rows = []
-        affected, unread, deferred = affected_commands(ctx, manifest, phase, task)
+            entries, _whose = _task_gate(manifest, phase, task)
+            try:
+                rows = recorded_runs(ctx)["rows"]
+            except Exception:                                  # noqa: BLE001
+                # Advisory: a ledger that cannot be read measured nothing, and
+                # every step then says it is unmeasured rather than passing as
+                # fast.
+                rows = []
+            dependants = dependant_lines(ctx, task, DEPENDANTS_ASK_WRITER)
+            reuse = reuse_lines(ctx, task)
+        except BaseException:
+            join(stop=True)
+            raise
+        join()
+        affected, unread, deferred = affected_commands(ctx, manifest, phase, task,
+                                                       seen)
         lines = compose_writer_prompt(
-            manifest, phase, task,
-            dependant_lines(ctx, task, DEPENDANTS_ASK_WRITER),
+            manifest, phase, task, dependants,
             phase_gate_only=left,
             slow=gate_step_readings(rows, entries), driven=True,
             affected=affected, affected_unread=unread, project=ctx["project"],
             affected_deferred=deferred,
-            reuse=reuse_lines(ctx, task))
+            reuse=reuse)
     path = brief_file(ctx, node_id, role, (task or {}).get("startedAt"))
     writes = [(path, "\n".join(lines) + "\n")] + extra
     if record is not None:
