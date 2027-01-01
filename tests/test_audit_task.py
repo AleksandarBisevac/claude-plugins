@@ -14270,7 +14270,7 @@ def _record_cases(check):
               len(_vs_reads) == 1 and _vs_pre == _vs_post
               and any("files is string" in x for x in _vs_pre[1])
               and _vs_src.count("_cores()") == 1
-              and _vs_src.count("vm = _validator()") >= 1
+              and _vs_src.count("vm = _validator(mpath)") >= 1
               and len(_vs_gone[0]) >= 1
               and "install is broken" in _vs_gone[0][0])
 

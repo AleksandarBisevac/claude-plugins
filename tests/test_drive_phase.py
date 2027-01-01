@@ -38933,6 +38933,16 @@ def _drive_record_window_case(M, check):
           isinstance(after["same"][0], dict) and len(same["did"]) == 1
           and M.RECORDS_WRITTEN_KEY not in same
           and M.changed_line(same) == "changed nothing")
+    # The bytes the drive wrote are the plan it validated, so the verdict is
+    # kept for them; one byte more and none is found.
+    found = M._plan_verdict.was_clean(mpath)
+    with open(spath, "a", encoding="utf-8") as fh:
+        fh.write(" ")
+    moved = M._plan_verdict.was_clean(mpath)
+    check("dsr6d a record the drive writes keeps the verdict on the bytes it "
+          "wrote, so the next verb's check before its write is skipped; a byte "
+          "changed after it finds none: found %r / after a byte %r"
+          % (found, moved), found is True and moved is False)
 
 
 def _drive_member_auto_answer_cases(check):

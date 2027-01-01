@@ -17,6 +17,14 @@ twice over bytes nothing changed.
 - **A writing verb keeps the verdict its checks graded** (`pv5`): after a note,
   the plan as written is found clean, so the next verb's check before its
   write is skipped.
+- **Each phase's schema answer is kept for the next process** (`pv6`): the
+  answers a validation adds are read back by the next `schema_answers` under
+  the same `validator_digest`, and under another one none is.
+- **A verdict is kept for written bytes only when they are the plan
+  validated** (`pv7`): `keep_written` keeps it for bytes assembling exactly
+  the plan handed in, and refuses for a plan one value apart.
+- **A writing verb keeps each phase's schema answer** (`pv8`): after a note,
+  the store holds an answer for every phase of the plan.
 """
 import datetime
 import io
@@ -106,6 +114,46 @@ def _key_cases(check, tmp):
           % (len(names), M.KEEP + 4), len(names) == M.KEEP)
 
 
+def _answer_cases(check, tmp):
+    import _manifest_rules as rules
+    root, mpath = _project(tmp, "answers")
+    plan = M._mio.load_manifest(mpath)
+    schema = rules.load_validation_schema()[0]
+    known = M.schema_answers(mpath)
+    rules.validate(plan, schema=schema, known=known)
+    said = M.keep_schema_answers(known)
+    again = M.schema_answers(mpath)
+    real = M.validator_digest
+    M.validator_digest = lambda: "other code"
+    try:
+        other = M.schema_answers(mpath)
+    finally:
+        M.validator_digest = real
+    check("pv6 each phase's schema answer a validation adds is read back by the "
+          "next process under the same code, and under other code none is: "
+          "kept %r / read %d of %d live / other code %d"
+          % (said, len(again["answers"]), len(known["live"]),
+             len(other["answers"])),
+          said is None and len(known["live"]) == 1
+          and set(known["live"]) <= set(again["answers"])
+          and other["answers"] == {})
+
+    written, wplan = _project(tmp, "written")
+    plan = M._mio.load_manifest(wplan)
+    apart = json.loads(json.dumps(plan))
+    apart["phases"][0]["title"] = "another title"
+    refused = M.keep_written(wplan, apart)
+    after_refusal = M.was_clean(wplan)
+    kept = M.keep_written(wplan, plan)
+    check("pv7 keep_written keeps the verdict for bytes that assemble exactly "
+          "the plan handed in, and not for a plan one value apart: refused %r "
+          "/ found after it %r / kept %r / found %r"
+          % (refused, after_refusal, kept, M.was_clean(wplan)),
+          isinstance(refused, str) and "not the plan" in refused
+          and after_refusal is False and kept is None
+          and M.was_clean(wplan) is True)
+
+
 def _note(root, mpath):
     task = _loader.load_script("audit-task.py", "audit_task_pv")
     lines = []
@@ -146,6 +194,16 @@ def _verb_cases(check, tmp):
           "is found clean: exit %r / found %r / %s"
           % (code3, M.was_clean(good_plan), said3[:200]),
           code3 == 0 and M.was_clean(good_plan) is True)
+    import _manifest_rules as rules
+    known = M.schema_answers(good_plan)
+    rules.validate(M._mio.load_manifest(good_plan),
+                   schema=rules.load_validation_schema()[0], known=known)
+    check("pv8 a note keeps each phase's schema answer for the next verb: the "
+          "plan as written is validated with every phase answered from the "
+          "store and none added: %d read / %d after / live %d"
+          % (known["read"], len(known["answers"]), len(known.get("live") or [])),
+          known["read"] > 0 and len(known["answers"]) == known["read"]
+          and len(known.get("live") or []) == 1)
 
 
 def _selftest():
@@ -153,6 +211,7 @@ def _selftest():
         tmp = _harness.fixture_root("plan-verdict-")
         try:
             _key_cases(check, tmp)
+            _answer_cases(check, tmp)
             _verb_cases(check, tmp)
         finally:
             _harness.remove_tree(tmp)

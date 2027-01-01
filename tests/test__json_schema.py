@@ -186,8 +186,39 @@ def _cases(check):
           and "#/$defs/x" in loads["dangling"][1])
 
 
+def _answer_cases(check):
+    """`answers` stands in for the check of an array item only at a listed
+    path and only under the very `items` node it names."""
+    items = {"type": "string"}
+    node = {"type": "array", "items": items}
+    value = ["ok", 7]
+    plain = M.check_findings(node, value, {}, "list")
+    forged = (["forged"], set(["madeUp"]))
+    served = {"list[0]": {"node": items, "answer": forged},
+              "list[1]": {"node": items, "answer": None}}
+    got = M.check_findings(node, value, {}, "list", answers=served)
+    filled = served["list[1]"]["answer"]
+    check("js14 an item at a listed path under the node named takes the kept "
+          "answer in place of its check, and an item with no answer yet is "
+          "checked and the answer filled in for the caller: %r / filled %r"
+          % (got, filled),
+          got[0] == ["forged"] + list(plain[0]) and got[1] == set(["madeUp"])
+          and filled is not None and [str(x) for x in filled[0]]
+          == [str(x) for x in plain[0]])
+    other = {"list[0]": {"node": dict(items), "answer": forged},
+             "list[9]": {"node": items, "answer": forged}}
+    twin = M.check_findings(node, value, {}, "list", answers=other)
+    check("js15 THE TWIN: an answer under an equal but other node, or at a path "
+          "no item has, is never served - the item is checked: %r" % (twin,),
+          [str(x) for x in twin[0]] == [str(x) for x in plain[0]]
+          and twin[1] == plain[1])
+
+
 def _selftest():
-    return _harness.run(_cases)
+    def body(check):
+        _cases(check)
+        _answer_cases(check)
+    return _harness.run(body)
 
 
 if __name__ == "__main__":

@@ -647,8 +647,25 @@ def _parsing_cases(check):
         _harness.git(root, "commit", "-q", "-m", "fixture")
         got = M.owed(root, ["pkg/mod.py"])
         data = M.owed(root, ["pkg/data.json"])
+        memo = {}
+        shared = M.owed(root, ["pkg/mod.py"], memo=memo)
+        filled = sorted(k[0] for k in memo)
+        # A reader's kept parse answers for a second call: an entry planted
+        # under a reader's text is what that call reads.
+        planted = dict((k, [("_planted", set(["pkg/mod.py"]))] if k[0] == "parsing"
+                        else v) for k, v in memo.items())
+        replanted = M.owed(root, ["pkg/mod.py"], memo=planted)
     finally:
         _harness.remove_tree(os.path.dirname(root))
+    check("ps5 a memo handed to `owed` is the one it fills - each reader's "
+          "parse kept under its text - and the answer is the one asked with "
+          "none: kinds kept %r / same %r" % (sorted(set(filled)), shared == got),
+          shared == got and "parsing" in filled)
+    check("ps6 ...and a second call reads it: a parse planted under a reader's "
+          "text names the function the answer gives: %r"
+          % (sorted(set(r["basis"] for r in replanted["owed"]
+                        if r["kind"] == "parses")),),
+          any("`_planted()`" in r["basis"] for r in replanted["owed"]))
     kinds = dict((r["file"], r["kind"]) for r in got["owed"])
     basis = dict((r["file"], r["basis"]) for r in got["owed"])
     check("ps1 a suite whose function names `pkg/mod.py` in full and calls "

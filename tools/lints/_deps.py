@@ -506,10 +506,11 @@ LAYERS = (
      # spelling; every consumer is an allocator higher up.
      "_id_shape",
      # `_plan_verdict` keeps and finds a clean validation of the plan's exact
-     # bytes, so a writing verb's check before its write is not made twice. It
-     # reads `_manifest_io` for the shards and `_manifest_vocab` for the day,
-     # both one layer down, and `_loader` for git's answer; its consumer is
-     # `audit-task`, an entry point.
+     # bytes, so a writing verb's check before its write is not made twice, and
+     # each phase's schema answer by that phase's bytes. It reads `_manifest_io`
+     # for the shards and `_manifest_vocab` for the day, both one layer down,
+     # and `_loader` for git's answer; its consumers are `audit-task` and
+     # `drive-phase`, entry points.
      "_plan_verdict",
      "_status_facts",
      # `_help` sat one layer higher for its whole life and its edges never asked
@@ -3202,11 +3203,16 @@ OTHER_WRITERS = (
      "content: one `.facts` file under `audit-selection` in the "
      "repository's common git directory - never the working tree, never "
      "tracked, and no plan reader opens it"),
-    ("scripts/manifest/_plan_verdict.py", "keep_clean",
+    ("scripts/manifest/_plan_verdict.py", "_keep",
      "_manifest_io.atomic_write_text",
      "a kept clean validation verdict, one file under `audit-plan-verdicts` "
      "in the repository's common git directory - never the working tree, "
      "never tracked, and no plan reader opens it"),
+    ("scripts/manifest/_plan_verdict.py", "keep_schema_answers",
+     "_manifest_io.atomic_write_text",
+     "each phase's kept schema answer, one `.answers` file under "
+     "`audit-plan-verdicts` in the repository's common git directory - never "
+     "the working tree, never tracked, and no plan reader opens it"),
     ("scripts/governance/_scoped_commit.py", "take_start_snapshot",
      "_manifest_io.atomic_write_text",
      "a task's start record, one file under `audit-start-records` in the "

@@ -8525,33 +8525,46 @@ def held_choice(phase, held, row, declared, git_root, run=None):
 
 def added_findings(manifest_path, put, validator, prefix):
     """Why the plan at `manifest_path` would not validate with `put`'s change
-    made to a copy of it as assembled now, or None.
+    made to a copy of it as assembled now, or None - `change_verdict`'s
+    `problem`."""
+    return change_verdict(manifest_path, put, validator, prefix)["problem"]
+
+
+def change_verdict(manifest_path, put, validator, prefix, today=None):
+    """`{"problem", "plan", "clean"}` for `put`'s change made to a copy of the
+    plan at `manifest_path` as assembled now: why the changed plan would not
+    validate (None when it would), the changed plan, and whether its
+    validation found nothing at all - what a caller keeping a verdict on the
+    bytes it then writes needs (`_plan_verdict.keep_written`).
 
     `put(plan)` changes the copy and returns a problem sentence or None.
     `validator` is `_manifest_rules.bound_validator()`'s and `prefix` its
     schema code prefix, both the caller's, since the rules sit above this
-    module. ONLY WHAT THE CHANGE ADDS REFUSES: a finding, or a warning the
-    schema check raised - its refusal of a value, or a keyword its reader
-    could not check, since a value checked against less than its schema is
-    not known to validate. A line the plan already carried is not this
+    module; `today` is the day both validations grade a mute against (None:
+    the rules read it). ONLY WHAT THE CHANGE ADDS REFUSES: a finding, or a
+    warning the schema check raised - its refusal of a value, or a keyword its
+    reader could not check, since a value checked against less than its schema
+    is not known to validate. A line the plan already carried is not this
     write's to answer."""
     try:
         now = _mio.load_manifest(manifest_path)
     except Exception as exc:
-        return "the plan could not be read to validate the record (%s)" % (exc,)
+        return {"problem": "the plan could not be read to validate the record "
+                           "(%s)" % (exc,), "plan": None, "clean": False}
     after = json.loads(json.dumps(now))
     problem = put(after)
     if problem:
-        return problem
+        return {"problem": problem, "plan": None, "clean": False}
 
     def refuses(line):
         return str(_output.finding_code(line) or "").startswith(prefix)
-    was_f, was_w = validator.validate(now)
-    is_f, is_w = validator.validate(after)
+    was_f, was_w = validator.validate(now, today=today)
+    is_f, is_w = validator.validate(after, today=today)
     before = set(was_f) | set(w for w in was_w if refuses(w))
     new = [ln for ln in list(is_f) + [w for w in is_w if refuses(w)]
            if ln not in before]
-    return "; ".join(str(ln) for ln in new[:3]) or None
+    return {"problem": "; ".join(str(ln) for ln in new[:3]) or None,
+            "plan": after, "clean": not is_f}
 
 
 def _phase_dump(phase):

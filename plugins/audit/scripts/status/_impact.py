@@ -1100,7 +1100,7 @@ def _unique(paths):
 
 
 def owed(root, paths, exclude=(), git=None, read=None, regions=None,
-         readers=(), removed=(), section_docs=()):
+         readers=(), removed=(), section_docs=(), memo=None):
     """The readers an edit to the declared `paths` can reach:
     `{"owed": [{"file", "reads", "kind", "basis"}], "errors": [{"path",
     "error"}]}`, one row per reader (the first declared path it reads), in the
@@ -1113,7 +1113,9 @@ def owed(root, paths, exclude=(), git=None, read=None, regions=None,
     a declared pattern covers is never owed, its own suite included; a
     literally declared one is still listed, for the caller to subtract. A path not on disk is a creation and is skipped unless it is removed; a
     path whose references could not be read is an error, never an empty
-    answer."""
+    answer. `memo` is the dict each reader's lines, literals and parsing
+    functions are kept in; every entry is keyed by the text it was read from,
+    so a caller asking again over other paths may hand the same dict in."""
     run = git if git is not None else run_git
     read = read if read is not None else _read_text
     declared = _unique(_norm(p) for p in paths)
@@ -1131,7 +1133,7 @@ def owed(root, paths, exclude=(), git=None, read=None, regions=None,
     rows, errors, seen = [], [], set()
     # Each reader's lines, literals and parsing functions, read once for every
     # declared path that asks about it (`pinned_passage`, `parsing_function`).
-    memo = {}
+    memo = {} if memo is None else memo
 
     def add(reader, path, kind, basis):
         seen.add(reader)

@@ -161,7 +161,7 @@ claude-plugins/                           # this repo (personal, public)
           _manifest_typos.py              # did-you-mean: a model id / skill name one slip from another
           _manifest_crossrefs.py          # ids, refs, cycles, fileIndex, bug links, parked proposals
           _id_shape.py                    # what an id looks like and which to mint next: max+1 plus a branch suffix
-          _plan_verdict.py                # a clean validation kept per plan bytes: a writing verb's check before its write is not made twice
+          _plan_verdict.py                # a clean validation kept per plan bytes, and each phase's schema answer per phase bytes: a writing verb's checks are not made twice
           _id_refs.py                     # an id renamed everywhere the plan points at it, from one list of fields
           _warning_groups.py              # the SHAPE those warnings print in: many that differ only in the item they name, as one line
           validate-manifest.py            # the command over those rules: read a file, print, exit 0/1/2
@@ -10865,6 +10865,21 @@ skips its check when the verdict is found; the check after the write is always m
 that lies can only change which refusal an invalid plan meets, never let one through. A plan git
 cannot place, or a file that will not read, keeps nothing and is validated as before. Cases:
 `tests/test__plan_verdict.py` (`pv4` is the forged verdict refused by the check after the write).
+
+**The check after a write walks the schema only over the phases that changed.** Most of a
+validation is the published schema walked over every phase, while a write changes one.
+`schema_answers` hands `_manifest_rules.validate(known=...)` each phase's schema answer, keyed by
+that phase's own JSON, its path in the plan, the schema and `validator_digest`;
+`keep_schema_answers` keeps what a validation added in `ANSWERS_FILE` beside the verdicts.
+`_json_schema.check_findings(answers=...)` serves an answer only at the item path it names and only
+under the very `items` node it names. Every hand-written rule still reads the whole plan on every
+call, and the schema raises warnings alone, so a kept answer that lies can hide a schema warning
+about the bytes it names and never a finding. `audit-task.py`'s `_validator` and the drive's
+`write_drive_record` both read and keep them. **The drive's own writes keep the verdict too:**
+`keep_written` keeps it for the bytes the drive wrote when they assemble exactly the plan it
+validated clean (`_evidence_io.change_verdict`), read between two keys so a writer in between is
+seen. Cases: `pv6`-`pv8` here, `kn1`-`kn2` in `tests/test__manifest_rules.py`, `js14`-`js15` in
+`tests/test__json_schema.py`, `dsr6d` in `tests/test_drive_phase.py`.
 
 ### `plugins/audit/scripts/manifest/_id_refs.py`
 **One id renamed everywhere the plan points at it.** `materialize` rewrote the references inside

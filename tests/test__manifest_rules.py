@@ -1096,6 +1096,7 @@ def _cases(record):
     _cases_directory_entries(record)
     _cases_derived_gate_entries(record)
     _cases_gate_entry_shape(record)
+    _cases_known_answers(record)
 
 
 # --- a gate entry that runs one suite with another as its argument -----------
@@ -1516,6 +1517,64 @@ def _reads_no_file(call, expect):
         for n in names:
             setattr(os.path, n, saved[n])
         builtins.open, os.stat, os.listdir = saved_open, saved_stat, saved_listdir
+
+
+def _kn_plan():
+    """Two phases, the first holding a value only the schema refuses."""
+    import copy
+    plan = copy.deepcopy(_valid_manifest())
+    second = copy.deepcopy(plan["phases"][0])
+    second["id"], second["tasks"] = "P1", []
+    plan["phases"].append(second)
+    plan["phases"][0]["priority"] = 0
+    return plan
+
+
+def _shown(pair):
+    return [[(_output.finding_code(x), str(x)) for x in side] for side in pair]
+
+
+def _cases_known_answers(record):
+    """`known`: each phase's schema answer kept by its bytes changes no answer,
+    is served for a phase whose bytes are unchanged, and never for one whose
+    bytes, path or salt changed."""
+    import copy
+    schema = M.load_validation_schema()[0]
+    plan = _kn_plan()
+    plain = M.validate(plan, schema=schema)
+    known = {"salt": "s1", "answers": {}}
+    cold = M.validate(plan, schema=schema, known=known)
+    kept = json.loads(json.dumps(known["answers"]))
+    warm = M.validate(plan, schema=schema, known={"salt": "s1", "answers": kept})
+    record("kn1 a memo of each phase's schema answer changes no answer: cold, "
+           "warm off the kept answers and with no memo agree, and one answer "
+           "is kept per phase: %r" % (_shown(plain),),
+           _shown(plain) == _shown(cold) == _shown(warm)
+           and len(known["live"]) == 2 and len(kept) == 2
+           and any("phases[0].priority" in str(x) for x in plain[1]))
+    forged = dict((k, [[["rules.schema.forged", "phases[9].forged"]], []])
+                  for k in kept)
+
+    def said(plan_now, salt="s1"):
+        got = M.validate(plan_now, schema=schema,
+                         known={"salt": salt, "answers": dict(forged)})
+        return [str(x).split(" ", 1)[0] for x in got[1]
+                if (_output.finding_code(x) or "").startswith(M.SCHEMA_CODE_PREFIX)]
+    served = said(plan)
+    moved = copy.deepcopy(plan)
+    moved["phases"][1]["title"] = "Phase, retitled"
+    swapped = copy.deepcopy(plan)
+    swapped["phases"].reverse()
+    record("kn2 a kept answer is served for a phase whose bytes are unchanged - "
+           "a forged one shows - and not for a phase one byte changed, a phase "
+           "at another path, or under another salt: served %r / one changed "
+           "%r / swapped %r / other salt %r"
+           % (served, said(moved), said(swapped), said(plan, "s2")),
+           served.count("phases[9].forged") == 2
+           and said(moved).count("phases[9].forged") == 1
+           and "phases[1].priority" in said(swapped)
+           and "phases[9].forged" not in said(swapped)
+           and "phases[9].forged" not in said(plan, "s2"))
 
 
 def _selftest():

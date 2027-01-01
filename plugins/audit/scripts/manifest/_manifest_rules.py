@@ -71,6 +71,8 @@ WRITES binds the schema instead. Who the consumers are is derived, not listed:
 This module carries no `--selftest` of its own; its cases live in
 `tests/test__manifest_rules.py` — see `tests/_harness.py`.
 """
+import hashlib
+import json
 import os
 import re
 import sys
@@ -535,7 +537,87 @@ def _already_said(path, loci):
                for lo in loci)
 
 
-def _check_schema(manifest, schema, findings=()):
+# --- the schema's answer for a phase, kept by its bytes ------------------------------
+# The schema check of the whole plan is most of a validation's time, and a plan
+# is written one phase at a time: every other phase is checked again over the
+# same value. `known` lets a caller keep each phase's answer between
+# validations: `{"salt": a digest of the code the check runs, "answers": {key:
+# [[code, text], ...], [unread keyword, ...]]}}`, where a key is the digest of
+# the salt, the schema, the phase's path in the plan and the phase's own JSON,
+# in its key order. A phase whose key is held takes its answer; any other phase
+# is checked and its answer put into `answers`, and `known["live"]` is set to
+# the keys this plan's phases have, for the caller that keeps them. Only the
+# schema check is answered this way: every hand-written rule above reads the
+# whole plan on every call.
+def _answer_of(kept):
+    """A kept answer as `check_findings` gives it, `[[finding], {unread}]`, or
+    None for one that is not shaped as one. Every reason the schema reader
+    gives carries its code, so a pair without one is no kept answer."""
+    if not (isinstance(kept, list) and len(kept) == 2
+            and isinstance(kept[0], list) and isinstance(kept[1], list)):
+        return None
+    pairs, unread = kept
+    if not all(isinstance(p, list) and len(p) == 2 and isinstance(p[0], str)
+               and isinstance(p[1], str) for p in pairs) \
+            or not all(isinstance(k, str) for k in unread):
+        return None
+    return [[_output.finding(p[0], p[1]) for p in pairs], set(unread)]
+
+
+def _kept_answer(answer):
+    """`check_findings`' answer in the shape `_answer_of` reads back, or None
+    for one holding a reason with no code."""
+    found, unread = answer
+    pairs = [[_output.finding_code(x), str(x)] for x in found]
+    if not all(isinstance(code, str) for code, _text in pairs):
+        return None
+    return [pairs, sorted(unread)]
+
+
+def _phase_answers(plan, schema, known):
+    """`(answers, keys)`: the `answers` `_js.check_findings` takes for each
+    phase of `plan`, from `known`, and each phase path's key; `(None, {})` when
+    there is nothing to answer from - no `known`, or a schema that does not
+    check `phases` as an array of items."""
+    phases = plan.get("phases")
+    node = ((schema.get("properties") or {}).get("phases") or {})
+    node = node.get("items") if isinstance(node, dict) else None
+    if not isinstance(known, dict) or not isinstance(phases, list) or node is None:
+        return None, {}
+    held = known.get("answers")
+    held = held if isinstance(held, dict) else {}
+    salt = "%s\0%s" % (known.get("salt") or "", hashlib.sha256(json.dumps(
+        schema, sort_keys=True).encode("utf-8")).hexdigest())
+    answers, keys = {}, {}
+    for i, phase in enumerate(phases):
+        where = "phases[%d]" % (i,)
+        try:
+            body = json.dumps(phase)
+        except (TypeError, ValueError):
+            continue
+        keys[where] = hashlib.sha256(("%s\0%s\0%s" % (salt, where, body))
+                                     .encode("utf-8")).hexdigest()
+        answers[where] = {"node": node, "answer": _answer_of(held.get(keys[where]))}
+    return answers, keys
+
+
+def _keep_answers(known, answers, keys):
+    """Put each phase's answer into `known`, and its live keys."""
+    if not isinstance(known, dict) or answers is None:
+        return
+    if not isinstance(known.get("answers"), dict):
+        known["answers"] = {}
+    live = []
+    for where, key in keys.items():
+        kept = (_kept_answer(answers[where]["answer"])
+                if answers[where]["answer"] is not None else None)
+        if kept is not None:
+            known["answers"][key] = kept
+            live.append(key)
+    known["live"] = live
+
+
+def _check_schema(manifest, schema, findings=(), known=None):
     """([], warnings): every place the plan breaks the published schema, by
     path, and every constraint the reader could not check, by keyword.
 
@@ -545,12 +627,17 @@ def _check_schema(manifest, schema, findings=()):
     some other way (`task P0.1: ...`) is not matched, and the schema's warning
     stands beside it.
 
+    `known` answers a phase checked before over the same bytes (the comment
+    above `_answer_of`).
+
     `schema` False means the caller could not load one and has said so; there is
     nothing to check against and nothing more to say."""
     if not isinstance(schema, dict):
         return ([], [])
     plan = dict((k, v) for k, v in manifest.items() if k not in _SCHEMA_SKIP)
-    reasons, unread = _js.check_findings(schema, plan, schema, "")
+    answers, keys = _phase_answers(plan, schema, known)
+    reasons, unread = _js.check_findings(schema, plan, schema, "", answers=answers)
+    _keep_answers(known, answers, keys)
     loci = _finding_loci(findings)
     w = [_output.finding(
         SCHEMA_CODE_PREFIX + _js.kind_of(reason),
@@ -568,7 +655,7 @@ def _check_schema(manifest, schema, findings=()):
     return ([], w)
 
 
-def bound_validator(root=None):
+def bound_validator(root=None, known=None):
     """The rules with the plan schema LOADED ONCE and bound in, for a caller
     that writes.
 
@@ -577,11 +664,13 @@ def bound_validator(root=None):
     verb that refuses on findings refuses a write it cannot check, where the
     `schema=None` fallback would only have warned and let it through.
     `unreadable` is that finding alone, for a verb that validates only after
-    writing and must refuse before it."""
+    writing and must refuse before it. `known` is `validate()`'s, shared by
+    every call of the bound rules."""
     schema, unreadable = load_validation_schema(root)
 
     def bound(manifest, today=None):
-        findings, warnings = validate(manifest, today=today, schema=schema)
+        findings, warnings = validate(manifest, today=today, schema=schema,
+                                      known=known)
         return list(unreadable) + findings, warnings
     return types.SimpleNamespace(validate=bound, unreadable=list(unreadable),
                                  schema=schema)
@@ -748,7 +837,7 @@ def _asks_dir(is_dir, entry):
         return False
 
 
-def validate(manifest, today=None, schema=None):
+def validate(manifest, today=None, schema=None, known=None):
     """Return (findings, warnings) — two lists of strings; empty findings = valid.
 
     `today` pins the calendar day `_check_muted` grades an expiry against; None
@@ -757,7 +846,9 @@ def validate(manifest, today=None, schema=None):
     bound by `bound_validator()`); False means that load failed and the entry
     point reported it; None falls back to reading the plugin's own copy, once,
     and a failed read is a warning. Those two are the only inputs here that are
-    not the manifest.
+    not the manifest. `known` is a memo of the schema's answer for each phase,
+    which the call reads and fills (the comment above `_answer_of`); it
+    changes no answer, only which phases the schema check walks again.
 
     ORCHESTRATION ONLY. Every question lives in a piece above that answers it
     and returns its own pair; this decides the ORDER, which is the one thing
@@ -822,7 +913,7 @@ def validate(manifest, today=None, schema=None):
     add(_check_muted(manifest, index, today))
     # LAST, and handed every finding raised above, so a fault a hand-written
     # rule already refused is said once.
-    add(_check_schema(manifest, schema, list(f)))
+    add(_check_schema(manifest, schema, list(f), known))
     return (f, w)
 
 

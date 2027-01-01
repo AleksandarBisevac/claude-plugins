@@ -447,6 +447,8 @@ import _manifest_vocab as _vocab  # noqa: E402  (_strip_line_suffix: a declared 
 import _manifest_phases as _phases  # noqa: E402  (FINDING_FIELDS: what a finding is)
 import _manifest_rules as _rules  # noqa: E402  (bound_validator: the plan revalidated with the drive's record in place)
 import _evidence_io as _evio  # noqa: E402  (project_config_for, evidence_dir)
+import _plan_verdict  # noqa: E402  (schema_answers, keep_schema_answers, keep_written:
+#                       the drive's own writes keep what audit-task's verbs read)
 import _runner_output as _ro  # noqa: E402  (the sweep's FAIL line: which suites a bare run's tail reports failed)
 import _excerpt  # noqa: E402  (a failing verb's output is quoted both ends, never head-cut)
 import _invariants  # noqa: E402  (is_record_path: which changed paths are records)
@@ -3404,13 +3406,17 @@ def write_drive_record(ctx, change, what, task_id=None, phase_key=None):
     if not path or not os.path.exists(path):
         raise ValueError("no file holds phase %s, so %s was not written on it"
                          % (ctx["phase"], what))
-    validator = _rules.bound_validator()
+    known = _plan_verdict.schema_answers(ctx["manifest"])
+    validator = _rules.bound_validator(known=known)
+    day = _vocab.mute_today()
     key = phase_key or (DRIVE_KEY if task_id is None else SESSIONS_KEY)
     drive = task_id is None and phase_key is None
     # The record as the lock found it, and whether `change` put an answer
     # there. The latter is read by identity, not equality: the same word and
     # reason given within one stamp compare equal to the answer before them.
-    seen = {"before": {}, "answered": False, "changed": False}
+    # `validated` is the plan the last check found clean, for the verdict on
+    # the bytes written.
+    seen = {"before": {}, "answered": False, "changed": False, "validated": None}
 
     def scrubbed(held):
         seen["before"] = json.loads(json.dumps(held))
@@ -3439,10 +3445,13 @@ def write_drive_record(ctx, change, what, task_id=None, phase_key=None):
                 return missing + " in the assembled plan"
             holder[key] = record
             return None
-        refused = (_evio.added_findings(ctx["manifest"], put, validator,
-                                        _rules.SCHEMA_CODE_PREFIX)
-                   if not validator.unreadable else "; ".join(
-                       str(u) for u in validator.unreadable))
+        if validator.unreadable:
+            refused = "; ".join(str(u) for u in validator.unreadable)
+        else:
+            verdict = _evio.change_verdict(ctx["manifest"], put, validator,
+                                           _rules.SCHEMA_CODE_PREFIX, today=day)
+            refused = verdict["problem"]
+            seen["validated"] = verdict["plan"] if verdict["clean"] else None
         if refused:
             return None, "the plan with it would not validate (%s)" % (refused,), None
         return new, None, record
@@ -3451,10 +3460,14 @@ def write_drive_record(ctx, change, what, task_id=None, phase_key=None):
         "recording %s on phase %s" % (what, ctx["phase"]),
         "%s was not written on the phase" % (what,),
         "run next again once the plan lock is free")
+    _plan_verdict.keep_schema_answers(known)
     if got["reason"]:
         raise ValueError("%s could not be written on phase %s: %s%s"
                          % (what, ctx["phase"], got["reason"],
                             _spent_note(waited)))
+    # The next verb's check before its write reads these bytes.
+    if got["written"] and seen["validated"] is not None:
+        _plan_verdict.keep_written(ctx["manifest"], seen["validated"], today=day)
     if waited:
         ctx["did"].append("waited out the plan index lock (held by another "
                           "run) %d time%s before writing %s" % (

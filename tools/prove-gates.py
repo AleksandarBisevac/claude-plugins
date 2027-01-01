@@ -2305,7 +2305,8 @@ NOT_A_GATE = (
   "a CACHE KEY, not a verdict: it hashes every `.py` under `scripts/` and every "
   "schema file, so a kept clean validation of the plan stops matching once the "
   "validator's code changes, and a hex digest is not a list of findings. What it "
-  "feeds is `_plan_verdict.verdict_key`, whose cases are in "
+  "feeds is `_plan_verdict.verdict_key` and the salt of "
+  "`_plan_verdict.schema_answers`, whose cases are in "
   "`tests/test__plan_verdict.py`; the validation a kept verdict lets a writing "
   "verb skip is the one before the write, never the one after it."),
 )
