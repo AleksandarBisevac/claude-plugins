@@ -6068,10 +6068,11 @@ def failing_lines(row, text=None):
             or "no failing case readable from step %s" % (name,),))
         # What makes a red that names no check the work's to look at: the
         # blocks that did not report, the suites killed at their timeout, the
-        # `.claude/` paths, the crash - the only failure such a red carries.
-        if step.get(_evio.UNATTRIBUTED_KEY):
-            lines.append("      no failing check named: %s"
-                         % (step[_evio.UNATTRIBUTED_KEY],))
+        # `.claude/` paths, the crash, the step stopped at the gate's timeout
+        # and its seconds - the only failure such a red carries.
+        basis = unattributed_basis(step)
+        if basis is not None:
+            lines.append("      no failing check named: %s" % (basis,))
     if len(lines) > RESUME_LINES:
         lines = lines[:RESUME_LINES - 1] + [
             "(%d more line(s) not shown; the run's row holds them)"
@@ -7286,7 +7287,7 @@ def base_need(ctx, task, row, tree=None):
     if missing is None or missing:
         return None, False, None
     runs = kept_base_runs(
-        [st for st in row.get("steps") or [] if _evio._counts_as_failed(st)],
+        [st for st in row.get("steps") or [] if _evio.base_asked(st)],
         head, row.get("taskId"), rows)
     newest = runs[-1] if runs else {}
     if (reading or {}).get(_evio.BASE_UNCARRIED_KEY) \
@@ -16833,9 +16834,12 @@ def advance(ctx, manifest, phase, task, tree=None):
 
 # --- a gate run that measured nothing ---------------------------------------------
 # A RUN WHOSE STATUS IS ONE OF `UNMEASURED_STATUSES` REACHED NO VERDICT: a step
-# stopped at the gate's own bound, or one that could not run (a command that
-# would not start, a sweep that ended before its summary with nothing of the
-# project seen failing). No writer round is sent over it unasked: nothing names a
+# that could not run (a command that would not start, a sweep that ended before
+# its summary with nothing of the project seen failing), or a step stopped at the
+# gate's own bound beside a red step that names a failing check. A `timed-out`
+# run whose every red step names none is settled by a rerun and the base
+# instead (`settle_unattributed`): a hang is the work's as often as the
+# machine's. No writer round is sent over it unasked: nothing names a
 # failure to fix. The drive measures the gate again itself, afresh
 # (`--no-reuse`), noting each run it went past on the start
 # (`UNMEASURED_GATE_MARK`); once `_decide.CANCELLED_BOUND` of them stand on one
@@ -16868,11 +16872,17 @@ def unmeasured_facts(row):
 
 def _unmeasured_of(ctx, measured):
     """`(row, status, run id)` of the gate run `measured` brought back when
-    its status is one of `UNMEASURED_STATUSES`, else None."""
+    its status is one of `UNMEASURED_STATUSES`, else None - and None for a
+    `timed-out` run whose every red step names no failing check or was
+    stopped at the gate's timeout (`unattributed_said`): a hang is the
+    work's as often as the machine's, so it is settled by a rerun and the
+    base (`settle_unattributed`), never by a count of runs."""
     _code, out, err = measured
     row = gate_row(ctx, out + err)
     status = (row or {}).get("status")
     if status not in UNMEASURED_STATUSES:
+        return None
+    if status == GATE_TIMED_OUT and unattributed_said(row) is not None:
         return None
     return row, status, str(row.get("runId") or "")
 
@@ -16941,11 +16951,13 @@ def settle_unmeasured(ctx, manifest, phase, task, tree, arm, measured):
 # A RED STEP CARRYING `_evidence_io.UNATTRIBUTED_KEY` NAMES NO FAILING CHECK: a
 # block that did not report, a suite killed at its timeout, the checkout's
 # `.claude/` changed with no suite to name, a crash out of the project's code
-# before the sweep's summary. The work makes every one of those shapes, and so
-# does a loaded machine or another process, so nothing is charged on the shape:
-# the drive measures the gate once more, afresh (`UNATTRIBUTED_MARK` names the
-# run it went past and the writer round it graded, once per start). Green then,
-# with no writer round between, is a flake, noted on the start under
+# before the sweep's summary. A step the gate itself stopped at its timeout
+# (`_evidence_io.step_timed_out`) names none either. The work makes every one
+# of those shapes, and so does a loaded machine or another process, so nothing
+# is charged on the shape: the drive measures the gate once more, afresh, once
+# per writer round (`UNATTRIBUTED_MARK` names the run it went past and the
+# writer's claim it was taken beside - a new round is new work, measured once
+# more itself). Green then, with no writer round between, is a flake, noted on the start under
 # `FLAKE_MARK` with both runs and what the red named, and the task goes on.
 # A red that names a check is an ordinary red. The same shape again is compared
 # with the base (`gate_red_decision`, through the base machinery every red uses):
@@ -16957,15 +16969,34 @@ UNATTRIBUTED_MARK = "gateUnattributed"
 FLAKE_MARK = "gateFlake"
 
 
+# A run holding a step stopped at the gate's timeout records the step's word
+# as its status (`run-test-gate.run_status`).
+GATE_TIMED_OUT = _evio.STEP_TIMED_OUT
+
+
+def unattributed_basis(step):
+    """What a red step that names no failing check says of itself: its
+    `_evidence_io.UNATTRIBUTED_KEY`, or, for a step stopped at the gate's
+    timeout, that and its seconds - else None."""
+    if step.get(_evio.UNATTRIBUTED_KEY):
+        return str(step[_evio.UNATTRIBUTED_KEY])
+    if not _evio.step_timed_out(step):
+        return None
+    seconds = step.get("timeoutSeconds")
+    return "stopped at the gate's timeout%s - the step did not finish" % (
+        " of %ss" % (seconds,) if seconds is not None else "",)
+
+
 def unattributed_said(row):
     """`["<step>: <basis>"]` for each red step of `row` (`red_steps`) when
-    every one carries `_evidence_io.UNATTRIBUTED_KEY`, else None - a row
-    with no red step, or with one red step that names a failing check."""
+    every one names no failing check (`unattributed_basis`), else None - a
+    row with no red step, or with one red step that names a failing check."""
     red = red_steps(row)
-    if not red or not all(step.get(_evio.UNATTRIBUTED_KEY) for step in red):
+    said = [unattributed_basis(step) for step in red]
+    if not red or any(basis is None for basis in said):
         return None
-    return ["%s: %s" % (step.get("name"), step[_evio.UNATTRIBUTED_KEY])
-            for step in red]
+    return ["%s: %s" % (step.get("name"), basis)
+            for step, basis in zip(red, said)]
 
 
 def settle_unattributed(ctx, manifest, phase, task, tree, arm, measured):
@@ -16973,20 +17004,24 @@ def settle_unattributed(ctx, manifest, phase, task, tree, arm, measured):
     check (`unattributed_said`), measured once more by the drive if no such
     run of this start was: the print is that measurement's dispatch or a
     stop, else None with the arm and `(code, out, err)` that stand - the
-    run handed in, unchanged, when it is not such a red or the start already
-    measured one again (the base then decides it), else the new run - a
-    green one is noted as a flake where the gate step reads its green
-    (`note_flake`)."""
+    run handed in, unchanged, when it is not such a red or the writer round
+    it stands on already had one measured again (the base then decides it),
+    else the new run - a green one is noted as a flake where the gate step
+    reads its green (`note_flake`)."""
     if arm != "red":
         return None, arm, measured
     _code, out, err = measured
     row = gate_row(ctx, out + err)
     said = unattributed_said(row)
-    if said is None or _fr.start_marks(plan_task(ctx, task), UNATTRIBUTED_MARK):
+    fresh = plan_task(ctx, task)
+    claim = round_claim(fresh)
+    if said is None or any(
+            isinstance(held, dict) and held.get("claim") == claim
+            for held in _fr.start_marks(fresh, UNATTRIBUTED_MARK)):
         return None, arm, measured
     run_id = str(row.get("runId") or "")
     stop = note_mark(ctx, task, UNATTRIBUTED_MARK, {
-        "run": run_id, "round": writer_round(plan_task(ctx, task))})
+        "run": run_id, "claim": claim})
     if stop is not None:
         return stop, arm, measured
     warn(ctx, "gate %s red naming no failing check: run %s - %s; measured again "
@@ -17000,15 +17035,17 @@ def settle_unattributed(ctx, manifest, phase, task, tree, arm, measured):
     return None, _decide.decide({"point": "gate", "code": again[0]})["arm"], again
 
 
-def writer_round(task):
-    """The writer round `task`'s plan record names now, or None."""
-    return (_fr.claim_identity(task) or {}).get("round")
+def round_claim(task):
+    """The writer's claim `task`'s current start holds now
+    (`_filed_returns.claim_identity`: its round and when it was filed), or
+    None - compared for equality, so a round filed since is another one."""
+    return _fr.claim_identity(task)
 
 
 def note_flake(ctx, task, text):
     """Note on `task`'s start that the red run it measured again
     (`UNATTRIBUTED_MARK`) came back green in the run `text` names, with no
-    writer round filed between them (`writer_round`) - a flake, `FLAKE_MARK`
+    writer round filed between them (`round_claim`) - a flake, `FLAKE_MARK`
     with both runs and what the red named - once per red run, said on a
     did-line. None when there is no such run, it is noted, or a writer round
     came between (the green measured other work), else the stop a failed note
@@ -17016,7 +17053,7 @@ def note_flake(ctx, task, text):
     fresh = plan_task(ctx, task)
     passed = _fr.start_marks(fresh, UNATTRIBUTED_MARK)
     held = passed[-1] if passed and isinstance(passed[-1], dict) else None
-    if held is None or held.get("round") != writer_round(fresh):
+    if held is None or held.get("claim") != round_claim(fresh):
         return None
     red = str(held.get("run") or "")
     if any(isinstance(f, dict) and f.get("red") == red
@@ -17310,8 +17347,10 @@ GATE_CANCELLED = "cancelled"
 # `failed`, settled by `settle_unattributed`) - as
 # `_status_facts.NO_VERDICT_EVIDENCE` holds `run-test-gate.py`'s
 # words, less `cancelled`, which a launch mark counts on a path of its own
-# (`cancelled_gate`). Such a run is never a writer round: the drive measures the
-# gate again (`settle_unmeasured`), and past the bound it asks `gate-unmeasured`.
+# (`cancelled_gate`). Such a run is never a writer round on its status: the drive
+# measures the gate again (`settle_unmeasured`) and past the bound asks
+# `gate-unmeasured` - or, for a `timed-out` run naming no failing check,
+# measures it once more and asks the base (`settle_unattributed`).
 UNMEASURED_STATUSES = tuple(sorted(_status_facts.NO_VERDICT_EVIDENCE
                                    - {GATE_CANCELLED}))
 # A start's red, for `held_run`: a run that failed, or one that measured

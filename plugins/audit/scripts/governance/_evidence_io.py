@@ -1776,8 +1776,7 @@ def base_unmeasured(steps, head, task_id, rows):
     THE QUESTION A BASE RUN ANSWERS, asked before one is started: a commit
     and step set measured once is not measured again, since a second run of
     the same steps on the same commit's clean tree measures the same thing."""
-    red = [st for st in steps or [] if isinstance(st, dict)
-           and _counts_as_failed(st)]
+    red = [st for st in steps or [] if base_asked(st)]
     if not red:
         return None
     base = base_row_for(red, head, task_id, rows) if head else None
@@ -1785,6 +1784,11 @@ def base_unmeasured(steps, head, task_id, rows):
                   if step_measured(st)]
     out = []
     for step in red:
+        if step_timed_out(step):
+            # Answered by the same step measured or stopped at its timeout.
+            if timed_out_base_step((base or {}).get("steps"), step) is None:
+                out.append(str(step.get("name")))
+            continue
         if base_step(base_steps, step) is not None:
             continue
         per_suite = _suites_unmeasured(step, head, task_id, rows) \
@@ -9001,6 +9005,44 @@ def _counts_as_failed(step):
     non-zero exit, no no-verdict `outcome`, and no `muted` marker."""
     return (isinstance(step, dict) and step.get("exit") not in (0, None)
             and not step.get("outcome") and not step.get("muted"))
+
+
+# A STEP STOPPED AT THE GATE'S OWN TIMEOUT IS ASKED OF THE BASE as a failed one
+# is: a change hangs a step as readily as it fails one, and only a run of the
+# same step at the base tells the two apart - green there, the hang is the
+# work's to fix; stopped there too, it is not shown to be. Its exit is the
+# kill's, so it is never a failure (`_counts_as_failed`) and names no suite: it
+# is compared whole (`run-test-gate.base_red`).
+STEP_TIMED_OUT = "timed-out"
+
+
+def step_timed_out(step):
+    """Whether a recorded step was stopped at the gate's timeout and is not
+    quarantined."""
+    return (isinstance(step, dict) and step.get("outcome") == STEP_TIMED_OUT
+            and not step.get("muted"))
+
+
+def base_asked(step):
+    """Whether the base is asked about a recorded step: it failed
+    (`_counts_as_failed`), or it was stopped at the gate's timeout
+    (`step_timed_out`)."""
+    return _counts_as_failed(step) or step_timed_out(step)
+
+
+def timed_out_base_step(base_steps, step):
+    """The step of a base run answering for the timed-out `step`: the same
+    name and, where both carry it verbatim, the same command, that measured
+    (`step_measured`) or was stopped at its timeout too - else None."""
+    for st in base_steps or []:
+        if not isinstance(st, dict) or st.get("name") != step.get("name") \
+                or not (step_measured(st) or step_timed_out(st)):
+            continue
+        if st.get("command") and step.get("command") \
+                and str(st["command"]) != str(step["command"]):
+            continue
+        return st
+    return None
 
 
 # The basis `run-test-gate.failing_lines` and `failing_suites` give a list they

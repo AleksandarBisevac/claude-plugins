@@ -14195,6 +14195,85 @@ def _unm_exit_run():
         _harness.remove_tree(box)
 
 
+def _timed_out_base_cases(check):
+    """A step the gate stopped at its timeout is asked of the base as a failed
+    step is: green there charges the hang to the task, stopped there too is
+    the same shape at base, a base that finished it red or never ran it
+    cannot say - and the base run measures that step, and a task run holding
+    one is read against its base."""
+    repo = _mini_repo("rtg-tob-")
+    head, gate = "c0ffee12", [("unit", "pytest -q")]
+    clean_digest, clean_basis = _tree_stamp.dirty_digest([])
+    hang = {"outcome": M.TIMED_OUT, "timeoutSeconds": 7}
+
+    def _res(code, text, facts):
+        return M.run_gate(repo, gate, runner=lambda _p, _c, _t=None: (
+            code, text, dict(facts)))
+
+    def _base(res):
+        row = _ev_io.row_for(repo, res, "base", {"phaseId": "P1"},
+                             {"runId": "r-tob-base",
+                              "ts": "2026-11-02T00:10:00Z"})
+        row["testedState"] = dict(row.get("testedState") or {}, head=head,
+                                  dirtyDigest=clean_digest,
+                                  dirtyBasis=clean_basis)
+        return row
+
+    task = _res(-9, "", hang)
+    shapes = (("green", _res(0, "1 passed in 0.1s\n", {})),
+              ("stopped", _res(-9, "", hang)),
+              ("red", _res(1, "FAILED tests/test_a.py::test_x - boom\n"
+                              "1 failed in 0.1s\n", {})))
+    found = dict((label, M.base_red(task["steps"], head, "P1.1", [_base(res)]))
+                 for label, res in shapes)
+    bare = M.base_red(task["steps"], head, "P1.1", [])
+    words = dict((k, (v or {}).get("verdict")) for k, v in found.items())
+    check("tob1 a task run whose step the gate stopped at its timeout is read "
+          "at base: the base ran it GREEN - introduced, the step charged to "
+          "the task: %r" % ((task["status"], found["green"]),),
+          task["status"] == M.TIMED_OUT
+          and words["green"] == "introduced"
+          and found["green"]["introduced"] == ["unit"]
+          and found["green"]["run"] == "r-tob-base")
+    check("tob2 THE TWIN: the base stopped the same step at its timeout too - "
+          "the same shape at base (base-only, at base), never the task's; a "
+          "base that finished it red is another failure, not comparable; no "
+          "base run at all is no-base: %r" % ((words, bare),),
+          words["stopped"] == "base-only"
+          and found["stopped"]["atBase"] == ["unit"]
+          and not found["stopped"]["introduced"]
+          and words["red"] == "not-knowable"
+          and "another failure" in " ".join(found["red"]["unknown"])
+          and (bare or {}).get("verdict") == "no-base")
+    missing = dict((label, _ev_io.base_unmeasured(
+        task["steps"], head, "P1.1", [_base(res)])) for label, res in shapes)
+    check("tob3 the question a base run answers counts the timed-out step: "
+          "a base that ran it green or stopped it too measured it, none "
+          "recorded leaves it owed - and a run with nothing failed or stopped "
+          "owes none: %r" % ((missing,),),
+          missing["green"] == [] and missing["stopped"] == []
+          and _ev_io.base_unmeasured(task["steps"], head, "P1.1", [])
+          == ["unit"]
+          and _ev_io.base_unmeasured(shapes[0][1]["steps"], head, "P1.1",
+                                     []) is None)
+    step = dict(task["steps"][0], command="pytest -q")
+    commands, _pub, left = M.base_commands({"steps": [step]}, {"phases": []},
+                                           "P1", repo)
+    check("tob4 the base run measures the step the gate stopped at its "
+          "timeout, by the command its row keeps: %r" % ((commands, left),),
+          commands == [("unit", "pytest -q")] and left == [])
+    green = _res(0, "1 passed in 0.1s\n", {})
+    check("tob5 a measured task run is read against its base when a step "
+          "failed or was stopped at the gate's timeout, never when it is "
+          "green or its verdict was repeated from another run: %r"
+          % ((M.base_read_due(task), M.base_read_due(green)),),
+          M.base_read_due(task) is True
+          and M.base_read_due(shapes[2][1]) is True
+          and M.base_read_due(green) is False
+          and M.base_read_due(dict(task, **{_ev_io.VERDICT_SOURCE:
+                                            _ev_io.REUSED})) is False)
+
+
 def _unmeasured_red_cases(check):
     """A sweep or house-suite red that names no failing check stays a red -
     its cause unattributed, the rows that make it carried beside it - and
@@ -22058,7 +22137,8 @@ STAGES = (("grl-block", "_gate_resource_cases"),
           ("dre-block", "_demo_recorder_env_cases"),
           ("stc-block", "_staged_cut_cases"),
           ("unm-block", "_unmeasured_red_cases"),
-          ("dw-block", "_drive_writes_cases"))
+          ("dw-block", "_drive_writes_cases"),
+          ("tob-block", "_timed_out_base_cases"))
 
 
 if __name__ == "__main__":

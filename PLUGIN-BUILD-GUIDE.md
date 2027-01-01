@@ -6770,7 +6770,12 @@ before its summary on a traceback with a frame inside the project
 (`sweep_died_unseen`). The work makes every one of those shapes and so does the machine, so the
 step is read at base like any red, and the drive settles whose it is by a rerun and the base
 (`settle_unattributed` and `unattributed_decision` in `drive-phase.py`). The `unm` cases hold both halves, one of them over a real staged suite whose block calls
-`sys.exit`.
+`sys.exit`. A step the gate stopped at its own timeout is asked of the base the same way
+(`_evidence_io.base_asked`, `base_read_due`): the base run measures it, the base green on it
+charges the hang to the work, and the base stopping it too is at base (`_timed_out_at_base`); the
+drive then reads a `timed-out` run whose red steps name no failing check as it reads an
+unattributed red, re-measured once per writer round (`round_claim`). The `tob` cases hold the
+reading, the drive's `gna` cases the routing.
 
 **A task's run cuts a changed module's own staged suite to its blocks; the phase gate never
 does.** On a task-scope run of the task's own gate (not `--own`), each sweep step naming a staged
