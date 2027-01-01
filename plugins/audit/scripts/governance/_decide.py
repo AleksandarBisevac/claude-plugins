@@ -333,6 +333,66 @@ SIGNAL_VERBS = {
 EXIT_CODES = {"done": 0, "stop": 1, "usage": 2, "dispatch": 3, "wait": 4,
               "ask": 5, "judge": 6, "review": 7}
 
+# --- what a step owes its caller -----------------------------------------------
+# Every step the drive prints, but a `done` and a `stop`, owes its caller one
+# thing, and the signal says which as data (`owed_kind`): an answer to the
+# decision record it carries, the `run:` lines it carries, the prompts a model
+# sends, or - for the few steps that carry none of those - the one thing named
+# here. A loop outside the plugin reads the kind and never the words.
+OWED_ANSWER, OWED_RUN, OWED_PROMPT = "answer", "run", "prompt"
+# The steps that owe neither an answer, a `run:` line nor a prompt: each with
+# the kind it owes instead and what that is.
+OWED_WITHOUT_RUN = {
+    "wait-ci": ("poll", "the CI run at the phase head: `next` again later, "
+                "which reads it"),
+    "stop-index-lock": ("poll", "git's index lock, held by another process: "
+                        "`next` again once it is gone"),
+    "follow-browser": ("recipe", "the browser recipe its `next:` names, run "
+                       "in the task's tree, then `next`"),
+}
+
+
+def owed_kind(step, has_decision, runs, prompts, member_steps=()):
+    """What `step` owes its caller: None for a `done` or a `stop`; for a step
+    asking an answer (`ask`, `judge`, `review`) `OWED_ANSWER`, which needs its
+    decision record (`has_decision`); for a dispatch or a wait `OWED_PROMPT`
+    when it carries prompts - a model sends them, beside any `run:` line -
+    `OWED_RUN` when it carries `run:` lines, else its `OWED_WITHOUT_RUN` kind,
+    or - a wave, whose `member_steps` are its members' steps - the first such
+    kind one of its members owes. A step owing nothing it carries is a
+    ValueError: a print no caller can act on is a defect, never a step."""
+    verb = verb_of(step)
+    if verb in ("done", "stop"):
+        return None
+    if verb in ("ask", "judge", "review"):
+        if not has_decision:
+            raise ValueError("step %s asks for an answer and carries no "
+                             "decision record" % (step,))
+        return OWED_ANSWER
+    if prompts:
+        return OWED_PROMPT
+    if runs:
+        return OWED_RUN
+    if step in OWED_WITHOUT_RUN:
+        return OWED_WITHOUT_RUN[step][0]
+    held = [OWED_WITHOUT_RUN[m][0] for m in member_steps
+            if m in OWED_WITHOUT_RUN]
+    if held:
+        return held[0]
+    raise ValueError("step %s is a %s with no run: line, no prompt and no "
+                     "row in OWED_WITHOUT_RUN, so it owes nothing a caller "
+                     "can act on" % (step, verb))
+
+
+def owed_gaps():
+    """Each `OWED_WITHOUT_RUN` row naming no step, or a step whose verb is not
+    a dispatch or a wait. Empty is the one answer that holds."""
+    return ["%s: %s" % (s, "no such step" if s not in SIGNAL_VERBS else
+                        "verb %s owes an answer or nothing" % (SIGNAL_VERBS[s],))
+            for s in sorted(OWED_WITHOUT_RUN)
+            if SIGNAL_VERBS.get(s) not in ("dispatch", "wait")]
+
+
 # --- the gate's runs ------------------------------------------------------------
 # How many cancelled runs in a row one gate takes before the drive asks instead
 # of launching it again - and, counted the same way, how many replaced ones: the

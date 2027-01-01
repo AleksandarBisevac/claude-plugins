@@ -6975,8 +6975,12 @@ now. No such stream is `not started`: run the `run:` line. A stream whose pid ha
 record, a pid that cannot be probed, a live pid that may be a reused one, or a directory that
 cannot be read is `cannot tell`, names what was read and gives both actions. The writer, per-task reviewer, phase reviewer and validation waits read it; a base wait
 reads the pids its own mark holds (`base_launch`), a gate wait the pid its launch recorded when
-`auto` ran the child (`gate_launch`), and a launch holding none says it is not observed. The step, its verb, its `run:` line and `auto_answer`'s choice are the
-same in every case. A record left by a drive that wrote no hand-outs is still found, and counted, with no command
+`auto` ran the child (`gate_launch`), and a launch holding none says it is not observed. The step, its verb and its `run:` line are the
+same in every case; the session wait carries the state as data (`launch` on the signal), and
+`auto_answer` launches the `run:` line of one read `not started` - a hand-out one `next` wrote and
+nobody launched, as after a human's answer - once, under the same repeat bound as every run; a
+second launch of a session somebody did start is refused by the launch's claim and stamp
+(`launch_refusal`). A record left by a drive that wrote no hand-outs is still found, and counted, with no command
 to print; its round is the task's entry's, else 0 (`restored_round`) - the session's prompt beside
 it is a log and decides nothing. Deleting
 `.claude/state/sessions/drive/` as well loses whatever no step had read: the task holds only what
@@ -7120,7 +7124,8 @@ its first line, inside `EXPLAIN_BYTES` (`auto_final_text`). Because the hook pri
 needs-model, what that answer owes is also kept in `.auto-owed.json` beside the explain file
 (`auto_leave_owed`) for the next `next`, which prints it and removes it (`settle_auto_owed`). A
 wait on a child it ran to exit is a named stop, a wait on a command it never started is the
-model's - the two compared with `--share-cores` left out of both (`auto_command_key`), because a
+model's unless its session's launch evidence reads `not started`, which it launches itself - the
+two compared with `--share-cores` left out of both (`auto_command_key`), because a
 wait prints a gate launched beside a proof again without it - and a command it has already run `AUTO_REPEAT_BOUND` times with no progress is a named
 stop; a child's non-zero exit goes to stderr and back through `next`, and a child with no exit
 code is said to be not reaped. SIGTERM, SIGINT and SIGHUP are only flagged (`auto_arm`), the
@@ -8764,7 +8769,7 @@ Pure functions over a pending decision and the facts the driver reads for it, so
 and the tests ask one rule. `DRIVE_ANSWERS` is every decision whose answer is always the same when
 nothing about it needs judgement - each with that answer and the reason it is that one: a writer
 round resumed, a base measured, a tree recut, a gate re-run, a reviewer re-briefed, a scope widened,
-a triage with nothing open signed off. `HUMAN_ANSWERS` is every other decision, with the reason a
+a triage with nothing open signed off, a phase's standard tree made. `HUMAN_ANSWERS` is every other decision, with the reason a
 person answers it and the default it is printed with, or none; `covered_gaps()` names a decision of
 `_decide.DECISIONS` in neither table, and its suite fails on one. `verdict(pending, options, facts)`
 answers `{"default", "human", "reason"}`, and a human is named whenever the default is not open
@@ -8779,7 +8784,10 @@ fragment - and even there never a path under `.claude/`, `.github/`, `hooks/`, `
 start refusal owes are declared through the same allowlist and ownership. A triage is signed off
 only over a clean review with nothing open (or a phase the config owes no review), or once its only findings are carried lows, and its
 lows carried only to the configured
-`review.carryLowsTo`; a triage's fix is a human's. `record(...)` is the decision as
+`review.carryLowsTo`; a triage's fix is a human's. A `phase-tree` is answered `make-tree` only
+when the pair offered is make-tree|here, the branch is the standard one from the phase's parent
+(`standardBranch`) and no tree is there (`treeExists`, its words in `treeWhy`), the facts
+`drive-phase.phase_tree_facts` reads; `here` is never the drive's. `record(...)` is the decision as
 data - kind, subject, options, the answers needing a reason, the default, whether a human is
 needed, the reason, the command that answers it - which `next --signal --json` prints and
 `--explain` carries as its `decision:` line. **One widen is taken inside the writer's session**
@@ -8843,7 +8851,14 @@ by `same_decision`). **It opens no file and starts no process**; the drive gathe
 performs the arm, and the branch that answered inline is gone from it. A fact the caller did not
 give raises `KeyError` and an unknown point `ValueError`, so nothing is answered with a default.
 The drive's lazy planners (`_advance_plan` and its siblings) stay in `drive-phase.py`, because
-some of their reads act. Its cases are `tests/test__decide.py`.
+some of their reads act. **What a step owes is data**: `owed_kind(step, has_decision, runs,
+prompts, member_steps)` answers `answer`, `run`, `prompt`, the kind `OWED_WITHOUT_RUN` names for
+the steps that carry none (`wait-ci`, `stop-index-lock`, `follow-browser`) - for a wave, the kind
+one of its members owes there - or None for a `done` and a `stop`, and raises `ValueError` for a step asking an answer with no decision record or a
+dispatch or wait carrying nothing - `drive-phase.signal_of`, the one constructor of a step's
+fields, asks it, so such a step is a defect stop rather than a print nobody can act on, and
+`next --signal --json` carries the answer as `owed`; `owed_gaps()` names a row naming no dispatch
+or wait step. Its cases are `tests/test__decide.py`.
 
 **A refused task commit is the decision `commit-refused`**, offering `rerun`, `override` and
 `block`, `override` and `block` needing `--reason`. It is a `judge` step, so it exits as every instruction

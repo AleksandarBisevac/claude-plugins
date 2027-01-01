@@ -90,8 +90,10 @@ import _task_outputs  # noqa: E402
 
 # --- who answers each decision ----------------------------------------------------
 # The decisions the drive answers itself, each with the answer it takes and why
-# that answer is the deterministic one. `scope-gap`, `undeclared-change` and
-# `triage` are taken only on the facts `verdict` reads for them.
+# that answer is the deterministic one. `scope-gap`, `undeclared-change`,
+# `triage` and `phase-tree` are taken only on the facts `verdict` reads for
+# them; `phase-tree`'s `here`, which cuts the branch in the checkout the drive
+# runs in, is never the drive's.
 DRIVE_ANSWERS = {
     "gate-red-writer": ("resume", "the failing lines go back to the writer "
                         "session, a round under the cap; no attempt is spent"),
@@ -120,6 +122,9 @@ DRIVE_ANSWERS = {
     "triage": ("sign-off", "the phase review's verdict is clean, no finding "
                "is open, no reviewer answer waits on a human and no fix task "
                "is unreviewed"),
+    "phase-tree": ("make-tree", "the branch it cuts is the phase's standard "
+                   "one from its parent branch, and no tree holds it or sits "
+                   "where the tree would be made"),
 }
 # Every other decision, with the answer it recommends when it has one and why a
 # human gives it. `tests/test__autonomy.py` holds the two tables to cover
@@ -180,7 +185,6 @@ HUMAN_ANSWERS = {
     "gate-coverage": (None, "the phase gate printed a coverage gap"),
     "runtime-boot": (None, "only a human can say whether the runtime booted"),
     "not-fast-forward": (None, "the parent moved, so the landing is a merge"),
-    "phase-tree": (None, "the checkout does not hold the phase's branch"),
 }
 
 # How many times the drive answers one decision about one subject before it
@@ -442,6 +446,26 @@ def _triage_answer(pending, facts):
                      "review.carryLowsTo names" % (severity, target))
 
 
+def _phase_tree_held(options, facts):
+    """Why the drive leaves a `phase-tree` decision offering `options` to a
+    human, or None when `make-tree` is its own: the pair offered is
+    go-there|block - another worktree holds the branch, and whether to go
+    there is a judgement - or a tree may already be there (`treeExists`, its
+    words in `treeWhy`: a worktree, a path taken, or a reading that failed),
+    or the branch it would cut is not the standard one from the phase's
+    parent (`standardBranch`)."""
+    if "make-tree" not in options:
+        return ("another worktree holds the phase's branch: going there or "
+                "blocking is a human's choice")
+    if facts.get("treeExists"):
+        return "a tree may already be there: %s" % (
+            facts.get("treeWhy") or "no words recorded",)
+    if not facts.get("standardBranch"):
+        return ("the branch it would cut is not the phase's standard one from "
+                "its parent branch")
+    return None
+
+
 def _would_file(pending):
     """How many tasks a `fix` answer to `pending` files: one per finding it
     holds that names no fix task yet - a finding held by its id alone counts."""
@@ -460,7 +484,8 @@ def verdict(pending, options, facts):
     other task holding it: running, a wave member, or holding a tree),
     `declared` and `created` (the subject task's declared files and the paths
     it created, `own_facts`), `carryTo` (review.carryLowsTo) and
-    `carrySeverity` (the severity a carry hands on)."""
+    `carrySeverity` (the severity a carry hands on); for a `phase-tree`,
+    `standardBranch`, `treeExists` and `treeWhy` (`_phase_tree_held`)."""
     decision = pending.get("decision")
     if decision not in DRIVE_ANSWERS and decision not in HUMAN_ANSWERS:
         raise ValueError("no autonomy row for decision %r" % (decision,))
@@ -479,6 +504,10 @@ def verdict(pending, options, facts):
             return {"default": None, "human": True, "reason": why}
     if decision == "reviewer-return-refused" and answer not in options:
         answer = "resume"
+    if decision == "phase-tree":
+        held = _phase_tree_held(options, facts)
+        if held:
+            return {"default": None, "human": True, "reason": held}
     if decision in ("scope-gap", "undeclared-change"):
         paths = widen_paths(pending)
         if decision == "scope-gap" and not pending.get("request"):

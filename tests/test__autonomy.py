@@ -298,6 +298,41 @@ def _triage_cases(check):
           and above["human"] is True)
 
 
+def _phase_tree_cases(check):
+    """The drive makes a phase's tree itself only for the standard branch
+    from its parent with no tree there; each fact turned names a human, and
+    `here` is never the drive's."""
+    made = ("make-tree", "here")
+    std = _facts(standardBranch=True, treeExists=False)
+    took = M.verdict({"decision": "phase-tree"}, made, std)
+    check("ap1 make-tree|here, the standard branch, no tree there, the setting "
+          "on: the drive takes make-tree: %r" % (took,),
+          took["default"] == "make-tree" and took["human"] is False)
+    twins = [("not standard", M.verdict({"decision": "phase-tree"}, made,
+                                        _facts(standardBranch=False,
+                                               treeExists=False))),
+             ("tree there", M.verdict({"decision": "phase-tree"}, made,
+                                      _facts(standardBranch=True,
+                                             treeExists=True,
+                                             treeWhy="/x/repo-P1 is there"))),
+             ("held elsewhere", M.verdict({"decision": "phase-tree"},
+                                          ("go-there", "block"), std)),
+             ("off", M.verdict({"decision": "phase-tree"}, made,
+                               _facts(enabled=False, standardBranch=True,
+                                      treeExists=False)))]
+    check("ap2 THE TWINS: a branch that is not the standard one, a tree "
+          "already there (its words in the reason), the branch held by another "
+          "worktree and the setting off each name a human: %r" % (twins,),
+          all(v["human"] is True for _n, v in twins)
+          and "/x/repo-P1 is there" in twins[1][1]["reason"]
+          and twins[2][1]["default"] is None
+          and twins[3][1]["default"] == "make-tree")
+    check("ap3 here - the branch cut in the checkout the drive runs in - is "
+          "never the drive's default: %r" % ([v["default"] for _n, v in twins],),
+          all(v["default"] != "here" for _n, v in twins + [("took", took)])
+          and M.DRIVE_ANSWERS["phase-tree"][0] == "make-tree")
+
+
 def _record_cases(check):
     pending = {"decision": "review-high", "task": "P1.1",
                "findings": [{"id": "a"}, {"id": "b", "fixTask": "P1.9"}]}
@@ -326,6 +361,7 @@ def _cases(check):
     _harness.stage(check, "as", _session_widen_cases)
     _harness.stage(check, "at", _triage_cases)
     _harness.stage(check, "ar", _record_cases)
+    _harness.stage(check, "ap", _phase_tree_cases)
 
 
 def _selftest():
