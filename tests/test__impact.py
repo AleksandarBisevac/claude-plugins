@@ -29,6 +29,10 @@ reads a file a task is about to change.
 - **The readers a dispatch demands stand beside their near misses** (`ow1`-`ow4`):
   a passage quoted beside the path is a pin and each shape one step off it is
   not, a heading naming the full path is a section and a longer path is not.
+- **A memo shared across paths keeps only what no path changes** (`mo1`-`mo3`):
+  a value one path refuses for its basename is a pin for the next, one text
+  read as two readers keeps each one's comment syntax, and each path finds its
+  own parsing function.
 - **What is owed is bounded by what the task edits** (`eb1`-`eb4`, `rd1`-`rd2`):
   a pin outside the declared lines or outside the sections a declared path
   heads is not owed, a file declared to answer a reading is not asked for its
@@ -1392,6 +1396,44 @@ def _field_cases(check):
         _harness.remove_tree(os.path.dirname(root))
 
 
+def _memo_cases(check):
+    """One `memo` shared across the paths and readers `owed` asks: what it
+    keeps is what does not depend on the path, and a reader's language is part
+    of its key."""
+    reader = ('A = "docs/Makefile"\nB = "notes/todo.txt"\n'
+              'T = "build the Makefile targets here"\n')
+    text = "build the Makefile targets here\n"
+    memo = {}
+    first = M.pinned_passage(reader, "docs/Makefile", text, memo=memo)
+    second = M.pinned_passage(reader, "notes/todo.txt", text, memo=memo)
+    check("mo1 a value one path refuses for naming its basename is still a pin "
+          "for the next path asked through the same memo: %r / %r"
+          % (first, second),
+          first is None and second == "build the Makefile targets here"
+          and second == M.pinned_passage(reader, "notes/todo.txt", text))
+    same = 'X = "cfg/build.toml"  # "run the whole build twice"\n'
+    passage = "run the whole build twice\n"
+    memo = {}
+    as_py = M.pinned_passage(same, "cfg/build.toml", passage, reader="a.py",
+                             memo=memo)
+    as_js = M.pinned_passage(same, "cfg/build.toml", passage, reader="a.js",
+                             memo=memo)
+    check("mo2 one text read as two readers through one memo keeps each "
+          "reader's comment syntax: behind `#` Python quotes nothing, JS "
+          "does: %r / %r" % (as_py, as_js),
+          as_py is None and as_js == "run the whole build twice")
+    two = ("import ast\n\n\ndef a_reader():\n    ast.parse(open('pkg/a.py').read())\n"
+           "\n\ndef b_reader():\n    ast.parse(open('pkg/b.py').read())\n")
+    memo = {}
+    got = [M.parsing_function(two, p, memo) for p in ("pkg/a.py", "pkg/b.py",
+                                                      "pkg/c.py")]
+    check("mo3 each path asked through one memo finds the function holding it, "
+          "as asked alone: %r" % (got,),
+          got == ["a_reader", "b_reader", None]
+          and got[:2] == [M.parsing_function(two, "pkg/a.py"),
+                          M.parsing_function(two, "pkg/b.py")])
+
+
 def _selftest():
     def body(check):
         _harness.stage(check, "im-block", _cases)
@@ -1407,6 +1449,7 @@ def _selftest():
         _harness.stage(check, "cl-block", _caller_cases)
         _harness.stage(check, "cb-block", _brief_caller_cases)
         _harness.stage(check, "cs-block", _brief_scope_cases)
+        _harness.stage(check, "mo-block", _memo_cases)
     return _harness.run(body)
 
 

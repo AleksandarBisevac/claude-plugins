@@ -4348,6 +4348,10 @@ passage lies in the file's edit region — the lines `regions` gives it, or for 
 document the sections (`section_spans`, fenced code skipped) whose heading names another
 declared path; a declared file in `readers` answers a reading and is not scanned for readers of
 its own. A path in `removed` (a delete or a rename) owes its importers too, code files only.
+One call reads each reader once for every declared path that asks about it: a `memo` keeps a
+reader's lines, the passage-shaped literals of each line (`_passage_shaped`, the part of
+`_is_passage` no path changes) and its parsing functions (`_parsing_functions`), keyed by the
+reader's name and text, since its comment syntax is its own.
 `audit-task.py start` refuses over what `owed` returns. `changed_callers(root, paths, diff,
 against, exclude)` reads one name further: the top-level defs, classes and module constants whose
 lines a hunk of `diff` changes. `diff` is `git diff -U0` over `python_paths(paths)`, run by the

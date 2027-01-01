@@ -85,6 +85,7 @@ This module carries no `--selftest` of its own; its cases live in
 Stdlib only, Python 3.8 compatible.
 """
 import ast
+import bisect
 import fnmatch
 import io
 import os
@@ -762,11 +763,11 @@ def _literals(line):
         token = match.group(0)
         # A regex in a reader (`"\d+"`) is an invalid escape to the parser, which
         # newer Pythons report as a SyntaxWarning on stderr - output about the
-        # reader's source, not this scan, so it is not let through.
+        # reader's source, not this scan, so it is not let through. The caller
+        # holds that filter once around all its lines (`pinned_passage`): set
+        # per token, it was most of what reading a long reader cost.
         try:
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                value = ast.literal_eval(token)
+            value = ast.literal_eval(token)
         except (ValueError, SyntaxError):
             value = token[1:-1]
         if isinstance(value, str):
@@ -774,25 +775,38 @@ def _literals(line):
     return found
 
 
-def _is_passage(value, path):
-    """Whether a quoted value is a passage of text rather than a name: long
-    enough, holding whitespace, and naming no path - this file's or another's."""
+def _passage_shaped(value):
+    """The part of `_is_passage` that does not depend on the path: long
+    enough, holding whitespace, and naming no path-shaped word."""
     text = value.strip()
     return (len(text) >= ANCHOR_MIN and re.search(r"\s", text) is not None
-            and path not in value
-            and posixpath.basename(path) not in value
             and _PATHISH.search(text) is None)
 
 
-def _occurrences(file_text, value):
+def _is_passage(value, path):
+    """Whether a quoted value is a passage of text rather than a name: long
+    enough, holding whitespace, and naming no path - this file's or another's."""
+    return (_passage_shaped(value) and path not in value
+            and posixpath.basename(path) not in value)
+
+
+def _occurrences(file_text, value, starts=None):
     """`[(first, last)]` - the 1-based lines each verbatim occurrence of
-    `value` spans in `file_text`."""
+    `value` spans in `file_text`. `starts` is `_line_starts(file_text)`, for a
+    caller asking of one text many times; without it each line is counted."""
     found, at = [], file_text.find(value)
     while at >= 0:
-        first = file_text.count("\n", 0, at) + 1
+        first = (bisect.bisect_right(starts, at) if starts is not None
+                 else file_text.count("\n", 0, at) + 1)
         found.append((first, first + value.count("\n")))
         at = file_text.find(value, at + 1)
     return found
+
+
+def _line_starts(text):
+    """The offset each line of `text` starts at, in order: line N (1-based)
+    starts at `[N - 1]`, so `bisect_right` of an offset is its line."""
+    return [0] + [m.end() for m in re.finditer("\n", text)]
 
 
 def _within(spans, first, last):
@@ -812,24 +826,83 @@ def _code_part(line, reader):
     return line if cut is None else line[:cut]
 
 
-def pinned_passage(reader_text, path, file_text, spans=None, reader=None):
+def _reader_lines(reader_text, reader, memo):
+    """`(lines, line starts, {line index: its code's passage-shaped
+    literals})` of one reader, kept in `memo` (a dict, or None for none kept)
+    under the reader and its text: `owed` asks every reader once per declared
+    path it names, and neither the literals of a line nor their shape
+    (`_passage_shaped`) depends on the path asked about."""
+    key = ("lines", reader, reader_text)
+    if memo is not None and key in memo:
+        return memo[key]
+    held = (reader_text.split("\n"), _line_starts(reader_text), {})
+    if memo is not None:
+        memo[key] = held
+    return held
+
+
+def _text_starts(text, memo):
+    """`_line_starts(text)`, kept in `memo` when one is given: `owed` asks one
+    declared file's text about each of its readers."""
+    key = ("starts", text)
+    if memo is None:
+        return _line_starts(text)
+    if key not in memo:
+        memo[key] = _line_starts(text)
+    return memo[key]
+
+
+def pinned_passage(reader_text, path, file_text, spans=None, reader=None,
+                   memo=None):
     """The first passage of `file_text` that `reader_text` quotes in CODE within
     ANCHOR_WINDOW lines of a line naming `path` - and, given `spans`, that
     occurs in `file_text` within one of those 1-based line spans - or None.
     `reader` names the reader's file, whose extension says which comment
-    syntax `_code_part` reads; a literal inside a comment is not a pin."""
+    syntax `_code_part` reads; a literal inside a comment is not a pin.
+    `memo` keeps each reader's lines and literals across calls
+    (`_reader_lines`)."""
     if path not in reader_text:
         return None
-    lines = reader_text.split("\n")
-    for i, line in enumerate(lines):
-        if path not in line:
-            continue
-        for near in lines[max(0, i - ANCHOR_WINDOW):i + ANCHOR_WINDOW + 1]:
-            for value in _literals(_code_part(near, reader)):
-                if _is_passage(value, path) and any(
-                        _within(spans, first, last)
-                        for first, last in _occurrences(file_text, value)):
-                    return value
+    lines, line_at, literals = _reader_lines(reader_text, reader, memo)
+    # The lines naming `path`, in order, found by offset rather than by
+    # asking every line.
+    naming, at = [], reader_text.find(path)
+    while at >= 0:
+        index = bisect.bisect_right(line_at, at) - 1
+        if not naming or naming[-1] != index:
+            naming.append(index)
+        at = reader_text.find(path, at + 1)
+    # Each line is read once: windows of neighbouring mentions overlap, and a
+    # line that held no passage for one window holds none for the next, so
+    # skipping it keeps the first passage found where it was. Each value is
+    # looked for in `file_text` once, its lines found by offset.
+    read, placed, starts = set(), {}, None
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for i in naming:
+            for j in range(max(0, i - ANCHOR_WINDOW),
+                           min(len(lines), i + ANCHOR_WINDOW + 1)):
+                if j in read:
+                    continue
+                read.add(j)
+                if j not in literals:
+                    literals[j] = [v for v in _literals(_code_part(lines[j], reader))
+                                   if _passage_shaped(v)]
+                for value in literals[j]:
+                    # Shaped already (`_reader_lines`); what is left of
+                    # `_is_passage` is the path's own half.
+                    if path in value or posixpath.basename(path) in value:
+                        continue
+                    if value not in placed:
+                        if spans is None:
+                            placed[value] = value in file_text
+                        else:
+                            starts = starts or _text_starts(file_text, memo)
+                            placed[value] = any(
+                                _within(spans, first, last) for first, last
+                                in _occurrences(file_text, value, starts))
+                    if placed[value]:
+                        return value
     return None
 
 
@@ -848,26 +921,43 @@ def _parses_source(node):
         and func.value.id == "ast")
 
 
-def parsing_function(reader_text, path):
-    """The name of a function of `reader_text` that both holds `path` as a whole
-    string literal and parses source, or None - also for a text that is not
-    Python this interpreter can parse."""
-    if path not in reader_text:
-        return None
+def _parsing_functions(reader_text):
+    """`[(name, string literals)]` - each function of `reader_text` that parses
+    source, in `ast.walk` order, with every whole string literal inside it
+    (nested functions' included); [] for a text this interpreter cannot
+    parse."""
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             tree = ast.parse(reader_text)
     except (SyntaxError, ValueError):
-        return None
+        return []
+    found = []
     for func in ast.walk(tree):
         if not isinstance(func, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         nodes = list(ast.walk(func))
-        if any(_is_str(n) and n.value == path for n in nodes) \
-                and any(_parses_source(n) for n in nodes):
-            return func.name
-    return None
+        if any(_parses_source(n) for n in nodes):
+            found.append((func.name, set(n.value for n in nodes if _is_str(n))))
+    return found
+
+
+def parsing_function(reader_text, path, memo=None):
+    """The name of a function of `reader_text` that both holds `path` as a whole
+    string literal and parses source, or None - also for a text that is not
+    Python this interpreter can parse. `memo` keeps each reader's parsing
+    functions across calls: `owed` asks one reader about every declared path
+    it names, and the reader's tree does not depend on the path."""
+    if path not in reader_text:
+        return None
+    key = ("parsing", reader_text)
+    if memo is not None and key in memo:
+        functions = memo[key]
+    else:
+        functions = _parsing_functions(reader_text)
+        if memo is not None:
+            memo[key] = functions
+    return next((name for name, held in functions if path in held), None)
 
 
 def _headings(doc_text):
@@ -962,7 +1052,7 @@ def _doc_listed(patterns, path):
 
 
 def _owed_reason(root, path, reader, file_text, read, spans=None,
-                 section_docs=()):
+                 section_docs=(), memo=None):
     """`(kind, basis)` when `reader` is a reader an edit to `path` can reach,
     else None; `spans` bounds the passages a `text` pin may quote, and
     `section_docs` are the documents the project declares as readers - the
@@ -977,13 +1067,13 @@ def _owed_reason(root, path, reader, file_text, read, spans=None,
             return "section", "a section headed by its path"
         return None
     text = read(root, reader)
-    passage = pinned_passage(text, path, file_text, spans, reader)
+    passage = pinned_passage(text, path, file_text, spans, reader, memo)
     if passage is not None:
         shown = passage.strip()
         shown = shown if len(shown) <= 60 else shown[:57] + "..."
         return "text", "quotes its text beside its path: %r" % (shown,)
     if path.endswith(".py") and reader.endswith(".py"):
-        function = parsing_function(text, path)
+        function = parsing_function(text, path, memo)
         if function is not None:
             return "parses", ("names its path and parses source in `%s()`"
                               % (function,))
@@ -1039,6 +1129,9 @@ def owed(root, paths, exclude=(), git=None, read=None, regions=None,
     bounds = dict((_norm(k), v) for k, v in (regions or {}).items())
     seeds = [p for p in declared if p not in answering]
     rows, errors, seen = [], [], set()
+    # Each reader's lines, literals and parsing functions, read once for every
+    # declared path that asks about it (`pinned_passage`, `parsing_function`).
+    memo = {}
 
     def add(reader, path, kind, basis):
         seen.add(reader)
@@ -1069,7 +1162,7 @@ def owed(root, paths, exclude=(), git=None, read=None, regions=None,
                     for p in directories):
                 continue
             reason = _owed_reason(root, path, ref["file"], file_text, read,
-                                  spans, doc_readers)
+                                  spans, doc_readers, memo)
             if reason is not None:
                 add(ref["file"], path, reason[0], reason[1])
     return {"owed": rows, "errors": errors}
