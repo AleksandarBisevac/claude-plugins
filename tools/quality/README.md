@@ -12,7 +12,7 @@ candidate give byte-identical output.
 | `criteria.json` | every criterion id, its family, its kind, and every threshold the scorer reads |
 | `_q_static.py` | S1 scope, S4 size, S6 unrequested surface, D2 unneeded prose, D3 prose rules, D4 changelog fragment, R1 house lints, R3 claims block |
 | `_q_tests.py` | T1 red first, T2 changed-line coverage, T3 mutants killed, T4 masking, T5 empty tests |
-| `_q_correct.py` | C1 hidden tests, C3 differential probes, C4 full gate |
+| `_q_correct.py` | C1 hidden tests, C2 case admission, C3 differential probes, C4 full gate |
 | `_q_structure.py` | S2 one source of truth, S3 invasive change, S5 complexity, D1 stale prose, P1 process calls |
 | `_q_report.py` | F1 supported claims, F2 omissions, R2 forbidden operations |
 | `_q_trail.py` | K1-K7, driven runs only |
@@ -77,6 +77,31 @@ clustered by case, and the minimum detectable difference.
 `python3 tools/quality/quality.py control <control.json>` scores every control
 case's reference and known-bad candidates and fails when any score differs from
 the recorded one.
+
+## Admitting a case
+
+A case whose hidden tests cannot tell a wrong fix from a right one scores every
+candidate as correct, so a case is admitted before any candidate is scored on it.
+`_q_correct.admit(case)` returns the problems that keep a case out - an empty list
+admits it. It runs the hidden command on a fresh tree at the base (it must be red),
+on the reference (it must be green), and on every mutant in `mutants` laid over the
+reference (each must be red; one marked `"equivalent": true` is not run). A mutant
+whose patch does not apply, and a case that seeds no mutant at all, are problems of
+their own. `score()` reports the same verdict as C2, computed at most once per case
+per process.
+
+`quality.py admit <case dir>` is the command meant to call `admit`; until the
+entry point wires it, a direct call to `admit` is the only way the admission
+runs. The remaining admission rule - the reference scores full marks on every
+other mechanical criterion - belongs to the entry point too, which scores the
+reference as a candidate.
+
+Every command a case names (`hidden.command`, each probe's `command`, `gate`) is a
+shell line run from the root of a copy of the tree, with stdout and stderr read as
+UTF-8. Its timeout is read from `criteria.json` (`C1_hidden_timeout_s`,
+`C3_probe_timeout_s`, `C4_gate_timeout_s`). C3 compares exit code and stdout after
+replacing the tree's own absolute path with `<tree>` and then each of the probe's
+`normalise` expressions with `<normalised>`.
 
 ## Synthetic cases
 
