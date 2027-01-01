@@ -294,21 +294,41 @@ def _as_pairs(found):
     return [(kind_of(x), str(x)) for x in found]
 
 
-def check_findings(node, value, doc, where, depth=0):
+def check_findings(node, value, doc, where, depth=0, answers=None):
     """(findings, unread) for `value` against the schema `node`.
 
     Each finding names the path it is about and is coded `schema.<kind>`;
     `unread` is the set of constraint keywords met on the way that this reader
-    does not interpret, or could not apply (an uncompilable pattern)."""
+    does not interpret, or could not apply (an uncompilable pattern).
+
+    `answers` lets a caller stand in for the check of an array item it already
+    knows the verdict on: `{item path: {"node": the items schema, "answer":
+    (findings, unread) or None}}`. An item at a path it lists, checked against
+    that very `node` (identity, not equality), takes `answer` in place of the
+    check; a None `answer` is the check made and filled in, for the caller to
+    keep. Any other item - another path, another node, an item reached under
+    `allOf`, `oneOf`, `anyOf` or `contains` - is checked as it would be with no
+    `answers`."""
     findings, unread = [], set()
     for part in parts(node, doc, depth):
-        r, u = _check_part(part, value, doc, where, depth)
+        r, u = _check_part(part, value, doc, where, depth, answers)
         findings.extend(r)
         unread |= u
     return findings, unread
 
 
-def _check_part(part, value, doc, where, depth):
+def _item_findings(items, item, doc, where, depth, answers):
+    """`check_findings` for one array item, through `answers` when it lists
+    the item's path under this `items` node."""
+    held = (answers or {}).get(where)
+    if not isinstance(held, dict) or held.get("node") is not items:
+        return check_findings(items, item, doc, where, depth, answers)
+    if held.get("answer") is None:
+        held["answer"] = check_findings(items, item, doc, where, depth, answers)
+    return held["answer"]
+
+
+def _check_part(part, value, doc, where, depth, answers=None):
     if part is True or part == {}:
         return [], set()
     if not isinstance(part, dict):
@@ -319,8 +339,8 @@ def _check_part(part, value, doc, where, depth):
     findings.extend(_scalar_reasons(part, value, doc, where, unread))
     if "items" in part and isinstance(value, list):
         for i, item in enumerate(value):
-            r, u = check_findings(part["items"], item, doc,
-                                  "%s[%d]" % (where, i), depth + 1)
+            r, u = _item_findings(part["items"], item, doc,
+                                  "%s[%d]" % (where, i), depth + 1, answers)
             findings.extend(r)
             unread |= u
     if "contains" in part and isinstance(value, list):
@@ -328,7 +348,7 @@ def _check_part(part, value, doc, where, depth):
         findings.extend(r)
         unread |= u
     if isinstance(value, dict):
-        r, u = _check_object(part, value, doc, where, depth)
+        r, u = _check_object(part, value, doc, where, depth, answers)
         findings.extend(r)
         unread |= u
     for arm in part.get("allOf") or []:
@@ -403,7 +423,7 @@ def _scalar_reasons(part, value, doc, where, unread):
     return found
 
 
-def _check_object(part, value, doc, where, depth):
+def _check_object(part, value, doc, where, depth, answers=None):
     findings, unread = [], set()
     props = part.get("properties") or {}
     for key in part.get("required") or []:
@@ -425,7 +445,8 @@ def _check_object(part, value, doc, where, depth):
                 "schema.additional", "%s is not a property the schema allows"
                 % (child(where, key),)))
             continue
-        r, u = check_findings(sub, value[key], doc, child(where, key), depth + 1)
+        r, u = check_findings(sub, value[key], doc, child(where, key), depth + 1,
+                              answers)
         findings.extend(r)
         unread |= u
     return findings, unread

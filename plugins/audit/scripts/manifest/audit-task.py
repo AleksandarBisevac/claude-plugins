@@ -421,7 +421,9 @@ import _utc_stamp  # noqa: E402  (utc_stamp: the one spelling of this moment)
 import _claude_home  # noqa: E402  (a usage error names this copy and a newer installed one)
 import _manifest_io as _mio   # noqa: E402  (dual-format loader; single-file OR index+shards)
 import _plan_verdict          # noqa: E402  (was_clean, keep_clean: the check before a write
-#                               not made twice over bytes a clean check already graded)
+#                               not made twice over bytes a clean check already graded;
+#                               schema_answers, keep_schema_answers: each phase's
+#                               schema answer kept by its bytes)
 import _manifest_vocab as _vocab  # noqa: E402  (_strip_line_suffix: one reading of a
 #                                            `files` entry's `:line-range` suffix -- a
 #                                            downward edge, the same reading
@@ -4877,7 +4879,7 @@ def _invalid_before_add(mpath, out):
         return None
     if not isinstance(assembled, dict):
         return None
-    pre_findings, _pre_w = _validator().validate(assembled)
+    pre_findings, _pre_w = _validator(mpath).validate(assembled)
     if not pre_findings:
         return None
     out("[audit-task] the manifest is already invalid -- nothing "
@@ -4903,7 +4905,7 @@ def _locked_add(args, project, config, mpath, title, out):
         out("[audit-task] manifest root is not an object")
         return E_USAGE
 
-    vm = _validator()
+    vm = _validator(mpath)
     phase_basis = []
     phase = _resolve_phase(assembled, args.phase, out,
                            _id_shape.current_branch(os.path.dirname(os.path.abspath(mpath))),
@@ -5409,14 +5411,10 @@ def _locked_cancel(args, project, config, mpath, tid, reason, out):
     except Exception as exc:
         out("[audit-task] cannot read/assemble manifest: %s" % exc)
         return E_USAGE
-    vm = _validator()
-    pre_findings, _w = vm.validate(assembled)
-    if pre_findings:
-        out("[audit-task] the manifest is already invalid -- nothing written; "
-            "fix these first:")
-        for line in pre_findings:
-            out("FINDING: " + line)
-        return E_INVALID
+    vm = _validator(mpath)
+    refused = _already_invalid(mpath, assembled, vm, out)
+    if refused is not None:
+        return refused
 
     kind, node, phase = _find_target(assembled, tid)
     if kind is None:
@@ -5763,14 +5761,10 @@ def _locked_amend(args, project, config, mpath, tid, reason, fields, out):
     except Exception as exc:
         out("[audit-task] cannot read/assemble manifest: %s" % exc)
         return E_USAGE
-    vm = _validator()
-    pre_findings, _w = vm.validate(assembled)
-    if pre_findings:
-        out("[audit-task] the manifest is already invalid -- nothing written; "
-            "fix these first:")
-        for line in pre_findings:
-            out("FINDING: " + line)
-        return E_INVALID
+    vm = _validator(mpath)
+    refused = _already_invalid(mpath, assembled, vm, out)
+    if refused is not None:
+        return refused
     kind, node, phase = _find_target(assembled, tid)
     if kind != "task":
         out("[audit-task] no task with id %r in %s -- amend corrects a task; a "
@@ -6869,10 +6863,11 @@ def _project_rel(path, project):
                              os.path.realpath(project))
 
 
-def _owed_now(project, config, mpath, node):
+def _owed_now(project, config, mpath, node, memo=None):
     """`(found, declared, waived, git_root)` - `_impact.owed` over the task as it
     stands, bounded by what the task edits; `found` is None outside a git work
-    tree, where nothing is tracked and so nothing reads anything."""
+    tree, where nothing is tracked and so nothing reads anything. `memo` is
+    `_impact.owed`'s, for a caller asking again within one verb."""
     git_root = os.path.abspath(os.path.join(project,
                                             (config or {}).get("gitRoot") or "."))
     code, inside = _git_answer(git_root, "rev-parse", "--is-inside-work-tree")
@@ -6917,7 +6912,7 @@ def _owed_now(project, config, mpath, node):
                     if isinstance(d, str) and d]
     found = _impact.owed(git_root, declared, exclude=exclude, regions=regions,
                          readers=readers, removed=removed,
-                         section_docs=section_docs)
+                         section_docs=section_docs, memo=memo)
     return found, declared, waived, git_root
 
 
@@ -6941,7 +6936,7 @@ def _with_answers(node, entries):
     return hypothetical
 
 
-def _unanswered_readers(project, config, mpath, node):
+def _unanswered_readers(project, config, mpath, node, memo=None):
     """`(unanswered, unread)` for a task about to start: the owed readers its
     `files` do not cover and its waivers do not name, and the declared files
     whose readers could not be searched. A project that is not a git work tree
@@ -6957,8 +6952,13 @@ def _unanswered_readers(project, config, mpath, node):
     answer, until a pass finds nothing new; a row found that way carries
     `after`, the readers whose declaration reaches it. A waiver does not widen
     anything, so waiving those readers instead leaves the row unasked - the
-    set a later start asks is never larger than this one."""
-    found, declared, waived, git_root = _owed_now(project, config, mpath, node)
+    set a later start asks is never larger than this one.
+
+    Every pass reads the same readers, so they share one `memo` (`_owed_now`),
+    the caller's when it hands one in."""
+    memo = {} if memo is None else memo
+    found, declared, waived, git_root = _owed_now(project, config, mpath, node,
+                                                  memo)
     if found is None:
         return [], []
     unread = found["errors"]
@@ -6981,7 +6981,7 @@ def _unanswered_readers(project, config, mpath, node):
         unanswered += fresh
         answers = [row["entry"] for row in unanswered]
         found, declared, waived, git_root = _owed_now(
-            project, config, mpath, _with_answers(node, answers))
+            project, config, mpath, _with_answers(node, answers), memo)
 
 
 def _reader_entry(file, git_root, project):
@@ -6991,7 +6991,7 @@ def _reader_entry(file, git_root, project):
     return file if rel.startswith("..") else rel
 
 
-def _answered_readers(project, config, mpath, node, held):
+def _answered_readers(project, config, mpath, node, held, memo=None):
     """The owed readers of `node`'s files that the entries this call ADDED
     answer: `[{"entry", "reads", "basis"}]`, the entry spelled the way `--files`
     reads it. `node` is the task as it will stand and `held` the `files` it
@@ -7012,12 +7012,14 @@ def _answered_readers(project, config, mpath, node, held):
     only claim to be a reader is a section headed by another entry's path is
     left an edit there: guessing it a reader would silence the readers of
     its own sections, and a wrong guess in that direction asks fewer questions
-    where it should ask more."""
+    where it should ask more. `memo` is `_owed_now`'s."""
     files = [f for f in node.get("files") or [] if isinstance(f, str)]
     added = [f for f in files if f not in held]
     if not added:
         return []
-    found, _declared, _waived, git_root = _owed_now(project, config, mpath, node)
+    memo = {} if memo is None else memo
+    found, _declared, _waived, git_root = _owed_now(project, config, mpath, node,
+                                                    memo)
     if found is None:
         return []
     owed = [_reader_entry(row["file"], git_root, project)
@@ -7029,7 +7031,7 @@ def _answered_readers(project, config, mpath, node, held):
         return []
     bare = dict(node)
     bare["files"] = [f for f in files if f not in readers]
-    unanswered, _unread = _unanswered_readers(project, config, mpath, bare)
+    unanswered, _unread = _unanswered_readers(project, config, mpath, bare, memo)
     return [row for row in unanswered
             if any(_touts.covers(_vocab._strip_line_suffix(a), row["entry"])
                    for a in readers)]
@@ -7254,14 +7256,10 @@ def _locked_start(args, project, config, mpath, tid, out):
     except Exception as exc:
         out("[audit-task] cannot read/assemble manifest: %s" % exc)
         return E_USAGE
-    vm = _validator()
-    pre_findings, _w = vm.validate(assembled)
-    if pre_findings:
-        out("[audit-task] the manifest is already invalid -- nothing written; "
-            "fix these first:")
-        for line in pre_findings:
-            out("FINDING: " + line)
-        return E_INVALID
+    vm = _validator(mpath)
+    refused = _already_invalid(mpath, assembled, vm, out)
+    if refused is not None:
+        return refused
 
     kind, node, phase = _find_target(assembled, tid)
     if kind is None:
@@ -9046,14 +9044,10 @@ def _locked_done(args, project, config, mpath, tid, out):
     except Exception as exc:
         out("[audit-task] cannot read/assemble manifest: %s" % exc)
         return E_USAGE
-    vm = _validator()
-    pre_findings, _w = vm.validate(assembled)
-    if pre_findings:
-        out("[audit-task] the manifest is already invalid -- nothing written; "
-            "fix these first:")
-        for line in pre_findings:
-            out("FINDING: " + line)
-        return E_INVALID
+    vm = _validator(mpath)
+    refused = _already_invalid(mpath, assembled, vm, out)
+    if refused is not None:
+        return refused
 
     kind, node, phase = _find_target(assembled, tid)
     if kind is None:
@@ -9577,14 +9571,10 @@ def _locked_reopen(args, project, config, mpath, tid, reason, out):
     except Exception as exc:
         out("[audit-task] cannot read/assemble manifest: %s" % exc)
         return E_USAGE
-    vm = _validator()
-    pre_findings, _w = vm.validate(assembled)
-    if pre_findings:
-        out("[audit-task] the manifest is already invalid -- nothing written; "
-            "fix these first:")
-        for line in pre_findings:
-            out("FINDING: " + line)
-        return E_INVALID
+    vm = _validator(mpath)
+    refused = _already_invalid(mpath, assembled, vm, out)
+    if refused is not None:
+        return refused
     kind, node, phase = _find_target(assembled, tid)
     refusal = _reopen_refusal(kind, node, phase, tid)
     if refusal:
@@ -9694,7 +9684,7 @@ def _locked_reopen(args, project, config, mpath, tid, reason, out):
 # refuses on a started task, and `commands/task.md`'s six-step move procedure run
 # with Edit. They take the path every mutating verb here takes - the index lock,
 # validate before and after, byte-for-byte rollback on findings, a journal row.
-def _validator():
+def _validator(mpath=None):
     """The manifest rules with the plan schema LOADED ONCE and bound in.
 
     A verb validates before its write and again after it; both calls share
@@ -9702,12 +9692,20 @@ def _validator():
     that cannot be read is this entry point's finding: it is carried on every
     validation the verb makes, so a verb with a pre-write check refuses there,
     and it is exposed as `unreadable` for the verbs that validate only after
-    writing, which refuse on it up front (`_refuse_broken_install`)."""
+    writing, which refuse on it up front (`_refuse_broken_install`).
+
+    Both calls share one memo of each phase's schema answer too, read from
+    and kept beside the verdicts of the plan at `mpath`
+    (`_plan_verdict.schema_answers`), so the schema walks again only the
+    phases whose bytes this verb, or the verb before it, changed; with no
+    `mpath` the memo lives for this validator alone."""
     rules = _panel_write._cores()[0]
     schema, unreadable = rules.load_validation_schema()
+    known = _plan_verdict.schema_answers(mpath)
 
     def validate(manifest):
-        findings, warnings = rules.validate(manifest, schema=schema)
+        findings, warnings = rules.validate(manifest, schema=schema, known=known)
+        _plan_verdict.keep_schema_answers(known)
         return list(unreadable) + findings, warnings
     return types.SimpleNamespace(validate=validate, unreadable=list(unreadable))
 
@@ -9728,10 +9726,7 @@ def _read_plan(mpath, out):
     """`(raw_index, assembled, validator)`, or the exit code after saying why not.
 
     The read and the refusal of an already-invalid plan that every verb below
-    starts with: a write laid on top of findings would be blamed for them.
-    Bytes a clean validation already graded are not validated again
-    (`_plan_verdict.was_clean`) - the check after the write still is, so
-    that skip can only change which refusal an invalid plan meets.
+    starts with (`_already_invalid`).
     """
     try:
         raw_index = _mio.read_json(mpath)
@@ -9739,9 +9734,25 @@ def _read_plan(mpath, out):
     except Exception as exc:
         out("[audit-task] cannot read/assemble manifest: %s" % exc)
         return E_USAGE
-    vm = _validator()
+    vm = _validator(mpath)
+    refused = _already_invalid(mpath, assembled, vm, out)
+    if refused is not None:
+        return refused
+    return raw_index, assembled, vm
+
+
+def _already_invalid(mpath, assembled, vm, out):
+    """E_INVALID after saying why, or None: the refusal of an already-invalid
+    plan a writing verb makes before its write, over `assembled` as just read
+    from `mpath` under the lock - a write laid on top of findings would be
+    blamed for them.
+
+    Bytes a clean validation already graded are not validated again
+    (`_plan_verdict.was_clean`) - the check after the write still is, so that
+    skip can only change which refusal an invalid plan meets - and a clean
+    validation made here is kept for the verb after this one."""
     if not vm.unreadable and _plan_verdict.was_clean(mpath):
-        return raw_index, assembled, vm
+        return None
     pre_findings, _w = vm.validate(assembled)
     if pre_findings:
         out("[audit-task] the manifest is already invalid -- nothing written; "
@@ -9750,7 +9761,7 @@ def _read_plan(mpath, out):
             out("FINDING: " + line)
         return E_INVALID
     _plan_verdict.keep_clean(mpath)
-    return raw_index, assembled, vm
+    return None
 
 
 def _write_plan(project, mpath, raw_index, assembled, vm, phase_ids, what, out,
@@ -10893,14 +10904,10 @@ def _locked_phase_add(args, project, config, mpath, title, out, seed=None):
         out("[audit-task] manifest root is not an object")
         return E_USAGE
 
-    vm = _validator()
-    pre_findings, _pre_w = vm.validate(assembled)
-    if pre_findings:
-        out("[audit-task] the manifest is already invalid -- nothing "
-            "written; fix these first:")
-        for line in pre_findings:
-            out("FINDING: " + line)
-        return E_INVALID
+    vm = _validator(mpath)
+    refused = _already_invalid(mpath, assembled, vm, out)
+    if refused is not None:
+        return refused
 
     # The reason this arrived only now: while `--gate-clear` was inert
     # here, refusing the pair would have reported a conflict between a flag that
@@ -11532,14 +11539,10 @@ def _locked_batch_add(args, project, config, mpath, doc, out, seed=None):
     if not isinstance(assembled, dict) or not isinstance(raw_index, dict):
         out("[audit-task] manifest root is not an object")
         return E_USAGE
-    vm = _validator()
-    pre_findings, _pre_w = vm.validate(assembled)
-    if pre_findings:
-        out("[audit-task] the manifest is already invalid -- nothing "
-            "written; fix these first:")
-        for line in pre_findings:
-            out("FINDING: " + line)
-        return E_INVALID
+    vm = _validator(mpath)
+    refused = _already_invalid(mpath, assembled, vm, out)
+    if refused is not None:
+        return refused
 
     appends = batch_appends(doc)
     side, warn_side, gate, gate_basis = None, False, None, None
@@ -12455,14 +12458,10 @@ def _locked_scope(args, project, config, mpath, tid, out):
     except Exception as exc:
         out("[audit-task] cannot read/assemble manifest: %s" % exc)
         return E_USAGE
-    vm = _validator()
-    pre_findings, _w = vm.validate(assembled)
-    if pre_findings:
-        out("[audit-task] the manifest is already invalid -- nothing written; "
-            "fix these first:")
-        for line in pre_findings:
-            out("FINDING: " + line)
-        return E_INVALID
+    vm = _validator(mpath)
+    refused = _already_invalid(mpath, assembled, vm, out)
+    if refused is not None:
+        return refused
 
     kind, node, phase = _find_target(assembled, tid)
     if kind != "task":
@@ -13299,14 +13298,10 @@ def _locked_retarget(args, project, config, mpath, pid, out):
     except Exception as exc:
         out("[audit-task] cannot read/assemble manifest: %s" % exc)
         return E_USAGE
-    vm = _validator()
-    pre_findings, _w = vm.validate(assembled)
-    if pre_findings:
-        out("[audit-task] the manifest is already invalid -- nothing written; "
-            "fix these first:")
-        for line in pre_findings:
-            out("FINDING: " + line)
-        return E_INVALID
+    vm = _validator(mpath)
+    refused = _already_invalid(mpath, assembled, vm, out)
+    if refused is not None:
+        return refused
 
     kind, node, _phase = _find_target(assembled, pid)
     if kind != "phase":
@@ -13729,14 +13724,10 @@ def _locked_phase_scope(args, project, config, mpath, out):
     except Exception as exc:
         out("[audit-task] cannot read/assemble manifest: %s" % exc)
         return E_USAGE
-    vm = _validator()
-    pre_findings, _w = vm.validate(assembled)
-    if pre_findings:
-        out("[audit-task] the manifest is already invalid -- nothing written; "
-            "fix these first:")
-        for line in pre_findings:
-            out("FINDING: " + line)
-        return E_INVALID
+    vm = _validator(mpath)
+    refused = _already_invalid(mpath, assembled, vm, out)
+    if refused is not None:
+        return refused
     phases = [p for p in (assembled.get("phases") or []) if isinstance(p, dict)]
     phase = next((p for p in phases if p.get("id") == args.phase), None)
     if phase is None:
@@ -13780,11 +13771,15 @@ def _locked_phase_scope(args, project, config, mpath, out):
             "work. Nothing written." % (", ".join(repr(h) for h in hit),))
         return E_USAGE
 
-    # THE CLOSED OWED SET OF EACH TASK, off the plan as it stands.
+    # THE CLOSED OWED SET OF EACH TASK, off the plan as it stands. The tasks
+    # of one phase share their readers, so every scan of this call shares one
+    # memo of what each reader was read to hold.
     owed = {}
     unread = []
+    memo = {}
     for task in targets:
-        unanswered, unsearched = _unanswered_readers(project, config, mpath, task)
+        unanswered, unsearched = _unanswered_readers(project, config, mpath, task,
+                                                     memo)
         owed[task.get("id")] = [row["entry"] for row in unanswered]
         unread += [(task.get("id"), row) for row in unsearched]
     every = [e for entries in owed.values() for e in entries]
@@ -13821,7 +13816,8 @@ def _locked_phase_scope(args, project, config, mpath, out):
         if part:
             now_files = _union_paths(was_files, part)
             answered = _answered_readers(project, config, mpath,
-                                         dict(task, files=now_files), was_files)
+                                         dict(task, files=now_files), was_files,
+                                         memo)
             if now_files != was_files:
                 changes.append({"id": tid, "field": "files",
                                 "from": was_files, "to": now_files})
@@ -14709,7 +14705,7 @@ def _locked_signoff(args, project, config, mpath, pid, summary, out):
     except Exception as exc:
         out("[audit-task] cannot read/assemble manifest: %s" % exc)
         return E_USAGE
-    vm = _validator()
+    vm = _validator(mpath)
     broken = _refuse_broken_install(vm, out)
     if broken is not None:
         return broken
@@ -16161,7 +16157,7 @@ def _locked_group(args, project, config, mpath, ids, summary, out):
     sharded = _mio.is_sharded(raw_index)
     if args.plan:
         return _print_group_plan(args, plan, ids, mrel, landing, sharded, out)
-    vm = _validator()
+    vm = _validator(mpath)
     broken = _refuse_broken_install(vm, out)
     if broken is not None:
         return broken
@@ -16436,14 +16432,10 @@ def _locked_settle(args, project, config, mpath, out):
     except Exception as exc:
         out("[audit-task] cannot read/assemble manifest: %s" % exc)
         return E_USAGE
-    vm = _validator()
-    pre_findings, _w = vm.validate(assembled)
-    if pre_findings:
-        out("[audit-task] the manifest is already invalid -- nothing written; "
-            "fix these first:")
-        for line in pre_findings:
-            out("FINDING: " + line)
-        return E_INVALID
+    vm = _validator(mpath)
+    refused = _already_invalid(mpath, assembled, vm, out)
+    if refused is not None:
+        return refused
     only_task = getattr(args, "task", None)
     if only_task is not None and only_task not in _mio.tasks_by_id(assembled):
         out("[audit-task] settle --task: the plan holds no task %s; tasks: %s"
@@ -17470,7 +17462,7 @@ def _locked_reindex(args, project, config, mpath, out):
     except Exception as exc:
         out("[audit-task] cannot read/assemble manifest: %s" % exc)
         return E_USAGE
-    vm = _validator()
+    vm = _validator(mpath)
     pre_findings, _w = vm.validate(assembled)
     others = [f for f in pre_findings if not str(
         _output.finding_code(f) or "").startswith(FILE_INDEX_FINDINGS)]
@@ -18825,7 +18817,7 @@ def _locked_seed(args, project, config, mpath, out):
         phase["tasks"].append(_seed_task(task_id, DEFAULT_SEED_TASK_TITLE,
                                          task_gate, task_gate_word))
 
-    vm = _validator()
+    vm = _validator(mpath)
     broken = _refuse_broken_install(vm, out)
     if broken is not None:
         return broken
