@@ -3324,6 +3324,11 @@ OTHER_WRITERS = (
      "the file `--receipt` names, holding `RUNID:DIGEST` of the run it "
      "recorded for the caller that asked - the caller's file, never a plan "
      "file"),
+    ("scripts/governance/run-test-gate.py", "write_started",
+     "_manifest_io.atomic_write_text",
+     "the start beside the file `--receipt` names, holding the run's pid as "
+     "it begins, which the drive reads as the launch's evidence - the "
+     "caller's file, never a plan file"),
     ("scripts/governance/run-test-gate.py", "lay_recorder_writes",
      "run-test-gate._lay_file", _PW_RECORDER_OVERLAY),
     ("scripts/governance/run-test-gate.py", "_mirror_dir",
