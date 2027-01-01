@@ -7508,16 +7508,20 @@ def _linked_report_drive_cases(check, M, bindir, log):
         return
     # Only what `aside_gap` reads off the tree is stood in for; the plan it
     # reads the bug from is the fixture's own file.
-    fresh.writer_claim = lambda _ctx, _task: (_said("partial", (1,)), None)
-    fresh.diff_paths = lambda _ctx, _phase: [_WF_SRC]
+    # Every clause is answered citing the one path set aside, so each clause
+    # the report numbers is a gap of the set-aside's own.
+    fresh.writer_claim = lambda _ctx, _task: (_said(
+        "all of it", (1, 2, 3, 4), path="src/aside.py"), None)
+    fresh.diff_paths = lambda _ctx, _phase: [_WF_SRC, "src/aside.py"]
     fresh.carried_paths = lambda _ctx, _phase, _task: ([], [], None)
     gap = fresh.aside_gap({"manifest": mpath, "project": root},
                           plan["phases"][0],
                           {"id": "P1.1", "description": "", "bugId": "BUG-1"},
-                          [])
+                          ["src/aside.py"])
     check("lrd4 the set-aside re-read numbers the same clauses off the linked "
-          "report, so the unanswered one is a gap: %r" % (gap,),
-          gap is not None and "set aside for a clause" in gap)
+          "report, so a clause citing the path set aside is a gap: %r" % (gap,),
+          gap is not None and "set aside for a clause" in gap
+          and "clause 2: path-not-in-diff src/aside.py" in gap)
 
 
 def _clause_prompt(M, root, mpath):
@@ -41840,6 +41844,7 @@ def _phase_tree_make_cases(check):
               and text_m.count("chain: run `next %s` from %s" % (PHASE, made[0])) == 1
               and _plan_bytes(root) == before)
         _phase_tree_autonomy_cases(check, M)
+        _phase_tree_record_cases(check, M)
         root_h, mpath_h = _repo("pthere", task_ids=TASKS[:1],
                                 executor=dict(WRITER_EXECUTOR, waveWidth=2))
         try:
@@ -41850,6 +41855,47 @@ def _phase_tree_make_cases(check):
                   and "started P1.1" in text_h)
         finally:
             _harness.remove_tree(root_h)
+    finally:
+        for tree in made:
+            _harness.git(root, "worktree", "remove", "--force", tree)
+            _harness.remove_tree(tree)
+        _harness.remove_tree(root)
+
+
+def _phase_tree_record_cases(check, M):
+    """`make-tree` cuts the phase's tree from a commit, so a plan edit the
+    parent checkout holds uncommitted is committed first - record paths only -
+    and the tree's plan holds it; a change that is not the plan's record stays
+    uncommitted where it was."""
+    root, mpath = _repo("ptrc", task_ids=TASKS[:1],
+                        executor=dict(WRITER_EXECUTOR, waveWidth=2))
+    made = []
+    try:
+        with open(mpath, encoding="utf-8") as fh:
+            plan = json.load(fh)
+        plan["phases"][0]["tasks"][0]["title"] = "retitled before the cut"
+        with open(mpath, "w", encoding="utf-8") as fh:
+            json.dump(plan, fh, indent=2)
+        _write_lf(os.path.join(root, "scratch.txt"), "somebody's own\n")
+        code, text = _next_plain(M, root, mpath, "--answer", "make-tree")
+        listed = M._worktrees.list_worktrees(root)
+        made = [t["path"] for t in listed["trees"] if not t["isMain"]]
+        tplan = os.path.join(made[0], "docs", "audit", "audit-plan.json") \
+            if made else ""
+        held = _read(tplan).decode("utf-8") if tplan and os.path.isfile(
+            tplan) else ""
+        status = _harness.git(root, "status", "--porcelain")
+        check("ptr10 make-tree over an uncommitted plan edit commits the record "
+              "before the cut, so the tree's plan holds the edit and the "
+              "did-line says so: %r" % ((code, text[-400:], made),),
+              len(made) == 1 and "retitled before the cut" in held
+              and "before the phase tree is cut" in text
+              and "audit-plan.json" not in status)
+        check("ptr11 THE TWIN: a change that is not the plan's record is not "
+              "swept into that commit - it stays uncommitted here and is not "
+              "in the tree: %r" % ((status,),),
+              "?? scratch.txt" in status and made
+              and not os.path.exists(os.path.join(made[0], "scratch.txt")))
     finally:
         for tree in made:
             _harness.git(root, "worktree", "remove", "--force", tree)
@@ -42189,7 +42235,9 @@ def _clause_declined_cases(check):
     M.answered_by_drive = lambda *a, **k: drove.append(a) or "driven"
     task = _step_task()
     M.clauses_uncovered(_step_ctx(), task, covered, clauses)
-    held["dispatches"] = [{"seq": 1, "kind": M.DECLINED_KIND}]
+    held["dispatches"] = [{"seq": 1, "kind": M.DECLINED_KIND,
+                           M.DECLINED_CLAUSES_KEY: asked[0][2].get(
+                               M.DECLINED_CLAUSES_KEY) if asked else None}]
     held["resumes"] = 1
     M.clauses_uncovered(_step_ctx(), task, covered, clauses)
     facts = {"enabled": True, "count": 0}
@@ -42206,6 +42254,7 @@ def _clause_declined_cases(check):
           covered["covered"] is False and len(asked) == 2 and not drove
           and first[0] == "clauses-uncovered-writer"
           and first[2].get(M.RESUME_KIND_KEY) == M.DECLINED_KIND
+          and first[2].get(M.DECLINED_CLAUSES_KEY) == [2]
           and M._autonomy.HUMAN_KEY not in first[2]
           and M._cc.DECLINED_RESUME_LINE in first[2].get("failing", [])
           and any("the doc that names it is not mine" in ln
@@ -42219,7 +42268,7 @@ def _clause_declined_cases(check):
           second[0] == "clauses-uncovered-writer"
           and "the doc that names it is not mine" in str(
               second[2].get(M._autonomy.HUMAN_KEY))
-          and said[1]["human"] is True
+          and said[1]["human"] is True and said[1]["default"] != "accept"
           and "the doc that names it is not mine" in said[1]["reason"])
     # THE QUIET TWIN: a round spent on a red gate is not a declined round, so
     # a first decline after it still goes back to the writer.
@@ -42235,6 +42284,164 @@ def _clause_declined_cases(check):
          "2": {"delivered": True, "file": _WF_SRC, "line": 2}}), [_WF_SRC])
     check("cdc4 THE ALLOW CASE: both clauses delivered in the diff is covered, "
           "nothing to ask: %r" % (gapless,), gapless["covered"] is True)
+    _declined_handout_case(check)
+    _clause_declined_per_clause(check, M, clauses, covered, held, asked, task)
+    human = second[2]
+    _clause_waiver_cases(check, M, clauses, covered, task, human, first[2])
+    _aside_declined_cases(check, M)
+
+
+def _declined_handout_case(check):
+    """The clauses a declined round sent back are kept on its hand-out and read
+    back with the dispatch, which is what a later decline is counted by; a
+    round of another kind keeps none."""
+    M, why = _load("drive_phase_cdc_handout")
+    if M is None:
+        check("cdc13 the driver loads", False, why)
+        return
+    ctx = _scratch_step_ctx()
+    try:
+        M.tree_head = lambda ctx_, tree=None: "abc1234"
+        task = _step_task()
+        M.open_dispatch(ctx, task, 1, lambda record: ["argv"],
+                        kind=M.DECLINED_KIND, clauses=[2, 3])
+        M.open_dispatch(ctx, task, 2, lambda record: ["argv"], kind="red gate")
+        read = M.writer_state(ctx, task)["dispatches"]
+        check("cdc13 a declined round's hand-out keeps the clauses it sent back "
+              "and the dispatch read back carries them; another round carries "
+              "none: %r" % (read,),
+              [d.get(M.DECLINED_CLAUSES_KEY) for d in read] == [[2, 3], None]
+              and [g["n"] for g in M.declined_again(
+                  [{"n": 1}, {"n": 3}], read)] == [3])
+    finally:
+        _harness.remove_tree(ctx["project"])
+
+
+def _clause_declined_per_clause(check, M, clauses, covered, held, asked, task):
+    """A clause's declines are counted by its own number: a round that sent
+    clause 2 back does not make clause 1's first decline a human's."""
+    other = M._cc.check(clauses, json.dumps(
+        {"1": {"delivered": False, "reason": "out of my depth"},
+         "2": {"delivered": True, "file": _WF_SRC, "line": 2}}), [_WF_SRC])
+    asked[:] = []
+    held["dispatches"] = [{"seq": 1, "kind": M.DECLINED_KIND,
+                           M.DECLINED_CLAUSES_KEY: [2]}]
+    M.clauses_uncovered(_step_ctx(), task, other, clauses)
+    check("cdc5 a clause declined for the first time after a declined round "
+          "for ANOTHER clause is still the writer's: no human mark, and its "
+          "round names that clause alone: %r" % (asked,),
+          len(asked) == 1 and asked[0][0] == "clauses-uncovered-writer"
+          and M._autonomy.HUMAN_KEY not in asked[0][2]
+          and asked[0][2].get(M.DECLINED_CLAUSES_KEY) == [1])
+    asked[:] = []
+    held["dispatches"] = [{"seq": 1, "kind": M.DECLINED_KIND,
+                           M.DECLINED_CLAUSES_KEY: [1, 2]}]
+    M.clauses_uncovered(_step_ctx(), task, covered, clauses)
+    check("cdc6 THE TWIN: a round that sent back clause 2 among others makes "
+          "its second decline a human's, naming clause 2 and no other: %r"
+          % (asked,),
+          len(asked) == 1 and "clause 2" in str(
+              asked[0][2].get(M._autonomy.HUMAN_KEY))
+          and "clause 1" not in str(asked[0][2].get(M._autonomy.HUMAN_KEY))
+          and [c["n"] for c in asked[0][2].get(M.WAIVABLE_KEY) or []] == [2])
+
+
+def _clause_waiver_cases(check, M, clauses, covered, task, human, writers):
+    """`accept` waives a clause declined again: offered at the human stop
+    alone, refused without a reason, noted on the start with the reason, and
+    the clause is then no gap - while a clause reworded since, or one never
+    declined, still is."""
+    ctx = _step_ctx()
+    pending_h = dict(human, decision="clauses-uncovered-writer", task="P1.1")
+    pending_w = dict(writers, decision="clauses-uncovered-writer", task="P1.1")
+    offered_h = [a for a in M.DECISIONS["clauses-uncovered-writer"][0]
+                 if a not in M._decide.withheld(pending_h)]
+    offered_w = [a for a in M.DECISIONS["clauses-uncovered-writer"][0]
+                 if a not in M._decide.withheld(pending_w)]
+    bare = M.answer_refusal(ctx, pending_h, "accept", "  ")
+    early = M.answer_refusal(ctx, pending_w, "accept", "not owed")
+    check("cdc7 accept is offered at the human stop over a clause declined "
+          "again and nowhere else, and needs a reason: %r"
+          % ((offered_h, offered_w, bare, early),),
+          "accept" in offered_h and "accept" not in offered_w
+          and "needs --reason" in (bare or "")
+          and "accept waives nothing" in (early or "")
+          and M.answer_refusal(ctx, pending_h, "accept", "not owed") is None)
+    noted = []
+    M.note_mark = lambda ctx_, task_, kind, value=None: noted.append(
+        (kind, value)) or None
+    said = M.waive_clauses(ctx, task, pending_h, "  the doc is another repo's ")
+    waived = [c for _k, v in noted for c in v["clauses"]]
+    after = M._cc.without_waived(covered, waived)
+    check("cdc8 accept notes the waived clause and the human's reason on the "
+          "start, and the clause is then no gap - covered: %r"
+          % ((said, noted, after),),
+          said is None and [k for k, _v in noted] == [M.CLAUSES_WAIVED]
+          and noted[0][1]["why"] == "the doc is another repo's"
+          and [c["n"] for c in waived] == [2]
+          and after["covered"] is True and after["gaps"] == []
+          and [g["n"] for g in after["waived"]] == [2])
+    del noted[:]
+    M.base_refusal = lambda ctx_, pending_, answer_: None
+    M.unpark = lambda ctx_, answer_=None, reason_=None: None
+    applied = M.apply_answer(ctx, {"phases": [{"id": "P1", "tasks": [task]}]},
+                             {"id": "P1"}, pending_h, "accept", "not owed")
+    check("cdc8b the drive's answer path routes accept to the waiver: %r"
+          % ((applied, noted),),
+          applied is None and [k for k, _v in noted] == [M.CLAUSES_WAIVED])
+    reworded = M._cc.without_waived(covered, [{"n": 2, "text": "other words"}])
+    unanswered = M._cc.check(clauses, json.dumps(
+        {"1": {"delivered": True, "file": _WF_SRC, "line": 1}}), [_WF_SRC])
+    still = M._cc.without_waived(unanswered, waived)
+    check("cdc9 THE TWINS: a waiver of other words, or over a clause the "
+          "writer left unanswered rather than declined, waives nothing: %r"
+          % ((reworded, still),),
+          reworded["covered"] is False and still["covered"] is False
+          and [g["reason"] for g in still["gaps"]] == ["no-answer"])
+
+
+def _aside_declined_cases(check, M):
+    """Setting a path aside opens a gap only where a delivered answer cites
+    that path: a clause the writer declined is no path set aside."""
+    clauses = M._cc.task_clauses({"tests": {"add": []},
+                                  "description": _WC_DESCRIPTION})
+    answer = json.dumps({"1": {"delivered": True, "file": _WF_SRC, "line": 1},
+                         "2": {"delivered": False,
+                               "reason": "the doc that names it is not mine"}})
+    M.writer_claim = lambda ctx_, task_: (answer, None)
+    M.diff_paths = lambda ctx_, phase_, tree=None: [_WF_SRC, "src/stray.py"]
+    M.carried_paths = lambda ctx_, phase_, task_, tree=None: ([], [], None)
+    M.own_commit_paths = lambda ctx_, phase_, task_, tree=None: ([], [], None)
+    M._fr = types.SimpleNamespace(described=lambda task_, phase_, plan_: dict(
+        task_, tests={"add": []}, description=_WC_DESCRIPTION))
+    M._mio = types.SimpleNamespace(load_manifest=lambda path: {})
+    ctx = _step_ctx(manifest="/nowhere/plan.json", project="/nowhere")
+    stray = M.aside_gap(ctx, {"id": "P1"}, _step_task(), ["src/stray.py"])
+    cited = M.aside_gap(ctx, {"id": "P1"}, _step_task(), [_WF_SRC])
+    check("cdc10 a declined clause is no path set aside: setting an unrelated "
+          "path aside opens no gap: %r" % (stray,), stray is None)
+    check("cdc11 THE TWIN: setting aside the path a delivered clause cites is "
+          "that clause's gap, and the declined one is not named: %r" % (cited,),
+          cited is not None and "clause 1: path-not-in-diff" in cited
+          and "clause 2" not in cited)
+    # The filing's own reading takes the start's waivers: the declined clause a
+    # human waived no longer holds the answer back, and with no waiver it does.
+    marks = []
+    M._fr.start_marks = lambda task_, kind: list(marks) \
+        if kind == M.CLAUSES_WAIVED else []
+    M.plan_task = lambda ctx_, task_: task_
+    M.writer_ended_short = lambda ctx_, task_: None
+    held_back = M.answer_reading(ctx, {}, {"id": "P1"}, _step_task())
+    marks.append({"clauses": [{"n": 2, "text": clauses[1]["text"]}],
+                  "why": "not owed"})
+    let_go = M.answer_reading(ctx, {}, {"id": "P1"}, _step_task())
+    check("cdc12 the filing's reading takes a waiver noted on the start: with "
+          "none the declined clause holds the answer back, with one it is "
+          "covered and the waived clause is kept beside it: %r"
+          % ((held_back[1:], let_go[0], let_go[2]),),
+          held_back[0] is None and held_back[1] is not None
+          and let_go[0] is not None and let_go[2] is None
+          and [g["n"] for g in let_go[0]["covered"].get("waived") or []] == [2])
 
 
 def _ewr_no_json_cases(check):
@@ -42311,14 +42518,27 @@ def _ewr_resume_kind_cases(check):
     M.task_writer = lambda ctx, task: ("writer", None)
     M.writer_state = lambda ctx, task: dict(held)
     M.session_record = lambda ctx, task, seq: os.path.join(scratch, "rec.jsonl")
-    M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None: (
-        kinds.append(kind) or ({}, ["argv"]))
+    sent = []
+    M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None, \
+            clauses=None: (
+        kinds.append(kind) or sent.append(clauses) or ({}, ["argv"]))
     M.keep_writer = lambda *a, **k: None
     M.writer_said = lambda *a, **k: ("said",)
     M.project_relative = lambda ctx, path: path
     task = _step_task()
     base = {"task": "P1.1", "session": WRITER_SESSION, "failing": ["x"]}
     try:
+        M.resume_writer(_step_ctx(), task, dict(
+            base, decision="clauses-uncovered-writer", **{
+                M.RESUME_KIND_KEY: M.DECLINED_KIND, M.DECLINED_CLAUSES_KEY: [2]}))
+        M.resume_writer(_step_ctx(), task, dict(
+            base, decision="clauses-uncovered-writer",
+            **{M.DECLINED_CLAUSES_KEY: [2]}))
+        check("ewr3c a declined round's resume hands its clauses to the "
+              "hand-out, and a clause round of another kind hands none: %r"
+              % ((kinds, sent),),
+              kinds[:1] == [M.DECLINED_KIND] and sent[:2] == [[2], None])
+        del kinds[:]
         for pending in (
                 dict(base, decision="no-executor-return", kind="session"),
                 dict(base, decision="no-executor-return", kind="session",
@@ -42354,7 +42574,8 @@ def _ewr_free_resume_cases(check):
     M.task_writer = lambda ctx, task: ("writer", None)
     M.writer_state = lambda ctx, task: dict(held)
     M.session_record = lambda ctx, task, seq: os.path.join(scratch, "rec.jsonl")
-    M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None: (
+    M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None, \
+            clauses=None: (
         rounds.append((round_n, kind)) or ({}, ["argv"]))
     M.keep_writer = lambda *a, **k: None
     M.writer_said = lambda *a, **k: said.append(k) or ("said",)
@@ -42419,7 +42640,8 @@ def _wrc_widen_correction_cases(check):
         {"seq": 0, "round": 0, "at": "2000-01-01T00:00:01Z",
          "argv": ["--resume", WRITER_SESSION]}]}
     M.session_record = lambda ctx, task, seq: os.path.join(scratch, "rec.jsonl")
-    M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None: (
+    M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None, \
+            clauses=None: (
         {}, ["argv"])
     M.keep_writer = lambda *a, **k: None
     M.writer_said = lambda *a, **k: ("said",)
@@ -42480,7 +42702,8 @@ def _rsc_resume_correction_cases(check):
     M.task_writer = lambda ctx, task: ("writer", None)
     M.writer_state = lambda ctx, task: dict(held)
     M.session_record = lambda ctx, task, seq: os.path.join(scratch, "rec.jsonl")
-    M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None: (
+    M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None, \
+            clauses=None: (
         {}, ["argv"])
     M.keep_writer = lambda *a, **k: None
     M.writer_said = lambda *a, **k: ("said",)
@@ -42575,7 +42798,8 @@ def _rsf_findings_correction_cases(check):
     M.warm_session = lambda ctx, task, last, tree=None: (WRITER_SESSION, "warm")
     M.writer_state = lambda ctx, task: {"resumes": 0, "seq": 1, "dispatches": []}
     M.session_record = lambda ctx, task, seq: os.path.join(scratch, "rec.jsonl")
-    M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None: (
+    M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None, \
+            clauses=None: (
         {}, ["argv"])
     M.writer_said = lambda *a, **k: ("said",)
     M.project_relative = lambda ctx, path: path
@@ -42636,7 +42860,8 @@ def _csb_cold_sendback_cases(check):
     M.warm_session = lambda ctx, task, last, tree=None: (None, "cold")
     M.writer_state = lambda ctx, task: {"resumes": 0, "seq": 1, "dispatches": []}
     M.session_record = lambda ctx, task, seq: os.path.join(scratch, "rec.jsonl")
-    M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None: (
+    M.open_dispatch = lambda ctx, task, round_n, build, tree, kind=None, \
+            clauses=None: (
         {}, ["argv"])
     M.writer_said = lambda *a, **k: ("said",)
     M.project_relative = lambda ctx, path: path
@@ -49431,15 +49656,19 @@ def _own_judge(M, root, mpath, rows, judged):
     M.carried_paths = lambda ctx, phase_, task_, tree=None: ([], [], None)
     M.writer_claim = lambda ctx, task_: ("claim", None)
     M.writer_ended_short = lambda ctx, task_: None
-    M._fr = types.SimpleNamespace(described=lambda task_, phase_, plan_: task_)
+    M._fr = types.SimpleNamespace(described=lambda task_, phase_, plan_: task_,
+                                  start_marks=lambda task_, kind: [])
 
     def check_paths(clauses, claim, paths, root=None):
         judged.append(list(paths))
-        return {"covered": "src/f1.txt" in paths}
+        covered = "src/f1.txt" in paths
+        return {"covered": covered, "gaps": [] if covered else [
+            {"n": 1, "reason": "path-not-in-diff", "path": "src/f1.txt"}]}
 
     M._cc = types.SimpleNamespace(
         task_clauses=lambda task_: ["1"], check=check_paths,
-        gap_summary=lambda result: "clause 1 uncovered")
+        gap_summary=lambda result: "clause 1 uncovered",
+        without_waived=lambda result, waived: result)
     plan = json.loads(_read(mpath).decode("utf-8"))
     ctx = {"project": root, "gitRoot": root, "config": None, "manifest": mpath}
     return ctx, plan, plan["phases"][0]
@@ -49482,7 +49711,7 @@ def _own_commit_judge_body(check, M):
           and judged == [["src/f1.txt"]] and answer["paths"] == [])
 
     del judged[:]
-    said = M.aside_gap(ctx, phase, _own_task(), [])
+    said = M.aside_gap(ctx, phase, _own_task(), ["src/f1.txt"])
     check("ocp2 aside_gap over the same task reads the commit's paths: %r"
           % ((said, judged),),
           said is None and judged == [["src/f1.txt"]])
@@ -49494,7 +49723,7 @@ def _own_commit_judge_body(check, M):
     judged = []
     ctx, plan, phase = _own_judge(M, root, mpath, [], judged)
     answer, gap, why = M.answer_reading(ctx, plan, phase, _own_task())
-    said = M.aside_gap(ctx, phase, _own_task(), [])
+    said = M.aside_gap(ctx, phase, _own_task(), ["src/f1.txt"])
     check("ocp3 with no own commit the judge reads the tree alone, as before, "
           "though HEAD's last commit changed the declared file: %r"
           % ((judged, answer, gap, why, said),),

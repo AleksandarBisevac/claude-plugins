@@ -18599,10 +18599,35 @@ def _git_remote_name(project):
     return name or None
 
 
+def _seed_development_branch(project):
+    """The branch a first plan's phases fork from, read off the repository:
+    the remote `origin`'s default branch where a clone recorded one, else the
+    branch HEAD names (an unborn one included, so `git init -b master` answers
+    `master`), else git's `init.defaultBranch`. None when git names none of
+    them - the seed then writes no `developmentBranch`, and
+    `_branch.parent_branch` says it fell back to its default."""
+    def said(*argv):
+        try:
+            raw = subprocess.check_output(["git", "-C", project] + list(argv),
+                                          stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.CalledProcessError):
+            return None
+        return raw.decode("utf-8", "replace").strip() or None
+    remote = said("symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD")
+    if remote and remote.startswith("origin/") and remote != "origin/":
+        return remote[len("origin/"):]
+    return (said("symbolic-ref", "-q", "--short", "HEAD")
+            or said("config", "init.defaultBranch"))
+
+
 def _seed_meta(project):
     """The smallest honest `meta` for a plan nobody has written yet.
 
-    NOTHING HERE IS DETECTED. `/audit:init`'s recon reads a tree's
+    The branch phases fork from is the one thing read off the repository
+    (`_seed_development_branch`), never written as a literal: a plan seeded
+    with a branch the repository does not have refuses its own first phase.
+
+    NOTHING ELSE HERE IS DETECTED. `/audit:init`'s recon reads a tree's
     package.json/Makefile/pyproject.toml and drafts `meta.buildCommands` from
     what LOOKS runnable -- a judgement call this file leaves to the human
     being interviewed, because a wrong guess here is a gate that refuses a
@@ -18613,15 +18638,18 @@ def _seed_meta(project):
     """
     repo = _git_remote_name(project) or os.path.basename(
         os.path.abspath(project).rstrip(os.sep)) or "repo"
-    return {
+    meta = {
         "version": _mio.LAYOUT_VERSION["single-file"],
         "repo": repo,
-        "developmentBranch": "main",
         "branchPrefix": "audit",
         "gitRoot": ".",
         "buildCommands": {},
         "createdISO": _utc_stamp.utc_stamp(),
     }
+    development = _seed_development_branch(project)
+    if development:
+        meta["developmentBranch"] = development
+    return meta
 
 
 def _seed_phase(pid, title, gate):

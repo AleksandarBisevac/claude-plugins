@@ -22473,6 +22473,31 @@ def _first_plan_cases(check):
           and (plan.get("meta") or {}).get("buildCommands") == {}
           and plan.get("fileIndex") == {} and findings == [])
 
+    # A repository whose branch is not `main`: the seed reads the branch off
+    # it, so the first phase is not refused for forking from a branch the
+    # repository does not have.
+    proj, mpath = project("master")
+    _harness.git(None, "init", "-q", "-b", "master", proj)
+    _harness.git(proj, "add", "-A")
+    _harness.git(proj, "-c", "user.name=t", "-c", "user.email=t@t", "commit",
+                 "-qm", "base")
+    code, txt = _cli(["add-phase", "First", "--outcome", "it works",
+                      "--project-dir", proj], proj)
+    plan = _mio.load_manifest(mpath) if os.path.isfile(mpath) else {}
+    check("fp1b add-phase with no plan in a repository on `master` writes the "
+          "plan, its developmentBranch read off the repository: %r"
+          % ((code, txt[-300:], plan.get("meta")),),
+          code == 0 and [p.get("id") for p in plan.get("phases") or []] == ["P1"]
+          and (plan.get("meta") or {}).get("developmentBranch") == "master")
+    # A clone standing on a side branch: the remote's default branch is the
+    # one phases fork from, not the branch HEAD happens to be on.
+    clone = os.path.join(root, "clone")
+    _harness.git(None, "clone", "-q", proj, clone)
+    _harness.git(clone, "checkout", "-q", "-b", "side")
+    check("fp1c a clone on a side branch seeds the remote's default branch, "
+          "not the branch HEAD is on: %r" % (M._seed_development_branch(clone),),
+          M._seed_development_branch(clone) == "master")
+
     proj, mpath = project("batch")
     path = os.path.join(proj, "plan-batch.json")
     doc = _batch_doc()

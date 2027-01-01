@@ -854,7 +854,11 @@ STEPS = {
                 "message leaves acceptance clauses uncovered (%(why)s); "
                 "nothing was filed",
         "rule": ("recommended: resume - the uncovered clauses go to the session "
-                 "that wrote it and no attempt is spent; block keeps the task.",)},
+                 "that wrote it and no attempt is spent; block keeps the task. "
+                 "accept is offered only where a clause declined again is "
+                 "asked of a human: it waives those clauses on --reason, noted "
+                 "on the start and journaled with the answer, and the filing "
+                 "goes on without them.",)},
     "decide-claim-unbound": {
         "line": "decide claim-unbound %(task)s: the writer's claim is bound to no "
                 "tree the commit can stand on, and no writer round is left to "
@@ -4477,8 +4481,9 @@ def writer_state(ctx, task, key="writer"):
                    "head": handout.get("head") or entry.get("head"),
                    "argv": handout.get("argv")
                    if isinstance(handout.get("argv"), list) else None}
-        rebuilt.update((k, handout[k]) for k in ("at", "kind", _fr.VERDICT_CLAIM_FIELD)
-                       if handout.get(k))
+        rebuilt.update((k, handout[k]) for k in (
+            "at", "kind", _fr.VERDICT_CLAIM_FIELD, DECLINED_CLAUSES_KEY)
+            if handout.get(k))
         dispatches.append(rebuilt)
         if isinstance(handout.get(KEPT_FIELD), dict):
             kept = handout[KEPT_FIELD]
@@ -4516,12 +4521,13 @@ def keep_writer(ctx, task, key, held):
 
 
 def open_dispatch(ctx, task, round_n, build, tree=None, key="writer",
-                  kind=None):
+                  kind=None, clauses=None):
     """Allocate the next dispatch of `task`'s writer: its record file, and the
     command `build(record)` makes for it, kept so a wait can print it again,
     beside the commit HEAD names in the tree it runs in - what a session that
     commits is told apart by - and, for a resume round, the `kind` of round it
-    is (`RESUME_KINDS`). Returns `(record, argv)`."""
+    is (`RESUME_KINDS`), with the clause numbers a declined round sends back
+    (`clauses`, kept under `DECLINED_CLAUSES_KEY`). Returns `(record, argv)`."""
     seq = writer_state(ctx, task, key)["seq"]
     record = session_record(ctx, task, seq, "writer" if key == "writer" else "reviewer")
     argv = build(record)
@@ -4531,6 +4537,8 @@ def open_dispatch(ctx, task, round_n, build, tree=None, key="writer",
              "head": tree_head(ctx, tree), "at": _utc_stamp()}
     if kind:
         entry["kind"] = kind
+    if clauses:
+        entry[DECLINED_CLAUSES_KEY] = list(clauses)
     if key == REVIEWER_KEY:
         # The writer round the reviewer is handed, which `reviewer_out` reads.
         entry.update(round_now(ctx, task))
@@ -4551,7 +4559,8 @@ HANDOUT_SUFFIX = ".dispatch.json"
 
 def handout_path(record):
     """The hand-out beside `record`: the dispatch as `open_dispatch` kept it -
-    sequence, round, command, HEAD, stamp and kind - written before the command
+    sequence, round, command, HEAD, stamp, kind and the clauses a declined
+    round sends back - written before the command
     is printed, so it stands while the session runs and after it ends."""
     return record[:-len(".jsonl")] + HANDOUT_SUFFIX
 
@@ -5768,7 +5777,8 @@ def resume_writer(ctx, task, pending, tree=None):
             [("why", exc), ("prompt", prompt)]))
     _record, argv = open_dispatch(ctx, task, round_n, lambda record: writer_argv(
         ctx, task, writer, prompt, record, tree, resume=pending["session"]), tree,
-        kind=kind)
+        kind=kind, clauses=pending.get(DECLINED_CLAUSES_KEY)
+        if kind == DECLINED_KIND else None)
     held = writer_state(ctx, task)
     keep_writer(ctx, task, "writer", held)
     return writer_said(ctx, task["id"], writer,
@@ -9964,18 +9974,23 @@ def clauses_uncovered(ctx, task, result, clauses, left=(), short=None):
     nobody asked for. Such a gap is asked, and a did-line names why.
 
     A clause the writer answered `delivered: false` is a gap like any other,
-    and its round is a `DECLINED_KIND` one: the resume hands the clause back
-    with the instruction to deliver it or ask for its file
-    (`_clause_coverage.DECLINED_RESUME_LINE`). A declined gap coming back
-    after such a round was dispatched on this start is marked for a human
-    (`_autonomy.HUMAN_KEY`) with the writer's own reasons, so
-    `executor.autonomy` never answers it."""
+    and its round is a `DECLINED_KIND` one whose hand-out names the clauses it
+    sent back (`DECLINED_CLAUSES_KEY`): the resume hands each back with the
+    instruction to deliver it or ask for its file
+    (`_clause_coverage.DECLINED_RESUME_LINE`). COUNTED PER CLAUSE: a clause
+    declined again after a round of this start already sent THAT clause back
+    (`declined_again`) is marked for a human (`_autonomy.HUMAN_KEY`) with the
+    writer's own reasons for those clauses, so `executor.autonomy` never
+    answers it; a clause declined for the first time, after a round spent on
+    another clause, is still the writer's. The human stop also names the
+    clauses `accept` may waive (`WAIVABLE_KEY`)."""
     why = clause_gap_why(result, left)
     session = recorded_session(task)
     held = writer_state(ctx, task)
     no_json = bool(result["gaps"]) and all(
         g.get("reason") == "no-json" for g in result["gaps"])
     declined = _cc.declined_gaps(result)
+    again = declined_again(declined, held["dispatches"])
     if no_json and short is not None:
         ctx["did"].append("%s: clauses-uncovered asked, not resumed by the "
                           "drive - the writer session did not end on a message "
@@ -9987,23 +10002,34 @@ def clauses_uncovered(ctx, task, result, clauses, left=(), short=None):
         "autoSpent": any(d.get("kind") == NO_JSON_KIND
                          for d in held["dispatches"]),
         "declined": bool(declined),
-        "declinedSpent": any(d.get("kind") == DECLINED_KIND
-                             for d in held["dispatches"])})["arm"]
+        "declinedSpent": bool(again)})["arm"]
     if arm == "ask":
         return decision(ctx, "clauses-uncovered", task, why)
     extra = {"session": session, "prompt": CLAUSES_UNCOVERED_HEAD,
              "failing": _cc.resume_text(result, clauses).splitlines()}
     if declined:
         extra[RESUME_KIND_KEY] = DECLINED_KIND
+        extra[DECLINED_CLAUSES_KEY] = [g["n"] for g in declined]
     if arm == "ask-human":
         extra[_autonomy.HUMAN_KEY] = _clip(DECLINED_AGAIN % ("; ".join(
-            "clause %d: %s" % (g["n"], g["detail"]) for g in declined),), 400)
+            "clause %d: %s" % (g["n"], g["detail"]) for g in again),), 400)
+        extra[WAIVABLE_KEY] = [{"n": g["n"], "text": g["text"]} for g in again]
     if arm == "auto-resume":
         return answered_by_drive(ctx, dict(
             {"decision": "clauses-uncovered-writer", "task": task["id"],
              "start": start_key(task), "why": why, RESUME_KIND_KEY: NO_JSON_KIND},
             **extra), "resume", _no_json_answer_reason(result))
     return decision(ctx, "clauses-uncovered-writer", task, why, extra=extra)
+
+
+def declined_again(declined, dispatches):
+    """The gaps of `declined` whose clause a `DECLINED_KIND` round among
+    `dispatches` already sent back - its hand-out's `DECLINED_CLAUSES_KEY`
+    names the clause - in clause order. A clause no such round named is not
+    among them, whatever other clause a round sent back."""
+    sent = set(n for d in dispatches if d.get("kind") == DECLINED_KIND
+               for n in d.get(DECLINED_CLAUSES_KEY) or ())
+    return [g for g in declined if g["n"] in sent]
 
 
 def _clip_keeping_end(text, width, end):
@@ -10021,6 +10047,36 @@ def _instruction_of(cause):
     before the JSON` after a prose tail), `""` for a reason that carries none."""
     head, sep, tail = (cause or "").rpartition("; ")
     return sep + tail if sep else ""
+
+
+# The mark an `accept` of a clause declined again notes on the task's start:
+# `{"clauses": [{n, text}], "why": <the human's reason>}`.
+CLAUSES_WAIVED = "clausesWaived"
+
+
+def waived_clauses(ctx, task):
+    """Every clause a human waived on `task`'s current start, `{n, text}` each,
+    read off its `CLAUSES_WAIVED` marks; a new start holds none."""
+    return [c for mark in _fr.start_marks(plan_task(ctx, task), CLAUSES_WAIVED)
+            if isinstance(mark, dict)
+            for c in mark.get("clauses") or [] if isinstance(c, dict)]
+
+
+def waive_clauses(ctx, task, pending, reason):
+    """`accept` at the human stop over a clause declined again: the clauses the
+    stop names (`WAIVABLE_KEY`) are noted on the start as waived, with the
+    human's reason, and the filing goes on without them - the answer row the
+    journal holds carries the same reason. None, or the stop a failed note
+    is."""
+    clauses = [{"n": c.get("n"), "text": c.get("text")}
+               for c in pending.get(WAIVABLE_KEY) or [] if isinstance(c, dict)]
+    stop = note_mark(ctx, task, CLAUSES_WAIVED,
+                     {"clauses": clauses, "why": reason.strip()})
+    if stop is not None:
+        return stop
+    ctx["did"].append("%s: clause %s waived on the human's reason (%s)" % (
+        task["id"], ", ".join(str(c["n"]) for c in clauses), _clip(reason, 80)))
+    return None
 
 
 def clause_gap_why(result, left=()):
@@ -10065,6 +10121,14 @@ NO_JSON_KIND = "clause coverage, no JSON answer"
 # The kind of round a resume over a clause the writer declined is: read off the
 # start's hand-outs so a clause declined again after one is a human's.
 DECLINED_KIND = "clause coverage, a clause declined"
+# The key a declined decision, and the hand-out of the round it resumes, name
+# the declined clause numbers under (`open_dispatch`, `writer_state`): what
+# `declined_again` counts a clause's rounds by.
+DECLINED_CLAUSES_KEY = "declinedClauses"
+# The key the human stop over a clause declined again names the clauses
+# `accept` may waive under, each `{n, text}`: `_decide.withheld` offers
+# `accept` only when it is there, and the waiver is checked against it.
+WAIVABLE_KEY = _decide.WAIVABLE_KEY
 # Why a clause declined again after a declined round goes to a human, with the
 # writer's reasons after it.
 DECLINED_AGAIN = ("the writer answered a clause not delivered again after a "
@@ -12360,10 +12424,14 @@ def answer_reading(ctx, manifest, phase, task, tree=None):
     left = left + own_left
     clauses = _cc.task_clauses(_fr.described(task, phase, manifest))
     # `paths` stays the tree's diff alone: it is what the filing records the
-    # tree changed. The attempt's own commit is read only by the judge.
+    # tree changed. The attempt's own commit is read only by the judge. A
+    # clause a human waived on this start is no gap (`waived_clauses`), and
+    # the start's marks are read only when there is a gap to waive.
     covered = _cc.check(clauses, claim,
                         sorted(set(paths) | set(carried) | set(own)),
                         root=member_project(ctx, tree) or ctx["project"])
+    if not covered["covered"]:
+        covered = _cc.without_waived(covered, waived_clauses(ctx, task))
     if not covered["covered"]:
         return None, (covered, clauses, left, short), None
     return {"paths": paths, "claim": claim, "why": why, "covered": covered,
@@ -14284,7 +14352,13 @@ def aside_gap(ctx, phase, task, plan_paths):
     writer's answer read again (`_clause_coverage.check`) against the diff
     without them and the commits the task carried. A clause whose `delivered`
     answer cites one of them is work the writer claims, and a revert would turn
-    it into a gap nobody was told of."""
+    it into a gap nobody was told of.
+
+    ONLY THE SET-ASIDE'S OWN GAP COUNTS: a `path-not-in-diff` gap whose cited
+    path is one of `plan_paths`. A gap the answer holds whatever is set aside -
+    a clause the writer declined, one it never answered - is the filing's
+    question, asked where the answer is read (`writer_answer`), and is not a
+    path set aside."""
     claim, _why = writer_claim(ctx, task)
     now = diff_paths(ctx, phase)
     carried, _left, why = carried_paths(ctx, phase, task)
@@ -14301,8 +14375,13 @@ def aside_gap(ctx, phase, task, plan_paths):
                        root=ctx["project"])
     if result["covered"]:
         return None
+    aside = set(plan_paths)
+    cited = [g for g in result["gaps"]
+             if g["reason"] == "path-not-in-diff" and g.get("path") in aside]
+    if not cited:
+        return None
     return "the writer's answer cites a path set aside for a clause (%s)" % (
-        _clip(_cc.gap_summary(result), 200),)
+        _clip(_cc.gap_summary(dict(result, gaps=cited)), 200),)
 
 
 def set_aside_file(ctx, task):
@@ -21481,6 +21560,8 @@ def apply_answer(ctx, manifest, phase, pending, answer, reason,
         return None
     if pending["decision"] == "review-high" and answer == "fix":
         return review_high_fix(ctx, phase, task)
+    if pending["decision"] == "clauses-uncovered-writer" and answer == "accept":
+        return waive_clauses(ctx, task, pending, reason)
     if pending["decision"] == "reviewer-return-unread":
         if answer == "resume":
             return reviewer_json_resume(ctx, task, pending.get("session"),
@@ -25694,8 +25775,9 @@ def phase_tree_ask(ctx, manifest, phase):
 def phase_tree_question(ctx, answer, reason):
     """`(code, said)` of the `phase-tree` decision or of the answer given to
     it, or None when the drive walks from here - `here` noting under
-    `PHASE_TREE_MET` that the answer was taken. Writes nothing but the tree
-    `make-tree` asks `manage-worktrees.py add` for."""
+    `PHASE_TREE_MET` that the answer was taken. Writes nothing but what
+    `make-tree` makes: the record commit `commit_tree_records` asks first, then
+    the tree `manage-worktrees.py add` cuts."""
     manifest, phase = load_phase(ctx)
     asked = phase_tree_ask(ctx, manifest, phase)
     if asked is None:
@@ -25729,6 +25811,9 @@ def phase_tree_question(ctx, answer, reason):
                         % (reason.strip(), why))
     chain = {"phase": ctx["phase"], "tree": tree, "branch": entry.get("branch")}
     if answer == "make-tree" and "make-tree" in options:
+        stop = commit_tree_records(ctx, entry)
+        if stop is not None:
+            return stop
         _out, stop = _verb_or_stop(ctx, "manage-worktrees.py", [
             "add", ctx["manifest"], ctx["phase"], "--project", ctx["project"]])
         if stop is not None:
@@ -25762,6 +25847,33 @@ def phase_tree_question(ctx, answer, reason):
     return E_OK, instruction("decide", lines, signal_of(
         "decide-%s" % (PHASE_TREE,), ctx["phase"], "%s: %s" % (PHASE_TREE, why),
         command, decision=record))
+
+
+def commit_tree_records(ctx, entry):
+    """Commit this checkout's uncommitted record paths - the plan pair, the
+    journal, the filed returns - in a record-only state commit before the
+    phase's tree is cut. None, or the stop.
+
+    THE TREE IS CUT FROM A COMMIT. `manage-worktrees.py add` checks the
+    phase's branch out of its parent's committed head, so a plan edit this
+    checkout holds uncommitted - the phase just minted, a task just added - is
+    not in the tree the chain line sends the next `next` to, and that tree's
+    plan lacks what the drive acted on. The commit is `keep_record`'s
+    (`commit-task-work.py --state`), which stages the record and never work, so
+    any other uncommitted change stays where it is. Asked for either answer -
+    the drive's own `make-tree` and a human's - so the two never differ in what
+    the tree holds."""
+    out, stop = _verb_or_stop(ctx, "commit-task-work.py", [
+        ctx["manifest"], ctx["phase"], "--state", "--project", ctx["project"],
+        "--json"])
+    if stop is not None:
+        return stop
+    made, left = _state_answer(out)
+    ctx["did"].append("record committed at %s on %s before the phase tree is "
+                      "cut" % (made[:7], entry.get("parent")) if made else
+                      "record: nothing to commit before the phase tree is cut")
+    ctx["did"].extend(left)
+    return None
 
 
 def lock_to_give_back(code, ctx):

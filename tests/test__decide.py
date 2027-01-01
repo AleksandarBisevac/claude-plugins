@@ -241,7 +241,7 @@ def _cases(check):
           got == [("resume", "reindex"), ("override", "resume", "reindex"),
                   ("override", "resume", "reindex"), (), ()]
           and set(M.WITHHELD_WHY) == {"override", "resume", "redispatch",
-                                      "re-review", "no-change"})
+                                      "re-review", "no-change", "accept"})
 
     # The refusal's kind decides which answers are open. A hook refusal is the
     # writer's to fix, so `rerun` is withheld and `resume` open while a session
@@ -495,6 +495,15 @@ def _clause_gap_cases(check):
           and every[(False, True, False, False, True, True)] == "ask"
           and all(every[k + (False, ds)] == got[k]
                   for k in got for ds in (True, False)))
+    offered, needs = M.DECISIONS["clauses-uncovered-writer"]
+    plain = {"decision": "clauses-uncovered-writer"}
+    waivable = dict(plain, **{M.WAIVABLE_KEY: [{"n": 2, "text": "t"}]})
+    check("dc35 clauses-uncovered-writer offers accept with a reason, withheld "
+          "unless the record names a clause to waive, and in its own words: "
+          "%r" % ((offered, needs, M.withheld(plain), M.withheld(waivable)),),
+          "accept" in offered and "accept" in needs
+          and M.withheld(plain) == ("accept",) and M.withheld(waivable) == ()
+          and M.withheld_why(plain, "accept") == M.WITHHELD_WHY["accept"])
 
 
 def _comment_above(source, opening):

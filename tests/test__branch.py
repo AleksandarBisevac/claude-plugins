@@ -327,6 +327,28 @@ def _phase_entry_cases(check):
               "refused: %r"
               % (stray,),
               stray.get("state") == "refused" and "forks from main" in stray["refusal"])
+        # A parent no branch of the repository carries: switching to it is no
+        # remedy, so both the start and the mint name the key that sets it.
+        gone = dict(meta, developmentBranch="trunk")
+        absent = M.phase_entry(root, gone, phase)
+        minted = M.mint_refusal(root, gone, "P2", None)
+        check("pe6 a parent branch the repository does not have is refused by "
+              "the start and by the mint naming meta.developmentBranch, never "
+              "a switch to it: %r" % ((absent, minted),),
+              absent.get("state") == "refused"
+              and "no branch trunk exists" in absent["refusal"]
+              and "meta.developmentBranch" in absent["refusal"]
+              and "git switch trunk" not in absent["refusal"]
+              and "no branch trunk exists" in (minted or "")
+              and "meta.developmentBranch" in (minted or "")
+              and "--parent-branch elsewhere" in (minted or "")
+              and "git switch trunk" not in (minted or ""))
+        there = M.mint_refusal(root, meta, "P2", None)
+        check("pe7 THE TWIN: a parent that exists keeps the switch remedy, at "
+              "the start and at the mint: %r" % ((stray, there),),
+              "git switch main" in stray["refusal"]
+              and "git switch main" in (there or "")
+              and "no branch" not in (there or ""))
     finally:
         _harness.remove_tree(root)
 
