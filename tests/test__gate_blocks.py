@@ -61,10 +61,23 @@ def _changed_cases(check):
     names, why = M.changed_names(head, guarded)
     check("gc4 a changed statement that binds no name cannot be placed, said",
           names is None and "binds no name" in (why or ""), repr((names, why)))
-    check("gc5 a file new at HEAD names every top-level name in it",
+    check("gc5 a file new at HEAD names every top-level name in it but one "
+          "only an import binds - that name is another module",
           M.changed_names(M.NEW, head)[0] == set(
-              ["os", "LIMIT", "alpha", "beta", "main", "Box", "size"]),
+              ["LIMIT", "alpha", "beta", "main", "Box", "size"]),
           repr(M.changed_names(M.NEW, head)))
+    names, why = M.changed_names(M.NEW, guarded)
+    check("gc7 a file new at HEAD with a statement binding no name (a main "
+          "guard) is still placed by its names - nothing at HEAD runs it - "
+          "while the same statement added to a file HEAD holds is not (gc4)",
+          why is None and names == set(
+              ["LIMIT", "alpha", "beta", "main", "Box", "size"]),
+          repr((names, why)))
+    rebound = M.reading("import os\nos = None\n")
+    check("gc8 a name an import binds and a statement rebinds is the file's "
+          "own, so a new file names it",
+          M.changed_names(M.NEW, rebound) == (set(["os"]), None),
+          repr(M.changed_names(M.NEW, rebound)))
     check("gc6 a copy that does not parse is said, never read as unchanged",
           M.changed_names(M.reading("def ("), head) == (
               None, "HEAD's copy does not parse")
@@ -232,10 +245,81 @@ def _reach_cases(check):
               "a-block (reaches gamma via caller alpha)")), repr(got))
 
 
+# A module new at HEAD, shaped like a script beside `_output.py`: imports, a
+# path bootstrap of bare statements, its own `_here`, and the one function its
+# importer calls.
+FRESH = ("import os\nimport sys\n\n"
+         "_here = os.path.dirname(os.path.abspath(__file__))\n"
+         "if _here not in sys.path:\n    sys.path.insert(0, _here)\n\n\n"
+         "def cite():\n    return 1\n")
+# The suite's own module before and after the change moving `alpha` onto the
+# new module; it holds a `_here` of its own that its main guard reads.
+MOD3 = ("import os\n\n_here = 1\nLIMIT = 3\n\n\n"
+        "def alpha():\n    return 1\n\n\n"
+        "def beta():\n    return alpha() + LIMIT\n\n\n"
+        "def main(argv):\n    return beta()\n\n\n"
+        "class Box(object):\n    def size(self):\n        return 1\n\n\n"
+        "if __name__ == '__main__':\n    main([_here])\n")
+MOD3_MOVED = _edit(_edit(MOD3, "import os\n", "import os\nfrom fresh import cite\n"),
+                   "def alpha():\n    return 1\n",
+                   "def alpha():\n    return cite()\n")
+
+
+def _new_file_cases(check):
+    """A module new at HEAD is related by its names and by a block naming its
+    file; its bootstrap and its imports never run the suite whole, while an
+    existing module's changed bootstrap still does."""
+    moved = ("pkg/mod.py", MOD3, MOD3_MOVED)
+    fresh = ("pkg/fresh.py", None, FRESH)
+    got = M.select_blocks("tests/test_mod.py", SUITE, SUITE, [moved, fresh],
+                          owners=["pkg/mod.py"])
+    check("gn1 a new module the suite's own module imports is cut, not run "
+          "whole: its bootstrap, its imports (`sys` the suite's driver reads) "
+          "and a word its importer also binds (`_here`, read by that module's "
+          "main guard) relate no block, and the blocks are those reaching its "
+          "names and its importer's changed names",
+          got["whole"] is None and got["blocks"] == ["a-block"]
+          and "a-block (names alpha" in got["lines"][0]
+          and any("pkg/fresh.py changed _here" in ln for ln in got["lines"]),
+          repr(got))
+    twin = ("pkg/fresh.py", FRESH, _edit(FRESH, "insert(0, _here)",
+                                         "insert(1, _here)"))
+    got = M.select_blocks("tests/test_mod.py", SUITE, SUITE, [moved, twin],
+                          owners=["pkg/mod.py"])
+    check("gn2 the same module held at HEAD with its bootstrap changed runs "
+          "the suite whole, said",
+          got["blocks"] is None and "pkg/fresh.py: a top-level statement that "
+          "binds no name changed" in (got["whole"] or ""), repr(got))
+    runs = SUITE.replace("SCRIPT = 'mod.py'", "SCRIPT = 'fresh.py'")
+    alone = ("pkg/fresh.py", None, FRESH + "\n\nif __name__ == '__main__':\n"
+                                          "    cite()\n")
+    got = M.select_blocks("tests/test_mod.py", runs, runs,
+                          [("pkg/mod.py", MODULE, MODULE), alone],
+                          owners=["pkg/mod.py"])
+    check("gn3 a block naming a new file - running it as a program - is "
+          "selected for it, and only that block",
+          got["blocks"] == ["d-block"]
+          and "d-block (names <the new file fresh.py>)" in got["lines"][0],
+          repr(got))
+    held = MOD2.replace("import lib\n", "from lib import tool\n").replace(
+        "lib.tool()", "tool()")
+    tool = ("pkg/lib.py", LIB, _edit(LIB, "    return 0\n", "    return 9\n"))
+    got = M.select_blocks("tests/test_mod.py", SUITE2, SUITE2,
+                          [("pkg/mod.py", held, held), tool],
+                          owners=["pkg/mod.py"])
+    check("gn4 a module reaching an imported name as the bare name its "
+          "`from x import name` binds is still walked into, to the blocks "
+          "naming the caller there",
+          got["blocks"] == ["a-block"]
+          and "a-block (reaches tool via caller alpha)" in got["lines"][0],
+          repr(got))
+
+
 def _cases(check):
     _changed_cases(check)
     _select_cases(check)
     _reach_cases(check)
+    _new_file_cases(check)
 
 
 def _selftest():

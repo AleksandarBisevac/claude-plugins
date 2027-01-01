@@ -28,10 +28,19 @@ never a run, and over-approximating:
 - a changed name no block names (`reverse_reach`): the blocks naming the
   first caller each path up from it meets.
 
+A FILE NEW AT HEAD HAS NO CALLER AT HEAD, so it is read by its names alone
+(`changed_names`): its statements binding no name - the path preamble's bare
+calls, a main guard - and the names only an import binds reach a block only
+through a module importing the file, whose import is that module's own changed
+name, or through a block naming the file (`new_file_token`). Its blocks are
+those reaching its names plus those reaching the changed names of the modules
+that import it.
+
 A change the cut cannot relate runs the suite whole, said: a changed top-level
-statement binding no name, a changed name the suite's driver reads, a walk
-reaching an entry point, a changed name of the suite's own module nothing
-relates, an empty selection, and a cut past `executor.taskGateBlockShare`.
+statement of a file HEAD holds binding no name, a changed name the suite's
+driver reads, a walk reaching an entry point, a changed name of the suite's
+own module nothing relates, an empty selection, and a cut past
+`executor.taskGateBlockShare`.
 Whatever a cut leaves out is owed to the phase gate, which runs the suite
 whole over the final tree (`run-test-gate.staged_cuts` records it so).
 
@@ -83,17 +92,18 @@ FILE_TOKEN = "<the module's file>"
 
 # --- one reading of a text ----------------------------------------------------------
 def reading(text):
-    """`{"tree", "named", "loose", "defs"}` of a module's text - its ast, each
-    top-level name with the dump of every statement binding it, the dumps of
-    the statements binding none (the module docstring left out), and its
-    top-level functions and classes by name - or None when it does not
-    parse. Read once and handed to every question below, since a suite this
-    cuts can run to tens of thousands of lines. A dump carries no line
-    numbers, so code that only moved reads the same."""
+    """`{"tree", "named", "loose", "defs", "imported"}` of a module's text -
+    its ast, each top-level name with the dump of every statement binding it,
+    the dumps of the statements binding none (the module docstring left out),
+    its top-level functions and classes by name, and the names only an
+    import binds - or None when it does not parse. Read once and handed to
+    every question below, since a suite this cuts can run to tens of
+    thousands of lines. A dump carries no line numbers, so code that only
+    moved reads the same."""
     tree = _staged_cases.parse(text)
     if tree is None:
         return None
-    named, loose = {}, []
+    named, loose, other = {}, [], set()
     for at, node in enumerate(tree.body):
         if at == 0 and _is_docstring(node):
             continue
@@ -101,12 +111,15 @@ def reading(text):
         names = _bound(node)
         if not names:
             loose.append(dump)
+        if not isinstance(node, (ast.Import, ast.ImportFrom)):
+            other.update(names)
         for name in names:
             named.setdefault(name, []).append(dump)
     defs = dict((n.name, n) for n in tree.body
                 if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef,
                                   ast.ClassDef)))
-    return {"tree": tree, "named": named, "loose": loose, "defs": defs}
+    return {"tree": tree, "named": named, "loose": loose, "defs": defs,
+            "imported": set(named) - other}
 
 
 def _bound(node):
@@ -149,14 +162,25 @@ def changed_names(head, now):
     between two `reading`s, HEAD's and the working tree's (added, removed or
     edited), a changed class's methods with it, and None; or `(None, why)`
     when a copy does not parse or a top-level statement binding no name
-    changed, which no name can place. A HEAD reading of `NEW` is a file new
-    at HEAD: every name in it changed."""
+    changed, which no name can place.
+
+    A HEAD reading of `NEW` is a file new at HEAD: every name in it changed,
+    but a name only an import binds (`os`, the path preamble's `_output`):
+    that name is another module, every reader of it inside the file is a
+    changed name already, and a reader outside reaches it only through a
+    module importing the file - whose import of it is that module's own
+    changed name. For the same reason its statements binding none (the path
+    preamble's bare calls, a main guard) are no change a name must place:
+    nothing at HEAD runs them, and what reaches them is a module importing
+    the file or a block naming it, which `select_blocks` selects by
+    `new_file_token`. An existing file's changed statement binding no name
+    still cannot be placed, and its changed import is still a changed name."""
     if now is None:
         return None, "the working copy does not parse"
     if head is None:
         return None, "HEAD's copy does not parse"
     before = {"named": {}, "loose": [], "defs": {}} if head is NEW else head
-    if sorted(now["loose"]) != sorted(before["loose"]):
+    if head is not NEW and sorted(now["loose"]) != sorted(before["loose"]):
         return None, ("a top-level statement that binds no name changed (a "
                       "main guard, a bare call), so no block can be named "
                       "for it")
@@ -165,6 +189,8 @@ def changed_names(head, now):
         if now["named"].get(name) != before["named"].get(name):
             names.add(name)
             names |= _methods(now, name) | _methods(before, name)
+    if head is NEW:
+        names -= now["imported"]
     return names, None
 
 
@@ -172,16 +198,25 @@ def changed_names(head, now):
 NEW = {"new": True}
 
 
+def new_file_token(path):
+    """What a block's names carry when one of its functions names the file
+    `path` new at HEAD (`block_mentions`' `new_files`): the one way a block
+    reaches that file's statements binding no name other than through a
+    module importing it."""
+    return "<the new file %s>" % (posixpath.basename(path),)
+
+
 # --- who names what --------------------------------------------------------------
-def mentions(node, strings=True):
-    """Every name `node` reads or hands on: a bare name, an attribute's name,
-    and - unless `strings` is false - an identifier-shaped string (a
-    `getattr`, a dispatch table), each the same to a reader that
-    over-approximates."""
+def mentions(node, strings=True, bare=True):
+    """Every name `node` reads or hands on: a bare name (unless `bare` is
+    false), an attribute's name, and - unless `strings` is false - an
+    identifier-shaped string (a `getattr`, a dispatch table), each the same to
+    a reader that over-approximates."""
     out = set()
     for sub in ast.walk(node):
         if isinstance(sub, ast.Name):
-            out.add(sub.id)
+            if bare:
+                out.add(sub.id)
         elif isinstance(sub, ast.Attribute):
             out.add(sub.attr)
         elif strings and isinstance(sub, ast.Constant) \
@@ -204,16 +239,21 @@ def _string_values(tree):
     return out
 
 
-def block_mentions(text, read, rows, file_names=()):
+def block_mentions(text, read, rows, file_names=(), new_files=()):
     """`{label: set(names)}` - for each row of `rows`, every name its block's
     functions read (`mentions` over each function `stage_reach` places in it),
     plus `FILE_TOKEN` when one of them holds a string naming one of
     `file_names` - directly, or through a top-level constant of the suite
-    that does. `read` is the suite's `reading`."""
+    that does - and `new_file_token(f)` for each file `f` of `new_files` it
+    names the same way. `read` is the suite's `reading`."""
     reach = _staged_cases.stage_reach(text, rows, tree=read["tree"]) or {}
     values = _string_values(read["tree"])
-    naming = set(k for k, texts in values.items()
-                 if any(f in t for t in texts for f in file_names))
+    tokens = [(FILE_TOKEN, tuple(file_names))] + [
+        (new_file_token(f), (posixpath.basename(f),)) for f in new_files]
+    tokens = [(token, names) for token, names in tokens if names]
+    naming = dict((token, set(k for k, texts in values.items()
+                              if any(f in t for t in texts for f in names)))
+                  for token, names in tokens)
     said_by = {}
     out = dict((label, set()) for label, _fn in rows)
     for fn, labels in reach.items():
@@ -224,9 +264,9 @@ def block_mentions(text, read, rows, file_names=()):
             said = mentions(node)
             strings = [n.value for n in ast.walk(node)
                        if isinstance(n, ast.Constant) and isinstance(n.value, str)]
-            if file_names and (said & naming or any(
-                    f in s for s in strings for f in file_names)):
-                said = said | set([FILE_TOKEN])
+            said = said | set(token for token, names in tokens
+                              if said & naming[token] or any(
+                                  f in s for s in strings for f in names))
             said_by[fn] = said
         for label in labels:
             out[label] |= said_by[fn]
@@ -385,7 +425,7 @@ def reverse_reach(seeds, modules, named, driver):
             ups = [(where, c) for c in graph[where].get(name, ())]
             for other in into[where]:
                 ups += [(other, n) for n in _users(modules[other]["read"],
-                                                   name)]
+                                                   name, where)]
             for up in sorted(ups):
                 if up not in seen:
                     seen.add(up)
@@ -395,15 +435,37 @@ def reverse_reach(seeds, modules, named, driver):
     return {"hits": hits, "whole": None, "loose": loose}
 
 
-def _users(read, name):
+def _users(read, name, path):
     """The top-level names of a module `reading` whose binding statements read
-    `name` as an attribute or a bare name - how a module that imports another
-    reaches one of its names (`alias.name`)."""
+    `name` of the module at `path` it imports - how a module that imports
+    another reaches one of its names: as an attribute (`alias.name`), as an
+    identifier-shaped string (a `getattr`), or as the bare name a
+    `from x import name [as y]` or `from x import *` of that module binds. A
+    bare name it binds any other way is its own, the same word only, and no
+    path to `path`."""
+    bare = _bare_names(read, path, name)
     out = set()
     for node in read["tree"].body:
         bound = _bound(node)
-        if bound and name in mentions(node):
+        if bound and (name in mentions(node, bare=False) or bare & set(
+                n.id for n in ast.walk(node) if isinstance(n, ast.Name))):
             out.update(bound)
+    return out
+
+
+def _bare_names(read, path, name):
+    """The bare names under which a module `reading` holds `name` of the
+    module at `path`: each `from x import name [as y]` of it, and `name`
+    itself under `from x import *`."""
+    stem = posixpath.splitext(posixpath.basename(path))[0]
+    out = set()
+    for node in ast.walk(read["tree"]):
+        if not isinstance(node, ast.ImportFrom) or not node.module \
+                or node.module.split(".")[-1] != stem:
+            continue
+        for alias in node.names:
+            if alias.name in (name, "*"):
+                out.add(alias.asname or name)
     return out
 
 
@@ -444,11 +506,12 @@ def select_blocks(suite, suite_head, suite_wt, modules, share=None,
     the labels to run in table order, each with its relation to the change on
     the cut line: the task's own case (`test_blocks`), a changed name it names
     (the direct half), or a changed name it reaches through a caller it names
-    (`reverse_reach`). A suite whose table cannot be read, a suite new at
-    HEAD, a change that cannot be placed, a change the suite's driver reads, a
-    walk reaching an entry point, a changed name of the suite's own module
-    nothing relates, an empty selection and a cut past `share` each run whole
-    - said. No block is ever selected without a relation."""
+    (`reverse_reach`). A module new at HEAD is related by its names and by a
+    block naming its file (`changed_names`, `new_file_token`). A suite whose
+    table cannot be read, a suite new at HEAD, a change that cannot be
+    placed, a change the suite's driver reads, a walk reaching an entry
+    point, a changed name of the suite's own module nothing relates, an empty
+    selection and a cut past `share` each run whole - said. No block is ever selected without a relation."""
     now = reading(suite_wt)
     rows = _staged_cases.stage_rows(suite_wt, tree=now["tree"]) \
         if now is not None else None
@@ -467,7 +530,9 @@ def select_blocks(suite, suite_head, suite_wt, modules, share=None,
     if from_test is None:
         return whole("its own change: %s" % (why,))
     files = tuple(posixpath.basename(p) for p in owners)
-    named = block_mentions(suite_wt, now, rows, file_names=files)
+    fresh = [path for path, head, _wt in modules if head is None]
+    named = block_mentions(suite_wt, now, rows, file_names=files,
+                           new_files=fresh)
     driver = driver_names(suite_wt, now, rows)
     direct, seeds, reads, apart = {}, [], {}, []
     parsed = [(path, NEW if head is None else reading(head), reading(wt))
@@ -490,6 +555,9 @@ def select_blocks(suite, suite_head, suite_wt, modules, share=None,
         looked = set(names)
         if path in owners and names & set(ENTRY_NAMES):
             looked.add(FILE_TOKEN)
+        if mod_head is NEW:
+            # Its statements binding no name run for a block naming it.
+            looked.add(new_file_token(path))
         for label, said in named.items():
             if said & looked:
                 direct.setdefault(label, set()).update(said & looked)

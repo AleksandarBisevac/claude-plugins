@@ -13921,6 +13921,41 @@ def _staged_cut_cases(check):
               "%r %r" % (cuts, lines))
     finally:
         _ps_remove(root, log)
+    root, mpath, log = _stc_repo()
+    try:
+        for rel, body in (
+                ("pkg/core.py", "import fresh\n\n\ndef alpha():\n"
+                                "    return fresh.cite()\n\n\n"
+                                "def beta():\n    return 2\n"),
+                ("pkg/fresh.py", "import sys\n\nsys.path.insert(0, '.')\n\n\n"
+                                 "def cite():\n    return 1\n")):
+            with open(os.path.join(root, *rel.split("/")), "w",
+                      newline="\n") as fh:
+                fh.write(body)
+        changed = ["pkg/core.py", "pkg/fresh.py"]
+        _commands, cuts, lines = M.staged_cuts(
+            root, [("g", _STC_ENTRY)], changed, 0.5)
+        held = M._head_holds
+        M._head_holds = lambda tree, rel: None
+        try:
+            _c, unread_cuts, unread_lines = M.staged_cuts(
+                root, [("g", _STC_ENTRY)], changed, 0.5)
+        finally:
+            M._head_holds = held
+        check("stc16 a module the change adds, imported by the suite's own "
+              "module, is read as new at HEAD - git says HEAD holds no such "
+              "file - so its bare bootstrap call cuts rather than running the "
+              "suite whole; a HEAD copy git could not read and did not say is "
+              "absent is never read as new: the suite runs whole, said",
+              cuts == [["tests/test_core.py", ["a-block"]]]
+              and held(root, "pkg/fresh.py") is False
+              and held(root, "pkg/core.py") is True
+              and unread_cuts == []
+              and any("runs whole - HEAD's copy of pkg/fresh.py could not "
+                      "be read" in ln for ln in unread_lines),
+              "%r %r / %r %r" % (cuts, lines, unread_cuts, unread_lines))
+    finally:
+        _ps_remove(root, log)
     root, mpath, log = _stc_repo({"executor": {"taskGateBlockShare": 2}})
     try:
         code, lines = _stc_run(root, mpath, "--task", "P1.1")
