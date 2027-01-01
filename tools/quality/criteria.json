@@ -147,6 +147,9 @@
     "S1"
   ],
   "thresholds": {
+    "C1_hidden_timeout_s": 600,
+    "C3_probe_timeout_s": 120,
+    "C4_gate_timeout_s": 3600,
     "J_kappa_min": 0.6,
     "P1_call_growth_flag": 1,
     "S2_clone_similarity": 0.85,
