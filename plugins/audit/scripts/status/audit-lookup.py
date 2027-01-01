@@ -152,6 +152,7 @@ import _scoped_commit  # noqa: E402  (head_sha: the one reader of HEAD)
 import _worktrees  # noqa: E402  (task_trees: which tree a task works in, by its marker)
 import _suite_command as _suites  # noqa: E402  (which command runs a task's suites)
 import _affected_tests as _affected  # noqa: E402  (select: the suites a task's declared files can break)
+import _task_outputs as _touts  # noqa: E402  (FRAGMENT_DIR, FRAGMENT_KINDS: a task's own changelog fragment)
 
 E_OK = 0
 E_NOMATCH = 1
@@ -1359,6 +1360,39 @@ COMMENT_RULE = (
 DEFECT_TITLE = "A defect you find that this task does not fix"
 
 
+# The name of the task's own changelog fragment, resolved. A project document may
+# state the rule with placeholders (`changelog.d/<task-id>.<kind>.md`), which a
+# writer can take for the file name itself; so the driven brief spells this
+# task's names: the one its files declare when they declare
+# one, else one per kind the implicit outputs allow (`_touts.implicit_outputs`).
+# Said only where the project keeps the fragment folder or the task declares a
+# fragment - elsewhere there is no fragment rule to resolve. The plain
+# composition carries none of it: its bytes are the measured baseline's.
+FRAGMENT_TITLE = "This task's changelog fragment"
+
+
+def fragment_lines(task, project):
+    """The lines naming `task`'s own changelog fragment by its resolved name,
+    or [] when the task has no id, or neither declares a fragment nor sits in a
+    project holding `_touts.FRAGMENT_DIR`."""
+    tid = task.get("id")
+    if not tid:
+        return []
+    declared = [f for f in (task.get("files") or []) if isinstance(f, str)
+                and _touts.is_own_fragment(_vocab._strip_line_suffix(f), tid)]
+    if declared:
+        return ["If this task writes a changelog entry, it goes in %s - that "
+                "exact file name, with nothing in it replaced."
+                % (_or_list(declared, "and"),)]
+    if not (project and os.path.isdir(os.path.join(project, _touts.FRAGMENT_DIR))):
+        return []
+    names = ["%s/%s.%s.md" % (_touts.FRAGMENT_DIR, tid, kind)
+             for kind in _touts.FRAGMENT_KINDS]
+    return ["If this task writes a changelog entry, the file is one of %s - "
+            "one file per kind of entry, named exactly as listed."
+            % (_or_list(names),)]
+
+
 # Told to every driven writer, whatever its tests mode. A fix that resolved a
 # path against the working directory instead of the project passed its own
 # test, which chdir'ed into the fixture first, and failed from anywhere else;
@@ -1433,7 +1467,9 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     other rather than edit it.
 
     `ENTRY_POINT_RULE` follows the comment rule and `defect_lines` follows
-    it under `DEFECT_TITLE`, both in the driven prompt only.
+    it under `DEFECT_TITLE`, both in the driven prompt only; `fragment_lines`
+    follows those under `FRAGMENT_TITLE`, in the driven prompt only and only
+    when it names a fragment.
 
     `test_shape_lines` follows the Tests to add list, in the driven prompt only
     and for the same reason; so does `CEILING_LINE`, right after the declared
@@ -1546,6 +1582,8 @@ def compose_writer_prompt(manifest, phase, task, dependants=None,
     lines += [""] + list(COMMENT_RULE) if driven else []
     lines += [""] + list(ENTRY_POINT_RULE) if driven else []
     lines += ["", "%s:" % (DEFECT_TITLE,)] + defect_lines() if driven else []
+    fragment = fragment_lines(task, project) if driven else []
+    lines += ["", "%s:" % (FRAGMENT_TITLE,)] + fragment if fragment else []
     pre_command, pre_problem = pre_gate_reading(manifest)
     if pre_command is not None:
         lines += ["", PRE_GATE_WRITER_HEAD, "- %s" % (pre_command,)]

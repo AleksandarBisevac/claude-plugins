@@ -115,6 +115,9 @@ Usage:
   audit-task.py bug-close <bugId> [manifest] --status wontfix|not_a_bug|fixed
                 --reason TEXT|- [--commit <sha>]
                 [--project-dir DIR] [--takeover] [--json]
+  audit-task.py bug-link <bugId> [manifest] (--fix-task <taskId> | --unlink)
+                --reason TEXT|-
+                [--project-dir DIR] [--takeover] [--json]
   audit-task.py build-command <key> (--command "<cmd>" [--replace] | --remove)
                 [manifest] [--reason TEXT|-]
                 [--project-dir DIR] [--takeover] [--json]
@@ -585,30 +588,6 @@ def _split_csv(val):
 _path_problems = _fr.path_problems
 
 
-def _unsplit_parts(value, project):
-    """The parts of `value` when it is several existing paths joined by
-    whitespace, else None.
-
-    READS THE DISK, NOT THE SPELLING: a path that exists as written (a file
-    whose name holds a space) is a path whatever it looks like, so the entry
-    itself is stat-ed first and only an entry that names nothing is split. Every
-    part has to exist too -- one that does not leaves the entry as likely to be
-    a name the task is about to create as a mis-joined list, and `scope` already
-    says so as a note rather than refusing.
-    """
-    if not isinstance(value, str):
-        return None
-    stripped = _vocab._strip_line_suffix(value)
-    if os.path.exists(os.path.join(project, stripped)):
-        return None
-    parts = stripped.split()
-    if len(parts) < 2:
-        return None
-    if all(os.path.exists(os.path.join(project, part)) for part in parts):
-        return parts
-    return None
-
-
 def _never_existed(entry, project, git_root):
     """True when `entry` is not on disk and no commit in any ref ever touched it.
 
@@ -652,20 +631,13 @@ def _files_refusal(values, project=None):
     `manifest_moved_files` would file it as `gone` rather than `moved` for the
     same reason.
     """
-    bad = _path_problems(values)
+    bad = _path_problems(values, root=project)
     if not bad and project:
         for value in values or []:
             target = _output.moved_file_target(value, project)
             if target is not None:
                 bad.append("%r: moved to %s -- scope the new path instead"
                            % (value, target))
-                continue
-            parts = _unsplit_parts(value, project)
-            if parts:
-                bad.append("%r: no such path, but each of its whitespace-"
-                           "separated parts (%s) is one -- the flag splits on "
-                           "commas, so join them with commas"
-                           % (value, ", ".join(parts)))
     if not bad:
         return None
     return ("[audit-task] --files takes the REPLACEMENT list of "
@@ -5389,17 +5361,43 @@ def _release_findings(assembled, tids, to=None):
     return phase_ids, changes
 
 
+def _unlinked_bug(bug):
+    """`bug` with its fix task taken off: no `taskId`, and a stored
+    `in_progress` stored as `triaged` - the status `_mio.effective_bug_status`
+    already derives for a bug whose fix task is gone. A stored `open` or
+    `triaged` is kept as it was."""
+    return dict(bug, taskId=None, status=("triaged" if bug.get("status")
+                                          == "in_progress" else bug.get("status")))
+
+
+def _bug_link_changes(was, now):
+    """The journal `changes` entries for one bug whose link moved."""
+    return [{"id": was.get("id"), "field": field, "from": was.get(field),
+             "to": now.get(field)}
+            for field in ("taskId", "status") if was.get(field) != now.get(field)]
+
+
 def _bugs_freed_by(assembled, tids):
-    """The ids of the open bugs whose fix task is one of `tids` - called after
-    those tasks are cancelled. A person's verdict and a fixed bug are not
-    freed: neither is waiting for a fix task. The bug row is read, never
-    written: the cancelled task keeps its `bugId` as history, and the bug's
-    status derives from the cancelled link."""
+    """`(ids, changes)` for the open bugs whose fix task is one of `tids` -
+    called after those tasks are cancelled - each unlinked in `assembled`
+    (`_unlinked_bug`), so the stored bug says what its derivation reads and a
+    reader of the stored field alone is not told the bug is being worked. A
+    person's verdict and a fixed bug are not freed: neither is waiting for a
+    fix task. The cancelled task keeps its `bugId` as history."""
     closed = _mio.HUMAN_BUG_VERDICT + ("fixed",)
     wanted = set(tids)
-    return [b.get("id") for b in (assembled.get("bugs") or [])
-            if isinstance(b, dict) and b.get("taskId") in wanted
-            and b.get("status") not in closed]
+    ids, changes, bugs = [], [], []
+    for bug in (assembled.get("bugs") or []):
+        if (isinstance(bug, dict) and bug.get("taskId") in wanted
+                and bug.get("status") not in closed):
+            freed = _unlinked_bug(bug)
+            ids.append(bug.get("id"))
+            changes.extend(_bug_link_changes(bug, freed))
+            bug = freed
+        bugs.append(bug)
+    if ids:
+        assembled["bugs"] = bugs
+    return ids, changes
 
 
 def _locked_cancel(args, project, config, mpath, tid, reason, out):
@@ -5463,7 +5461,8 @@ def _locked_cancel(args, project, config, mpath, tid, reason, out):
     cascaded = _cascade_ids(cascade)
     freed_in, released = _release_findings(
         assembled, [tid] if kind == "task" else cascaded)
-    freed_bugs = _bugs_freed_by(assembled, [tid] if kind == "task" else cascaded)
+    freed_bugs, bug_changes = _bugs_freed_by(
+        assembled, [tid] if kind == "task" else cascaded)
     phase_id = phase.get("id")
     phase_ids = [phase_id] + [p for p in freed_in if p != phase_id]
     snap = _snapshot([path for pid in phase_ids
@@ -5473,7 +5472,8 @@ def _locked_cancel(args, project, config, mpath, tid, reason, out):
         for pid in phase_ids:
             for rel in _write_add(project, mpath, raw_index, assembled, pid,
                                   False, index_changed=stub_claim
-                                  and pid == phase_id):
+                                  and pid == phase_id,
+                                  index_fields=("bugs",) if freed_bugs else ()):
                 if rel not in written:
                     written.append(rel)
     except Exception as exc:
@@ -5497,7 +5497,8 @@ def _locked_cancel(args, project, config, mpath, tid, reason, out):
     moved, moved_lines, withdrawal = _withdraw_integrated(
         project, mpath, [tid] if kind == "task" else cascaded)
     jres = _journal_cancel(project, config, mpath, kind, tid, phase_id,
-                           reason, cascade, released, freed_bugs, moved)
+                           reason, cascade, released, freed_bugs, moved,
+                           bug_changes)
     index_note = _index_dirty_note(written, mpath, project, phase_id)
     git_root = os.path.abspath(os.path.join(project,
                                             (config or {}).get("gitRoot") or "."))
@@ -5531,8 +5532,8 @@ def _locked_cancel(args, project, config, mpath, tid, reason, out):
         out("  free for a new fix task (`add --fixes`): %s"
             % ", ".join("%s" % (c["id"],) for c in released))
     if freed_bugs:
-        out("  bug free for a new fix task (`add --bug`): %s"
-            % ", ".join(freed_bugs))
+        out("  bug free for a new fix task (`add --bug`), unlinked from %s: %s"
+            % (tid, ", ".join(freed_bugs)))
     for line in _wg.collapse(warnings, written_manifest):
         out("WARNING: " + line)
     if not jres.get("journaled") and jres.get("journaledWhy") == "failed":
@@ -5557,13 +5558,15 @@ def _cascade_ids(cascade):
 
 
 def _journal_cancel(project, config, mpath, kind, tid, phase_id, reason,
-                    cascade, released=(), freed_bugs=(), withdrawn=()):
+                    cascade, released=(), freed_bugs=(), withdrawn=(),
+                    bug_changes=()):
     """The `task.cancel` / `phase.cancel` row: why the work stopped, and what
     stopped with it.
 
     A FINDING THE CANCEL RELEASED rides `changes` too, as the field that moved
     (`fixTask`, from the cancelled task to none) - `_release_findings` hands the
-    entries in that shape already.
+    entries in that shape already - and so does a bug it unlinked (`taskId` to
+    none, and `status` when it moved), in the shape `_bugs_freed_by` hands.
 
     THE REASON RIDES BOTH the summary and the details -- a trail that records the
     state change and not the why answers the wrong question a month later -- and
@@ -5611,7 +5614,8 @@ def _journal_cancel(project, config, mpath, kind, tid, phase_id, reason,
         summary += " (bug %s free for a new fix task)" % ", ".join(freed_bugs)
     changes = [{"id": c["id"], "field": "status",
                 "from": c["was"], "to": "cancelled"}
-               for c in cascade if c.get("id")] + list(released) + list(withdrawn)
+               for c in cascade if c.get("id")] + list(released) + list(withdrawn) \
+        + list(bug_changes)
     if changes:
         details["changes"] = changes
     return _journal_row(project, config, mpath, "%s.cancel" % kind, summary,
@@ -17208,7 +17212,7 @@ def _locked_bug_add(args, project, config, mpath, out):
             "description is a title nobody can triage")
         return E_USAGE
     files = _split_csv(args.files)
-    bad = _path_problems(files)
+    bad = _path_problems(files, root=project)
     if bad:
         out("[audit-task] --files names the suspected repository-relative "
             "files, and %s" % ("; ".join(bad),))
@@ -17495,6 +17499,138 @@ def _locked_bug_close(args, project, config, mpath, out):
     if owner is None:
         out(_taskless_bug_line(bug_id, project))
     _report_tail(out, jres, "bug.close", warnings, written_manifest, written,
+                 index_note)
+    return 0
+
+
+# --- bug-link: a bug's fix task repointed or taken off, by a verb ---------------
+# `add --bug` writes the link in both halves and `cancel` takes it off; a link
+# written to the wrong task is moved here, both halves in one write, revalidated,
+# with `bug.link` recording the reason.
+def cmd_bug_link(args, out):
+    project = _resolve_project(args)
+    if not os.path.isdir(project):
+        out("[audit-task] not a directory: %s" % project)
+        return E_USAGE
+    return _under_lock(args, project, out,
+                       lambda config, mpath: _locked_bug_link(
+                           args, project, config, mpath, out))
+
+
+def _bug_link_refusal(bug_id, bug, target, target_id, closed):
+    """Why `bug-link` may not move `bug`'s link as asked, or None. `target` is
+    the task `--fix-task` names (None for `--unlink` or a missing task), and
+    `closed` the bug's effective status when it is closed."""
+    if closed:
+        return ("%s is %s; a closed bug's link is the record of what closed "
+                "it" % (bug_id, closed))
+    if target_id is None:
+        return None if bug.get("taskId") else ("%s names no fix task to "
+                                               "unlink" % (bug_id,))
+    if target is None:
+        return "--fix-task %s names no task of this plan" % (target_id,)
+    if target.get("status") in _mio.TERMINAL:
+        return ("--fix-task %s is %s; a fix task is one the work is still "
+                "ahead of" % (target_id, target.get("status")))
+    if bug.get("taskId") == target_id:
+        return "%s already names %s" % (bug_id, target_id)
+    if target.get("bugId") not in (None, bug_id):
+        return ("%s already fixes %s; a task carries one bug"
+                % (target_id, target.get("bugId")))
+    return None
+
+
+def _task_node(assembled, tid):
+    """`(task, phase)` for a task id, or `(None, None)` - a phase id included."""
+    if not _mio.keyable_id(tid):
+        return None, None
+    kind, node, phase = _find_target(assembled, tid)
+    return (node, phase) if kind == "task" else (None, None)
+
+
+def _locked_bug_link(args, project, config, mpath, out):
+    """Repoint one bug's fix task (`--fix-task`) or take it off (`--unlink`),
+    under lock, in both halves: the bug's `taskId`, the `bugId` of the task it
+    named - dropped unless that task is cancelled, which keeps it as history -
+    and the new task's `bugId`. A repointed bug is `in_progress`; an unlinked
+    one is stored as `_unlinked_bug` stores a bug `cancel` freed.
+
+    REFUSED, EXIT 2, with nothing written: no bug id, no reason, both or
+    neither of the two spellings, no such bug, a closed bug, an unlink of a bug
+    naming no task, and a target that is missing, finished, already the bug's,
+    or fixing another bug.
+    """
+    bug_id = (args.title or "").strip()
+    reason = args.reason or ""
+    target_id = (args.fix_task or "").strip() or None
+    usage = "bug-link <bugId> (--fix-task <taskId> | --unlink) --reason TEXT"
+    if not bug_id:
+        out("[audit-task] bug-link needs a bug id: %s" % (usage,))
+        return E_USAGE
+    if bool(target_id) == bool(args.unlink):
+        out("[audit-task] bug-link takes exactly one of --fix-task <taskId> "
+            "and --unlink: %s" % (usage,))
+        return E_USAGE
+    if not reason.strip():
+        out("[audit-task] bug-link needs --reason TEXT - the record of why "
+            "the link moved")
+        return E_USAGE
+    plan = _read_plan(mpath, out)
+    if isinstance(plan, int):
+        return plan
+    raw_index, assembled, vm = plan
+    bugs = list(assembled.get("bugs") or [])
+    idx = next((i for i, b in enumerate(bugs)
+                if isinstance(b, dict) and b.get("id") == bug_id), None)
+    if idx is None:
+        out("[audit-task] bug-link: %s names no bug of this plan. Nothing "
+            "written." % (bug_id,))
+        return E_USAGE
+    bug = bugs[idx]
+    status = _mio.effective_bug_status(bug, _mio.tasks_by_id(assembled))
+    target, target_phase = _task_node(assembled, target_id)
+    held_id = bug.get("taskId")
+    held, held_phase = _task_node(assembled, held_id)
+    why = _bug_link_refusal(bug_id, bug, target, target_id,
+                            status if status in _BUG_CLOSED else None)
+    if why:
+        out("[audit-task] bug-link: %s. Nothing written." % (why,))
+        return E_USAGE
+    phase_ids = []
+    if (held is not None and held.get("bugId") == bug_id
+            and held.get("status") != "cancelled"):
+        held.pop("bugId")
+        phase_ids.append(held_phase.get("id"))
+    if target is not None:
+        target["bugId"] = bug_id
+        if target_phase.get("id") not in phase_ids:
+            phase_ids.append(target_phase.get("id"))
+        moved = dict(bug, taskId=target_id, status="in_progress")
+    else:
+        moved = _unlinked_bug(bug)
+    bugs[idx] = moved
+    assembled["bugs"] = bugs
+
+    wrote = _write_plan(project, mpath, raw_index, assembled, vm, phase_ids,
+                        "the link", out, index_fields=("bugs",))
+    if isinstance(wrote, int):
+        return wrote
+    written, written_manifest, warnings = wrote
+    summary = "%s fix task %s -> %s: %s" % (bug_id, held_id or "none",
+                                           target_id or "none", reason)
+    jres = _journal_row(project, config, mpath, "bug.link", summary,
+                        {"field": bug_id, "from": held_id, "to": target_id,
+                         "reason": reason,
+                         "changes": _bug_link_changes(bug, moved)})
+    index_note = _index_dirty_note(written, mpath, project, None)
+    if args.as_json:
+        result = {"ok": True, "bugId": bug_id, "bug": moved,
+                  "written": written}
+        out(_json_tail(result, args, jres, warnings, written_manifest,
+                       index_note))
+        return 0
+    out("[audit-task] %s" % (summary,))
+    _report_tail(out, jres, "bug.link", warnings, written_manifest, written,
                  index_note)
     return 0
 
@@ -19143,6 +19279,9 @@ VERB_FLAGS = {
     # `bug-close` takes the bug id as its positional, the closing word, the
     # reason that becomes `notes`, and - for `fixed` alone - the commit.
     "bug-close": ("status", "reason", "commit"),
+    # `bug-link` takes the bug id as its positional, the task that fixes it
+    # (`resolve-finding`'s `--fix-task`, the same word) or `--unlink`, and why.
+    "bug-link": ("fix_task", "unlink", "reason"),
     # `reindex` derives everything it writes, so it reads no flag of its own.
     "reindex": (),
     # `mute` writes one `meta.muted` entry, one flag per field; `unmute`
@@ -19248,7 +19387,8 @@ def build_parser():
                             "signoff", "settle", "reopen", "move", "block",
                             "unblock", "hold", "release", "set-model", "note",
                             "couple", "uncouple", "finding", "resolve-finding",
-                            "correct", "bug-add", "bug-close", "reindex", "mute", "unmute",
+                            "correct", "bug-add", "bug-close", "bug-link",
+                            "reindex", "mute", "unmute",
                             "record-listing", "build-command",
                             "default-skills", "area", "file-return",
                             "trail-since"])
@@ -19587,7 +19727,11 @@ def build_parser():
                         "resolution}, or - for stdin; recorded in one write")
     # `resolve-finding` only. The task whose commit settles the finding.
     p.add_argument("--fix-task", dest="fix_task", default=None, metavar="TASK",
-                   help="resolve-finding: the task whose commit settles it")
+                   help="resolve-finding: the task whose commit settles it; "
+                        "bug-link: the task the bug's link moves to")
+    # `bug-link` only. Take the bug's fix task off rather than repoint it.
+    p.add_argument("--unlink", action="store_true", default=False,
+                   help="bug-link: take the bug's fix task off")
     # `add` only. The findings of the new task's own phase it is added to fix,
     # written as `task.fixes` and each finding's `fixTask` in the same write.
     # `reopen` only. Open findings of the task's phase handed back to the
@@ -20308,7 +20452,8 @@ def _dispatch(args, argv, out):
              "note": cmd_note, "couple": cmd_couple, "uncouple": cmd_uncouple,
              "finding": cmd_finding, "resolve-finding": cmd_resolve_finding,
              "correct": cmd_correct, "bug-add": cmd_bug_add,
-             "bug-close": cmd_bug_close, "reindex": cmd_reindex,
+             "bug-close": cmd_bug_close, "bug-link": cmd_bug_link,
+             "reindex": cmd_reindex,
              "mute": cmd_mute, "unmute": cmd_unmute,
              "record-listing": cmd_record_listing,
              "build-command": cmd_build_command,

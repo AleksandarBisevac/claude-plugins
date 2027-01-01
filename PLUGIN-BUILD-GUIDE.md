@@ -165,7 +165,7 @@ claude-plugins/                           # this repo (personal, public)
           _id_refs.py                     # an id renamed everywhere the plan points at it, from one list of fields
           _warning_groups.py              # the SHAPE those warnings print in: many that differ only in the item they name, as one line
           validate-manifest.py            # the command over those rules: read a file, print, exit 0/1/2
-          audit-task.py                   # /audit:task + /audit:phase + /audit:bug doer: add/scope/start/done/cancel/amend, add-phase/retarget, bug-add/bug-close, reindex, under the index lock
+          audit-task.py                   # /audit:task + /audit:phase + /audit:bug doer: add/scope/start/done/cancel/amend, add-phase/retarget, bug-add/bug-close/bug-link, reindex, under the index lock
           migrate-manifest.py             # /audit:layout doer: --to=sharded|single-file (backup+restore)
           _manifest_merge.py              # three-way merge of one manifest document by RECORD: ids, not lines
           merge-manifest.py               # the git merge driver over it, plus install/uninstall/status and the shim
@@ -4211,7 +4211,11 @@ caught it. The driven writer prompt carries `ENTRY_POINT_RULE` right after the c
 every tests mode: run the change end to end through the entry point its user or caller runs (the
 verb, CLI or hook) from a context the tests did not set up - another working directory, the
 project given by flag, a path with a space - and no test may pass only because it chdirs into its
-fixture, patches the function under change or stubs the module it tests. The plain composition
+fixture, patches the function under change or stubs the module it tests. After the defect
+lines it carries `fragment_lines` under `FRAGMENT_TITLE`: the task's own changelog fragment by its
+resolved name - the one its files declare, else one per kind - where the project keeps
+`changelog.d/` or the task declares one, since a document's placeholder spelling can be taken
+for a file name. The plain composition
 carries none of it, so the measured baseline keeps its bytes. After the edge probe the task
 reviewer session's brief carries `ENTRY_POINT_REVIEW_LINES` under `ENTRY_POINT_REVIEW_TITLE`, once:
 run each changed behaviour through its real entry point from such a context, in the sandbox the
@@ -9138,7 +9142,12 @@ leave the cell blank`) that is delivered by editing that file. It is `path-in-di
 forbids an edit of that very file (`forbids_edit_of`): an edit verb from `_EDIT_VERBS` (`edit`,
 `change`, `modify`, `touch`, `delete`, `rename`, `move`) follows the opening, as in `Do not edit
 a.py`, and the clause text names the cited path or its basename; the gap's sentence names the file
-the clause forbids editing. Every other clause is `path-not-in-diff` when its path is absent. **A missing or unparsable object is never covered**, and an object
+the clause forbids editing. Every other clause is `path-not-in-diff` when its path is absent,
+unless the clause names that path only as a command to run (`named_only_to_run`): after a runner
+or a run verb from `_RUNNERS`/`_RUN_VERBS`, read back over flags and path arguments, or inside a
+backticked span that is itself a command - a writer that ran `tools/count-ui-pins.py` cites it,
+and no edit of it was asked for. A clause naming the path once to edit and once to run still owes
+the change. **A missing or unparsable object is never covered**, and an object
 followed by more prose is not the answer, because the closing line asks for it last. `no-json` is one
 cause for all the clauses, so it is reported once, with the parser's reason: `parse_answer` tells a
 complete object that has text after it (it counts that text, quotes its start and says to put any note
@@ -10530,7 +10539,11 @@ writer of a human close: the word, the reason as `notes`, `fixedIn` for a `fixed
 commit, into the index alone with a `bug.close` row. It refuses a bug whose fix task is running,
 one already closed, and a `--commit` beside a close that changed nothing. `add --bug` is the
 link's writer and refuses a bug another live task already fixes, by name - the two halves live
-in different files, and repointing one orphans the other.
+in different files, and repointing one orphans the other. `bug-link` - with `--fix-task
+<taskId>` or `--unlink`, and `--reason TEXT` - is the link's repair: it moves both halves in one write -
+the bug's `taskId` and status, the old task's `bugId` unless that task is cancelled, the new
+task's `bugId` - and records `bug.link`. `cancel` takes the link off a bug its task was fixing
+(`_bugs_freed_by`), storing what `_manifest_io.effective_bug_status` already derived.
 
 `reindex` re-derives `fileIndex` from the `files` every live task declares (`derived_file_index`,
 which keeps a row's order when its claimants are unchanged), writes the index alone and records

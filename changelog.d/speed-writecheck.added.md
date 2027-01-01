@@ -1,0 +1,1 @@
+- **`audit-task.py bug-link <bugId> (--fix-task <taskId> | --unlink) --reason TEXT`** repairs a bug linked to the wrong fix task: it moves both halves of the link in one write - the bug's `taskId` and status, the old task's `bugId` (kept as history when that task is cancelled), the new task's `bugId` - revalidates, and records a `bug.link` journal row with the reason.
