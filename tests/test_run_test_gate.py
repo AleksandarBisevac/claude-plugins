@@ -12585,6 +12585,15 @@ def _deferred_cases(check):
           "it: exit=%r steps=%r said=%r" % (code, names, said),
           code == M.E_OK and names == [far] and len(said) == 1
           and len(deferred_line(lines, "tests/test_core.py", "python")) == 1)
+    # A REQUIRED SUITE THE TASK'S OWN ENTRY ALREADY RUNS joins no second step:
+    # the gate would run it twice.
+    write_cfg(dict(plain_cfg, executor={
+        "taskGateRequired": ["tests/test_own.py", "tests/test_far.py"]}))
+    code, lines, row, names = run("P1.1")
+    check("tgr5 ...and a taskGateRequired suite the task's own entry already "
+          "runs joins no step of its own - only the one nothing runs does: "
+          "exit=%r steps=%r" % (code, names),
+          code == M.E_OK and names == [far])
     for value in ([], None):
         write_cfg(plain_cfg if value is None
                   else dict(plain_cfg, executor={"taskGateRequired": value}))
@@ -12601,6 +12610,40 @@ def _deferred_cases(check):
           % (code, lines[-2:]),
           code == M.E_ASK
           and any("executor.taskGateRequired is" in ln for ln in lines))
+
+    # A SUITE THE TASK EDITED, WHICH ITS OWN ENTRY DOES NOT RUN, runs in its
+    # gate: the related arm names `tests/test_other.py`, far from the change,
+    # so the deferral alone would leave the edit to the phase gate.
+    write_cfg(plain_cfg)
+
+    def shard_tasks(edit):
+        # The shard as the gate left it - each task's recorded run included -
+        # edited in place, so the records later cases bind stay.
+        with open(shard) as fh:
+            held = json.load(fh)
+        edit(held["tasks"])
+        with open(shard, "w") as fh:
+            json.dump(held, fh)
+    shard_tasks(lambda tasks: tasks.append({
+        "id": "P1.5", "title": "tdd, edits a reader", "status": "in_progress",
+        "files": ["tests/test_other.py", "tests/test_own.py"],
+        "tests": dict(tdd)}))
+    other = os.path.join(root, "tests", "test_other.py")
+    with open(other, "w") as fh:
+        fh.write("pass  # edited\n")
+    try:
+        code, lines, row, names = run("P1.5")
+    finally:
+        with open(other, "w") as fh:
+            fh.write("pass\n")
+        shard_tasks(lambda tasks: tasks.pop())
+    check("ed1 a suite the task edited runs in its own gate though the "
+          "selection would defer it, said as edited: exit=%r steps=%r"
+          % (code, names),
+          code == M.E_OK
+          and names == [own + " + affected/walk: tests/test_other.py"]
+          and any("tests/test_other.py (edited by this task" in ln
+                  for ln in lines))
 
     # A WIDENING IS THE SELECTION PICKING EVERY SUITE. A deferring task whose
     # change is test support defers the widening; a suite taskGateAlways names
@@ -20362,6 +20405,37 @@ def _sweep_cases_cases(check):
               res_q["steps"][0].get("sweepBasis")),),
           "sweepBasis" not in plain["steps"][0]
           and "sweepBasis" not in res_q["steps"][0])
+    # Fixture: six blocks, the longest neither first by path nor by label and
+    # one of them in a second suite, so a reader keeping the first five by
+    # either order keeps the wrong ones.
+    figs = (("tests/test_a.py", "a1-block", 3.0),
+            ("tests/test_a.py", "a2-block", 240.2),
+            ("tests/test_a.py", "a3-block", 1.0),
+            ("tests/test_a.py", "a4-block", 88.0),
+            ("tests/test_a.py", "a5-block", 12.5),
+            ("tests/test_b.py", "b1-block", 150.0))
+    lines = timed.split("\n")
+    lines[1:1] = ["  block   %-58s %s  [%.1fs]" % f for f in figs]
+    res_b = M.run_gate(root, [("sweep", cmd)],
+                       runner=_scripted({cmd: (0, "\n".join(lines))}))
+    got_b = res_b["steps"][0].get("sweepBlocks")
+    row_b = _ev_io.row_for(root, res_b, "phase", {"phaseId": "P1"}, _ident)
+    stored_b = _ev_io.stored_record({"steps": row_b["steps"]})
+    check("swc10 THE STEP KEEPS THE LONGEST BLOCKS by the seconds their own "
+          "lines printed, longest first, cut at SWEEP_BLOCKS_NAMED - and the "
+          "row and the plan's record keep them: %r" % (got_b,),
+          [(b["label"], b["seconds"]) for b in got_b or []]
+          == [("a2-block", 240.2), ("b1-block", 150.0), ("a4-block", 88.0),
+              ("a5-block", 12.5), ("a1-block", 3.0)]
+          and (row_b["steps"][0] or {}).get("sweepBlocks") == got_b
+          and ((stored_b.get("steps") or [{}])[0]).get("sweepBlocks")
+          == got_b)
+    check("swc11 OVER-FIRE GUARD: a sweep that printed no block line, and a "
+          "step that is not a sweep's, carry no block list - absent, never "
+          "empty: %r" % ((res_t["steps"][0].get("sweepBlocks"),
+                          plain["steps"][0].get("sweepBlocks")),),
+          "sweepBlocks" not in res_t["steps"][0]
+          and "sweepBlocks" not in plain["steps"][0])
     _sweep_keep_run_cases(check)
 
 

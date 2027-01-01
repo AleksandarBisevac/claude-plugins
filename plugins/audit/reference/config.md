@@ -123,8 +123,10 @@ A list of suite paths, spelled as for `executor.taskGateAlways`. Each one runs i
 every task's gate whether or not the affected selection picked it - for registry
 suites and tree-wide scanners, which a change can turn red through no import the
 selection follows. The run prints a line naming the key and the suites it added. A
-suite already in the task's run is not run twice, and a deferred suite stays on the
-record's `deferred` list. A task whose gate already runs the phase's wide gate, or
+suite already in the task's run - its own gate entry's, or one the selection kept -
+is not run twice, and a deferred suite stays on the record's `deferred` list. A
+suite the task's own change edited, which the selection named, joins the same way
+whether or not this key is set, and the line names it as edited. A task whose gate already runs the phase's wide gate, or
 whose selection widened to the phase gate without deferring, runs that gate instead.
 
 Absent or empty: nothing changes. A value that is not a list of non-empty strings

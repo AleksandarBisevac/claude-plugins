@@ -1553,33 +1553,43 @@ def task_gate_split(info, always=()):
             [s for s in far if s not in hit])
 
 
-def keep_named(steps, info, always, required, phase, meta, tree, names):
+def keep_named(steps, info, always, required, phase, meta, tree, names,
+               edited=()):
     """`(steps, info)` with a step added for every suite this task's gate must
     run that `steps` does not: each `required` path (`executor.taskGateRequired`)
-    whether or not the selection picked it, and each `always` path
+    whether or not the selection picked it, each `edited` path - a suite the
+    task's diff changed - and each `always` path
     (`executor.taskGateAlways`) when the selection widened and the widening
     was deferred (`deferredWiden`) - a widening is the selection picking every
     suite, so the deferral would otherwise leave the task's gate running only
-    its own entries. The added suites go through the same spelling
+    its own entries. A suite the task edited runs in the gate that grades the
+    edit whatever the selection did with it: deferred, it would run only after
+    the task had closed. The added suites go through the same spelling
     (`_affected_tests.entries_for`, under the `walk` arm) and the same check
     against the task's own entries (`_affected_tests.left_to_run`) as any
     selected suite; their paths are carried under `taskGateRequired`, and a
-    line names them. A suite already running is not added twice. No
+    line names them. A suite already running is not added twice - one the
+    selection kept, or one the task's own entries `names` run (`gate_runs`):
+    a second step would run it again in the same gate. No
     spelling: a line says the named suites cannot run here, and `steps`
     stand. Nothing to add: both come back as handed in."""
-    named = list(required)
+    named = list(required) + list(edited)
     if info.get("deferredWiden") is not None:
         named += list(always)
     running = set(s.get("path") for s in info.get("suites") or []
-                  if isinstance(s, dict))
+                  if isinstance(s, dict)) | set(gate_runs(names))
     want = [p for p in sorted(set(named)) if p not in running]
     if not want:
         return steps, info
     lines = list(info.get("lines") or [])
-    suites = [{"path": p, "arm": "walk",
-               "basis": "named by executor.taskGateRequired" if p in required
-               else "named by executor.taskGateAlways, on a deferred widening"}
-              for p in want]
+
+    def basis(path):
+        if path in required:
+            return "named by executor.taskGateRequired"
+        if path in edited:
+            return "edited by this task, and its own entries do not run it"
+        return "named by executor.taskGateAlways, on a deferred widening"
+    suites = [{"path": p, "arm": "walk", "basis": basis(p)} for p in want]
     more, why = entries_for(suites, phase, meta, tree)
     if why:
         return steps, dict(info, lines=lines + [
@@ -1588,10 +1598,12 @@ def keep_named(steps, info, always, required, phase, meta, tree, names):
     build = meta.get("buildCommands") if isinstance(meta, dict) else None
     more, left, said = left_to_run(
         more, suites, names, build if isinstance(build, dict) else {})
-    lines.append("affected: %d suite(s) named by executor.taskGateRequired or, "
-                 "on a deferred widening, executor.taskGateAlways run in this "
-                 "task's gate whether or not the selection picked them - %s"
-                 % (len(want), ", ".join(want)))
+    lines.append("affected: %d suite(s) named by executor.taskGateRequired, "
+                 "edited by this task or, on a deferred widening, named by "
+                 "executor.taskGateAlways run in this task's gate whether or "
+                 "not the selection picked them - %s"
+                 % (len(want), ", ".join("%s (%s)" % (p, basis(p))
+                                         for p in want)))
     return list(steps) + more, dict(
         info, suites=[s for s in info.get("suites") or []
                       if isinstance(s, dict)] + left,

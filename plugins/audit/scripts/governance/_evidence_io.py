@@ -916,6 +916,36 @@ def sweep_time_basis(text):
     return SWEEP_BASIS_JOIN.join([head] + named)
 
 
+# The step key the longest blocks a sweep timed are kept under
+# (`sweep_block_times`), beside `SWEEP_BASIS_KEY`: a staged suite's row prints
+# its blocks' summed seconds, which cannot say whether one block held the wall
+# clock or many shared it. Read by no verdict.
+SWEEP_BLOCKS_KEY = "sweepBlocks"
+# How many blocks `sweep_block_times` keeps.
+SWEEP_BLOCKS_NAMED = 5
+# A block the sweep's loud form timed: `  block   <path> <label>  [N.Ns]`, the
+# line `block_lines` in `tools/sweep-selftests.py` writes under a suite run
+# block by block - the block's own seconds, one process on one slot.
+_SWEEP_BLOCK_ROW = re.compile(r"^  block   +(\S+) +(\S(?:.*?\S)?)  "
+                              r"\[(\d+(?:\.\d+)?)s\][ \t]*$", re.M)
+
+
+def sweep_block_times(text):
+    """`[{"path", "label", "seconds"}]` - the `SWEEP_BLOCKS_NAMED` blocks the
+    sweep's block lines print the most seconds for, longest first (equal
+    seconds by path, then label) - or None when the output is not a sweep's or
+    it printed no block line. MEASUREMENT ONLY, as `sweep_time_basis` is."""
+    body = _runner_output.plain_text(text)
+    if _runner_output.sweep_summary(body) is None:
+        return None
+    rows = [{"path": path, "label": label, "seconds": float(seconds)}
+            for path, label, seconds in _SWEEP_BLOCK_ROW.findall(body)]
+    if not rows:
+        return None
+    rows.sort(key=lambda r: (-r["seconds"], r["path"], r["label"]))
+    return rows[:SWEEP_BLOCKS_NAMED]
+
+
 def sweep_red_counts(text):
     """`{path: collected}` - the house tally each file a sweep graded red printed
     in the block the sweep reprints it under; a block printing no tally is left
@@ -1111,14 +1141,15 @@ def _sweep_cases_row(project, kept):
 # read by the one question that needs a count per file, whether a gate step
 # showed each of a proof's files passing (`drive-phase.py`'s `step_standing`).
 # Each file's entry also keeps the seconds its row printed and the slots it
-# held, when the row printed them, and `sweepBasis` (`SWEEP_BASIS_KEY`) names
-# the longest files over every printed row; no status or verdict reads either.
+# held, when the row printed them, `sweepBasis` (`SWEEP_BASIS_KEY`) names
+# the longest files over every printed row, and `sweepBlocks`
+# (`SWEEP_BLOCKS_KEY`) the longest blocks; no status or verdict reads them.
 STEP_KEYS = ("name", "exit", "ran", "measured", "durationMs", "outcome",
              "timeoutSeconds", "teardown", "failing", "failingBasis",
              "failingSuites", "failingSuitesBasis", "suiteReader",
              "retriedAfterSignal", "retryBasis", "outcomeBasis", "derivedGap",
              "flaky", "flakyBasis", "muted", STEP_REUSED_KEY, SWEEP_CASES_KEY,
-             SWEEP_BASIS_KEY, "waited")
+             SWEEP_BASIS_KEY, SWEEP_BLOCKS_KEY, "waited")
 
 
 def step_repeated(step):
@@ -1283,6 +1314,14 @@ def _step(project, step, published):
             continue
         if key == SWEEP_BASIS_KEY:
             out[key] = _sweep_basis_row(project, step[key])
+            continue
+        if key == SWEEP_BLOCKS_KEY:
+            out[key] = [{"path": repo_relative_or_token(project,
+                                                        str(b.get("path"))),
+                         "label": redacted_text(project, str(b.get("label"))),
+                         "seconds": b.get("seconds")}
+                        for b in step[key][:SWEEP_BLOCKS_NAMED]
+                        if isinstance(b, dict) and _is_number(b.get("seconds"))]
             continue
         if key == "outcomeBasis":
             # WHY THIS `could-not-run` STEP HAS NO VERDICT, bounded and
@@ -4860,6 +4899,9 @@ _SWEEP_CASES = _object((
                                 ("seconds", _NUMBER), ("slots", _POSITIVE)),
                                ("path", "cases")), 0)),
     ("filesDropped", _POSITIVE)), ("total", "files"))
+_SWEEP_BLOCKS = ("list", _object((("path", _TEXT), ("label", _TEXT),
+                                  ("seconds", _NUMBER)),
+                                 ("path", "label", "seconds")), 0)
 # The parts `full_run_identity` writes: `basis` is always there (the sentence
 # that says what the key stands on, or why there is none); the rest only when
 # there is a key. `prefix` is the measured directory's `--show-prefix`, empty
@@ -4890,7 +4932,8 @@ STEP_GRAMMAR = _object((
     ("outcomeBasis", _TEXT), ("derivedGap", _TRUE), ("flaky", _TEXTS),
     ("flakyBasis", _TEXT), ("muted", ("list", _MUTE, 0)),
     (STEP_REUSED_KEY, _RUN_NAMED), (SWEEP_CASES_KEY, _SWEEP_CASES),
-    (SWEEP_BASIS_KEY, _TEXT), ("waited", _WAITED), ("command", _TEXT),
+    (SWEEP_BASIS_KEY, _TEXT), (SWEEP_BLOCKS_KEY, _SWEEP_BLOCKS),
+    ("waited", _WAITED), ("command", _TEXT),
     ("commandBytes", _COUNT), ("commandSha256", _NAMED), ("program", _TEXT)),
     ("name",))
 TESTED_STATE_GRAMMAR = _object((

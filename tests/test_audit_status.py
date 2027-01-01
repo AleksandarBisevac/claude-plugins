@@ -6080,7 +6080,29 @@ def _timeline_plan():
                  ended_at="2026-03-01T00:05:30Z"),
               st("queued", "2026-03-01T00:07:00Z", 180000,
                  ended_at="2026-03-01T00:10:00Z",
-                 reason="behind TL.2: a next call about it (dispatch-writer)")]}}
+                 reason="behind TL.2: a next call about it (dispatch-writer)")]},
+          # Its last gate run: the sweep's longest files and blocks, the
+          # blocks out of order so a render keeping the record's order would
+          # still pass only by luck of the fixture - they are kept sorted.
+          "lastRun": {"runId": "R-TL1", "status": "passed",
+                      "at": "2026-03-01T00:12:00Z", "gateSource": "task",
+                      "testedState": {"head": "abc", "scopeDigest": None},
+                      "steps": [
+              {"name": "python3 tools/sweep-selftests.py tests/test_x.py",
+               "exit": 0, "durationMs": 402000,
+               "sweepBasis": "longest files by the seconds the sweep printed "
+                             "(2 timed); tests/test_x.py 2345.2s; "
+                             "tests/test_y.py 12.0s",
+               "sweepBlocks": [
+                   {"path": "tests/test_x.py", "label": "ar18-block",
+                    "seconds": 240.2},
+                   {"path": "tests/test_x.py", "label": "ta-block",
+                    "seconds": 153.5},
+                   {"path": "tests/test_x.py", "label": "ar9-block",
+                    "seconds": 126.3},
+                   {"path": "tests/test_x.py", "label": "ab-block",
+                    "seconds": 88.2}]},
+              {"name": "lint", "exit": 0, "durationMs": 3000}]}}
     t2 = {"id": "TL.2", "title": "t", "status": "done",
           "completedAt": "2026-03-01T00:20:00Z",
           "timing": {"firstStartedAt": "2026-03-01T00:00:00Z", "stages": [
@@ -6102,7 +6124,10 @@ def _timeline_render_cases(check):
         _none, untimed = M.render_timeline(plan, summary, "TL.3")
         _none, unknown = M.render_timeline(plan, summary, "XX.9")
     lines = (task_txt or "").splitlines()
-    by_step = lines[lines.index("  BY STEP") + 1:] if "  BY STEP" in lines else []
+    # The stages end where the gate's own time (`tl5`) begins.
+    held = lines[:lines.index("  GATE TIME, run R-TL1")] \
+        if "  GATE TIME, run R-TL1" in lines else lines
+    by_step = held[held.index("  BY STEP") + 1:] if "  BY STEP" in held else []
     check("tl1 a task's timeline lists each stage with its start, end, held and "
           "recorded length and a wait's reason, then the held time per step "
           "with its share, and the unattributed row - 60 s, the gap: %r"
@@ -6130,6 +6155,22 @@ def _timeline_render_cases(check):
           and any(ln.startswith("  TL.2  20 m 00 s: writer 15 m 00 s, "
                                 "unattributed 5 m 00 s") for ln in plines)
           and not any("TL.3" in ln for ln in plines))
+    gate = lines[lines.index("  GATE TIME, run R-TL1"):] \
+        if "  GATE TIME, run R-TL1" in lines else []
+    with _own_project():
+        plain_txt, _e = M.render_timeline(plan, summary, "TL.2")
+    check("tl5 a task's timeline ends with its last gate run's time per step - "
+          "its length, the longest files its sweep printed, and the "
+          "GATE_BLOCKS_SHOWN longest blocks - and a task with no recorded run "
+          "shows none: %r / %r" % (gate, plain_txt),
+          len(gate) == 5
+          and gate[1].split()[:3] == ["6", "m", "42"]
+          and "tests/test_x.py 2345.2s" in gate[2]
+          and gate[3].endswith("tests/test_x.py ar18-block 240.2s; "
+                               "tests/test_x.py ta-block 153.5s; "
+                               "tests/test_x.py ar9-block 126.3s")
+          and gate[4].split()[-1] == "lint"
+          and "GATE TIME" not in (plain_txt or ""))
     check("tl3 an untimed task and an unknown id are refused with a sentence, "
           "never an empty timeline: %r / %r" % (untimed, unknown),
           "carries no timing record" in (untimed or "")

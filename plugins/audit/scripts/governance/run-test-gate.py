@@ -3858,8 +3858,12 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
     (`_affected_tests.task_gate_split`),
     and every suite it names on a deferred widening; `required` is
     `executor.taskGateRequired`'s paths, each run here whatever the selection
-    picked (`_affected_tests.keep_named`). A widening that is not deferred runs the phase's
-    gate in place of the selection."""
+    picked (`_affected_tests.keep_named`), and so is every suite the task's
+    diff changed that an arm selected and its own entries do not run - a
+    suite it declared to answer a reading among them, which its derived gate
+    does not name. A
+    widening that is not deferred runs the phase's gate in place of the
+    selection."""
     meta = manifest.get("meta") if isinstance(manifest.get("meta"), dict) else {}
     build = meta.get("buildCommands")
     build = build if isinstance(build, dict) else {}
@@ -3901,8 +3905,17 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
         steps, info = _affected.defer_to_signoff(
             steps, info, phase_steps, phase, meta, far=far)
     if info["widen"] is None:
+        # An edited path an arm selected, the selection's own word that a
+        # runner collects it: a test-support file it did not select is a
+        # widening, never a suite handed to the runner.
+        picked = set(info.get(_ev.DEFERRED_KEY) or []) | set(
+            x.get("path") for x in info.get("suites") or []
+            if isinstance(x, dict))
+        edited = [p for p in _affected.changed_suites(changed or [])
+                  if p in picked]
         steps, info = _affected.keep_named(steps, info, always, required,
-                                           phase, meta, tree, names)
+                                           phase, meta, tree, names,
+                                           edited=edited)
         return steps, [], info
     wide, _left = split_not_commands(
         _resolved([e for e in phase_entries if e not in names], build,
@@ -6130,6 +6143,11 @@ def observed_step(name, command, code, text, facts, duration_ms, sweep_keep=(),
     time_basis = _ev.sweep_time_basis(text)
     if time_basis is not None:
         step[_ev.SWEEP_BASIS_KEY] = time_basis
+    # ...and which blocks: a staged suite's row prints its blocks' sum, which
+    # cannot tell one long block holding the wall clock from many sharing it.
+    blocks = _ev.sweep_block_times(text)
+    if blocks is not None:
+        step[_ev.SWEEP_BLOCKS_KEY] = blocks
     # ON ANY STEP, WHATEVER ITS EXIT - a flaky test is a doubt about a pass as
     # much as a detail of a failure. Absent when the runner named none, so the
     # key's presence is itself the claim that somebody reported one.

@@ -3642,7 +3642,9 @@ with no first start or a completion before it, `not readable` for stages that ca
 over the phase's done tasks with the unattributed share, and the JSON names every task it
 left out under `leftOut` (cancelled, not finished, not readable, no window). `--timeline <id>`
 prints the rollup's timeline for a task - each stage with its start, end, held and recorded length
-and a wait's reason, then the held time per step and the unattributed row - or, for a phase, its
+and a wait's reason, then the held time per step and the unattributed row, then the task's last
+recorded gate run per step - its length, the sweep's longest files and `GATE_BLOCKS_SHOWN` longest
+blocks (`gate_time_lines`, `tl5`) - or, for a phase, its
 `phaseSteps` summary and one line per timed task; it is a human render, refused beside `--json`,
 `--gate` and `--short`. `--gate` reads no timing
 figure, only the validator's verdict on the record: a malformed record is a finding, so the
@@ -4653,7 +4655,12 @@ stores it on the step as `SWEEP_BASIS_KEY` (`sweepBasis`), absent when no row pr
 redacts and bounds each segment (`SWEEP_BASIS_JOIN`) on its own, since one bound over the whole sentence
 would clip the last path. Only a file graded ok is timed; a red file's row is not read for seconds. No
 status, outcome or verdict reads any of it. `swt1`-`swt8` hold the reading, the absent keys, the CRLF
-twin, the row and its grammar, the basis and its bound; `swc8` and `swc9` the gate's step.
+twin, the row and its grammar, the basis and its bound; `swc8` and `swc9` the gate's step. The
+sweep's block lines (`  block   <path> <label>  [N.Ns]`) are read the same way: a staged suite's row
+prints its blocks' sum, which cannot say whether one block held the wall clock, so
+`sweep_block_times()` keeps the `SWEEP_BLOCKS_NAMED` longest blocks, longest first, as
+`SWEEP_BLOCKS_KEY` (`sweepBlocks`) beside the basis - on the step, the row and the plan's record -
+and absent when no block line printed; `swc10` and `swc11` hold it.
 
 **A step can repeat another run's measurement.** On a `part-reused` row (`PART_REUSED`, the third
 `verdictSource` word beside `reused` and absent), a copied step carries `reusedFrom`
@@ -10150,7 +10157,14 @@ pointed at the suites it sweeps, a `.test.mjs` goes to an entry built from
 `meta.buildCommands.vitest`, and a path no runner runs goes to no command - the printed basis
 names each one left out and why (`_routed_clause`). When no runner runs any of them the gate is
 the phase's wide one, with that said. The `files` arms route the suites they keep through the
-same function (`_point_routed`), so a task naming no case gets the same per-runner gate. Before anything is written, `add`, the bulk `add
+same function (`_point_routed`), so a task naming no case gets the same per-runner gate. The
+`tests.add` arm adds the suites the task's `files` declare (`_task_suite_paths`) but not one
+declared only to answer a reading (`_reader_paths`): the task declares it because it reads an
+edited file, so it is the affected selection's at the gate - run there when it sits one import
+from the change or the task edited it, owed to the phase gate otherwise. `add` records its reader
+notes after building the task, so it derives the gate again once they are written
+(`_gate_past_readers`), and `scope --files +` hands the readers it is recording to the
+re-derivation (`_rederive_gate`); `rg1` and `rg2` in `tests/test_audit_task.py` hold both. Before anything is written, `add`, the bulk `add
 --from-file` and `scope` - a declared `--gate`/`--gate-set`/`--gate-add` and a re-derived gate
 alike - ask `_gate_runs_refusal` of the entries they are about to write. It hands
 `_manifest_phases.gate_entry_shape_problem` the project's sweep roots, which turns on two more

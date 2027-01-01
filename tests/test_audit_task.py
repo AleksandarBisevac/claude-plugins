@@ -25760,6 +25760,9 @@ def _dependant_dispatch_cases(check):
         fx["fileIndex"]["src/a.py"] = ["P2.3", "P2.7"]
         fx["fileIndex"]["src/c.py"] = ["P2.5"]
         fx["fileIndex"]["src/e.py"] = ["P2.6"]
+        # A recorded spelling, so a task `add`s with `tests.add` derives its
+        # gate (`rg1`, `rg2`); the tasks above carry a typed gate and keep it.
+        fx["meta"]["phaseGate"] = {"derived": {"spelling": "runner {paths}"}}
         return fx
 
     def bytes_of(mp):
@@ -25918,6 +25921,46 @@ def _dependant_dispatch_cases(check):
               code != 0 and "tools/pins.py" not in txt
               and "tests/test_a.py reads src/a.py" in txt
               and "docs/guide.md reads src/a.py" in txt)
+
+        # A SUITE DECLARED TO ANSWER A READING IS NOT IN THE DERIVED GATE: it
+        # reads a file the task edits, so it is the affected selection's at
+        # the gate, never a suite the task's own gate runs whole.
+        def titled(title):
+            found = [t for p in _mio.load_manifest(mp).get("phases") or []
+                     for t in p.get("tasks") or [] if t.get("title") == title]
+            return found[0] if found else {}
+        code, txt = said(["add", "Tighten alpha", "--phase", "P2",
+                          "--project-dir", proj, "--tests-mode", "tdd",
+                          "--tests-add", "tests/test_alpha.py: alpha answers",
+                          "--files", "src/a.py,tests/test_a.py,tools/pins.py,"
+                                     "docs/guide.md"])
+        added = titled("Tighten alpha")
+        readers = [n.get("reader") for n in added.get("notes") or []
+                   if isinstance(n, dict) and n.get("reader")]
+        check("rg1 `add` records the declared reader suite as a reader and "
+              "derives the task's gate without it - the tests.add suite alone: "
+              "%r" % ((code, readers, added.get("tests"), txt[-300:]),),
+              code == 0 and "tests/test_a.py" in readers
+              and (added.get("tests") or {}).get("gate")
+              == ["runner tests/test_alpha.py"]
+              and (added.get("tests") or {}).get("gateBasis") == "tests.add")
+        code, txt = said(["add", "Tighten alpha again", "--phase", "P2",
+                          "--project-dir", proj, "--tests-mode", "tdd",
+                          "--tests-add", "tests/test_alpha2.py: alpha again",
+                          "--files", "src/a.py"])
+        tid = titled("Tighten alpha again").get("id")
+        code2, txt2 = said(["scope", tid, "--files",
+                            "+tests/test_a.py,tools/pins.py",
+                            "--project-dir", proj])
+        again = titled("Tighten alpha again")
+        check("rg2 ...and a `scope --files +` answering the reading re-derives "
+              "the gate without the reader suite too: %r"
+              % ((code, code2, again.get("files"), again.get("tests"),
+                  txt2[-300:]),),
+              code == 0 and code2 == 0
+              and "tests/test_a.py" in (again.get("files") or [])
+              and (again.get("tests") or {}).get("gate")
+              == ["runner tests/test_alpha2.py"])
     finally:
         _harness.remove_tree(tmp)
 
