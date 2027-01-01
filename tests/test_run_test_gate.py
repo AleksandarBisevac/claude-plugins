@@ -12700,6 +12700,36 @@ def _deferred_cases(check):
           code == M.E_FAIL and names == [joined]
           and not row.get("deferred"))
 
+    # A SUITE THE TASK'S ENTRY RUNS ONLY IN PART IS NOT LEFT OUT OF THE
+    # SELECTION: the task edits `tests/test_own.py` while its entry runs one
+    # case of it, so the python arm's pick of the edited suite joins as a
+    # whole-suite step; the same entry running the suite whole joins none.
+    own_path = os.path.join(root, "tests", "test_own.py")
+
+    def own_steps(entry):
+        shard_tasks(lambda tasks: tasks.append({
+            "id": "P1.8", "title": "regression, edits its own suite",
+            "status": "in_progress", "files": ["tests/test_own.py"],
+            "tests": {"mode": "regression", "gate": [entry]}}))
+        with open(own_path, "w") as fh:
+            fh.write("pass  # edited again\n")
+        try:
+            steps, _pub, _info = M.affected_steps(
+                root, False, M._mio.load_manifest(mpath), "P1", "P1.8",
+                [(entry, entry)])
+        finally:
+            with open(own_path, "w") as fh:
+                fh.write("pass\n")
+            shard_tasks(lambda tasks: tasks.pop())
+        return [name for name, _c in steps]
+    part = own_steps(own + "::one")
+    whole = own_steps(own)
+    check("ptw1 a suite the task's entry runs only in part (a node id) is "
+          "still selected and joins as a whole-suite step; the entry running "
+          "it whole joins none: part=%r whole=%r" % (part, whole),
+          any(n.endswith("tests/test_own.py") for n in part)
+          and not any("tests/test_own.py" in n for n in whole))
+
     # A WIDENING IS THE SELECTION PICKING EVERY SUITE. A deferring task whose
     # change is test support defers the widening; a suite taskGateAlways names
     # (`tests/test_core.py`, red over the changed engine) then runs in its own
@@ -15509,7 +15539,7 @@ def _selection_code_cases(check):
             return got + "!" if got and os.path.basename(path) == bump else got
         _journal_io.file_hash = hashed
         try:
-            return M.selection_key("p", "m", "t", {}, ["a.py"], ["unit"])
+            return M.selection_key("p", "m", "t", {}, ["a.py"], ["unit"], [])
         finally:
             _journal_io.file_hash = real_hash
     M._tree_stamp.content_digest = lambda tree, excluded=None: ("c0", "basis")
@@ -15517,6 +15547,11 @@ def _selection_code_cases(check):
     try:
         base = keyed(None)
         moved = dict((name, keyed(name)) for name in needed)
+        # The same change and the same entry names, leaving out a different
+        # set of suites the entries run whole: a sibling's entry moved the
+        # spelling `run_whole` reads, and nothing else in the key holds it.
+        owns = [M.selection_key("p", "m", "t", {}, ["a.py"], ["unit"], own)
+                for own in ([], ["tests/test_a.py"], ["tests/test_a.py"])]
     finally:
         M._tree_stamp.content_digest = real_digest
         M._ev.recorded_paths = real_recorded
@@ -15527,6 +15562,11 @@ def _selection_code_cases(check):
           "would disable the keeping without a word): base %r / modules whose "
           "change the key did not see: %r" % (base, unread),
           base is not None and None not in moved.values() and unread == [])
+    check("scd3 ...and with the suites the task's entries run whole: a "
+          "selection kept leaving out one set is never served to a run "
+          "leaving out another, while the same set keys the same: %r"
+          % (owns,),
+          None not in owns and owns[0] != owns[1] and owns[1] == owns[2])
     listed = [n for n in M.SELECTION_CODE] \
         + list(getattr(M, "SELECTION_HOOK_CODE", ()))
     check("scd2 ...and every name the code lists is a file the plugin holds, "

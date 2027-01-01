@@ -882,7 +882,9 @@ def _widened(reason, lines):
 def select(changed, meta, facts, exclude=None):
     """`{suites, widen, lines}` -- the suites `changed` can break, each
     `{path, arm, basis}` in arm order, or `widen` naming why the phase gate
-    runs instead. `exclude` is what the task's own gate already names.
+    runs instead. `exclude` is what the task's own gate already runs whole
+    (`run_whole` over `gate_named_paths`): a suite an entry runs only in part
+    is still selected, so the rest of it runs or is owed.
     """
     meta = meta if isinstance(meta, dict) else {}
     facts = facts if isinstance(facts, dict) else {}
@@ -1074,9 +1076,15 @@ def _walk_runners(meta, facts, trees):
 
 
 # --- what the task's gate already is, and the commands the rest run under --------
-def gate_runs(task_entries):
-    """The paths a task's gate entries run the cases of, in order, once each -
-    what `select`'s `exclude` is.
+def gate_named_paths(task_entries):
+    """The paths a task's gate entries hand the program they run, in order,
+    once each - scoped or not: a node id's or a selector's file
+    (`tests/a.py::one`) and a path beside `-k` or `--block` are here as much
+    as a suite run whole. So it answers "which files does the gate name",
+    read by the gate-reach comparison and by `defers_arms` (the gate runs a
+    test of its own), and NEVER "does the gate already run this suite": that
+    is `run_whole`'s, asked of these paths, and the one exclusion set
+    `select` is handed.
 
     NOT EVERY PATH AN ENTRY NAMES. `python3 tools/sweep.py tests/test_a.py`
     runs `tools/sweep.py` as a program and hands it the suite: the sweep's own
@@ -1374,7 +1382,7 @@ def _path_args(words):
     """`(rest, paths)` - a command's shell words with the paths it hands its
     program taken out, and those paths: every path word (`_is_path_word`)
     but a first one the words in front of it make the program, as
-    `gate_runs` reads a `python3 tools/sweep.py <suites>`."""
+    `gate_named_paths` reads a `python3 tools/sweep.py <suites>`."""
     at = [i for i, w in enumerate(words) if _is_path_word(w)]
     if at and _phases._runs_first_path_as_program(words[:at[0]]):
         at = at[1:]
@@ -1410,7 +1418,15 @@ def run_whole(paths, phase, meta, project, task_entries):
     spelled alone (`entries_for`), every step that runs it left out by
     `left_to_run` - the same call unscoped, or over paths holding it. Asked a
     suite at a time, since one step over several is kept whole when an entry
-    runs only some of them. None of them when there is no spelling to ask."""
+    runs only some of them.
+
+    THE ONE ANSWER to "does the task's own gate already run this suite",
+    for the selection's exclusion set (`select`'s `exclude`), the suites a
+    gate must run (`keep_named`) and the readers it must answer
+    (`answer_readers`). `gate_named_paths` is what it is asked of, never an
+    answer in its place. None of them when there is no spelling to ask: a
+    suite the gate names then is not read as run, so a selected one widens
+    the selection to the phase gate, where it runs or is owed."""
     build = meta.get("buildCommands") if isinstance(meta, dict) else None
     build = build if isinstance(build, dict) else {}
     out = set()
@@ -1533,12 +1549,12 @@ DEFERRED_ARM = "deferred"
 def defers_arms(task, commands):
     """True when `task` declares under `tests.add` a suite
     (`_manifest_phases.tests_add_path`, `_manifest_phases.is_suite_path`) that
-    one of its gate's resolved `commands` runs (`gate_runs`): its gate runs a
+    one of its gate's resolved `commands` runs (`gate_named_paths`): its gate runs a
     test of its own, so the affected suites may be left to the phase gate
     (`defer_to_signoff`)."""
     tests = task.get("tests") if isinstance(task, dict) else None
     added = tests.get("add") if isinstance(tests, dict) else None
-    runs = set(gate_runs(commands))
+    runs = set(gate_named_paths(commands))
     paths = [_phases.tests_add_path(e) for e in added or []]
     return any(p and p in runs and _phases.is_suite_path(p) for p in paths)
 

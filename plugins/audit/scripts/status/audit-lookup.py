@@ -1246,8 +1246,9 @@ def affected_commands(ctx, manifest, phase, task):
         return [], None, True
     try:
         facts = _affected.gather_facts(ctx["project"], meta, files)
-        info = _affected.select(files, meta, facts,
-                                exclude=_affected.gate_runs(names))
+        own = _affected.run_whole(_affected.gate_named_paths(names), phase,
+                                  meta, ctx["project"], names)
+        info = _affected.select(files, meta, facts, exclude=own)
         if deferred and info.get("widen") is None:
             info = _affected.task_gate_split(info, always)[0]
         steps, info = _affected.steps_for(info, phase, meta, ctx["project"], names)

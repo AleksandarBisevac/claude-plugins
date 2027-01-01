@@ -3501,14 +3501,20 @@ def kept_key(project, manifest_path, tree, manifest, label, parts):
                                    + [list(part) for part in parts])
 
 
-def selection_key(project, manifest_path, tree, manifest, changed, names):
+def selection_key(project, manifest_path, tree, manifest, changed, names,
+                  own):
     """The identity a task's affected selection is kept under (`kept_key`), or
     None. Beside the tree, the meta and the code, the selection reads the paths
     it is asked about (a task's declared files decide them, so they are in the
-    key through here) and the names of the task's own gate entries (what
-    `select` leaves out) - and nothing else of the phase or the task."""
+    key through here), the names of the task's own gate entries, and `own`,
+    the suites they run whole (`_affected_tests.run_whole`), which `select`
+    leaves out. `own` is in the key itself because it is read through the
+    phase's path-scoped spelling - a sibling task's entry when the plan
+    records none - which nothing else here holds: two runs leaving out
+    different suites are two selections, and neither is served for the
+    other."""
     return kept_key(project, manifest_path, tree, manifest, "selection",
-                    [changed, names])
+                    [changed, names, own])
 
 
 def reach_key(project, manifest_path, tree, manifest, entries, runs, asked,
@@ -3547,7 +3553,7 @@ def kept_selection(project, manifest_path, tree, manifest, changed, names, own,
     plan to take the identity over measures every time."""
     return kept_answer(
         tree, lambda: (selection_key(project, manifest_path, tree, manifest,
-                                     changed, names)
+                                     changed, names, own)
                        if project and manifest_path else None),
         lambda: _affected.select(changed, meta, facts_for(), exclude=own))
 
@@ -3886,7 +3892,8 @@ def affected_steps(tree, own_tree, manifest, phase_id, task_id, commands,
         info = {"suites": [], "lines": [],
                 "widen": "%s%s" % (why, _affected.WIDENS)}
     else:
-        own = _affected.gate_runs(names)
+        own = sorted(_affected.run_whole(_affected.gate_named_paths(names),
+                                         phase, meta, tree, names))
         if changed:
             info = kept_selection(
                 project, manifest_path, tree, manifest, changed, names, own,
@@ -4005,7 +4012,7 @@ def _names_one_file(tree, path):
                 or os.path.isdir(os.path.join(tree, *path.split("/"))))
 
 
-# A STEP THAT TAKES NO PATH CAN STILL RUN EVERY SUITE. `gate_runs` reads the
+# A STEP THAT TAKES NO PATH CAN STILL RUN EVERY SUITE. `gate_named_paths` reads the
 # paths an entry names, so a sweep called bare names none, and a reach built on
 # that alone reported a suite unrun while the same run's sweep ran it. A plan
 # recording no path-scoped spelling has no `settled` answer to fall back on
@@ -4107,7 +4114,7 @@ def gate_reach(tree, manifest, phase_id, task_id, commands, extra, info, seen,
     elif extra:
         joined = [s.get("path") for s in info.get("suites") or []
                   if isinstance(s, dict) and s.get("path")]
-    runs = _affected.gate_runs(entries)
+    runs = _affected.gate_named_paths(entries)
     runs += [p for p in joined if p not in runs]
     asked = [p for p in files if p not in runs and _names_one_file(tree, p)]
     keyed = bool(asked and project and manifest_path)

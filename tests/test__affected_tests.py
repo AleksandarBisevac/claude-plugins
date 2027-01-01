@@ -18,6 +18,7 @@ as "nothing affected", and e2e specs selected wholesale when nothing recorded
 can say which of them a source change reaches.
 """
 
+import ast
 import os
 import re
 import shlex
@@ -496,7 +497,7 @@ def _walk_cases(check):
           and not [p for p, arm in _suites(M.select(["scripts/_out.py"], meta,
                                                      _walk_facts()))
                    if arm == "walk"])
-    runs = M.gate_runs(["python3 tools/_suite.py tests/test_x.py",
+    runs = M.gate_named_paths(["python3 tools/_suite.py tests/test_x.py",
                         "python3 tests/test_lint.py --selftest", "lint",
                         "python3 a.py && python3 tools/_other.py tests/test_tmp.py"])
     check("af37 what a task's gate runs is the suites its entries hand their "
@@ -2001,6 +2002,99 @@ def _whole_run_cases(check):
     check("afw3 an entry handing the sweep another suite does not run the "
           "sweep's own file whole: %r" % (walked,), walked == set())
 
+    # NO SPELLING TO ASK: a suite the gate names is not read as run, so the
+    # selection still picks the edited suite and, with no command to run it
+    # under, widens to the phase gate - where it runs or is owed - rather
+    # than leaving it out.
+    entry = pytest + " tests/test_x.py::test_one"
+    unasked = M.run_whole(["tests/test_x.py"], phase, {}, ".", [entry])
+    picked = M.select(["tests/test_x.py"], {},
+                      {"pySources": {"tests/test_x.py": "pass\n"}},
+                      exclude=unasked)
+    _steps, spelled = M.steps_for(picked, phase, {}, ".", [entry])
+    check("afw4 with no spelling a suite the entry names is not read as run: "
+          "the edited suite is selected and the selection widens to the phase "
+          "gate rather than dropping it: %r" % ((unasked, spelled),),
+          unasked == set()
+          and [s.get("path") for s in picked.get("suites") or []]
+          == ["tests/test_x.py"]
+          and spelled.get("widen") is not None)
+
+
+def _named_callee(call):
+    """The name a call is made through - `f(...)` or `mod.f(...)` - or None."""
+    func = call.func
+    return func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
+
+
+def exclusion_misuses(source):
+    """`(misuses, seen)` - each `exclude=` keyword in `source` handed the
+    paths a gate NAMES (`_affected_tests.gate_named_paths`) as the set it
+    already runs, directly or through a name bound to that call in the same
+    scope, as `"<line>: <text>"`; `seen` counts every `exclude=` keyword
+    read, so a scan that read none is told from a clean one. Only
+    `run_whole` answers "does the gate already run this suite"; a node id or
+    a `-k` entry names a suite it runs in part."""
+    tree = ast.parse(source)
+    misuses, seen = [], 0
+    scopes = [tree] + [n for n in ast.walk(tree)
+                       if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    for scope in scopes:
+        body = list(ast.walk(scope)) if scope is tree else [
+            n for stmt in scope.body for n in ast.walk(stmt)]
+        named = set()
+        for node in body:
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) \
+                    and _named_callee(node.value) == "gate_named_paths":
+                named.update(t.id for t in node.targets
+                             if isinstance(t, ast.Name))
+        for node in body:
+            if not isinstance(node, ast.Call):
+                continue
+            for kw in node.keywords:
+                if kw.arg != "exclude":
+                    continue
+                if scope is tree:
+                    seen += 1
+                value = kw.value
+                if (isinstance(value, ast.Call)
+                        and _named_callee(value) == "gate_named_paths") \
+                        or (isinstance(value, ast.Name) and value.id in named):
+                    misuses.append("%d: exclude=%s" % (
+                        node.lineno, ast.dump(value)[:80]))
+    return sorted(set(misuses)), seen
+
+
+def _exclusion_lint_cases(check):
+    """`afx`: no script hands `exclude=` the paths a gate names
+    (`exclusion_misuses`), over every `.py` under `scripts/` and `hooks/`,
+    and the reading tells a misuse from the one sanctioned spelling."""
+    misuses, seen, files = [], 0, 0
+    for root in (_output.SCRIPTS_DIR, _output.HOOKS_DIR):
+        for _rel, path in _output.py_files(root):
+            with open(path, encoding="utf-8") as fh:
+                found, count = exclusion_misuses(fh.read())
+            files += 1
+            seen += count
+            misuses += ["%s:%s" % (os.path.basename(path), m) for m in found]
+    check("afx1 no script hands a selection's exclude= the paths a gate names "
+          "as the suites it runs - run_whole is the one answer - and the scan "
+          "read the exclude= calls it judges: files=%d exclude-calls=%d "
+          "misuses=%r" % (files, seen, misuses),
+          files > 0 and seen >= 2 and misuses == [])
+    bad_direct = ("def f(n):\n"
+                  "    return select(c, m, f, exclude=A.gate_named_paths(n))\n")
+    bad_bound = ("def f(n):\n    own = gate_named_paths(n)\n"
+                 "    return select(c, m, f, exclude=own)\n")
+    good = ("def f(n):\n"
+            "    own = A.run_whole(A.gate_named_paths(n), p, m, t, n)\n"
+            "    return select(c, m, f, exclude=own)\n")
+    read = [exclusion_misuses(src)[0] for src in (bad_direct, bad_bound, good)]
+    check("afx2 ...a gate's named paths handed to exclude= directly or through "
+          "a name are each a misuse, and run_whole's answer over them is not: "
+          "%r" % (read,),
+          len(read[0]) == 1 and len(read[1]) == 1 and read[2] == [])
+
 
 def _reader_owed_cases(check):
     """`afr`: `answer_readers` owes a reader suite nothing in the run answers
@@ -2057,6 +2151,7 @@ def _selftest():
     def body(check):
         _whole_run_cases(check)
         _reader_owed_cases(check)
+        _exclusion_lint_cases(check)
         _cases(check)
         _deferred_cases(check)
         _near_cases(check)
