@@ -6,8 +6,10 @@ recorded canaries. `BENCHMARK.md` is the contract; `tools/quality/README.md`
 documents the formats and the module interface.
 
     quality.py score <case dir> <candidate dir> [--out FILE]
+                     [--expect-scorer DIGEST] [--tmp DIR]
     quality.py compare <score.json> ...
-    quality.py control <control.json>
+    quality.py control <control.json> [--tmp DIR]
+    quality.py admit <case dir> [--tmp DIR]
 
 SCORE builds the fresh tree once and hands it to every scorer module that
 `criteria.json`'s `modules` table names, in that table's order. A module is a
@@ -54,7 +56,20 @@ or count meets nothing and gets no pass^k.
 
 Score records made by different scorers (their `scorer` digests differ) are
 refused, naming each digest: a difference between them would be partly a
-difference between scorers.
+difference between scorers. `score --expect-scorer DIGEST` refuses before
+scoring when this scorer's digest is another, so a batch that passes the
+digest its first score printed stops at the first score a changed checkout
+would have made, rather than at the compare hours later.
+
+Every scratch tree is made under one directory: `--tmp DIR`, else
+`$QUALITY_TMP`, else the system temp directory. `score`, `control` and `admit`
+refuse, exit 2, when a `.git` or a `.claude` directory lies at or above it,
+naming it: a candidate's suite walking upward for its project from a tree
+built there would find that one.
+
+ADMIT runs `_q_correct.admit` on a case and prints each problem that keeps it
+out, exiting 1 when there is any; `compare` lists a case not admitted with the
+basis and problems its C2 records carry.
 
 CONTROL scores each entry of a control file - a JSON list of
 `{"case": dir, "candidate": dir, "expected": {criterion: value},
@@ -64,9 +79,10 @@ A criterion with a band is a difference only when its value lies more than the
 tolerance away from the recorded one: the band is the noise the recorded
 draws showed for that case, so a value inside it is not a regression.
 
-Exit codes: 0 done (and, for control, every value matched) - 1 a control value
-differed - 2 usage error, a record that cannot be scored, or scores from
-different scorers.
+Exit codes: 0 done (and, for control, every value matched; for admit, the case
+is admitted) - 1 a control value differed, or the case is not admitted - 2
+usage error, a record that cannot be scored, scores from different scorers, a
+scorer other than the expected one, or a scratch directory under a project.
 """
 import hashlib
 import importlib.util
@@ -77,15 +93,19 @@ import os
 import random
 import statistics
 import sys
+import tempfile
 
 import _qcase
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TREE_TOKEN = "<tree>"
 SCRATCH_TOKEN = "<scratch>"
-USAGE = ("usage: quality.py score <case dir> <candidate dir> [--out FILE]\n"
+USAGE = ("usage: quality.py score <case dir> <candidate dir> [--out FILE] "
+         "[--expect-scorer DIGEST] [--tmp DIR]\n"
          "       quality.py compare <score.json> ...\n"
-         "       quality.py control <control.json>\n")
+         "       quality.py control <control.json> [--tmp DIR]\n"
+         "       quality.py admit <case dir> [--tmp DIR]\n")
+SUBCOMMANDS = ("score", "compare", "control", "admit")
 
 
 # --- the scorer's own identity ------------------------------------------------
@@ -286,14 +306,32 @@ def pair_scores(records):
     return pairs, unpaired
 
 
+def _metric_of(record, cid):
+    for m in record["metrics"]:
+        if m["metric"] == cid:
+            return m
+    return None
+
+
 def not_admitted(pairs):
-    """{case: [reasons]} for every case a record scores C2 (case admission)
-    at 0: such a case says nothing about either arm."""
+    """{case: {"reasons", "basis", "problems"}} for every case a record scores
+    C2 (case admission) at 0: such a case says nothing about either arm. The
+    basis and problems are those the C2 records carry, each once, so the list
+    says why as well as which."""
     out = {}
     for (case, draw), arms in sorted(pairs.items()):
         for arm in sorted(arms):
-            if _values(arms[arm]).get("C2") == 0:
-                out.setdefault(case, []).append("%s draw %s: C2 is 0" % (arm, draw))
+            c2 = _metric_of(arms[arm], "C2")
+            if c2 is None or c2["value"] != 0:
+                continue
+            entry = out.setdefault(case, {"reasons": [], "basis": set(),
+                                          "problems": set()})
+            entry["reasons"].append("%s draw %s: C2 is 0" % (arm, draw))
+            entry["basis"].add(c2.get("basis", ""))
+            entry["problems"].update(c2.get("items") or [])
+    for entry in out.values():
+        entry["basis"] = sorted(b for b in entry["basis"] if b)
+        entry["problems"] = sorted(entry["problems"])
     return out
 
 
@@ -489,7 +527,7 @@ def compare(records, criteria):
         else:
             rows.append(compare_criterion(cid, pairs, pooled_out, criteria))
     return {"pairs": len(pairs), "unpaired": unpaired,
-            "not_admitted": [{"case": c, "reasons": unadmitted[c]}
+            "not_admitted": [dict(unadmitted[c], case=c)
                              for c in sorted(unadmitted)],
             "excluded": [{"case": c, "reasons": excluded[c]}
                          for c in sorted(excluded)],
@@ -539,62 +577,128 @@ def control(path, criteria=None, here=None, log=None):
     return out, len(entries)
 
 
+# --- admit --------------------------------------------------------------------
+def admit(case_dir, criteria=None, here=None):
+    """`(case id, problems)`: what `_q_correct.admit` says keeps the case out
+    of the benchmark; an empty list admits it."""
+    here = here or HERE
+    criteria = criteria or _qcase.load_criteria(os.path.join(here, "criteria.json"))
+    if not _module_present("_q_correct", here):
+        raise _qcase.CaseError("no _q_correct.py in %s, so no admission can run"
+                               % (here,))
+    case = _qcase.load_case(case_dir)
+    return case["id"], _load_module("_q_correct", here).admit(case, criteria)
+
+
 # --- command line -------------------------------------------------------------
+class UsageError(Exception):
+    """A command line the usage text does not allow."""
+
+
+def _take(rest, flag):
+    """`(value, rest)`: the value after `flag` in `rest` and `rest` without
+    the pair; value None when `flag` is absent. A flag with no value after it
+    is a usage error."""
+    if flag not in rest:
+        return None, rest
+    at = rest.index(flag)
+    if at + 1 >= len(rest):
+        raise UsageError("%s needs a value" % (flag,))
+    return rest[at + 1], rest[:at] + rest[at + 2:]
+
+
+def _score_main(rest, out, err):
+    dest, rest = _take(rest, "--out")
+    expected, rest = _take(rest, "--expect-scorer")
+    if len(rest) != 2:
+        err.write(USAGE)
+        return 2
+    if expected is not None:
+        running = scorer_digest()
+        if expected != running:
+            err.write("quality.py score: this scorer's digest is %s, not the "
+                      "expected %s: a batch's scores must all come from one "
+                      "scorer, so nothing was scored\n" % (running, expected))
+            return 2
+    record = score(rest[0], rest[1], log=err)
+    text = render(record)
+    if dest:
+        with io.open(dest, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+    else:
+        out.write(text)
+    fault = case_fault(record)
+    if fault:
+        err.write("quality.py score: the case could not be built, so "
+                  "nothing was scored: %s\n" % (fault,))
+        return 2
+    return 0
+
+
+def _compare_main(rest, out, err):
+    if not rest:
+        err.write(USAGE)
+        return 2
+    records = []
+    for path in rest:
+        with io.open(path, encoding="utf-8") as fh:
+            records.append(json.load(fh))
+    out.write(render(compare(records, _qcase.load_criteria())))
+    return 0
+
+
+def _control_main(rest, out, err):
+    if len(rest) != 1:
+        err.write(USAGE)
+        return 2
+    differences, total = control(rest[0], log=err)
+    for line in differences:
+        out.write("DIFFERS %s\n" % (line,))
+    out.write("control: %d entr%s scored, %d value(s) differ\n"
+              % (total, "y" if total == 1 else "ies", len(differences)))
+    return 1 if differences else 0
+
+
+def _admit_main(rest, out, err):
+    if len(rest) != 1:
+        err.write(USAGE)
+        return 2
+    cid, problems = admit(rest[0])
+    for line in problems:
+        out.write("NOT ADMITTED %s\n" % (line,))
+    out.write("admit: case %s %s\n" % (
+        cid, "admitted" if not problems else
+        "not admitted, %d problem(s)" % (len(problems),)))
+    return 1 if problems else 0
+
+
+_RUNNERS = {"score": _score_main, "compare": _compare_main,
+            "control": _control_main, "admit": _admit_main}
+
+
 def main(argv, out=None, err=None):
     out = out if out is not None else sys.stdout
     err = err if err is not None else sys.stderr
-    if not argv or argv[0] not in ("score", "compare", "control"):
+    if not argv or argv[0] not in SUBCOMMANDS:
         err.write(USAGE)
         return 2
     sub, rest = argv[0], list(argv[1:])
+    held = tempfile.tempdir
     try:
-        if sub == "score":
-            dest = None
-            if "--out" in rest:
-                at = rest.index("--out")
-                if at + 1 >= len(rest):
-                    err.write(USAGE)
-                    return 2
-                dest = rest[at + 1]
-                del rest[at:at + 2]
-            if len(rest) != 2:
-                err.write(USAGE)
-                return 2
-            record = score(rest[0], rest[1], log=err)
-            text = render(record)
-            if dest:
-                with io.open(dest, "w", encoding="utf-8", newline="\n") as fh:
-                    fh.write(text)
-            else:
-                out.write(text)
-            fault = case_fault(record)
-            if fault:
-                err.write("quality.py score: the case could not be built, so "
-                          "nothing was scored: %s\n" % (fault,))
-                return 2
-            return 0
-        if sub == "compare":
-            if not rest:
-                err.write(USAGE)
-                return 2
-            records = []
-            for path in rest:
-                with io.open(path, encoding="utf-8") as fh:
-                    records.append(json.load(fh))
-            out.write(render(compare(records, _qcase.load_criteria())))
-            return 0
-        if len(rest) != 1:
-            err.write(USAGE)
-            return 2
-        differences, total = control(rest[0], log=err)
-        for line in differences:
-            out.write("DIFFERS %s\n" % (line,))
-        out.write("control: %d entr%s scored, %d value(s) differ\n"
-                  % (total, "y" if total == 1 else "ies", len(differences)))
-        return 1 if differences else 0
+        if sub != "compare":
+            tmp, rest = _take(rest, "--tmp")
+            # Every tree a module builds is a `tempfile.mkdtemp()`, so pinning
+            # the temp directory here puts all of them under the one checked.
+            tempfile.tempdir = _qcase.scratch_parent(tmp)
+        return _RUNNERS[sub](rest, out, err)
+    except UsageError:
+        err.write(USAGE)
+        return 2
     except (_qcase.CaseError, OSError, ValueError, KeyError) as exc:
         err.write("quality.py %s: %s: %s\n" % (sub, type(exc).__name__, exc))
         return 2
+    finally:
+        tempfile.tempdir = held
 
 
 if __name__ == "__main__":

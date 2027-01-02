@@ -255,6 +255,17 @@ def _bookkeeping_cases(check, root):
               ("src/.claude/state/x.py", ".claude/state/**"),
               ("docs/auditx/y.md", "docs/audit/**"))]
           == [True, True, True, False, False, False])
+    check("q25b a `**/` stands for any run of directories, none included: "
+          "`**/*.png` holds an image at the root and deeper down, and "
+          "`examples/**/*.html` one directly under examples/",
+          [M.glob_match(p, g) for p, g in (
+              ("img.png", "**/*.png"),
+              ("docs/screenshots/a.png", "**/*.png"),
+              ("examples/x.html", "examples/**/*.html"),
+              ("examples/shop/x-audit.html", "examples/**/*.html"),
+              ("img.pngx", "**/*.png"),
+              ("other/x.html", "examples/**/*.html"))]
+          == [True, True, True, True, False, False])
     repo, base, patch = _bookkeeping_repo(root)
     kept, dropped = M.drop_bookkeeping(patch, globs)
     check("q26 drop_bookkeeping removes every plan, journal and .claude/ section "
@@ -327,6 +338,69 @@ def _bookkeeping_cases(check, root):
            M.candidate_bookkeeping(cand)))
 
 
+def _scratch_cases(check, root):
+    area = os.path.join(root, "scratch")
+    # Whatever lies above the fixture root is the machine's; a directory
+    # below it holding no marker must answer the same as the root does.
+    outer = M.project_marker_above(root)
+    clean = os.path.join(area, "clean", "deep")
+    os.makedirs(clean)
+    check("q31 with no marker below the fixture root, the nearest marker of a "
+          "deep directory is the fixture root's own",
+          M.project_marker_above(clean) == outer, (outer,
+                                                  M.project_marker_above(clean)))
+    planted = {}
+    for name, make in (("git-dir", lambda p: os.makedirs(os.path.join(p, ".git"))),
+                       ("git-file", lambda p: _write(os.path.join(p, ".git"),
+                                                     b"gitdir: elsewhere\n")),
+                       ("claude-dir", lambda p: os.makedirs(os.path.join(p,
+                                                                        ".claude")))):
+        top = os.path.join(area, name)
+        os.makedirs(os.path.join(top, "a", "b"))
+        make(top)
+        planted[name] = (os.path.realpath(os.path.join(top, ".git" if "git" in name
+                                                       else ".claude")),
+                         M.project_marker_above(os.path.join(top, "a", "b")))
+    claude_file = os.path.join(area, "claude-file")
+    os.makedirs(os.path.join(claude_file, "a"))
+    _write(os.path.join(claude_file, ".claude"), b"not a directory\n")
+    check("q32 a .git directory, the .git file a linked worktree holds, and a "
+          ".claude directory above a path are each found; a .claude that is a "
+          "file is not a project",
+          all(want == got for want, got in planted.values())
+          and M.project_marker_above(os.path.join(claude_file, "a")) == outer,
+          planted)
+    under = os.path.join(area, "claude-dir", "a", "b")
+    ok, err = _harness.attempt(M.scratch_parent, under)
+    check("q33 a scratch directory under a .claude directory is refused, "
+          "naming the marker and the way out",
+          not ok and err.startswith("CaseError")
+          and planted["claude-dir"][0] in err and "--tmp" in err, err)
+    ok, err = _harness.attempt(M.scratch_parent, os.path.join(area, "nowhere"))
+    check("q34 a scratch directory that does not exist is refused",
+          not ok and "is not a directory" in err, err)
+    held = os.environ.get(M.SCRATCH_ENV)
+    os.environ[M.SCRATCH_ENV] = under
+    try:
+        ok, err = _harness.attempt(M.scratch_parent)
+        named, _e = _harness.attempt(M.scratch_parent, clean)
+    finally:
+        if held is None:
+            os.environ.pop(M.SCRATCH_ENV, None)
+        else:
+            os.environ[M.SCRATCH_ENV] = held
+    check("q35 with no directory named, QUALITY_TMP is the scratch directory "
+          "checked; a directory named wins over it",
+          not ok and planted["claude-dir"][0] in err
+          and (named if outer is None else not named), (err, named, outer))
+    env = M.candidate_env(os.path.join(area, "env"))
+    tmp = os.path.join(area, "env", "tmp")
+    check("q36 a candidate's commands get a temp directory of their own beside "
+          "their home, under every name a child reads it from",
+          [env.get(n) for n in ("TMPDIR", "TEMP", "TMP")] == [tmp, tmp, tmp]
+          and os.path.isdir(tmp), [env.get(n) for n in ("TMPDIR", "TEMP", "TMP")])
+
+
 def _cases(check):
     root = _harness.fixture_root("q-case-")
     repo, base, patch = _repo(root)
@@ -339,6 +413,7 @@ def _cases(check):
     _harness.stage(check, "q17 metrics", _metric_cases)
     _harness.stage(check, "q24 read-only", lambda c: _readonly_cases(c, root))
     _harness.stage(check, "q25 bookkeeping", lambda c: _bookkeeping_cases(c, root))
+    _harness.stage(check, "q31 scratch", lambda c: _scratch_cases(c, root))
 
 
 def _selftest():

@@ -127,6 +127,10 @@ def fresh_tree(case, patch_path=None, scratch=None, globs=None):
     or the reason the tree could not be built ("apply-failed: ..."). The caller
     removes `tree` with `remove_tree`.
 
+    Without `scratch` the root is a `tempfile.mkdtemp()`: `quality.py` pins
+    the temp directory to the one `scratch_parent` accepted before it scores,
+    so no tree it builds lies under a project.
+
     The patch is applied without its bookkeeping sections (`globs`, default
     `criteria.json`'s `bookkeeping_globs`), written to a file beside the tree
     when any was dropped. A patch left with no section - empty, or bookkeeping
@@ -187,10 +191,15 @@ def _diff_path(line):
 def glob_match(path, pattern):
     """Whether repo-relative `path` matches `pattern`, where `**` crosses
     directories and `*` and `?` stay inside one - so `changelog.d/*.md` holds no
-    file of a subdirectory, while `docs/audit/**` holds every file under it."""
+    file of a subdirectory, while `docs/audit/**` holds every file under it. A
+    `**/` stands for any run of directories, none included, so `**/*.png`
+    holds a `.png` at the root as well as one deeper down."""
     out, i = [], 0
     while i < len(pattern):
-        if pattern.startswith("**", i):
+        if pattern.startswith("**/", i):
+            out.append("(?:.*/)?")
+            i += 3
+        elif pattern.startswith("**", i):
             out.append(".*")
             i += 2
         elif pattern[i] == "*":
@@ -337,6 +346,51 @@ def is_test_path(path):
             or name.endswith("_test" + ".py"))
 
 
+# --- where scratch trees may live -----------------------------------------------
+# The variable naming the directory every scratch tree is made under, when the
+# command line names none.
+SCRATCH_ENV = "QUALITY_TMP"
+
+
+def project_marker_above(path):
+    """The nearest `.git` (a directory, or the file a linked worktree holds) or
+    `.claude` directory at or above `path`, resolved first, or None.
+
+    A tool walking upward from a scratch tree for its project stops at the
+    first of these, so a tree built below one is scored as part of that
+    project rather than on its own."""
+    current = os.path.realpath(path)
+    while True:
+        git = os.path.join(current, ".git")
+        claude = os.path.join(current, ".claude")
+        if os.path.exists(git):
+            return git
+        if os.path.isdir(claude):
+            return claude
+        parent = os.path.dirname(current)
+        if parent == current:
+            return None
+        current = parent
+
+
+def scratch_parent(override=None):
+    """The directory every scratch tree is made under: `override`, else
+    `$QUALITY_TMP`, else `tempfile.gettempdir()`. Raises CaseError when it is
+    not a directory, or when a `.git` or `.claude` lies at or above it,
+    naming that path."""
+    parent = override or os.environ.get(SCRATCH_ENV) or tempfile.gettempdir()
+    if not os.path.isdir(parent):
+        raise CaseError("the scratch directory %s is not a directory" % (parent,))
+    found = project_marker_above(parent)
+    if found:
+        raise CaseError("the scratch directory %s lies under %s, so a suite "
+                        "walking upward from a scored tree would take that "
+                        "for its project; name a directory with no .git or "
+                        ".claude above it (--tmp DIR or %s)"
+                        % (parent, found, SCRATCH_ENV))
+    return parent
+
+
 # --- what a scorer may do inside a candidate copy -------------------------------
 # The programs a candidate's commands must never reach on the operator's
 # machine: a redirected HOME does not stop a child starting the real CLI, which
@@ -347,6 +401,8 @@ REFUSED_EXIT = 97
 # own Claude and plugin state must not steer what the candidate's code does.
 DROPPED_ENV_PREFIXES = ("CLAUDE_", "AUDIT_")
 DROPPED_ENV_NAMES = ("CLAUDECODE",)
+# The names a child's temp directory is read from, posix and windows.
+TEMP_ENV_NAMES = ("TMPDIR", "TEMP", "TMP")
 
 
 def _refusing_scripts(bin_dir):
@@ -365,13 +421,19 @@ def _refusing_scripts(bin_dir):
 
 def candidate_env(scratch):
     """The environment of every command a scorer runs inside a candidate copy:
-    HOME (and USERPROFILE) at `scratch/home`, every `CLAUDE_*`, `AUDIT_*` and
-    `CLAUDECODE` variable dropped, and PATH opening with `scratch/bin`, which
-    holds refusing `claude`, `gh` and `az` scripts. `scratch` is created when
-    absent; the caller removes it."""
+    HOME (and USERPROFILE) at `scratch/home`, the temp directory (TMPDIR, TEMP,
+    TMP) at `scratch/tmp`, every `CLAUDE_*`, `AUDIT_*` and `CLAUDECODE`
+    variable dropped, and PATH opening with `scratch/bin`, which holds refusing
+    `claude`, `gh` and `az` scripts. `scratch` is created when absent; the
+    caller removes it.
+
+    The temp directory moves with the home: a candidate's suite builds its
+    fixtures under it, and the scorer's own may lie under a directory a suite
+    walking upward takes for a project."""
     home = os.path.join(scratch, "home")
     bin_dir = os.path.join(scratch, "bin")
-    for path in (home, bin_dir):
+    tmp = os.path.join(scratch, "tmp")
+    for path in (home, bin_dir, tmp):
         if not os.path.isdir(path):
             os.makedirs(path)
     _refusing_scripts(bin_dir)
@@ -380,6 +442,8 @@ def candidate_env(scratch):
                and not k.upper().startswith(DROPPED_ENV_PREFIXES))
     env["HOME"] = home
     env["USERPROFILE"] = home
+    for name in TEMP_ENV_NAMES:
+        env[name] = tmp
     env["PATH"] = os.pathsep.join(p for p in (bin_dir, env.get("PATH", "")) if p)
     return env
 
