@@ -242,8 +242,8 @@ per process.
 and prints one `NOT ADMITTED <problem>` line per problem and a last line
 saying whether the case is admitted; it exits 0 when it is and 1 when it is
 not. The remaining admission rule - the reference scores full marks on every
-other mechanical criterion - is checked by scoring the reference as a
-candidate; `admit` does not do that for you.
+other mechanical criterion of the C, S, D and R families - is checked by
+scoring the reference as a candidate; `admit` does not do that for you.
 
 Every command a case names (`hidden.command`, each probe's `command`, `gate`) is a
 shell line run from the root of a copy of the tree, with stdout and stderr read as

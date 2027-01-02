@@ -1141,7 +1141,8 @@ convention, cross-checks plugin.json ↔ marketplace entry) is the migration pat
   anything, and the suite is where that is shown.
 - **A case is admitted only when it can tell arms apart**: hidden tests red at the base
   and green on the reference, every seeded wrong variant killed by them, and the
-  reference scoring full marks on every mechanical criterion that applies. A case both
+  reference scoring full marks on every C, S, D and R criterion that applies (not T:
+  the reference's tests are historical). A case both
   arms always pass is retired from comparison after a pilot round.
 - **Pair runs and judges cost money and are operator-run.** The mechanical scorer never
   calls a model, so it can run in the sweep; nothing that bills runs there.

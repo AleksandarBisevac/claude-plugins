@@ -316,8 +316,11 @@ way:
   A retired case may move to the control set.
 - A new case is admitted only when its hidden tests are red at the base and green
   on the reference, its seeded wrong variants are each killed by the hidden tests,
-  and the reference scores full marks on every mechanical criterion that applies
-  to it.
+  and the reference scores full marks on every mechanical criterion of the C, S,
+  D and R families that applies to it. The T family is not read: it measures the
+  tests a candidate wrote, the reference's tests are whatever the historical fix
+  carried, and a seeded variant those tests miss is a fact about them rather
+  than a defect of the case.
 
 ## The control set
 
