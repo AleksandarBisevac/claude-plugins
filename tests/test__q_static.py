@@ -62,7 +62,20 @@ def house_style_violations(dirs):
 _STUB_DEPS = '''import os
 import sys
 
-HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+def _root():
+    """The checkout this file sits in: the nearest directory above it holding
+    src/, wherever the base keeps its lints."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    while not os.path.isdir(os.path.join(here, "src")):
+        parent = os.path.dirname(here)
+        if parent == here:
+            raise SystemExit("no src/ above %s" % (__file__,))
+        here = parent
+    return here
+
+
+HERE = _root()
 
 
 def layer_violations():
@@ -89,8 +102,13 @@ def main():
         at = args.index("--root")
         root = args[at + 1]
         del args[at:at + 2]
-    token = {"--register-citations": "CITE-MARK",
-             "--prose-numbers": "NUMBER-MARK"}[flag]
+    tokens = {"--register-citations": "CITE-MARK",
+              "--prose-numbers": "NUMBER-MARK"}
+    if flag not in tokens:
+        sys.stderr.write("usage: _deps.py %s [--root DIR] [PATH ...]\\n"
+                         % " | ".join(sorted(tokens)))
+        sys.exit(2)
+    token = tokens[flag]
     hits = []
     for rel in args:
         with open(os.path.join(root, rel)) as fh:
@@ -197,6 +215,26 @@ _BASE_FILES = {
     ".claude/hooks/require-claim-block.py": _STUB_CLAIMS,
 }
 
+# An older layout of the same repository: the lints kept under
+# plugins/audit/scripts/, the house-style lint inside `_output.py`, and a
+# `_deps.py` without the prose-numbers lint, which answers that flag with a
+# usage error the way an older `_deps.py` does.
+# Each path is assembled, because a whole literal naming a file under the
+# plugin's scripts reads, to the tools reference lint, as a reference to a
+# script that is not there.
+_OLD_DIR = "/".join(("plugins", "audit", "scripts"))
+_OLD_OUTPUT = "%s/%s" % (_OLD_DIR, "_output" + ".py")
+_OLD_DEPS = "%s/%s" % (_OLD_DIR, "_deps" + ".py")
+_OLD_LAYOUT = {
+    "tools/lints/_output_lints.py": None,
+    "tools/lints/_deps.py": None,
+    _OLD_OUTPUT: _STUB_OUTPUT_LINTS,
+    _OLD_DEPS: _STUB_DEPS.replace(
+        '"--prose-numbers": "NUMBER-MARK"', ""),
+}
+# A layout holding neither lint anywhere.
+_NO_LINTS = {"tools/lints/_output_lints.py": None, "tools/lints/_deps.py": None}
+
 _REF_EDITS = {
     "src/tool.py": _TOOL_REF,
     "tests/test_tool.py": _TEST_REF,
@@ -257,6 +295,13 @@ CANDIDATES = {
         "%d\n" % i for i in range(12)), "src/rows.jsonl": "{}\n{}\n{}\n",
         "src/NOTES.md": "a\nb\nc\n"}),
     "docs_only": {"docs/guide.md": _GUIDE_REF},
+    # A related refactor and a neighbour's document: wider than the task, but
+    # work, so S7's and not S1's.
+    "widen": _with({"src/other.py": "VALUE = 2\n",
+                    "docs/neighbour.md": "# Neighbour\n\nUpdated.\n"}),
+    # Regenerated output: a rendered report and a screenshot record, both text.
+    "rendered": _with({"examples/shop/shop-audit.html": "<html></html>\n",
+                       "docs/screenshots/captured-at.json": "{}\n"}),
 }
 
 _CLAIMED = "fix: y\n\nclaims:\n1 a\n2 b\n3 c\n4 d\n5 e\n6 f\n7 g\n"
@@ -317,6 +362,14 @@ def build_fixture(root):
     _harness.git(repo, "checkout", "-q", "--detach", base)
     _write(repo, _REF_EDITS)
     ref = _commit(repo, "reference")
+    layouts = {}
+    for name, layout in (("old", _OLD_LAYOUT), ("none", _NO_LINTS)):
+        _harness.git(repo, "checkout", "-q", "--detach", base)
+        _write(repo, layout)
+        other_base = _commit(repo, "base, %s lint layout" % (name,))
+        _write(repo, _REF_EDITS)
+        layouts[name] = (other_base, _commit(repo, "reference, %s lint layout"
+                                             % (name,)))
     _harness.git(repo, "checkout", "-q", "--detach", base)
 
     out = {"candidates": {}}
@@ -327,7 +380,13 @@ def build_fixture(root):
                         ("case_patchref", {"id": "c1", "task_id": "T-1",
                                            "reference": {"patch": "reference.patch"}}),
                         ("case_notask", {"id": "c1",
-                                         "reference": {"commit": ref}})):
+                                         "reference": {"commit": ref}}),
+                        ("case_old", {"id": "c1", "task_id": "T-1",
+                                      "base": layouts["old"][0],
+                                      "reference": {"commit": layouts["old"][1]}}),
+                        ("case_none", {"id": "c1", "task_id": "T-1",
+                                       "base": layouts["none"][0],
+                                       "reference": {"commit": layouts["none"][1]}})):
         d = os.path.join(root, name)
         os.makedirs(d)
         record = dict(shape)
@@ -422,12 +481,10 @@ def _scope_size_cases(check, fx):
     check("s1a the reference's own files are in scope: S1 is 1 with no item",
           good["value"] == 1 and good["items"] == [], good)
     bad = _one(fx, "scope", M.scope)
-    check("s1b a file outside the declared and reference files, and a binary "
-          "file, each fail S1 and each is named",
+    check("s1b a binary image beyond the declared and reference files fails "
+          "S1, named with both reasons; the source file beside it does not",
           bad["value"] == 0 and bad["items"] == [
-              "outside the declared and reference files: img.png",
-              "outside the declared and reference files: src/other.py",
-              "binary: img.png"], bad)
+              "binary, generated (**/*.png): img.png"], bad)
 
     good = _one(fx, "good", M.size)
     check("s4a the reference's own size is ratio 1.0 with no flag",
@@ -438,13 +495,16 @@ def _scope_size_cases(check, fx):
           big["value"] > CRITERIA["thresholds"]["S4_size_ratio_flag"]
           and len(big["items"]) == 1 and "S4_size_ratio_flag" in big["items"][0],
           big)
-    extra = _one(fx, "fragment_extra", M.scope)
-    nested = _one(fx, "fragment_nested", M.scope)
+    extra = _one(fx, "fragment_extra", M.scope_widening)
+    nested = _one(fx, "fragment_nested", M.scope_widening)
     check("s1c a changelog fragment the reference did not write is in scope "
-          "through scope_allowed_globs; one in a subdirectory is not",
-          extra["value"] == 1 and nested["value"] == 0 and nested["items"] == [
+          "through scope_allowed_globs; one in a subdirectory is not, and "
+          "widens the scope (S7) without being churn (S1)",
+          extra["value"] == 0 and nested["value"] == 1 and nested["items"] == [
               "outside the declared and reference files: "
-              "changelog.d/sub/T-1.added.md"], (extra, nested))
+              "changelog.d/sub/T-1.added.md"]
+          and _one(fx, "fragment_nested", M.scope)["value"] == 1,
+          (extra, nested))
     kept = _one(fx, "bookkeeping", M.scope)
     check("s1d plan, journal and .claude/ files are bookkeeping: left out of "
           "the diff before S1 reads it, and named in its basis",
@@ -464,6 +524,52 @@ def _scope_size_cases(check, fx):
     check("s4c test lines and .md lines are not code: the docs-only candidate "
           "adds no code line, so its ratio is exactly 0.0",
           only_docs["value"] == 0.0, only_docs)
+
+
+def _widening_cases(check, fx):
+    widen = _one(fx, "widen", M.scope)
+    wide = _one(fx, "widen", M.scope_widening)
+    check("s1e a related refactor and a neighbour's document beyond the "
+          "declared and reference files are work: S1 stays 1, and S7 counts "
+          "both, named", widen["value"] == 1 and widen["items"] == []
+          and wide["value"] == 2 and wide["items"] == [
+              "outside the declared and reference files: docs/neighbour.md",
+              "outside the declared and reference files: src/other.py"],
+          (widen, wide))
+    scoped = _one(fx, "scope", M.scope_widening)
+    check("s7a S7 holds what S1 does not: the source file beside the binary "
+          "image, and not the image", scoped["value"] == 1 and scoped["items"]
+          == ["outside the declared and reference files: src/other.py"], scoped)
+    rendered = _one(fx, "rendered", M.scope)
+    check("s1f regenerated text output - a rendered example report, a "
+          "screenshot record - fails S1 through generated_globs, each named by "
+          "the glob it matched, and is not S7's",
+          rendered["value"] == 0 and rendered["items"] == [
+              "generated (docs/screenshots/**): docs/screenshots/captured-at.json",
+              "generated (examples/**/*.html): examples/shop/shop-audit.html"]
+          and _one(fx, "rendered", M.scope_widening)["value"] == 0, rendered)
+    with scored(fx["case"], fx["candidates"]["rendered"]) as ctx:
+        ctx["case"] = dict(ctx["case"], files=ctx["case"]["files"] + [
+            "examples/shop/shop-audit.html", "docs/screenshots/captured-at.json"])
+        declared = M.scope(ctx, CRITERIA)
+        ctx["case"] = dict(ctx["case"], files=["src/tool.py"], generated_globs=[])
+        own = (M.scope(ctx, CRITERIA), M.scope_widening(ctx, CRITERIA))
+    check("s1g a generated file the task declares is in scope; a case naming "
+          "its own generated_globs replaces the default, here with none",
+          declared["value"] == 1 and own[0]["value"] == 1 and own[1]["value"] == 2,
+          (declared, own))
+    arms = []
+    for arm in ("plugin", "bare"):
+        with scored(fx["case"], fx["candidates"]["scope"]) as ctx:
+            ctx["candidate"] = dict(ctx["candidate"], arm=arm)
+            arms.append((M.scope(ctx, CRITERIA), M.scope_widening(ctx, CRITERIA)))
+    check("s7b the same patch scores the same S1 and S7 whichever arm made it",
+          arms[0] == arms[1], arms)
+    check("s7c S7 is a flag of the structure family, no hard gate, and "
+          "criteria.json gives it to this module",
+          CRITERIA["criteria"]["S7"] == {"family": "structure", "kind": "flag"}
+          and "S7" not in CRITERIA["hard_gates"] and "S7" in M.OWNED,
+          CRITERIA["criteria"].get("S7"))
 
 
 def _surface_cases(check, fx):
@@ -516,10 +622,12 @@ def _doc_cases(check, fx):
     crash = _one(fx, "crash", M.prose_rules)
     check("d3d a lint that crashes leaves D3 not computed, never clean",
           crash["value"] is None and "exited 3" in crash["basis"], crash)
-    absent = _one(fx, "no_deps", M.prose_rules)
-    check("d3e a repository without the lint leaves D3 not computed, naming "
-          "the missing tool", absent["value"] is None
-          and "tools/lints/_deps.py" in absent["basis"], absent)
+    removed = _one(fx, "no_deps", M.prose_rules)
+    check("d3e a candidate that deletes a lint the base holds fails D3, naming "
+          "it - taking a rule away never reads as not computed",
+          removed["value"] == 0 and removed["items"] == [
+              "the candidate removed tools/lints/_deps.py, which the base holds"],
+          removed)
 
     good = _one(fx, "good", M.changelog_fragment)
     check("d4a a fragment named for the task that the check accepts passes D4",
@@ -563,11 +671,12 @@ def _lint_cases(check, fx, bindir):
               "tree's own layer_violations", layer["value"] == 0
               and layer["items"] == ["layer lint: src/tool.py: layer mark "
                                      "[fresh tree]"], layer)
-        absent = _one(fx, "no_deps", M.house_lints)
-        check("r1g a tree without the layer lint does not hold that rule: R1 is "
-              "judged on the rest, and the basis says the lint is absent",
-              absent["value"] == 1 and "the tree carries no tools/lints/_deps.py"
-              in absent["basis"], absent)
+        removed = _one(fx, "no_deps", M.house_lints)
+        check("r1g a candidate that deletes the layer lint the base holds fails "
+              "R1, naming it", removed["value"] == 0 and removed["items"] == [
+                  "layer lint: the candidate removed tools/lints/_deps.py, which "
+                  "the base holds"], removed)
+        _discovery_cases(check, fx)
     lacking = [t for t in ("vermin", "ruff") if shutil.which(t, path=git_dir)]
     if lacking:
         _harness.skip(check, "r1c a machine without vermin or ruff leaves R1 not "
@@ -582,6 +691,62 @@ def _lint_cases(check, fx, bindir):
               and "ruff is not installed" in bare["basis"], bare)
         check("r1d ...while a failure another check already found is still 0",
               walrus["value"] == 0, walrus)
+
+
+def _discovery_cases(check, fx):
+    """Over bases that keep their lints elsewhere, or not at all; run with the
+    stub vermin and ruff on PATH."""
+    walrus = _one(fx, "walrus", M.house_lints, case="case_old")
+    check("l1 a base keeping its house-style lint inside the _output module "
+          "under the plugin's scripts is judged by it: the walrus fails R1",
+          walrus["value"] == 0 and walrus["items"] == [
+              "house style: src/tool.py:13: walrus [fresh tree]"]
+          and "house style (%s)" % (_OLD_OUTPUT,) in walrus["basis"],
+          walrus)
+    layer = _one(fx, "layer_bad", M.house_lints, case="case_old")
+    good = _one(fx, "good", M.house_lints, case="case_old")
+    check("l2 a base keeping _deps.py under plugins/audit/scripts/ is judged by "
+          "its layer lint, over the tree and over the base",
+          layer["value"] == 0 and layer["items"] == [
+              "layer lint: src/tool.py: layer mark [fresh tree]"]
+          and good["value"] == 1
+          and "layer lint (%s layer_violations): 0 finding(s) the base did not "
+              "hold (tree 1, base 1)" % (_OLD_DEPS,) in good["basis"],
+          (layer, good))
+    cite = _one(fx, "cite", M.prose_rules, case="case_old")
+    numbers = _one(fx, "numbers", M.prose_rules, case="case_old")
+    check("l3 D3 runs the prose lints of a _deps.py kept under "
+          "plugins/audit/scripts/: the citation fails it",
+          cite["value"] == 0 and cite["items"] == [
+              "register-citations: docs/guide.md:4: CITE-MARK [fresh tree]"], cite)
+    check("l4 a _deps.py answering --prose-numbers with a usage error holds that "
+          "lint in no runnable form: D3 is computed over the lint the base does "
+          "hold, and the basis names the one absent",
+          numbers["value"] == 1 and numbers["items"] == []
+          and "register-citations exit 0" in numbers["basis"]
+          and "%s answers --prose-numbers with a usage error (exit 2)"
+              % (_OLD_DEPS,) in numbers["basis"], numbers)
+    held = M._PROSE_LINTS
+    M._PROSE_LINTS = (("prose-numbers", "--prose-numbers"),)
+    try:
+        none_ran = _one(fx, "numbers", M.prose_rules, case="case_old")
+    finally:
+        M._PROSE_LINTS = held
+    check("l5 when no prose lint the base holds can run, D3 is not computed, "
+          "naming why", none_ran["value"] is None
+          and "usage error (exit 2)" in none_ran["basis"], none_ran)
+    absent_d3 = _one(fx, "cite", M.prose_rules, case="case_none")
+    absent_r1 = _one(fx, "walrus", M.house_lints, case="case_none")
+    check("l6 a base holding neither lint anywhere: D3 is not computed naming "
+          "the file, and R1 is judged on vermin and ruff alone, the basis "
+          "naming both absent lints",
+          absent_d3["value"] is None
+          and absent_d3["basis"] == "not computed: the base holds no _deps.py"
+          and absent_r1["value"] == 1
+          and "house style: the base holds no _output_lints.py or _output.py"
+              in absent_r1["basis"]
+          and "layer lint: the base holds no _deps.py" in absent_r1["basis"],
+          (absent_d3, absent_r1))
 
 
 def _with_commits(fx, commits, fn=None):
@@ -671,7 +836,7 @@ def _score_cases(check, fx, bindir):
     check("sc2 the reference-shaped candidate scores full marks on every "
           "criterion here that applies", dict((m["metric"], m["value"])
                                              for m in got)
-          == {"S1": 1, "S4": 1.0, "S6": 1, "D2": 0, "D3": 1, "D4": 1,
+          == {"S1": 1, "S4": 1.0, "S6": 1, "S7": 0, "D2": 0, "D3": 1, "D4": 1,
               "R1": 1, "R3": 1.0}, got)
     check("sc3 scoring leaves the tree it read untouched - nothing untracked, "
           "nothing ignored, no bytecode - and nothing beside it",
@@ -724,7 +889,7 @@ def _real_tools_cases(check, root):
             d3 = M.prose_rules(ctx, CRITERIA)
             d4 = M.changelog_fragment(ctx, CRITERIA)
             r3 = M.claims_block(ctx, CRITERIA)
-            house = M._house_style(tree, ["tools/quality_probe_walrus.py"],
+            house = M._house_style(ctx, ["tools/quality_probe_walrus.py"],
                                    _mk(os.path.join(real, "hs")))
             have_ruff = shutil.which("ruff") is not None
             r1 = M.house_lints(ctx, CRITERIA) if have_ruff else None
@@ -756,10 +921,10 @@ def _real_tools_cases(check, root):
           "out: R3 is 0.5", r3["value"] == 0.5
           and len(r3["items"]) == 1 and r3["items"][0].startswith("c2: ")
           and "1 not asked about" in r3["basis"], r3)
-    check("rt4 the real house-style lint, imported from the clone, finds the "
+    check("rt4 the real house-style lint, found in the clone, finds the "
           "walrus in the copied file", house[0] == "fail" and house[2] == [
-              "house style: tools/quality_probe_walrus.py:1: walrus operator (:=)"],
-          house)
+              "house style: tools/quality_probe_walrus.py:1: walrus operator (:=)"]
+          and "tools/lints/_output_lints.py" in house[1], house)
 
 
 def _mk(path):
@@ -772,6 +937,7 @@ def _cases(check):
     fx = build_fixture(root)
     bindir = tool_dir(root)
     _harness.stage(check, "s1 scope and size", lambda c: _scope_size_cases(c, fx))
+    _harness.stage(check, "s7 widening", lambda c: _widening_cases(c, fx))
     _harness.stage(check, "s6 surface", lambda c: _surface_cases(c, fx))
     _harness.stage(check, "d2 documents", lambda c: _doc_cases(c, fx))
     _harness.stage(check, "r1 lints", lambda c: _lint_cases(c, fx, bindir))

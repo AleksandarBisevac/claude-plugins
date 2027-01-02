@@ -137,6 +137,10 @@
       "family": "structure",
       "kind": "gate"
     },
+    "S7": {
+      "family": "structure",
+      "kind": "flag"
+    },
     "T1": {
       "family": "tests",
       "kind": "share"
@@ -158,6 +162,19 @@
       "kind": "gate"
     }
   },
+  "generated_about": "Paths a run regenerates rather than writes: this repository's screenshots and demo GIF (tools/capture-screenshots.mjs, tools/capture-demo-gif.py), every image, the rendered example report and its Markdown twin (tools/check-rendered-artifacts.py ARTIFACTS), the generated scale demo and the published byte copy of the report (GENERATED_ARTIFACTS, COPY_PROVEN), and the example's derived usage ledger (tools/demo/gen-demo-usage.py). S1 fails a changed file outside the declared and reference files that matches one, or is binary; a case naming its own generated_globs replaces this list.",
+  "generated_globs": [
+    "docs/screenshots/**",
+    "**/*.png",
+    "**/*.gif",
+    "**/*.jpg",
+    "**/*.jpeg",
+    "examples/**/*.html",
+    "examples/**/*-audit.md",
+    "examples/**/.claude/usage/*.jsonl",
+    "docs/demo-large.html",
+    "docs/index.html"
+  ],
   "hard_gates": [
     "C4",
     "S1"
@@ -168,6 +185,7 @@
         "S1",
         "S4",
         "S6",
+        "S7",
         "D2",
         "D3",
         "D4",
@@ -227,7 +245,7 @@
     }
   ],
   "modules_about": "The scorer modules quality.py runs, in this order, each with the criteria it returns; the output lists metrics in the order of this table, so it is deterministic. A module whose file is absent is skipped and each of its criteria is reported as not computed.",
-  "scope_allowed_about": "Paths S1 holds in scope for every case beside the files the task declares and the reference changes: the repository rule asks each task for a changelog.d/ fragment, so writing one is never out of scope.",
+  "scope_allowed_about": "Paths S1 and S7 hold in scope for every case beside the files the task declares and the reference changes: the repository rule asks each task for a changelog.d/ fragment, so writing one is never out of scope.",
   "scope_allowed_globs": [
     "changelog.d/*.md"
   ],

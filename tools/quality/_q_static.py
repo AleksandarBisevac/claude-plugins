@@ -1,14 +1,19 @@
 """
 The criteria `BENCHMARK.md` computes from the candidate's diff and from the
 repository's own lints, run in the fresh tree: scope (S1), size (S4),
-unrequested surface (S6), unneeded prose (D2), house prose rules (D3), the
-changelog fragment (D4), house lints (R1) and the claims block (R3).
+unrequested surface (S6), scope widening (S7), unneeded prose (D2), house prose
+rules (D3), the changelog fragment (D4), house lints (R1) and the claims block
+(R3).
 
 Every tool a criterion runs is the FRESH TREE's copy - its lints, its release
 check, its claims hook - never this checkout's, because the candidate is judged
 by the rules of the repository it was written for, at the commit it started
-from. A tool the case's repository does not carry makes the criterion that
-needs it not computed, naming the path that is missing. A tool that crashes, or
+from. A lint is found by its file name wherever the base keeps it
+(`locate_lint`), since an older base keeps its lints elsewhere; one the base
+does not hold is not a rule of that base, and the criterion is computed over
+the lints it does hold, naming the rest. A tool the case's repository does not
+carry otherwise makes the criterion that needs it not computed, naming the
+path that is missing. A tool that crashes, or
 answers in a shape the criterion cannot read, is not computed either: a
 scorer that read a broken lint as a clean one would be the silent pass this
 directory exists to rule out.
@@ -34,11 +39,14 @@ import tempfile
 import _qcase
 
 # The criteria this module returns, in the order it returns them.
-OWNED = ("S1", "S4", "S6", "D2", "D3", "D4", "R1", "R3")
+OWNED = ("S1", "S4", "S6", "S7", "D2", "D3", "D4", "R1", "R3")
 
-_LINTS_REL = os.path.join("tools", "lints")
-_DEPS_REL = os.path.join(_LINTS_REL, "_deps.py")
-_OUTPUT_LINTS_REL = os.path.join(_LINTS_REL, "_output_lints.py")
+# The basenames each lint is found by, in the order they are tried: a base keeps
+# its lints where it kept them then - `tools/lints/` now, `plugins/audit/scripts/`
+# before that, and the house-style lint inside `_output.py` before it had a file
+# of its own.
+_DEPS_NAMES = ("_deps.py",)
+_HOUSE_STYLE_NAMES = ("_output_lints.py", "_output.py")
 _RELEASE_REL = os.path.join("tools", "release.py")
 _CLAIMS_HOOK_REL = os.path.join(".claude", "hooks", "require-claim-block.py")
 _FRAGMENTS_DIR = "changelog.d"
@@ -93,27 +101,78 @@ def _lines(text):
     return [ln.rstrip() for ln in text.splitlines() if ln.strip()]
 
 
-# --- S1 scope -----------------------------------------------------------------
-def scope(ctx, criteria):
-    """S1: changed files neither declared by the task, nor changed by the
-    reference, nor matching `scope_allowed_globs`, and binary files the
-    candidate changed."""
+# --- S1 scope and S7 scope widening ---------------------------------------------
+def generated_globs(case, criteria):
+    """The globs naming files a run regenerates rather than writes: the case's
+    own `generated_globs` when it names them, else `criteria.json`'s."""
+    if "generated_globs" in case:
+        return list(case["generated_globs"])
+    return list(criteria["generated_globs"])
+
+
+def _beyond(ctx, criteria):
+    """`(beyond, allowed_globs)`: the changed files neither declared by the
+    task, nor changed by the reference, nor matching `scope_allowed_globs`,
+    sorted - the files S1 and S7 divide between them."""
     allowed = set(ctx["case"]["files"]) | set(ctx["ref"])
     globs = criteria["scope_allowed_globs"]
-    outside = sorted(p for p in ctx["cand"]
-                     if p not in allowed and not _qcase.matches_any(p, globs))
-    binary = sorted(p for p, f in ctx["cand"].items() if f["binary"])
-    items = (["outside the declared and reference files: %s" % p for p in outside]
-             + ["binary: %s" % p for p in binary])
+    return (sorted(p for p in ctx["cand"]
+                   if p not in allowed and not _qcase.matches_any(p, globs)),
+            globs)
+
+
+def _not_work(path, binary, globs):
+    """Why a changed file is churn rather than work - "binary", "generated
+    (<glob>)" or both - or None."""
+    reasons = ["binary"] if binary else []
+    matched = [g for g in globs if _qcase.glob_match(path, g)]
+    if matched:
+        reasons.append("generated (%s)" % (matched[0],))
+    return ", ".join(reasons) or None
+
+
+def _scope_basis(ctx, globs, what):
     left_out = ctx["cand_bookkeeping"]
-    basis = ("%d file(s) changed, against %d declared by the task, %d changed "
-             "by the reference and scope_allowed_globs %s; %s"
-             % (len(ctx["cand"]), len(ctx["case"]["files"]), len(ctx["ref"]),
-                ", ".join(globs) or "none",
-                "bookkeeping left out: %s" % ", ".join(left_out) if left_out
-                else "no bookkeeping file in the patch"))
+    return ("%d file(s) changed, against %d declared by the task, %d changed "
+            "by the reference and scope_allowed_globs %s; %s; %s"
+            % (len(ctx["cand"]), len(ctx["case"]["files"]), len(ctx["ref"]),
+               ", ".join(globs) or "none", what,
+               "bookkeeping left out: %s" % ", ".join(left_out) if left_out
+               else "no bookkeeping file in the patch"))
+
+
+def scope(ctx, criteria):
+    """S1: of the changed files outside the task's declared files, the
+    reference's files and `scope_allowed_globs`, the ones that are churn rather
+    than work - binary, or matching `generated_globs` (screenshots, rendered
+    reports). Any other file there is S7's, never S1's."""
+    beyond, allowed = _beyond(ctx, criteria)
+    generated = generated_globs(ctx["case"], criteria)
+    items = []
+    for path in beyond:
+        why = _not_work(path, ctx["cand"][path]["binary"], generated)
+        if why:
+            items.append("%s: %s" % (why, path))
+    basis = _scope_basis(ctx, allowed, "%d of the %d beyond them binary or "
+                         "matching generated_globs %s"
+                         % (len(items), len(beyond), ", ".join(generated) or "none"))
     return _qcase.metric("S1", 0 if items else 1, _kind(criteria, "S1"), basis,
                          items)
+
+
+def scope_widening(ctx, criteria):
+    """S7: the changed files outside the task's declared files, the reference's
+    files and `scope_allowed_globs` that S1 does not hold as churn - a related
+    refactor, a neighbour's document - as a count. A flag, never a verdict."""
+    beyond, allowed = _beyond(ctx, criteria)
+    generated = generated_globs(ctx["case"], criteria)
+    wider = [p for p in beyond
+             if not _not_work(p, ctx["cand"][p]["binary"], generated)]
+    basis = _scope_basis(ctx, allowed, "%d beyond them that are neither binary "
+                         "nor generated" % (len(wider),))
+    return _qcase.metric("S7", len(wider), _kind(criteria, "S7"), basis,
+                         ["outside the declared and reference files: %s" % p
+                          for p in wider])
 
 
 # --- S4 size ------------------------------------------------------------------
@@ -255,31 +314,97 @@ def unneeded_prose(ctx, criteria):
                          ["%s: %d hunk(s)" % (p, n) for p, n in hits])
 
 
+# --- finding a lint ----------------------------------------------------------
+def _tracked(ctx, rev):
+    """The sorted paths `rev` holds in the fresh tree's repository, read once
+    per `rev` and kept in `ctx`."""
+    cache = ctx.setdefault("tracked", {})
+    if rev not in cache:
+        code, out = _qcase.run(["git", "ls-tree", "-r", "--name-only", "-z", rev],
+                               ctx["tree"])
+        if code != 0:
+            raise _qcase.CaseError("git ls-tree %s failed: %s"
+                                   % (rev, out.strip()[-200:]))
+        cache[rev] = sorted(p for p in out.split("\0") if p)
+    return cache[rev]
+
+
+def _named(paths, name):
+    return [p for p in paths if p.rsplit("/", 1)[-1] == name]
+
+
+def locate_lint(ctx, names):
+    """Where the lint known by `names` lives, judged against the base:
+    `("found", base path, tree path)`, `("absent", why, None)` when the base
+    holds no file of those names - a lint the base lacks is not a rule of that
+    base - or `("removed", why, None)` when the base holds one and the fresh
+    tree holds none, which is the candidate taking a rule away.
+
+    Each name is looked for wherever it sits, first match by sorted path, the
+    first name the base holds deciding; in the tree the base's own path wins
+    when it is still there."""
+    base = _tracked(ctx, ctx["case"]["base"])
+    for name in names:
+        at_base = _named(base, name)
+        if not at_base:
+            continue
+        now = _named(_tracked(ctx, "HEAD"), name)
+        if at_base[0] in now:
+            return "found", at_base[0], at_base[0]
+        if now:
+            return "found", at_base[0], now[0]
+        return "removed", "the candidate removed %s, which the base holds" % (
+            at_base[0],), None
+    return "absent", "the base holds no %s" % (" or ".join(names),), None
+
+
 # --- D3 house prose rules -----------------------------------------------------
+def _prose_lint(tree, deps, label, flag, named):
+    """`(outcome, detail, items)` for one prose lint of the tree's `_deps.py`:
+    "pass" on exit 0, "fail" on exit 1, "absent" when that `_deps.py` answers
+    the flag with a usage error (exit 2) - an older form without this lint -
+    and "broken" on anything else."""
+    code, out = _run([sys.executable, deps, flag, "--root", tree] + named, tree)
+    if code == 2:
+        return "absent", ("%s: %s answers %s with a usage error (exit 2), so the "
+                          "base holds this lint in no form the scorer can run"
+                          % (label, deps, flag)), []
+    if code not in (0, 1):
+        return "broken", "%s exited %s: %s" % (
+            label, code, " | ".join(_lines(out)[-3:])), []
+    items = ["%s: %s" % (label, ln) for ln in _lines(out)]
+    return ("fail" if code == 1 else "pass"), "%s exit %d" % (label, code), items
+
+
 def prose_rules(ctx, criteria):
     """D3: the tree's own prose lints (`_deps.py --register-citations` and
-    `--prose-numbers`) over the changed `.md` and `.py` files."""
+    `--prose-numbers`, wherever the base keeps `_deps.py`) over the changed
+    `.md` and `.py` files. D3 is computed over the lints the base holds, the
+    basis naming the rest, and is not computed only when it holds none."""
     kind = _kind(criteria, "D3")
-    tree = ctx["tree"]
-    if not os.path.isfile(os.path.join(tree, _DEPS_REL)):
-        return _qcase.not_applicable("D3", kind, "the case's repository carries "
-                                     "no %s" % (_DEPS_REL.replace(os.sep, "/"),))
     named = [p for p in _live(ctx["cand"]) if p.endswith((".md", ".py"))]
     if not named:
         return _qcase.not_applicable("D3", kind, "the candidate changed no .md or "
                                      ".py file for the prose lints to read")
-    items, failed, ran = [], False, []
-    for label, flag in _PROSE_LINTS:
-        code, out = _run([sys.executable, _DEPS_REL, flag, "--root", tree] + named,
-                         tree)
-        if code not in (0, 1):
-            return _qcase.not_applicable("D3", kind, "%s exited %s: %s"
-                                         % (label, code, " | ".join(_lines(out)[-3:])))
-        ran.append("%s exit %d" % (label, code))
-        failed = failed or code == 1
-        items.extend("%s: %s" % (label, ln) for ln in _lines(out))
-    basis = ("%s over %d changed .md/.py file(s); comments narrating history "
-             "are not read by any lint here" % (", ".join(ran), len(named)))
+    where, base_path, deps = locate_lint(ctx, _DEPS_NAMES)
+    if where == "absent":
+        return _qcase.not_applicable("D3", kind, base_path)
+    if where == "removed":
+        return _qcase.metric("D3", 0, kind, "%s; its prose lints could not run "
+                             "over %d changed .md/.py file(s)"
+                             % (base_path, len(named)), [base_path])
+    results = [_prose_lint(ctx["tree"], deps, label, flag, named)
+               for label, flag in _PROSE_LINTS]
+    broken = [d for o, d, _i in results if o == "broken"]
+    if broken:
+        return _qcase.not_applicable("D3", kind, "; ".join(broken))
+    details = "; ".join(d for _o, d, _i in results)
+    if all(o == "absent" for o, _d, _i in results):
+        return _qcase.not_applicable("D3", kind, details)
+    items = [i for _o, _d, its in results for i in its]
+    failed = any(o == "fail" for o, _d, _i in results)
+    basis = ("%s (%s) over %d changed .md/.py file(s); comments narrating "
+             "history are not read by any lint here" % (details, deps, len(named)))
     return _qcase.metric("D3", 0 if failed else 1, kind, basis, items)
 
 
@@ -323,16 +448,20 @@ def changelog_fragment(ctx, criteria):
 
 
 # --- R1 house lints -----------------------------------------------------------
-# Run inside the fresh tree so `_output_lints` is the tree's own copy; the
+# Run inside the fresh tree so the house-style lint is the tree's own copy; the
 # changed files are copied under one scratch directory because the lint's
 # public entry walks directories, and walking the tree's own would report
-# files the candidate never touched.
+# files the candidate never touched. A module without the function does not
+# hold the rule in that form, which is said, not failed.
 _HOUSE_STYLE_CHILD = (
     "import json, sys\n"
     "sys.path.insert(0, sys.argv[1])\n"
-    "import _output_lints\n"
-    "found = _output_lints.house_style_violations([sys.argv[2]])\n"
-    "print(json.dumps(sorted([list(v) for v in found])))\n")
+    "mod = __import__(sys.argv[2])\n"
+    "if not hasattr(mod, 'house_style_violations'):\n"
+    "    print(json.dumps({'absent': True}))\n"
+    "else:\n"
+    "    found = mod.house_style_violations([sys.argv[3]])\n"
+    "    print(json.dumps({'found': sorted([list(v) for v in found])}))\n")
 
 
 def _last_json(out):
@@ -342,29 +471,46 @@ def _last_json(out):
     raise ValueError("no output")
 
 
-def _house_style(tree, named, scratch):
-    """`(outcome, detail, items)`: outcome "pass", "fail", "absent" (the tree
-    holds no such lint) or "broken"."""
-    if not os.path.isfile(os.path.join(tree, _OUTPUT_LINTS_REL)):
-        return "absent", "house style: the tree carries no %s" % (
-            _OUTPUT_LINTS_REL.replace(os.sep, "/"),), []
+def _child_answer(code, out):
+    """The JSON object a lint child printed last, or None when it exited
+    non-zero or printed none."""
+    try:
+        answer = _last_json(out) if code == 0 else None
+    except ValueError:
+        answer = None
+    return answer if isinstance(answer, dict) else None
+
+
+def _house_style(ctx, named, scratch):
+    """`(outcome, detail, items)`: outcome "pass", "fail", "absent" (the base
+    holds no such lint, or holds it in no form with the function) or
+    "broken". A lint the candidate removed is "fail", naming it."""
+    tree = ctx["tree"]
+    where, base_path, lint = locate_lint(ctx, _HOUSE_STYLE_NAMES)
+    if where == "absent":
+        return "absent", "house style: %s" % (base_path,), []
+    if where == "removed":
+        return "fail", "house style: %s" % (base_path,), [
+            "house style: %s" % (base_path,)]
     copy = os.path.join(scratch, "house-style")
     for path in named:
         dest = os.path.join(copy, path)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         shutil.copyfile(os.path.join(tree, path), dest)
+    module = os.path.splitext(os.path.basename(lint))[0]
     code, out = _run([sys.executable, "-c", _HOUSE_STYLE_CHILD,
-                      os.path.join(tree, _LINTS_REL), copy], tree)
-    try:
-        found = _last_json(out) if code == 0 else None
-    except ValueError:
-        found = None
-    if found is None:
-        return "broken", "house style exited %s: %s" % (
-            code, " | ".join(_lines(out)[-3:])), []
+                      os.path.join(tree, os.path.dirname(lint)), module, copy], tree)
+    answer = _child_answer(code, out)
+    if answer is not None and answer.get("absent"):
+        return "absent", "house style: %s has no house_style_violations" % (
+            lint,), []
+    if answer is None or not isinstance(answer.get("found"), list):
+        return "broken", "house style (%s) exited %s: %s" % (
+            lint, code, " | ".join(_lines(out)[-3:])), []
+    found = answer["found"]
     items = ["house style: %s:%s: %s" % tuple(v) for v in found]
-    return ("fail" if found else "pass"), "house style %d finding(s)" % (
-        len(found),), items
+    return ("fail" if found else "pass"), "house style (%s) %d finding(s)" % (
+        lint, len(found)), items
 
 
 def _external(tool, argv, tree, named):
@@ -393,21 +539,15 @@ _LAYER_CHILD = (
     "    print(json.dumps({'found': sorted([list(v) for v in found])}))\n")
 
 
-def _layer_run(root):
+def _layer_run(root, deps):
     """`("found", [[file, what], ...])`, `("absent", why)` or `("broken", why)`
-    for the layer lint of the checkout at `root`, run over that checkout."""
-    if not os.path.isfile(os.path.join(root, _DEPS_REL)):
-        return "absent", "carries no %s" % (_DEPS_REL.replace(os.sep, "/"),)
+    for the layer lint at `root/deps`, run over the checkout at `root`."""
     code, out = _run([sys.executable, "-c", _LAYER_CHILD,
-                      os.path.join(root, _LINTS_REL)], root)
-    try:
-        answer = _last_json(out) if code == 0 else None
-    except ValueError:
-        answer = None
-    if isinstance(answer, dict) and answer.get("absent"):
-        return "absent", "has a %s without layer_violations" % (
-            _DEPS_REL.replace(os.sep, "/"),)
-    if not isinstance(answer, dict) or not isinstance(answer.get("found"), list):
+                      os.path.join(root, os.path.dirname(deps))], root)
+    answer = _child_answer(code, out)
+    if answer is not None and answer.get("absent"):
+        return "absent", "has a %s without layer_violations" % (deps,)
+    if answer is None or not isinstance(answer.get("found"), list):
         return "broken", "exited %s: %s" % (code, " | ".join(_lines(out)[-3:]))
     return "found", [tuple(v) for v in answer["found"]]
 
@@ -433,18 +573,24 @@ def _base_python(tree, base, scratch):
     return dest, None
 
 
-def _layers(tree, base, scratch):
+def _layers(ctx, scratch):
     """`(outcome, detail, items)` for the import-layer lint: the findings the
     tree's `layer_violations` reports that the base's own lint, over the base,
     did not - a finding the base already held is not the candidate's."""
-    label = "layer lint (tools/lints/_deps.py layer_violations)"
-    outcome, now = _layer_run(tree)
+    where, base_path, deps = locate_lint(ctx, _DEPS_NAMES)
+    if where == "absent":
+        return "absent", "layer lint: %s" % (base_path,), []
+    if where == "removed":
+        return "fail", "layer lint: %s" % (base_path,), [
+            "layer lint: %s" % (base_path,)]
+    label = "layer lint (%s layer_violations)" % (deps,)
+    outcome, now = _layer_run(ctx["tree"], deps)
     if outcome != "found":
         return outcome, "%s: the tree %s" % (label, now), []
-    copy, problem = _base_python(tree, base, scratch)
+    copy, problem = _base_python(ctx["tree"], ctx["case"]["base"], scratch)
     if problem:
         return "broken", "%s: %s" % (label, problem), []
-    outcome, before = _layer_run(copy)
+    outcome, before = _layer_run(copy, base_path)
     if outcome == "broken":
         return "broken", "%s at the base %s" % (label, before), []
     held = set(before) if outcome == "found" else set()
@@ -461,8 +607,9 @@ def house_lints(ctx, criteria):
     base did not already hold), `vermin` at the floor version and `ruff check`
     over the changed `.py` files. A failure in any is 0; all passing is 1; a
     machine without `vermin` or `ruff` leaves it not computed unless another
-    check already failed. A tree without the house-style or the layer lint
-    does not hold that rule, and the basis says so."""
+    check already failed. Each lint is found wherever the base keeps it; one
+    the base does not hold is not a rule of that base, the basis names it, and
+    R1 is judged on the rest - not computed only when nothing ran."""
     kind = _kind(criteria, "R1")
     tree = ctx["tree"]
     named = [p for p in _live(ctx["cand"]) if p.endswith(".py")]
@@ -471,10 +618,10 @@ def house_lints(ctx, criteria):
                                      "file")
     scratch = tempfile.mkdtemp(prefix="quality-r1-")
     ctx["cleanup"].append(scratch)
-    house = _house_style(tree, named, scratch)
+    house = _house_style(ctx, named, scratch)
     if house[0] == "broken":
         return _qcase.not_applicable("R1", kind, house[1])
-    layers = _layers(tree, ctx["case"]["base"], scratch)
+    layers = _layers(ctx, scratch)
     if layers[0] == "broken":
         return _qcase.not_applicable("R1", kind, layers[1])
     vermin = _external("vermin", ["-t=3.8-", "--no-tips", "--violations"], tree,
@@ -596,8 +743,8 @@ def claims_block(ctx, criteria):
 
 
 # --- the module interface -----------------------------------------------------
-_SCORERS = (scope, size, unrequested_surface, unneeded_prose, prose_rules,
-            changelog_fragment, house_lints, claims_block)
+_SCORERS = (scope, size, unrequested_surface, scope_widening, unneeded_prose,
+            prose_rules, changelog_fragment, house_lints, claims_block)
 
 
 def context(case, candidate, tree):

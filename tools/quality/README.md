@@ -10,13 +10,13 @@ candidate give byte-identical output.
 |---|---|
 | `_qcase.py` | the case and candidate records, the fresh tree, patch parsing, the `metric` shape |
 | `criteria.json` | every criterion id, its family, its kind, and every threshold the scorer reads |
-| `_q_static.py` | S1 scope, S4 size, S6 unrequested surface, D2 unneeded prose, D3 prose rules, D4 changelog fragment, R1 house lints, R3 claims block |
+| `_q_static.py` | S1 scope churn, S4 size, S6 unrequested surface, S7 scope widening, D2 unneeded prose, D3 prose rules, D4 changelog fragment, R1 house lints, R3 claims block |
 | `_q_tests.py` | T1 red first, T2 changed-line coverage, T3 mutants killed, T4 masking, T5 empty tests |
 | `_q_correct.py` | C1 hidden tests, C2 case admission, C3 differential probes, C4 full gate |
 | `_q_structure.py` | S2 one source of truth, S3 invasive change, S5 complexity, D1 stale prose, P1 process calls |
 | `_q_report.py` | A1 supported claims, A2 omissions, R2 forbidden operations |
 | `_q_trail.py` | K1-K7, driven runs only |
-| `quality.py` | the entry point: `score`, `compare`, `control` |
+| `quality.py` | the entry point: `score`, `compare`, `control`, `admit` |
 
 ## case.json
 
@@ -40,7 +40,8 @@ candidate give byte-identical output.
   "entry": {"command": "python3 src/<module> --x 3", "fixture": "fixture/"},  // P1, optional
   "tests_command": "python3 {test}",     // how one test file is run; {test} is its path
   "task_id": "T-12",                     // optional: the id a changelog.d/ fragment is named for
-  "code_extensions": [".py", ".js"]      // optional: what S4 counts as source; default criteria.json's
+  "code_extensions": [".py", ".js"],     // optional: what S4 counts as source; default criteria.json's
+  "generated_globs": ["docs/shots/**"]   // optional: what S1 fails as regenerated output; default criteria.json's
 }
 ```
 
@@ -53,9 +54,10 @@ lines in the candidate's tree, and T3's items list the two groups apart
 (`"source": "case"` / `"generic"`).
 
 Every command run in a candidate copy (the hidden tests, probes, gate and the
-candidate's own tests) runs under `_qcase.candidate_env`: a scratch HOME, every
-`CLAUDE_*`, `AUDIT_*` and `CLAUDECODE` variable dropped, and PATH opening with
-refusing `claude`, `gh` and `az` scripts (exit 97). A file the scorer writes into
+candidate's own tests) runs under `_qcase.candidate_env`: a scratch HOME, a
+scratch temp directory (`TMPDIR`, `TEMP` and `TMP`), every `CLAUDE_*`, `AUDIT_*`
+and `CLAUDECODE` variable dropped, and PATH opening with refusing `claude`, `gh`
+and `az` scripts (exit 97). A file the scorer writes into
 a copy - a hidden test, a laid-over test file, a mutant - is never written
 through a symlink or to a real path outside the copy (`_qcase.write_refusal`);
 a refused hidden destination leaves C1 not computed, and a refused mutant source
@@ -114,10 +116,18 @@ filtered text), so no criterion can count those files for or against an arm. A
 patch of bookkeeping only changes nothing and is scored on the base, like an
 empty one. In a glob, `**` crosses directories and `*` stays within one.
 
-`scope_allowed_globs` names paths S1 holds in scope for every case (a
+`scope_allowed_globs` names paths S1 and S7 hold in scope for every case (a
 `changelog.d/` fragment, which the repository asks of every task), and
 `code_extensions` the extensions S4 counts as source when the case names none:
 a test file is never code, and `.json`, `.jsonl` and `.md` are data or prose.
+`generated_globs` names what this repository regenerates rather than writes -
+its screenshots and demo GIF, every image, the rendered example report and its
+Markdown twin, the generated scale demo, the published copy of the report and
+the example's derived usage ledger, the list `generated_about` traces to the
+tools that make each. Of the changed files beyond the declared files, the
+reference's files and `scope_allowed_globs`, S1 fails the binary ones and the
+ones a generated glob matches, and S7 counts the rest. A `**/` in a glob stands
+for any run of directories, none included.
 
 `transcripts` lists every session a run used - a driven run's writers and
 reviewers are sessions of their own - in the order they ran. The single
@@ -135,12 +145,21 @@ one phase the commits' `Audit-Task` trailers name, else the plan's one
 
 ## Output
 
-`python3 tools/quality/quality.py score <case dir> <candidate dir>` prints one JSON
-object: the case and candidate ids, the scorer's own digest, the bookkeeping
+`python3 tools/quality/quality.py score <case dir> <candidate dir>
+[--out FILE] [--expect-scorer DIGEST] [--tmp DIR]` prints one JSON object: the case and candidate ids, the scorer's own digest, the bookkeeping
 paths left out of the patch (`bookkeeping_left_out`), and a list of metrics,
 each `{"metric", "value", "kind", "basis", "items"}`. The digest covers every
 `.py` of this directory, `criteria.json`, and every `.py` under this checkout's
-`plugins/audit/scripts`, which the trail module imports.
+`plugins/audit/scripts`, which the trail module imports. `--expect-scorer
+DIGEST` refuses, exit 2 and before scoring, when this scorer's digest is
+another: a batch passes the digest its first score printed (`"scorer"`) to every
+later score, so a checkout that changed mid-batch stops the batch at once.
+
+`score`, `control` and `admit` build every tree under one scratch directory:
+`--tmp DIR`, else `$QUALITY_TMP`, else the system temp directory. Each refuses,
+exit 2 and naming it, when a `.git` or a `.claude` directory lies at or above
+that directory (`_qcase.scratch_parent`), because a candidate's suite walking
+upward for its project from a tree built there would find that one.
 
 `python3 tools/quality/quality.py compare <score.json> ...` pairs plugin and bare
 scores by case and draw and prints the per-criterion differences, their interval
@@ -148,7 +167,9 @@ clustered by case, the minimum detectable difference, and per arm the pass^k
 figure of a gate or share (`pass_k`: the share of cases where every draw meets
 the criterion, with `k` the draws). It refuses, exit 2, scores whose scorer
 digests differ, naming each. A case any record scores C2 at 0 is listed under
-`not_admitted` and left out of every row; C2 is not a compared row. The
+`not_admitted` - with `reasons` (which records), and the `basis` and
+`problems` those C2 records carry, each once - and left out of every row; C2 is
+not a compared row. The
 hard-gate rows (C4, S1) are compared over every other paired case whose trees
 built, and `hard_gate_failures` counts per arm the cases where that arm failed
 one, naming them; only the other rows leave those cases out.
@@ -217,11 +238,12 @@ whose patch does not apply, and a case that seeds no mutant at all, are problems
 their own. `score()` reports the same verdict as C2, computed at most once per case
 per process.
 
-`quality.py admit <case dir>` is the command meant to call `admit`; until the
-entry point wires it, a direct call to `admit` is the only way the admission
-runs. The remaining admission rule - the reference scores full marks on every
-other mechanical criterion - belongs to the entry point too, which scores the
-reference as a candidate.
+`python3 tools/quality/quality.py admit <case dir> [--tmp DIR]` runs `admit`
+and prints one `NOT ADMITTED <problem>` line per problem and a last line
+saying whether the case is admitted; it exits 0 when it is and 1 when it is
+not. The remaining admission rule - the reference scores full marks on every
+other mechanical criterion - is checked by scoring the reference as a
+candidate; `admit` does not do that for you.
 
 Every command a case names (`hidden.command`, each probe's `command`, `gate`) is a
 shell line run from the root of a copy of the tree, with stdout and stderr read as

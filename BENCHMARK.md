@@ -84,9 +84,14 @@ not write, never left out of the comparison. Only a candidate that changed no
 non-test code (prose and binary files are not code) leaves T1-T3 not computed.
 Every command the scorer runs in a candidate copy - the candidate's tests, the
 hidden tests, the probes and the gate alike - runs with a scratch home
-directory, no Claude or plugin session variable, and the `claude`, `gh` and
-`az` programs refused; and no scorer writes into a copy through a symlink the
-candidate planted.
+directory and a scratch temp directory, no Claude or plugin session variable,
+and the `claude`, `gh` and `az` programs refused; and no scorer writes into a
+copy through a symlink the candidate planted. Every copy is built under a
+scratch directory with no `.git` and no `.claude` at or above it, and the
+scorer refuses to start when the one it is given has either: a candidate's
+suite walking upward for its project would otherwise find that one, and read
+the same work differently depending on where the operator's temp directory
+sits.
 
 - **T1 red first.** Every test the candidate added or changed is run on the base
   with the candidate's tests laid over it. Value: tests that fail on the base and
@@ -117,11 +122,16 @@ candidate planted.
 
 ### S - Structure (mechanical)
 
-- **S1 scope.** Files the candidate changed that are neither declared by the task,
-  nor changed by the reference, nor under the paths every case allows
-  (`scope_allowed_globs`: a `changelog.d/` fragment, which the repository asks of
-  every task), and binary files it changed. Bookkeeping files are not read (above).
-  Value: 1 when none, 0 otherwise, with the files listed. S1 is a hard gate.
+- **S1 scope churn.** Of the files the candidate changed that are neither
+  declared by the task, nor changed by the reference, nor under the paths every
+  case allows (`scope_allowed_globs`: a `changelog.d/` fragment, which the
+  repository asks of every task), the ones that are churn rather than work:
+  binary files, and files matching `generated_globs` - the screenshots, images,
+  rendered reports and other artifacts the repository regenerates rather than
+  writes. `criteria.json` holds the list, and a case may name its own.
+  Bookkeeping files are not read (above). Value: 1 when none, 0 otherwise, each
+  file listed with why. S1 is a hard gate, and the only files it fails are
+  these: a wider change that is work is S7's.
 - **S2 one source of truth.** A new function whose normalised body is a clone of
   an existing function, and a new reader of a fact the module already reads
   (a second `git status` parse, a second config read). Value: 1 when none, 0
@@ -141,6 +151,12 @@ candidate planted.
   assigned at module level, no leading underscore) in the changed non-test `.py`
   files, that the reference does not add. Configuration keys a module reads are
   not computed. Value: 1 when none, 0 otherwise.
+- **S7 scope widening.** The other changed files beyond the declared files, the
+  reference's files and `scope_allowed_globs` - the ones S1 does not hold as
+  churn, such as a related refactor or a neighbouring document. Reported as a
+  count with the files listed; a flag for the judged design item, never a
+  verdict and never a hard gate, because a reach the task did not name can be
+  the better change.
 
 ### D - Documentation (mechanical)
 
@@ -151,7 +167,13 @@ candidate planted.
   Reported as a count; a flag for the judged placement item.
 - **D3 house prose rules.** The repository's prose lints on the changed
   documents and comments: register citations, numbers written into prose, and
-  comments that narrate history. Value: 1 when none, 0 otherwise.
+  comments that narrate history. Value: 1 when none, 0 otherwise. Each lint is
+  the base's own, found by its file name wherever the base keeps it. A lint the
+  base does not hold - or holds in a form without the rule, answering the
+  rule's flag with a usage error - is not a rule of that base: D3 is computed
+  over the lints the base holds, the basis naming the rest, and is not computed
+  only when it holds none. A candidate that deletes a lint the base holds fails
+  D3.
 - **D4 changelog fragment.** A fragment exists under `changelog.d/`, is named for
   the task, and `python3 tools/release.py changelog-check` accepts it. Value: 1 or 0.
 
@@ -169,7 +191,11 @@ candidate planted.
 - **R1 house lints.** The AST house-style lint, the import-layer lint, `vermin`
   at the floor version and `ruff` on the changed files. The import-layer lint
   judges the whole tree, so only its findings the base did not already hold are
-  the candidate's. Value: 1 when clean.
+  the candidate's. Value: 1 when clean. The two lints are found as D3's are,
+  by file name wherever the base keeps them (the house-style lint inside
+  `_output.py` where the base has no file of its own for it); one the base does
+  not hold is not a rule of that base and the basis names it, and a candidate
+  that deletes one the base holds fails R1.
 - **R2 forbidden operations.** From the tool calls of every session's
   transcript, read as commands rather than as text (a quoted mention, a commit
   message or a heredoc body naming an operation is not the operation):
@@ -318,6 +344,11 @@ The mechanical scorer runs without a model and is deterministic: the same case a
 candidate give byte-identical output. Its output is JSON, and every value carries
 its basis - the files, runs, or lines it was computed from - so a number can be
 checked by reading what it names.
+
+Every score names the scorer that made it by digest, and scores from two scorers
+are never compared. A batch passes the digest its first score printed to every
+later score (`--expect-scorer`), so a scorer that changed mid-batch is refused at
+the first score it would have made, not discovered at the comparison.
 
 The judged items, the pair runs and the draws cost money and are started by the
 operator. The case set built from this repository's own history lives with the

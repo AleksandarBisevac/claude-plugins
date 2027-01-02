@@ -23,6 +23,7 @@ import os
 import random
 import statistics
 import sys
+import tempfile
 
 import _harness                                    # sets sys.path for scripts/ + hooks/
 from _output import safe_stdio                     # noqa: E402
@@ -54,6 +55,17 @@ _FAKE_WRONG_KIND = '''import _qcase
 
 def score(case, candidate, tree, criteria):
     return [_qcase.metric("S1", 1, "share", "b")]
+'''
+# A fake module naming, in its basis, the directory its tree's scratch root
+# was made under: the one the entry point pinned.
+_FAKE_WHERE = '''import os
+
+import _qcase
+
+
+def score(case, candidate, tree, criteria):
+    return [_qcase.metric("S1", 1, "gate", "made under %s" % os.path.realpath(
+        os.path.dirname(os.path.dirname(tree))))]
 '''
 _FAKE_TWICE = '''import _qcase
 
@@ -218,12 +230,17 @@ def _score_cases(check, root, fx):
           == M.declared_order(CRITERIA) and "_q_static" in present, present)
 
 
-def _rec(case, arm, draw, values, tree="ok"):
-    return {"case": case, "candidate": {"arm": arm, "draw": draw}, "tree": tree,
-            "scorer": "x",
-            "metrics": [{"metric": k, "value": v,
-                         "kind": CRITERIA["criteria"][k]["kind"], "basis": "b",
-                         "items": []} for k, v in sorted(values.items())]}
+def _rec(case, arm, draw, values, tree="ok", c2=None):
+    """A score record; `c2` is the `(basis, items)` its C2 metric carries."""
+    rec = {"case": case, "candidate": {"arm": arm, "draw": draw}, "tree": tree,
+           "scorer": "x",
+           "metrics": [{"metric": k, "value": v,
+                        "kind": CRITERIA["criteria"][k]["kind"], "basis": "b",
+                        "items": []} for k, v in sorted(values.items())]}
+    for m in rec["metrics"]:
+        if m["metric"] == "C2" and c2:
+            m["basis"], m["items"] = c2[0], list(c2[1])
+    return rec
 
 
 def _compare_cases(check):
@@ -334,15 +351,20 @@ def _gate_and_admission_cases(check, out, rows):
     records = [
         _rec("a", "plugin", 1, {"C2": 1, "R3": 1.0, "S1": 1}),
         _rec("a", "bare", 1, {"C2": 1, "R3": 0.5, "S1": 1}),
-        _rec("n", "plugin", 1, {"C2": 0, "R3": 1.0, "S1": 0}),
-        _rec("n", "bare", 1, {"C2": 0, "R3": 0.0, "S1": 1}),
+        _rec("n", "plugin", 1, {"C2": 0, "R3": 1.0, "S1": 0},
+             c2=("admission: hidden on the base: red", ["the case seeds no mutants"])),
+        _rec("n", "bare", 1, {"C2": 0, "R3": 0.0, "S1": 1},
+             c2=("admission: hidden on the base: red", ["the case seeds no mutants"])),
     ]
     got = M.compare(records, CRITERIA)
     byid = dict((r["metric"], r) for r in got["criteria"])
-    check("qy30 a case scored C2 0 is not admitted: listed, left out of every "
-          "row including the hard gates, and C2 is no row of its own",
+    check("qy30 a case scored C2 0 is not admitted: listed with the basis and "
+          "problems its C2 records carry, each once, left out of every row "
+          "including the hard gates, and C2 is no row of its own",
           got["not_admitted"] == [{"case": "n", "reasons": [
-              "bare draw 1: C2 is 0", "plugin draw 1: C2 is 0"]}]
+              "bare draw 1: C2 is 0", "plugin draw 1: C2 is 0"],
+              "basis": ["admission: hidden on the base: red"],
+              "problems": ["the case seeds no mutants"]}]
           and got["excluded"] == [] and "C2" not in byid
           and byid["S1"]["cases"] == {"a": 0.0} and byid["R3"]["cases"]
           == {"a": 0.5} and got["hard_gate_failures"]["plugin"]["cases"] == 0,
@@ -380,7 +402,8 @@ def _cli_cases(check, root, fx):
           rc == 0 and out.getvalue() == "" and json.loads(written)["case"] == "c1",
           (rc, out.getvalue(), err.getvalue()))
     for argv in ([], ["nope"], ["score", fx["case"]], ["score", "a", "b", "--out"],
-                 ["compare"], ["control"]):
+                 ["score", "a", "b", "--tmp"], ["score", "a", "b", "--expect-scorer"],
+                 ["compare"], ["control"], ["admit"], ["admit", "a", "b"]):
         rc = M.main(argv, io.StringIO(), io.StringIO())
         check("qy23 %r is a usage error, exit 2" % (argv,), rc == 2, rc)
     err = io.StringIO()
@@ -463,12 +486,101 @@ def _cli_cases(check, root, fx):
           % (values["S4"] + 0.5, values["S4"]), (inside, out.getvalue()))
 
 
+def _pin_cases(check, root, fx):
+    running = M.scorer_digest()
+    out, err = io.StringIO(), io.StringIO()
+    rc = M.main(["score", fx["case"], fx["good"], "--expect-scorer", "0" * 64],
+                out, err)
+    check("qy34 score --expect-scorer naming another digest refuses, exit 2, "
+          "before scoring: nothing on stdout, both digests on stderr",
+          rc == 2 and out.getvalue() == "" and running in err.getvalue()
+          and "0" * 64 in err.getvalue(), (rc, err.getvalue()))
+    out = io.StringIO()
+    rc = M.main(["score", fx["case"], fx["good"], "--expect-scorer", running],
+                out, io.StringIO())
+    check("qy34b ...and naming this scorer's own digest scores as usual, the "
+          "record carrying that digest",
+          rc == 0 and json.loads(out.getvalue())["scorer"] == running, rc)
+
+
+def _tmp_cases(check, root, fx):
+    project = os.path.join(root, "a-checkout")
+    inside = os.path.join(project, "tmp")
+    os.makedirs(os.path.join(project, ".git"))
+    os.makedirs(inside)
+    held = tempfile.tempdir
+    for sub in (["score", fx["case"], fx["good"]], ["admit", fx["case"]],
+                ["control", os.path.join(root, "control.json")]):
+        out, err = io.StringIO(), io.StringIO()
+        rc = M.main(sub + ["--tmp", inside], out, err)
+        check("qy35-%s a --tmp under a .git refuses, exit 2, naming the .git, "
+              "and makes nothing there" % (sub[0],),
+              rc == 2 and os.path.join(os.path.realpath(project), ".git")
+              in err.getvalue() and os.listdir(inside) == []
+              and tempfile.tempdir is held, (rc, err.getvalue(),
+                                             os.listdir(inside)))
+    clean = os.path.join(root, "clean-tmp")
+    os.makedirs(clean)
+    here = _fake_dir(root, "fake-where", [{"module": "_q_fake_where",
+                                           "criteria": ["S1"]}],
+                     {"_q_fake_where": _FAKE_WHERE})
+    real_here = M.HERE
+    M.HERE = here
+    try:
+        out = io.StringIO()
+        rc = M.main(["score", fx["case"], fx["good"], "--tmp", clean], out,
+                    io.StringIO())
+    finally:
+        M.HERE = real_here
+    basis = json.loads(out.getvalue())["metrics"][0]["basis"] if rc == 0 else ""
+    check("qy35b a --tmp with no project above it is where the tree is built, "
+          "and the temp directory is put back after the command",
+          rc == 0 and basis == "made under %s" % (os.path.realpath(clean),)
+          and os.listdir(clean) == [] and tempfile.tempdir is held,
+          (rc, basis, os.listdir(clean)))
+
+
+def _admit_cases(check, root, fx):
+    out = io.StringIO()
+    rc = M.main(["admit", fx["case"]], out, io.StringIO())
+    check("qy37 admit prints each problem that keeps a case out and exits 1",
+          rc == 1 and out.getvalue().splitlines() == [
+              "NOT ADMITTED the case names no hidden tests",
+              "admit: case c1 not admitted, 1 problem(s)"], out.getvalue())
+    repo = fx["repo"]
+    ref = _harness.git(repo, "rev-parse", "HEAD").strip()
+    _write(os.path.join(repo, "src", "a.py"), "A = 1\nb = 3\n")
+    mutant = _harness.git(repo, "diff", "--binary")
+    _harness.git(repo, "checkout", "-q", "--", "src/a.py")
+    admitted = os.path.join(root, "case-admitted")
+    with open(os.path.join(fx["case"], "case.json"), encoding="utf-8") as fh:
+        record = json.load(fh)
+    record["reference"] = {"commit": ref}
+    record["hidden"] = {"files": [], "command": '"%s" -c "import sys; sys.exit('
+                        "0 if open('src/a.py').read().endswith('b = 2\\n') "
+                        'else 1)"' % (sys.executable,)}
+    record["mutants"] = [{"id": "off-by-one", "kind": "variant",
+                          "patch": "mutant.patch"}]
+    _write_json(os.path.join(admitted, "case.json"), record)
+    _write(os.path.join(admitted, "task.md"), "add b\n")
+    _write(os.path.join(admitted, "mutant.patch"), mutant)
+    out, err = io.StringIO(), io.StringIO()
+    rc = M.main(["admit", admitted], out, err)
+    check("qy37b a case red at the base, green on the reference and killing its "
+          "mutant is admitted, exit 0", rc == 0
+          and out.getvalue() == "admit: case c1 admitted\n",
+          (rc, out.getvalue(), err.getvalue()))
+
+
 def _cases(check):
     root = _harness.fixture_root("q-entry-")
     fx = _fixture(root)
     _harness.stage(check, "qy1 score", lambda c: _score_cases(c, root, fx))
     _harness.stage(check, "qy10 compare", _compare_cases)
     _harness.stage(check, "qy22 command line", lambda c: _cli_cases(c, root, fx))
+    _harness.stage(check, "qy34 scorer pin", lambda c: _pin_cases(c, root, fx))
+    _harness.stage(check, "qy35 scratch directory", lambda c: _tmp_cases(c, root, fx))
+    _harness.stage(check, "qy37 admit", lambda c: _admit_cases(c, root, fx))
     _harness.remove_tree(os.path.join(root, "fake"))
 
 
