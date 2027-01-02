@@ -232,6 +232,7 @@
     "changelog.d/*.md"
   ],
   "thresholds": {
+    "A1_min_claims": 3,
     "C1_hidden_timeout_s": 600,
     "C3_probe_timeout_s": 120,
     "C4_gate_timeout_s": 3600,

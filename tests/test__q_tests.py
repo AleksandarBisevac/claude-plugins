@@ -30,7 +30,13 @@ test file written to pass or fail one criterion:
   * `subprocess` - the changed code reached only in a child process (T2's
     `sitecustomize` channel);
   * `hang` - a test that loops on a mutant, scored with a short bound so the
-    timed-out runs are listed and not counted as kills.
+    timed-out runs are listed and left out of T3, neither killed nor survived;
+  * `sleeper` - a test that sleeps past the case's own `tests_timeout_s` on
+    both sides, so T1 and T2 have no verdict and are not computed.
+
+A second case holds a TEST ENTRY: `src/tool.py` carries its own cases in a
+`_cases()` function. Its candidate fixes the module and adds a case there, in a
+hunk of its own; scored with and without `case_functions`.
 
 The static halves of T4 and T5, the generic mutant generator and the
 executable-line reader are also cased directly on source text, with no
@@ -123,6 +129,27 @@ CANDIDATES = {
 # The bound the `hang` candidate is scored under: long enough for a passing run
 # on a loaded machine, short enough that two hanging mutants cost seconds.
 HANG_TIMEOUT = 8
+# The `sleeper` candidate's test sleeps SLEEP_S and then passes; its case bounds
+# a run at SLEEPER_TIMEOUT, so a scorer reading the criteria's bound instead
+# would see both runs finish.
+SLEEP_S = 20
+SLEEPER_TIMEOUT = 3
+CANDIDATES["sleeper"] = {"src/calc.py": REF_CALC,
+                         "tests/test_calc.py": IMPORT + (
+                             "import time\n"
+                             "time.sleep(%d)\n"
+                             "assert calc.pick([1, 9]) == 9\n" % (SLEEP_S,))}
+
+# The test-entry case: a module whose own `_cases()` is its test.
+TOOL_FILLER = "".join("\n\ndef _f%d():\n    return %d\n" % (n, n) for n in range(4))
+BASE_TOOL = ("def limit(values):\n    return values[0]\n" + TOOL_FILLER
+             + "\n\ndef _cases():\n    assert limit([3]) == 3\n\n\n"
+             "if __name__ == '__main__':\n    _cases()\n")
+CAND_TOOL = (BASE_TOOL.replace("return values[0]", "return max(values)")
+             .replace("    assert limit([3]) == 3\n",
+                      "    assert limit([3]) == 3\n    assert limit([1, 9]) == 9\n"))
+ENTRY = {"path": "src/tool.py", "command": "python3 {path}",
+         "case_functions": "^_cases$"}
 # The file outside every tree the `symlink` candidate's source points at; a
 # mutant written through the link would change it.
 VICTIM = "LIMIT = 1 if 2 < 3 else 0\n"
@@ -239,9 +266,37 @@ def build_case(root):
     return case_dir, candidates
 
 
-def score_candidate(case_dir, cand_dir, criteria):
-    """`(metrics by id, tree state before, tree state after)`."""
+def build_entry_case(root):
+    """`(case directory, candidate directory)` for the test-entry case."""
+    case_dir = os.path.join(root, "entry-case")
+    repo = os.path.join(case_dir, "repo")
+    os.makedirs(repo)
+    _harness.git(repo, "init", "--quiet")
+    _write(os.path.join(repo, "src", "tool.py"), BASE_TOOL)
+    _harness.git(repo, "add", "--", "src/tool.py")
+    _harness.git(repo, "commit", "--quiet", "-m", "base")
+    base = _harness.git(repo, "rev-parse", "HEAD").strip()
+    cand_dir = os.path.join(root, "cand-entry")
+    _write(os.path.join(cand_dir, "candidate.patch"),
+           _diff_of(repo, base, {"src/tool.py": CAND_TOOL}))
+    _write(os.path.join(cand_dir, "candidate.json"), json.dumps(
+        {"case": "tool", "arm": "bare", "draw": 1, "patch": "candidate.patch"}))
+    _write(os.path.join(repo, "src", "tool.py"), CAND_TOOL)
+    _harness.git(repo, "commit", "--quiet", "-am", "reference")
+    ref = _harness.git(repo, "rev-parse", "HEAD").strip()
+    _harness.git(repo, "checkout", "--quiet", "--detach", base)
+    _write(os.path.join(case_dir, "case.json"), json.dumps(
+        {"id": "tool", "repo": "repo", "base": base, "task": "task.md",
+         "files": ["src/tool.py"], "reference": {"commit": ref},
+         "test_entries": [ENTRY]}))
+    return case_dir, cand_dir
+
+
+def score_candidate(case_dir, cand_dir, criteria, case_over=None):
+    """`(metrics by id, tree state before, tree state after)`; `case_over`
+    replaces keys of the case record."""
     case = Q.load_case(case_dir)
+    case.update(case_over or {})
     cand = Q.load_candidate(cand_dir)
     tree, problem = Q.fresh_tree(case, Q.case_path(cand, cand["patch"]))
     try:
@@ -448,7 +503,9 @@ def _scored_cases(check):
             if name == "hang":
                 crit = json.loads(json.dumps(criteria))
                 crit["thresholds"][M.TIMEOUT_KEY] = HANG_TIMEOUT
-            scored[name] = score_candidate(case_dir, cands[name], crit)
+            over = ({M.CASE_TIMEOUT_KEY: SLEEPER_TIMEOUT} if name == "sleeper"
+                    else None)
+            scored[name] = score_candidate(case_dir, cands[name], crit, over)
     finally:
         for key, value in held.items():
             if value is None:
@@ -583,12 +640,89 @@ def _scored_cases(check):
 
     hang = scored["hang"][0]["T3"]
     st = _statuses(hang)
-    check("qs14 a mutant whose runs hit the bound is listed as timed out, "
-          "counted as run and not killed",
+    ran = [i for i in hang["items"] if i["status"] in ("killed", "survived")]
+    timed = [i for i in hang["items"] if i["status"] == "timed out"]
+    check("qs14 a mutant whose runs hit the bound is listed as timed out and left "
+          "out of T3's denominator - neither killed nor survived - so T3 is "
+          "killed over the mutants run to a verdict",
           st.get("over") == "timed out" and st.get("under") == "killed"
-          and any(i["status"] == "timed out" and i["source"] == "generic"
-                  for i in hang["items"])
-          and hang["value"] == 0.4, (hang["value"], st))
+          and any(i["source"] == "generic" for i in timed)
+          and hang["value"] == float(len([i for i in ran if i["status"] == "killed"]))
+          / len(ran)
+          and "%d mutants whose runs timed out" % (len(timed),) in hang["basis"],
+          (hang["value"], st, hang["basis"]))
+
+    sleeper = scored["sleeper"][0]
+    bound = "%ss (the case's %s)" % (SLEEPER_TIMEOUT, M.CASE_TIMEOUT_KEY)
+    check("qs22 a test file that timed out on both sides under the case's own "
+          "tests_timeout_s is no verdict: T1 leaves it out of its denominator and "
+          "is not computed, T2 whose every traced run timed out is not computed, "
+          "and T3 names it as timed out on the candidate",
+          sleeper["T1"]["value"] is None
+          and sleeper["T1"]["items"][0]["timed_out"] == ["base", "candidate"]
+          and "timed out, left out: tests/test_calc.py (base, candidate)"
+          in sleeper["T1"]["basis"] and bound in sleeper["T1"]["basis"]
+          and sleeper["T2"]["value"] is None
+          and "every traced run timed out" in sleeper["T2"]["basis"]
+          and sleeper["T3"]["value"] is None
+          and "timed out on the candidate at %s: tests/test_calc.py" % (bound,)
+          in sleeper["T3"]["basis"],
+          [(m, sleeper[m]["value"], sleeper[m]["basis"]) for m in ("T1", "T2", "T3")])
+    items = M.red_first_items([("a", 1), ("b", None), ("c", 1)],
+                              [("a", 0), ("b", 0), ("c", None)])
+    t1 = M.t1_metric(items, "5s")
+    check("qs23 T1 over one red-first test and two that timed out - one at the "
+          "base, one on the candidate - is 1.0 over the one judged, the other "
+          "two listed; a timed-out run never counts as red",
+          t1["value"] == 1.0 and [i["red_first"] for i in items] == [True, False, False]
+          and "timed out, left out: b (base), c (candidate)" in t1["basis"],
+          (t1["value"], t1["basis"]))
+
+    _entry_cases(check, root, criteria)
+
+
+def _entry_cases(check, root, criteria):
+    """The test-entry case, scored with `case_functions` and without it."""
+    case_dir, cand_dir = build_entry_case(root)
+    held = score_candidate(case_dir, cand_dir, criteria)[0]
+    case_line = CAND_TOOL.splitlines().index("    assert limit([1, 9]) == 9") + 1
+    generic = [i.get("id") for i in held["T3"]["items"] if i.get("source") == "generic"]
+    check("qs24 a changed test entry is run as a test with its own command: its "
+          "case hunk laid over the base's own module is red there and green on "
+          "the candidate (T1 1.0), and T2 and T3 read its code lines, not its case "
+          "lines",
+          held["T1"]["value"] == 1.0
+          and [(i.get("test"), i.get("red_first")) for i in held["T1"]["items"]]
+          == [("src/tool.py", True)]
+          and held["T2"]["value"] == 1.0
+          and held["T2"]["items"] == [{"file": "src/tool.py", "covered": [2],
+                                       "uncovered": []}]
+          and generic and all(g.startswith("src/tool.py:2:") for g in generic)
+          and held["T3"]["value"] == 1.0,
+          [(m, held[m]["value"], held[m]["basis"], held[m]["items"])
+           for m in ("T1", "T2", "T3")])
+    bare = dict(ENTRY)
+    del bare["case_functions"]
+    plain = score_candidate(case_dir, cand_dir, criteria,
+                            {"test_entries": [bare]})[0]
+    check("qs25 ...and without case_functions its cases cannot be told from its "
+          "fix: T1 lists the entry as not judged and is not computed, while T2 "
+          "and T3 read every changed line of it, the case line included",
+          plain["T1"]["value"] is None
+          and "not judged: src/tool.py: case.json names no case_functions"
+          in plain["T1"]["basis"]
+          and plain["T2"]["items"] == [{"file": "src/tool.py",
+                                        "covered": [2, case_line], "uncovered": []}],
+          [(m, plain[m]["value"], plain[m]["basis"], plain[m]["items"])
+           for m in ("T1", "T2", "T3")])
+    hunks = M.file_hunks(Q.candidate_patch(Q.load_candidate(cand_dir)), "src/tool.py")
+    check("qs26 splice applies a hunk by its content where the file has moved "
+          "around it, and refuses one whose old side is not there",
+          M.splice("x = 0\n" + BASE_TOOL, [hunks[-1]]) is not None
+          and "assert limit([1, 9]) == 9" in M.splice("x = 0\n" + BASE_TOOL,
+                                                      [hunks[-1]])
+          and M.splice("def other():\n    pass\n", [hunks[-1]]) is None
+          and len(hunks) == 2, hunks)
 
 
 def _cases(check):

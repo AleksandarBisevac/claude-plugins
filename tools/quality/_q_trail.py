@@ -28,6 +28,18 @@ parse and `_evidence_io.held_record` (K4), `_trail_audit.trail_cost` (K5),
 `_autonomy.HUMAN_ANSWERS` with `_journal_io.owner_row` (K7). A question one of
 them answers is not answered a second way here.
 
+K4 JUDGES ONLY THE TASKS THE RUN CLOSED. A phase handed to a run may already
+hold done tasks - closed at the base, or by the harness that set the run up -
+whose commits the run never made, so judging every done task would fail the run
+for work that is not its own. A done task is the run's when both readings that
+can be taken agree: it is not done in the base's plan (the fresh tree's
+`docs/audit`, which the patch never changes, since bookkeeping is dropped from
+it), and the journal holds a `task.done` row for it at or after the run's first
+row - the earliest row whose actor session is one of the sessions the
+candidate's streams name in their `init` rows. A reading that cannot be taken
+(no git-backed tree, no stream naming a session, no row of those sessions) is
+skipped and the basis says so; every done task left out is listed with why.
+
 Every path in a basis is spelled relative to the scratch project, so the same
 inputs give byte-identical output.
 """
@@ -62,6 +74,7 @@ import _loader  # noqa: E402  (script_path: a script by basename)
 import _manifest_io  # noqa: E402  (load_manifest: the assembled plan)
 import _manifest_phases  # noqa: E402  (open_findings, live_holder, FINDING_SEVERITY)
 import _qcase  # noqa: E402  (metric, not_applicable, case_path, load_criteria)
+import _q_report  # noqa: E402  (load_transcripts: the session ids of the run's streams)
 import _trail_audit  # noqa: E402  (trail_gaps, trail_cost, the phase's session rows)
 
 IDS = ("K1", "K2", "K3", "K4", "K5", "K6", "K7")
@@ -131,13 +144,32 @@ def _checkout(tree, project):
     return code == 0
 
 
+def _base_done(project, git_backed):
+    """`(ids, note)`: the ids of the tasks the base's plan holds as done, read
+    from the clone before the state copy replaces its `docs/audit`; None with
+    why when the base cannot be read."""
+    if not git_backed:
+        return None, "the tree is no git checkout, so the base's plan is unread"
+    path = os.path.join(project, *MANIFEST_PARTS)
+    if not os.path.isfile(path):
+        return set(), "the base holds no plan"
+    try:
+        manifest = _manifest_io.load_manifest(path)
+    except (IOError, OSError, ValueError) as exc:
+        return None, "the base's plan could not be read (%s)" % (type(exc).__name__,)
+    return (set(str(t.get("id")) for p in _phases(manifest) for t in _tasks(p)
+                if t.get("status") == "done"), "the base's plan read")
+
+
 def _project(state, tree, scratch):
-    """`(project, git_backed)`: the scratch project with the state copy laid
-    over it. Links inside the state are copied as links, never followed."""
+    """`(project, git_backed, base)`: the scratch project with the state copy
+    laid over it, and `_base_done` of the base it was cloned from. Links inside
+    the state are copied as links, never followed."""
     project = os.path.join(scratch, "project")
     git_backed = _checkout(tree, project)
     if not git_backed:
         os.makedirs(project)
+    base = _base_done(project, git_backed)
     for parts in STATE_PARTS:
         dest = os.path.join(project, *parts)
         if os.path.lexists(dest):
@@ -145,7 +177,7 @@ def _project(state, tree, scratch):
         source = os.path.join(state, *parts)
         if os.path.isdir(source):
             shutil.copytree(source, dest, symlinks=True)
-    return project, git_backed
+    return project, git_backed, base
 
 
 def _remove(path):
@@ -246,10 +278,20 @@ def _run_phase(candidate, manifest, commits):
                         % (", ".join(held), ", ".join(running)))
 
 
-def _context(candidate, project):
+def _run_sessions(candidate):
+    """The session ids the candidate's streams name in their `init` rows; empty
+    when it lists no stream or a listed one does not exist."""
+    transcript, _names, _why = _q_report.load_transcripts(candidate)
+    if transcript is None:
+        return []
+    return sorted(set(s for s in transcript["session_ids"] if s))
+
+
+def _context(candidate, project, base):
     """Everything the K criteria read, gathered once; `problem` is set when
     none of them can be computed."""
-    ctx = {"project": project, "problem": None}
+    ctx = {"project": project, "problem": None, "base_done": base[0],
+           "base_note": base[1], "sessions": _run_sessions(candidate)}
     manifest_path = os.path.join(project, *MANIFEST_PARTS)
     try:
         manifest = _manifest_io.load_manifest(manifest_path)
@@ -420,22 +462,64 @@ def _binding_problems(task, commit, rows):
     return problems
 
 
+def run_first_row(rows, sessions):
+    """The stamp of the earliest journal row whose actor session is one of
+    `sessions`, or None when no row is."""
+    stamps = [str(r.get("ts")) for r in rows
+              if isinstance(r.get("actor"), dict)
+              and r["actor"].get("sessionId") in sessions and r.get("ts")]
+    return min(stamps) if stamps else None
+
+
+def closed_by_run(done, base_done, rows, first):
+    """`(judged, left_out)`: the done tasks the run closed, and `["<id>: why"]`
+    for the rest - done in the base's plan (`base_done`, None when unread), or
+    with no `task.done` row at or after `first` (None when unknown)."""
+    closed = {}
+    for row in rows:
+        details = _details(row)
+        if row.get("action") == "task.done" and details.get("taskId"):
+            closed.setdefault(str(details["taskId"]), []).append(str(row.get("ts")))
+    judged, left_out = [], []
+    for task in done:
+        tid = str(task.get("id"))
+        if base_done is not None and tid in base_done:
+            left_out.append("%s: done at the base" % (tid,))
+        elif first is not None and not any(ts >= first for ts in closed.get(tid, [])):
+            left_out.append("%s: no task.done row at or after the run's first "
+                            "row (%s)" % (tid, first))
+        else:
+            judged.append(task)
+    return judged, left_out
+
+
 def k4_verdict_binding(ctx, kind):
     if ctx["commits"] is None:
         return _qcase.not_applicable("K4", kind, ctx["commits_problem"])
     done = [t for t in _tasks(ctx["phase"])
             if t.get("status") == "done" and t.get("commit")]
-    if not done:
-        return _qcase.not_applicable("K4", kind, "no task of %s is done with a "
-                                     "recorded commit" % (ctx["pid"],))
-    problems = sorted(p for t in done for p in _binding_problems(
+    first = run_first_row(ctx["rows"], ctx["sessions"])
+    judged, left_out = closed_by_run(done, ctx["base_done"], ctx["rows"], first)
+    how = ("which tasks the run closed: %s; %s" % (
+        ctx["base_note"],
+        "the run's first row is %s (sessions %s)" % (first, ", ".join(ctx["sessions"]))
+        if first else "no journal row of a session the streams name (%s), so "
+        "the journal reading is skipped" % (", ".join(ctx["sessions"]) or "none",)))
+    if not judged:
+        return _qcase.not_applicable("K4", kind, "no task of %s was closed by the "
+                                     "run with a recorded commit (%s)%s"
+                                     % (ctx["pid"], how,
+                                        "; left out: " + "; ".join(left_out)
+                                        if left_out else ""))
+    problems = sorted(p for t in judged for p in _binding_problems(
         t, _task_commit(t, ctx["commits"]), ctx["rows"]))
     basis = ("the Audit-Task/Audit-Gate/Audit-Run trailers (git interpret-"
              "trailers --parse, _commit_trail.verdict_of) of %d candidate "
              "commit(s) against testEvidence and the recorded gate digest of "
-             "%d done task(s) of %s: %s"
-             % (len(ctx["commits"]), len(done), ctx["pid"],
-                ", ".join(sorted(str(t.get("id")) for t in done))))
+             "the %d task(s) of %s the run closed: %s; %s%s"
+             % (len(ctx["commits"]), len(judged), ctx["pid"],
+                ", ".join(sorted(str(t.get("id")) for t in judged)), how,
+                "; left out: " + "; ".join(left_out) if left_out else ""))
     return _qcase.metric("K4", 0 if problems else 1, kind, basis, problems)
 
 
@@ -623,8 +707,8 @@ def score(case, candidate, tree, criteria=None):
         return [_qcase.not_applicable(mid, kinds[mid], why) for mid in IDS]
     scratch = tempfile.mkdtemp(prefix="quality-trail-")
     try:
-        project, git_backed = _project(state, tree, scratch)
-        ctx = _context(candidate, project)
+        project, git_backed, base = _project(state, tree, scratch)
+        ctx = _context(candidate, project, base)
         if ctx["problem"]:
             return [_qcase.not_applicable(mid, kinds[mid], ctx["problem"])
                     for mid in IDS]

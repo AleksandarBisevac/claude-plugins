@@ -10,10 +10,30 @@ the expected value of an old assertion passes for reasons that have nothing to d
 with the fix. T1-T3 run the candidate's own test files; T4 and T5 read their
 source.
 
-EVERY RUN IS BOUNDED by `T_run_timeout_s` in `criteria.json`, and a run that hits
-the bound is never counted as the outcome a criterion rewards: a base run that
-timed out is not red, a mutant whose runs timed out was not killed. Both are
-listed as timed out.
+EVERY RUN IS BOUNDED by the case's `tests_timeout_s`, else `T_run_timeout_s` in
+`criteria.json`, and a run that hits the bound is no verdict at all: not red, not
+green, not killed, not survived. A test file that timed out on the base or on
+the candidate is left out of T1's denominator; a test file that timed out on the
+candidate is left out of the set T3 runs against mutants; a mutant whose runs
+timed out is left out of T3's denominator; and each is listed as timed out. A
+criterion none of whose runs gave a verdict is not computed and names the bound.
+How long a suite takes depends on the machine's load, so a bound that counted as
+a failure would score the machine rather than the test.
+
+A TEST ENTRY IS A TEST THAT LIVES IN A MODULE. `case.json`'s optional
+`test_entries` names non-test files that carry their own cases - a tool whose
+`--selftest` holds them - each as `{"path", "command"}`, the command with
+`{path}` where the file goes. An entry the candidate changed is run like a test
+file for T1-T3, with its own command. Its module code is code under test too, so
+it stays among the sources T2 traces and T3 mutates; the entry's optional
+`case_functions`, a regular expression over function names, marks the functions
+holding its cases, whose lines are the test and are left out of those sources.
+T1 lays an entry over the base (and T3 over the reference) as that tree's own
+version of the file with only the candidate's hunks that change case lines
+applied, found by their content: laying the whole file over would carry the fix
+with it. An entry with no such hunk - no `case_functions`, or every changed
+case line sharing a hunk with code - or whose hunks do not apply, is listed as
+not judged and left out of T1, and is not run over the reference.
 
 NOTHING HERE WRITES TO THE TREE IT IS HANDED. The candidate is cloned into a
 scratch directory and every run, restore and mutation happens in that clone; the
@@ -72,6 +92,8 @@ DEFAULT_TESTS_COMMAND = "python3 {test}"
 # rather than falling back to a value written here.
 TIMEOUT_KEY = "T_run_timeout_s"
 CAP_KEY = "T3_generic_mutants_per_case"
+# The case's own bound, read before the criteria's.
+CASE_TIMEOUT_KEY = "tests_timeout_s"
 
 # The environment names the tracing `sitecustomize` reads.
 TRACE_FILES_ENV = "QUALITY_TRACE_FILES"
@@ -117,6 +139,174 @@ def split_patch(parsed):
 
 
 _HUNK_NEW = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)")
+_HUNK_FULL = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
+def _diff_path(line):
+    parts = line.split(" b/", 1)
+    return parts[1] if len(parts) == 2 else line.split()[-1]
+
+
+def file_hunks(text, path):
+    """Every hunk of `path` in a patch: `{"start", "old", "new", "removed",
+    "added"}` - the old side's first line, the old and new sides' lines
+    (context included), and the old and new numbers of the changed lines."""
+    hunks, current, here = [], None, False
+    left = (0, 0)
+    for line in text.splitlines():
+        if current is not None and left != (0, 0):
+            tag, body = line[:1], line[1:]
+            if tag == "\\":
+                continue
+            if tag in (" ", ""):
+                current["old"].append(body)
+                current["new"].append(body)
+                current["_old"] += 1
+                current["_new"] += 1
+                left = (left[0] - 1, left[1] - 1)
+            elif tag == "-":
+                current["old"].append(body)
+                current["removed"].append(current["_old"])
+                current["_old"] += 1
+                left = (left[0] - 1, left[1])
+            elif tag == "+":
+                current["new"].append(body)
+                current["added"].append(current["_new"])
+                current["_new"] += 1
+                left = (left[0], left[1] - 1)
+            continue
+        if line.startswith("diff --git "):
+            here = _diff_path(line) == path
+            continue
+        match = _HUNK_FULL.match(line) if here else None
+        if match:
+            old_start, new_start = int(match.group(1)), int(match.group(3))
+            left = (int(match.group(2) or 1), int(match.group(4) or 1))
+            current = {"start": old_start, "old": [], "new": [], "removed": [],
+                       "added": [], "_old": old_start, "_new": new_start}
+            hunks.append(current)
+    return [dict((k, v) for k, v in h.items() if not k.startswith("_"))
+            for h in hunks]
+
+
+def case_spans(source, pattern):
+    """`[(first, last)]`: the line span of every function in `source` whose
+    name `pattern` matches; none when there is no pattern or it does not parse."""
+    if not pattern:
+        return []
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return []
+    wanted = re.compile(pattern)
+    return sorted((n.lineno, n.end_lineno) for n in ast.walk(tree)
+                  if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                  and wanted.search(n.name))
+
+
+def _in_spans(line, spans):
+    return any(first <= line <= last for first, last in spans)
+
+
+def is_case_hunk(hunk, old_spans, new_spans):
+    """True when every line `hunk` changes is a case line: removed lines inside
+    a case function of the old file, added lines inside one of the new."""
+    return (bool(hunk["removed"] or hunk["added"])
+            and all(_in_spans(n, old_spans) for n in hunk["removed"])
+            and all(_in_spans(n, new_spans) for n in hunk["added"]))
+
+
+def splice(text, hunks):
+    """`text` with each hunk applied where its old side occurs - the occurrence
+    nearest the line the hunk names, shifted by the hunks applied before it -
+    or None when one does not occur. An empty old side applies only to an
+    empty file."""
+    lines = text.split("\n") if text else []
+    shift = 0
+    for hunk in hunks:
+        old, new = hunk["old"], hunk["new"]
+        if not old:
+            if lines:
+                return None
+            lines = list(new) + [""]
+            continue
+        starts = [i for i in range(len(lines) - len(old) + 1)
+                  if lines[i:i + len(old)] == old]
+        if not starts:
+            return None
+        want = hunk["start"] - 1 + shift
+        at = min(starts, key=lambda i: (abs(i - want), i))
+        lines[at:at + len(old)] = new
+        shift += len(new) - len(old)
+    return "\n".join(lines)
+
+
+def test_entries(case, parsed, patch_text, read_base, read_new):
+    """`{path: entry}` for every `test_entries` row of the case whose file the
+    candidate changed and left in place: its `template` (the row's command,
+    `{path}` read as `{test}`), its `case_lines` in the new file, and its
+    `hunks` - the candidate's hunks that change case lines only - with `why`
+    set when there are none."""
+    rows = case.get("test_entries") or []
+    if not isinstance(rows, list):
+        raise Q.CaseError("case test_entries is not a list")
+    entries = {}
+    for row in rows:
+        if not (isinstance(row, dict) and isinstance(row.get("path"), str)
+                and isinstance(row.get("command"), str)):
+            raise Q.CaseError("case test_entries row %r has no path and command"
+                              % (row,))
+        path = row["path"]
+        entry = parsed.get(path)
+        if entry is None or entry["status"] == "D" or entry["binary"]:
+            continue
+        pattern = row.get("case_functions")
+        new = read_new(path)
+        new_spans = case_spans(new, pattern)
+        old_spans = case_spans(read_base(path), pattern)
+        hunks = [h for h in file_hunks(patch_text, path)
+                 if is_case_hunk(h, old_spans, new_spans)]
+        why = None
+        if not pattern:
+            why = ("case.json names no case_functions for it, so its cases cannot "
+                   "be laid over another tree without its fix")
+        elif not hunks:
+            why = "no hunk of it changes case lines only"
+        entries[path] = {"template": row["command"].replace("{path}", "{test}"),
+                         "case_lines": sorted(n for n in entry["added"]
+                                              if _in_spans(n, new_spans)),
+                         "hunks": hunks, "why": why}
+    return entries
+
+
+def lay_entries(dest_tree, entries):
+    """`{path: why}`: each entry written into `dest_tree` as that tree's own
+    version of the file with the entry's case hunks applied; an entry with no
+    case hunk, one whose hunks do not apply, or a path `_qcase.write_refusal`
+    refuses is left as it is and returned with the reason."""
+    refused = {}
+    for path in sorted(entries):
+        entry = entries[path]
+        why = entry["why"] or Q.write_refusal(dest_tree, path)
+        if why:
+            refused[path] = why
+            continue
+        full = os.path.join(dest_tree, path)
+        text = ""
+        if os.path.isfile(full):
+            # Line ends kept as they are: the hunks carry them too.
+            with open(full, encoding="utf-8", errors="replace", newline="") as fh:
+                text = fh.read()
+        spliced = splice(text, entry["hunks"])
+        if spliced is None:
+            refused[path] = "its case hunks do not apply to this tree"
+            continue
+        parent = os.path.dirname(full)
+        if not os.path.isdir(parent):
+            os.makedirs(parent)
+        with open(full, "w", encoding="utf-8", newline="") as fh:
+            fh.write(spliced)
+    return refused
 
 
 def change_blocks(text):
@@ -178,12 +368,14 @@ def run_env(base, extra=None):
     return env
 
 
-def run_tests(tree, tests, template, timeout, env, stop_on_failure=False):
-    """`[(test, exit)]` for each test file, in order; exit None is a run that hit
-    `timeout`. With `stop_on_failure` the runs end at the first non-zero exit."""
+def run_tests(tree, tests, templates, timeout, env, stop_on_failure=False):
+    """`[(test, exit)]` for each test file, in order, each run by its template in
+    `templates`; exit None is a run that hit `timeout`. With `stop_on_failure`
+    the runs end at the first non-zero exit - a timed-out run is no exit, and
+    the runs go on past it."""
     results = []
     for test in tests:
-        code, _out = Q.run(test_argv(template, test), tree, timeout=timeout,
+        code, _out = Q.run(test_argv(templates[test], test), tree, timeout=timeout,
                            env=env)
         results.append((test, code))
         if stop_on_failure and code not in (0, None):
@@ -253,30 +445,45 @@ def lay_over(src_tree, dest_tree, paths):
 
 
 # --- T1 red first ---------------------------------------------------------------
-def red_first_items(base_runs, candidate_runs, refused=()):
+def red_first_items(base_runs, candidate_runs, refused=(), not_judged=None):
     """One item per test file, with both exits: it counts when it failed at the
-    base and passed on the candidate; a timed-out run never counts, and neither
-    does a test in `refused`, which was never laid over the base and so failed
-    there for want of the file."""
+    base and passed on the candidate. A test in `refused` was never laid over
+    the base and so failed there for want of the file, and never counts. A test
+    that timed out on either side, and an entry in `not_judged` (`{path: why}`,
+    never run at the base), is no verdict: it is marked and left out."""
+    base = dict(base_runs)
+    not_judged = not_judged or {}
     items = []
-    for (test, base), (_same, cand) in zip(base_runs, candidate_runs):
-        items.append({"test": test, "base_exit": base, "candidate_exit": cand,
-                      "red_first": (base not in (0, None) and cand == 0
-                                    and test not in refused),
-                      "refused": test in refused,
-                      "timed_out": [arm for arm, code in (("base", base),
-                                                          ("candidate", cand))
-                                    if code is None]})
+    for test, cand in candidate_runs:
+        held = base.get(test)
+        timed = [arm for arm, code in (("base", held), ("candidate", cand))
+                 if code is None and not (arm == "base" and test in not_judged)]
+        items.append({"test": test, "base_exit": held, "candidate_exit": cand,
+                      "red_first": (held not in (0, None) and cand == 0
+                                    and test not in refused and not timed
+                                    and test not in not_judged),
+                      "refused": test in refused, "timed_out": timed,
+                      "not_judged": not_judged.get(test)})
     return items
 
 
-def t1_metric(items, timeout, refused=()):
-    counted = [i for i in items if i["red_first"]]
+def t1_metric(items, bound, refused=()):
+    judged = [i for i in items if not i["timed_out"] and not i["not_judged"]]
+    counted = [i for i in judged if i["red_first"]]
+    timed = ["%s (%s)" % (i["test"], ", ".join(i["timed_out"])) for i in items
+             if i["timed_out"]]
+    unjudged = ["%s: %s" % (i["test"], i["not_judged"]) for i in items
+                if i["not_judged"]]
     basis = ("%d of %d test files the candidate added or changed fail at the base "
-             "(only the candidate's test files laid over it) and pass on the "
-             "candidate; runs bounded at %ss%s"
-             % (len(counted), len(items), timeout, _listed("not laid over", refused)))
-    return Q.metric("T1", float(len(counted)) / len(items), "share", basis, items)
+             "(only the candidate's test files, and its test entries' case hunks, "
+             "laid over it) and pass on the candidate; runs bounded at %s%s%s%s"
+             % (len(counted), len(judged), bound,
+                _listed("timed out, left out", timed),
+                _listed("not judged", unjudged), _listed("not laid over", refused)))
+    if not judged:
+        return Q.metric("T1", None, "share", "not computed: no test file gave a "
+                        "verdict on both sides; " + basis, items)
+    return Q.metric("T1", float(len(counted)) / len(judged), "share", basis, items)
 
 
 # --- T2 changed-line coverage ---------------------------------------------------
@@ -358,7 +565,7 @@ def read_hits(out_dir):
     return hits
 
 
-def trace_tests(work, runnable, targets, template, timeout, scratch, base_env):
+def trace_tests(work, runnable, targets, templates, timeout, scratch, base_env):
     """`{realpath: covered lines}` from running `runnable` in `work` with the
     tracing `sitecustomize` on PYTHONPATH, restricted to `targets`."""
     site_dir = os.path.join(scratch, "trace-site")
@@ -373,13 +580,15 @@ def trace_tests(work, runnable, targets, template, timeout, scratch, base_env):
                    TRACE_FILES_ENV: os.pathsep.join(sorted(targets)),
                    TRACE_OUT_ENV: out_dir})
     restore(work)
-    runs = run_tests(work, runnable, template, timeout, env)
+    runs = run_tests(work, runnable, templates, timeout, env)
     return read_hits(out_dir), runs
 
 
-def t2_metric(work, sources, runnable, template, timeout, scratch, base_env):
+def t2_metric(work, sources, runnable, templates, timeout, bound, scratch,
+              base_env):
     """Changed executable lines the candidate's tests reached, over changed
-    executable lines."""
+    executable lines. A run that hit the bound wrote no lines - the tracer
+    writes at exit - so when every run did, there is no reading at all."""
     wanted, uncompiled = {}, []
     for path, added in sorted(sources.items()):
         lines = executable_lines(Q.read_text(os.path.join(work, path)), path)
@@ -393,7 +602,7 @@ def t2_metric(work, sources, runnable, template, timeout, scratch, base_env):
                                 "non-test .py file that compiles%s"
                                 % (_listed("did not compile", uncompiled),))
     real = dict((os.path.realpath(os.path.join(work, p)), p) for p in wanted)
-    hits, runs = trace_tests(work, runnable, set(real), template, timeout, scratch,
+    hits, runs = trace_tests(work, runnable, set(real), templates, timeout, scratch,
                              base_env)
     items = []
     for resolved, path in sorted(real.items(), key=lambda kv: kv[1]):
@@ -406,9 +615,12 @@ def t2_metric(work, sources, runnable, template, timeout, scratch, base_env):
     timed_out = [t for t, code in runs if code is None]
     basis = ("%d of %d changed executable lines in %d non-test files reached while "
              "%d candidate test files ran traced, subprocesses included; runs "
-             "bounded at %ss%s%s" % (covered, total, len(items), len(runs), timeout,
-                                     _listed("timed out", timed_out),
-                                     _listed("did not compile", uncompiled)))
+             "bounded at %s%s%s" % (covered, total, len(items), len(runs), bound,
+                                    _listed("timed out, wrote no lines", timed_out),
+                                    _listed("did not compile", uncompiled)))
+    if len(timed_out) == len(runs):
+        return Q.metric("T2", None, "share", "not computed: every traced run timed "
+                        "out; " + basis, items)
     return Q.metric("T2", float(covered) / total, "share", basis, items)
 
 
@@ -540,10 +752,11 @@ def _verdict(runs):
     return "survived", None
 
 
-def _reference_work(case, work, tests, scratch):
+def _reference_work(case, work, tests, entries, scratch):
     """`(tree, problem, refused)`: a fresh tree of the base with the reference
-    applied and the candidate's test files laid over it, committed so `restore`
-    returns to it after every mutant."""
+    applied, the candidate's test files laid over it and its test entries' case
+    hunks applied to the reference's own version of each entry, committed so
+    `restore` returns to it after every mutant."""
     root = os.path.join(scratch, "reference")
     os.makedirs(root)
     try:
@@ -557,6 +770,7 @@ def _reference_work(case, work, tests, scratch):
     if problem:
         return None, problem, {}
     refused = lay_over(work, tree, tests)
+    refused.update(lay_entries(tree, entries))
     _git_or_raise(["add", "--all", "--", "."], tree)
     _git_or_raise(["-c", "user.name=quality", "-c", "user.email=quality@invalid",
                    "commit", "--quiet", "--no-verify", "--allow-empty", "-m",
@@ -564,23 +778,29 @@ def _reference_work(case, work, tests, scratch):
     return tree, None, refused
 
 
-def _case_mutant_items(case, work, tests, passing, template, timeout, env,
-                       scratch):
+def _case_mutant_items(case, work, tests, entries, passing, templates, timeout,
+                       env, scratch):
     """`(items, facts)`: each case mutant run against the candidate's tests over
     the reference. `facts` holds the test files that pass there (the only ones
-    that may kill), those that do not, and the paths the lay-over refused."""
+    that may kill), those that fail, those that timed out, and the paths the
+    lay-over refused - an entry refused there is not run, since what would run
+    is the reference's own cases."""
     mutants = sorted(case.get("mutants") or [], key=lambda m: m["id"])
     items = [{"id": m["id"], "source": "case", "kind": m.get("kind", "variant"),
               "status": "equivalent"} for m in mutants if m.get("equivalent")]
     runnable = [m for m in mutants if not m.get("equivalent")]
-    facts = {"killers": [], "failing": [], "refused": {}, "problem": None}
+    facts = {"killers": [], "failing": [], "timed_out": [], "refused": {},
+             "problem": None}
     if not runnable:
         return items, facts
-    tree, problem, facts["refused"] = _reference_work(case, work, tests, scratch)
+    tree, problem, facts["refused"] = _reference_work(case, work, tests, entries,
+                                                      scratch)
     if problem is None:
-        runs = run_tests(tree, passing, template, timeout, env)
+        runs = run_tests(tree, [t for t in passing if t not in facts["refused"]],
+                         templates, timeout, env)
         facts["killers"] = [t for t, code in runs if code == 0]
-        facts["failing"] = [t for t, code in runs if code != 0]
+        facts["failing"] = [t for t, code in runs if code not in (0, None)]
+        facts["timed_out"] = [t for t, code in runs if code is None]
         if not facts["killers"]:
             problem = "candidate tests fail on the reference"
     else:
@@ -599,7 +819,7 @@ def _case_mutant_items(case, work, tests, passing, template, timeout, env,
         if code != 0:
             item["status"] = "not run: does not apply to the reference"
             continue
-        status, by = _verdict(run_tests(tree, facts["killers"], template, timeout,
+        status, by = _verdict(run_tests(tree, facts["killers"], templates, timeout,
                                         env, True))
         item["status"] = status
         item["killed_by"] = by
@@ -607,7 +827,7 @@ def _case_mutant_items(case, work, tests, passing, template, timeout, env,
     return items, facts
 
 
-def _generic_items(work, sources, tests, template, timeout, env, cap):
+def _generic_items(work, sources, tests, templates, timeout, env, cap):
     """Generic mutants are read off the candidate's own source, so the tree is
     put back before the originals are read. A source `_qcase.write_refusal`
     refuses is neither read nor mutated: it is one item naming why."""
@@ -626,57 +846,68 @@ def _generic_items(work, sources, tests, template, timeout, env, cap):
         with open(os.path.join(work, mutant["file"]), "w", encoding="utf-8",
                   newline="") as fh:
             fh.write(mutant["source"])
-        status, by = _verdict(run_tests(work, tests, template, timeout, env, True))
+        status, by = _verdict(run_tests(work, tests, templates, timeout, env, True))
         items.append({"id": mutant["id"], "source": "generic",
                       "kind": mutant["kind"], "status": status, "killed_by": by})
     return items, len(mutants)
 
 
-_RAN = ("killed", "survived", "timed out")
+# A mutant run to a verdict; one whose runs timed out is no verdict.
+_RAN = ("killed", "survived")
 
 
 def _group_tally(items):
-    """`(killed, ran)` over `items`."""
+    """`(killed, ran, timed out)` over `items`."""
     ran = [i for i in items if i["status"] in _RAN]
-    return len([i for i in ran if i["status"] == "killed"]), len(ran)
+    return (len([i for i in ran if i["status"] == "killed"]), len(ran),
+            len([i for i in items if i["status"] == "timed out"]))
 
 
-def t3_metric(case, work, sources, tests, passing, template, timeout, cap, env,
-              scratch):
-    """Mutants killed over mutants run, over both groups: the case mutants
-    against the candidate's tests over the reference, and the generic mutants
-    of the candidate's changed lines in its own tree. Only the test files that
-    pass on the unmutated tree a group runs in are run against its mutants: a
-    test already red there kills every mutant and says nothing about any."""
+def t3_metric(case, work, sources, tests, entries, passing, timed_out, templates,
+              timeout, bound, cap, env, scratch):
+    """Mutants killed over mutants run to a verdict, over both groups: the case
+    mutants against the candidate's tests over the reference, and the generic
+    mutants of the candidate's changed lines in its own tree. Only the test
+    files that pass on the unmutated tree a group runs in are run against its
+    mutants: a test already red there kills every mutant and says nothing about
+    any, and a test that timed out there said nothing at all (`timed_out`)."""
     if not passing:
         return Q.not_applicable("T3", "share",
                                 "no test file the candidate added or changed "
-                                "passes on the candidate itself")
-    case_items, facts = _case_mutant_items(case, work, tests, passing, template,
-                                           timeout, env, scratch)
-    generic, generated = _generic_items(work, sources, passing, template, timeout,
+                                "passes on the candidate itself%s"
+                                % (_listed("timed out on the candidate at %s"
+                                           % (bound,), timed_out),))
+    case_items, facts = _case_mutant_items(case, work, tests, entries, passing,
+                                           templates, timeout, env, scratch)
+    generic, generated = _generic_items(work, sources, passing, templates, timeout,
                                         env, cap)
     restore(work)
     items = case_items + generic
-    case_killed, case_ran = _group_tally(case_items)
-    gen_killed, gen_ran = _group_tally(generic)
+    case_killed, case_ran, case_timed = _group_tally(case_items)
+    gen_killed, gen_ran, gen_timed = _group_tally(generic)
     refused_sources = ["%s: %s" % (i["status"], i["id"]) for i in generic
                        if i["kind"] == "file"]
     killed, ran = case_killed + gen_killed, case_ran + gen_ran
     basis = ("%d of %d mutants killed; case mutants over the reference with the "
              "candidate's test files laid over: %d of %d run killed by the %d of "
-             "%d that pass there%s%s%s; generic mutants on the candidate's changed "
-             "lines: %d of %d run killed by the %d candidate test files that pass "
-             "on the candidate, %d generated (cap %d)%s; equivalent, refused and "
-             "not-run mutants left out; runs bounded at %ss"
+             "%d that pass there%s%s%s%s; generic mutants on the candidate's "
+             "changed lines: %d of %d run killed by the %d candidate test files "
+             "that pass on the candidate%s, %d generated (cap %d)%s; %d mutants "
+             "whose runs timed out, equivalent, refused and not-run mutants left "
+             "out; runs bounded at %s"
              % (killed, ran, case_killed, case_ran, len(facts["killers"]),
                 len(passing), _listed("fail on the reference", facts["failing"]),
+                _listed("timed out on the reference", facts["timed_out"]),
                 _listed("not laid over the reference", _refusals(facts["refused"])),
                 _listed("not run", [facts["problem"]] if facts["problem"] else []),
-                gen_killed, gen_ran, len(passing), generated, cap,
-                _listed("sources not mutated", refused_sources), timeout))
+                gen_killed, gen_ran, len(passing),
+                _listed("timed out on the candidate, left out", timed_out),
+                generated, cap, _listed("sources not mutated", refused_sources),
+                case_timed + gen_timed, bound))
     if not ran:
-        return Q.metric("T3", None, "share", "not computed: no mutant ran; " + basis,
+        why = ("every mutant that ran timed out" if case_timed + gen_timed
+               else "no mutant ran")
+        return Q.metric("T3", None, "share", "not computed: %s; %s" % (why, basis),
                         items)
     return Q.metric("T3", float(killed) / ran, "share", basis, items)
 
@@ -915,16 +1146,44 @@ def _threshold(criteria, key):
     return thresholds[key]
 
 
-def _base_runs(case, work, tests, runnable, template, timeout, scratch, env):
-    """`(runs, problem, refused)`: each runnable test at the base with only the
-    candidate's test files laid over it."""
+def _base_runs(case, work, tests, entries, runnable, templates, timeout, scratch,
+               env):
+    """`(runs, problem, refused, not_judged)`: each runnable test at the base
+    with only the candidate's test files laid over it and its test entries'
+    case hunks applied; an entry that could not be laid (`not_judged`) is not
+    run there."""
     root = os.path.join(scratch, "base")
     os.makedirs(root)
     base, problem = Q.fresh_tree(case, scratch=root)
     if problem:
-        return None, problem, {}
+        return None, problem, {}, {}
     refused = lay_over(work, base, tests)
-    return run_tests(base, runnable, template, timeout, env), None, refused
+    not_judged = lay_entries(base, entries)
+    return (run_tests(base, [t for t in runnable if t not in not_judged], templates,
+                      timeout, env), None, refused, not_judged)
+
+
+def _bound(case, criteria):
+    """`(seconds, basis text)`: the case's `tests_timeout_s`, else the criteria's
+    `T_run_timeout_s`."""
+    if case.get(CASE_TIMEOUT_KEY):
+        return case[CASE_TIMEOUT_KEY], "%ss (the case's %s)" % (
+            case[CASE_TIMEOUT_KEY], CASE_TIMEOUT_KEY)
+    seconds = _threshold(criteria, TIMEOUT_KEY)
+    return seconds, "%ss (%s)" % (seconds, TIMEOUT_KEY)
+
+
+def _without_case_lines(sources, entries):
+    """`sources` with each test entry's case lines taken out: they are the
+    test, not the code it is there to exercise. A file left with no line is
+    dropped."""
+    out = {}
+    for path, added in sources.items():
+        cases = set(entries[path]["case_lines"]) if path in entries else set()
+        kept = [n for n in added if n not in cases]
+        if kept:
+            out[path] = kept
+    return out
 
 
 def no_test_metrics(parsed):
@@ -945,7 +1204,7 @@ def no_test_metrics(parsed):
 def score(case, candidate, tree, criteria):
     """`[T1, T2, T3, T4, T5]` for a candidate whose patch is committed in `tree`
     on top of the case's base. `tree` is read, never written."""
-    timeout = _threshold(criteria, TIMEOUT_KEY)
+    timeout, bound = _bound(case, criteria)
     cap = _threshold(criteria, CAP_KEY)
     template = case.get("tests_command") or DEFAULT_TESTS_COMMAND
     patch_text = Q.candidate_patch(candidate)
@@ -958,25 +1217,35 @@ def score(case, candidate, tree, criteria):
         def read_new(path):
             return Q.read_text(os.path.join(work, path))
 
+        def read_base(path):
+            code, out = Q.run(["git", "show", "%s:%s" % (case["base"], path)], work)
+            return out if code == 0 else ""
+
+        entries = test_entries(case, parsed, patch_text, read_base, read_new)
         static = [t4_metric(patch_text, parsed, sources, read_new),
                   t5_metric(parsed, read_new)]
-        if not runnable:
+        if not runnable and not entries:
             return no_test_metrics(parsed) + static
+        templates = dict((t, template) for t in runnable)
+        templates.update((p, e["template"]) for p, e in entries.items())
+        runnable = sorted(set(runnable) | set(entries))
+        sources = _without_case_lines(sources, entries)
         base_env = Q.candidate_env(os.path.join(scratch, "env"))
         env = run_env(base_env)
         restore(work)
-        candidate_runs = run_tests(work, runnable, template, timeout, env)
-        base_runs, problem, refused = _base_runs(case, work, tests, runnable,
-                                                 template, timeout, scratch, env)
+        candidate_runs = run_tests(work, runnable, templates, timeout, env)
+        base_runs, problem, refused, not_judged = _base_runs(
+            case, work, tests, entries, runnable, templates, timeout, scratch, env)
         t1 = (Q.not_applicable("T1", "share", "no base tree: %s" % (problem,))
               if problem else t1_metric(red_first_items(base_runs, candidate_runs,
-                                                        refused),
-                                        timeout, _refusals(refused)))
-        t2 = t2_metric(work, sources, runnable, template, timeout, scratch,
+                                                        refused, not_judged),
+                                        bound, _refusals(refused)))
+        t2 = t2_metric(work, sources, runnable, templates, timeout, bound, scratch,
                        base_env)
         passing = [t for t, code in candidate_runs if code == 0]
-        t3 = t3_metric(case, work, sources, tests, passing, template, timeout, cap,
-                       env, scratch)
+        timed_out = [t for t, code in candidate_runs if code is None]
+        t3 = t3_metric(case, work, sources, tests, entries, passing, timed_out,
+                       templates, timeout, bound, cap, env, scratch)
         return [t1, t2, t3] + static
     finally:
         # `remove_tree` removes the directory holding the path it is given.
