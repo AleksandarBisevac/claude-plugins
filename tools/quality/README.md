@@ -39,6 +39,9 @@ candidate give byte-identical output.
   "gate": "python3 tools/sweep-selftests.py",   // the project's full gate (C4)
   "entry": {"command": "python3 src/<module> --x 3", "fixture": "fixture/"},  // P1, optional
   "tests_command": "python3 {test}",     // how one test file is run; {test} is its path
+  "tests_timeout_s": 300,                // optional: the bound on one such run; default criteria.json's T_run_timeout_s
+  "test_entries": [{"path": "tools/<tool>.py", "command": "python3 {path} --selftest",
+                    "case_functions": "_cases$"}],   // optional: modules carrying their own cases
   "task_id": "T-12",                     // optional: the id a changelog.d/ fragment is named for
   "code_extensions": [".py", ".js"],     // optional: what S4 counts as source; default criteria.json's
   "generated_globs": ["docs/shots/**"]   // optional: what S1 fails as regenerated output; default criteria.json's
@@ -52,6 +55,24 @@ mutant when no candidate test passes over the reference, is reported as not run,
 never as killed. The generic operator mutants run on the candidate's own changed
 lines in the candidate's tree, and T3's items list the two groups apart
 (`"source": "case"` / `"generic"`).
+
+A run of a candidate's test that hits the bound (`tests_timeout_s`, else
+`T_run_timeout_s`) is no verdict: T1 leaves a test file that timed out on either
+side out of its denominator, T3 leaves a test that timed out on the candidate out
+of the set it runs against mutants and a mutant whose runs timed out out of its
+denominator, and each is listed; a criterion with no run that gave a verdict is
+not computed and names the bound.
+
+`test_entries` names non-test files whose own `--selftest` holds their cases. An
+entry the candidate changed is run with its `command` (`{path}` is the file) as
+a test file for T1-T3, and stays among the sources T2 traces and T3 mutates,
+less the lines of the functions `case_functions` (a regular expression over
+function names) matches, which are the test. T1 lays an entry over the base, and
+T3 over the reference, as that tree's own version of the file with only the
+candidate's hunks that change case lines applied, found by content; an entry with
+no such hunk (no `case_functions`, or case lines sharing a hunk with code), or
+whose hunks do not apply, is listed as not judged, left out of T1, and not run
+over the reference.
 
 Every command run in a candidate copy (the hidden tests, probes, gate and the
 candidate's own tests) runs under `_qcase.candidate_env`: a scratch HOME, a
@@ -135,13 +156,22 @@ reviewers are sessions of their own - in the order they ran. The single
 list is `transcript` followed by `transcripts`. A1, A2 and R2 read the tool calls
 of every listed stream, each call judged against the working directory its own
 stream's `init` row names. A listed stream that does not exist leaves A2 and R2
-not computed, naming it.
+not computed, naming it. A2 judges each stream's failures against that stream's
+own final message: the `final_message` file for the first stream, which produced
+it, and for every later stream its own last assistant text. A1 counts a repeated
+claim once, carries `claims_checked`, and is not computed below `A1_min_claims`
+checkable claims. No basis or item of A1, A2 or R2 holds an absolute path: a
+session's working directory reads as `<cwd>`, any other absolute path as `<abs>/`
+and its basename.
 
 `project_state` holds the copies at their repo-relative paths:
 `state/docs/audit/...` and `state/.claude/state/...`. The K criteria read the
 phase the run drove from an optional `"phase": "<id>"` key; without it, from the
 one phase the commits' `Audit-Task` trailers name, else the plan's one
-`in_progress` phase, and otherwise they are not computed.
+`in_progress` phase, and otherwise they are not computed. K4 judges only the done
+tasks the run closed: not done in the base's plan, and with a `task.done` row at
+or after the run's first journal row - the earliest row whose actor session is one
+the streams' `init` rows name. Every done task left out is listed with why.
 
 ## Output
 

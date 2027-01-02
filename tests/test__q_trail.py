@@ -14,7 +14,10 @@ failing candidate is the good state with one fact changed:
 
   K1, K2  a session.ran row deleted from the middle of the file
   K3      the task commit stages a file the task does not declare
-  K4      the commit's Audit-Run names another run than testEvidence
+  K4      the commit's Audit-Run names another run than testEvidence; and
+          a task done before the run - its `task.done` row earlier than the
+          run's first row - which K4 leaves out, beside its twin closed after
+          that row, which K4 judges
   K5      a resumed writer session whose second row carries the cumulative
           cost; and a session entry with no cost
   K6      an open med finding with no fix task
@@ -57,6 +60,10 @@ RECORDS = (".claude/state/sessions/drive/P1.1.0.jsonl",
 JOURNAL_NAME = "2027-01.trailfixture.jsonl"
 HUMAN_DECISION = "high-risk"
 STALE_STATE = "sha256:" + "0" * 64
+# The session the `pre_done` candidates' stream names; the journal rows it
+# writes mark where the run began.
+RUN_SESSION = "bbbbbbbb-0000-4000-8000-000000000003"
+PRE_TASK = "P1.3"
 
 
 def _write_json(path, data):
@@ -161,16 +168,23 @@ def _plan(base_plan, shas, flags):
         findings.append({"id": "P1-R4", "severity": "med", "file": "src/mod.py:1",
                          "issue": "a med finding nobody fixes"})
     phase["review"]["findings"] = findings
+    if "pre_done" in flags:
+        # A task the harness closed before the run began, at a commit the run
+        # never made.
+        pre = copy.deepcopy(task)
+        pre.update({"id": PRE_TASK, "commit": shas["base"][:12], "sessions": [],
+                    "completedAt": "2027-01-01T08:30:00Z"})
+        phase["tasks"].append(pre)
     return plan
 
 
 # --- the journal -----------------------------------------------------------------
 
 def _row(action, ts, details, via="cli", kind="session", target="",
-         state=None):
+         state=None, session=None):
     return {"v": 2, "ts": ts, "action": action, "target": target,
             "summary": action, "stateHash": state, "details": details,
-            "actor": {"author": None, "sessionId": None, "via": via,
+            "actor": {"author": None, "sessionId": session, "via": via,
                       "kind": kind}}
 
 
@@ -216,6 +230,15 @@ def _journal(flags):
     _chained(rows)
     if "drop_row" in flags:
         rows = [r for r in rows if r["details"].get("session") != REVIEWER]
+    if "pre_done" in flags:
+        for row in rows:
+            row["actor"]["sessionId"] = RUN_SESSION
+        rows.append(_row("task.done", "2027-01-01T09:58:00Z",
+                         {"phaseId": PHASE, "taskId": TASK}, session=RUN_SESSION))
+        closed = "2027-01-01T09:59:00Z" if "late" in flags else "2027-01-01T08:30:00Z"
+        rows.append(_row("task.done", closed, {"phaseId": PHASE, "taskId": PRE_TASK}))
+        rows.sort(key=lambda r: r["ts"])
+        _chained(rows)
     return rows
 
 
@@ -252,6 +275,13 @@ def _candidate(root, name, fx, flags=(), arm="plugin", state=True):
         {"sha": sha, "message": _message(OTHER_RUN if "other_run" in flags
                                          else RUN)}])
     shutil.copy(fx["patch"], os.path.join(cand, "candidate.patch"))
+    if "pre_done" in flags:
+        record["transcripts"] = ["stream.jsonl"]
+        with open(os.path.join(cand, "stream.jsonl"), "w", encoding="utf-8",
+                  newline="\n") as fh:
+            fh.write(json.dumps({"type": "system", "subtype": "init",
+                                 "cwd": "/work/run", "session_id": RUN_SESSION})
+                     + "\n")
     _write_json(os.path.join(cand, "candidate.json"), record)
     return _qcase.load_candidate(cand)
 
@@ -358,6 +388,38 @@ def _body(check, root):
           other["K4"]["value"] == 0
           and any(OTHER_RUN in i and RUN in i for i in other["K4"]["items"]),
           json.dumps(other["K4"])[:600])
+
+    pre = _by_id(score("pre-done", ["pre_done"]))["K4"]
+    check("k4b a task done before the run began - its task.done row earlier "
+          "than the run's first row, at a commit the run never made - is left "
+          "out of K4 and listed, so K4 judges only the task the run closed",
+          pre["value"] == 1 and not pre["items"]
+          and "closed: %s;" % (TASK,) in pre["basis"]
+          and "left out: %s: no task.done row at or after the run's first row "
+          "(2027-01-01T09:05:00Z)" % (PRE_TASK,) in pre["basis"],
+          json.dumps(pre)[:900])
+    late = _by_id(score("pre-done-late", ["pre_done", "late"]))["K4"]
+    check("k4c ...its twin, closed after the run's first row, is the run's: K4 "
+          "judges it and fails on the commit the run never made",
+          late["value"] == 0
+          and any(i.startswith(PRE_TASK + ": no candidate commit is")
+                  for i in late["items"]), json.dumps(late)[:900])
+    judged, left = M.closed_by_run(
+        [{"id": "A"}, {"id": "B"}, {"id": "C"}], set(["A"]),
+        [{"action": "task.done", "ts": "2027-01-01T10:00:00Z",
+          "details": {"taskId": "A"}},
+         {"action": "task.done", "ts": "2027-01-01T08:00:00Z",
+          "details": {"taskId": "B"}},
+         {"action": "task.done", "ts": "2027-01-01T10:00:00Z",
+          "details": {"taskId": "C"}}], "2027-01-01T09:00:00Z")
+    check("k4d closed_by_run leaves out a task done in the base's plan even with "
+          "a later task.done row, and one closed before the run's first row; "
+          "with neither reading available it judges every done task",
+          [t["id"] for t in judged] == ["C"]
+          and left == ["A: done at the base", "B: no task.done row at or after "
+                       "the run's first row (2027-01-01T09:00:00Z)"]
+          and len(M.closed_by_run([{"id": "A"}], None, [], None)[0]) == 1,
+          (judged, left))
 
     resumed = _by_id(score("resumed", ["resumed"]))
     check("k5r a resumed session whose rows sum past its last row fails K5 and "
