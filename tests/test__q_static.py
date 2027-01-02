@@ -538,7 +538,11 @@ def _doc_cases(check, fx):
 
 
 def _lint_cases(check, fx, bindir):
-    git_dir = os.path.dirname(shutil.which("git"))
+    # git alone, plus the shell git for windows starts for a local clone: a PATH
+    # that holds neither vermin nor ruff but can still build the fresh tree.
+    git_dir = os.pathsep.join(sorted(set(
+        os.path.dirname(found) for found in (shutil.which("git"), shutil.which("sh"))
+        if found)))
     with path_is(bindir + os.pathsep + os.environ.get("PATH", "")):
         good = _one(fx, "good", M.house_lints)
         check("r1a a clean change passes the house-style lint, vermin and ruff",

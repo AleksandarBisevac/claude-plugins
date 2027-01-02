@@ -546,8 +546,9 @@ def _body(check, fx):
           good["C4"]["value"] == 1 and good["C4"]["items"] == [], good["C4"])
     check("c4b a candidate that breaks a test only the gate runs is C4 0, with the "
           "gate's one FAIL line as the item - while its C1 stays 1.0",
-          broke["C4"]["value"] == 0 and broke["C4"]["items"] ==
-          ["FAIL tests/test_other.py"] and broke["C1"]["value"] == 1.0, broke["C4"])
+          broke["C4"]["value"] == 0
+          and [i.replace("\\", "/") for i in broke["C4"]["items"]]
+          == ["FAIL tests/test_other.py"] and broke["C1"]["value"] == 1.0, broke["C4"])
     quiet = M.c4(dict(fx["strong"], gate=PY + " -c \"import sys; sys.exit(4)\""),
                  tree, CRITERIA)
     check("c4c a red gate that prints no FAIL line still carries an item saying so",

@@ -153,7 +153,7 @@ def _write(root, rel, text):
     path = os.path.join(root, rel)
     if not os.path.isdir(os.path.dirname(path)):
         os.makedirs(os.path.dirname(path))
-    with open(path, "w") as fh:
+    with open(path, "w", newline="\n") as fh:
         fh.write(text)
 
 
@@ -219,7 +219,7 @@ def _build(root):
     patches = {}
     for name, sha in shas.items():
         path = os.path.join(root, "%s.patch" % name)
-        with open(path, "w") as fh:
+        with open(path, "w", newline="\n") as fh:
             fh.write(_harness.git(repo, "diff", "--binary", base, sha))
         patches[name] = path
     fixture = os.path.join(root, "fixture")
@@ -232,7 +232,7 @@ def _build(root):
         "command": "%s tools/entry.py {fixture}" % shlex.quote(sys.executable),
         "fixture": "fixture"})
     no_doc_ref = os.path.join(root, "no-doc.patch")
-    with open(no_doc_ref, "w") as fh:
+    with open(no_doc_ref, "w", newline="\n") as fh:
         fh.write(_harness.git(repo, "diff", base, shas["arity"]))
     no_doc_case = dict(case, reference={"patch": no_doc_ref})
     return {"case": case, "entry_case": entry_case, "no_doc_case": no_doc_case,
